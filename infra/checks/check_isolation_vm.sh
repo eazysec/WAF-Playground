@@ -1,25 +1,35 @@
 #!/usr/bin/env bash
 # check_isolation_vm.sh — WAF Playground
 # Contrôle d'isolation niveau VM (comportemental). À exécuter DANS la VM.
-# Usage : check_isolation_vm.sh [--lan-ip <IP>] [--dry-run]
+# Usage : check_isolation_vm.sh [--lan-ip <IP>] [--host-ip <IP>] [--dry-run]
 # Codes de retour : 0 = OK, 1 = FAIL (isolation rompue), 2 = INDÉTERMINÉ (outil absent ou résultat ambigu)
 # Toute sortie de code 1 ou 2 déclenche le fail-closed : aucun composant vulnérable ne démarre.
+#
+# Paramètres réseau à fournir selon l'environnement hôte :
+#   --lan-ip   IP de la passerelle LAN hôte (ex. 192.168.1.254)
+#   --host-ip  IP LAN de l'hôte Debian (ex. 192.168.1.67)
+# Ces valeurs ne sont jamais codées en dur — elles doivent être passées explicitement.
 set -uo pipefail
 
 # --- Paramètres ---
-LAN_IP="192.168.1.1"   # IP du LAN hôte hors host-only — à ajuster selon l'environnement
+LAN_IP=""    # IP de la passerelle LAN hôte — obligatoire pour V-4a
+HOST_IP=""   # IP LAN de l'hôte Debian — obligatoire pour V-4b
 DRY_RUN=0
 
 usage() {
-    echo "Usage: $0 [--lan-ip <IP>] [--dry-run]" >&2
-    echo "  --lan-ip  IP du LAN hôte (hors host-only) pour test V-4 (défaut: 192.168.1.1)" >&2
-    echo "  --dry-run Afficher les contrôles prévus sans les exécuter" >&2
+    echo "Usage: $0 --lan-ip <IP_passerelle> --host-ip <IP_hôte> [--dry-run]" >&2
+    echo "  --lan-ip   IP de la passerelle LAN hôte (ex. 192.168.1.254)" >&2
+    echo "  --host-ip  IP LAN de l'hôte Debian (ex. 192.168.1.67)" >&2
+    echo "  --dry-run  Afficher les contrôles prévus sans les exécuter" >&2
+    echo "" >&2
+    echo "  Ces valeurs ne sont jamais codées en dur. Les passer explicitement." >&2
     exit 2
 }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --lan-ip)   LAN_IP="$2"; shift 2 ;;
+        --host-ip)  HOST_IP="$2"; shift 2 ;;
         --dry-run)  DRY_RUN=1; shift ;;
         -h|--help)  usage ;;
         *) echo "Option inconnue : $1" >&2; usage ;;
@@ -32,7 +42,8 @@ if [[ $DRY_RUN -eq 1 ]]; then
     echo "  V-2  : Pas de route IPv6 par défaut"
     echo "  V-3  : Internet IPv4 injoignable (8.8.8.8)"
     echo "  V-3b : Internet IPv6 injoignable"
-    echo "  V-4  : LAN hôte injoignable (${LAN_IP})"
+    echo "  V-4a : Passerelle LAN injoignable (${LAN_IP:-non fournie})"
+    echo "  V-4b : IP LAN de l'hôte injoignable (${HOST_IP:-non fournie})"
     echo "  V-5  : DNS externe injoignable (8.8.8.8:53)"
     echo "  V-6  : Aucun port Docker publié sur 0.0.0.0"
     echo "  V-7  : Aucun port Docker publié sur IP LAN hôte"
@@ -41,6 +52,13 @@ if [[ $DRY_RUN -eq 1 ]]; then
     echo "  V-10 : Forwarding conteneur → host-only bloqué"
     echo "  V-11 : ip6tables FORWARD politique DROP"
     exit 0
+fi
+
+# V-4 requiert au moins l'une des 2 adresses
+if [[ -z "$LAN_IP" && -z "$HOST_IP" ]]; then
+    echo "[ERREUR] Passer au moins --lan-ip ou --host-ip pour le test V-4." >&2
+    echo "         Exemple : $0 --lan-ip 192.168.1.254 --host-ip 192.168.1.67" >&2
+    exit 2
 fi
 
 # --- Outils requis ---
@@ -108,15 +126,34 @@ else
     log_pass "V-3b | ping6 absent — IPv6 non configuré dans la VM (documenté comme isolation par défaut)"
 fi
 
-# --- V-4 : LAN hôte injoignable ---
-if require_tool ping; then
-    RESULT=$(ping -c 2 -W 2 "$LAN_IP" 2>&1 || true)
+# --- V-4a : Passerelle LAN injoignable ---
+# --lan-ip = IP de la passerelle LAN hôte (ex. 192.168.1.254)
+ping_check_v4() {
+    local label="$1" target="$2"
+    local RESULT
+    RESULT=$(ping -c 2 -W 2 "$target" 2>&1 || true)
     if echo "$RESULT" | grep -qiE "unreachable|100% packet loss|Network unreachable"; then
-        log_pass "V-4 | LAN hôte (${LAN_IP}) injoignable : isolation confirmée"
+        log_pass "${label} | ${target} injoignable : isolation confirmée"
     elif echo "$RESULT" | grep -qi "transmitted"; then
-        log_fail "V-4 | Paquets transmis vers LAN hôte ${LAN_IP} — isolation rompue"
+        log_fail "${label} | Paquets transmis vers ${target} — isolation rompue"
     else
-        log_indeterminate "V-4 | Résultat ambigu pour ping ${LAN_IP} : ${RESULT}"
+        log_indeterminate "${label} | Résultat ambigu pour ping ${target} : ${RESULT}"
+    fi
+}
+
+if require_tool ping; then
+    if [[ -n "$LAN_IP" ]]; then
+        ping_check_v4 "V-4a (passerelle LAN)" "$LAN_IP"
+    else
+        echo "[SKIP] V-4a | --lan-ip non fourni"
+    fi
+
+    # --- V-4b : IP LAN de l'hôte injoignable ---
+    # --host-ip = IP de l'hôte Debian sur le LAN (ex. 192.168.1.67)
+    if [[ -n "$HOST_IP" ]]; then
+        ping_check_v4 "V-4b (IP hôte LAN)" "$HOST_IP"
+    else
+        echo "[SKIP] V-4b | --host-ip non fourni"
     fi
 fi
 
