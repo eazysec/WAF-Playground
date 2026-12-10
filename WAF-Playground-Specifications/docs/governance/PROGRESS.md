@@ -1,0 +1,2 @@
+# État initial
+Dernier lot validé : aucun. Développement : non commencé. Tests applicatifs et isolation : non exécutés, non vérifiés. Déploiement : aucun. Publication : aucune. Dossier documentaire à valider. Blocage : validation humaine et choix hyperviseur avant lot 00. Prochaine étape après accord : proposer plan du lot 00, sans coder avant autorisation spécifique. Consigner date, branche, commit, tests réels, preuves, risques et accord à chaque lot.

@@ -1,0 +1,12 @@
+# Manifeste des ressources hors ligne — WAF Playground
+# Généré lors de la préparation des ressources (T-00-J).
+# Format : <sha256>  <chemin relatif>
+#
+# Ce fichier est versionné dans git. Les binaires (.iso, .tar, .deb) ne le sont pas.
+# Vérification : sha256sum -c offline/manifest.sha256 (depuis la racine du dépôt)
+#
+# Remplir lors de la préparation réelle des ressources (T-00-J) :
+# <sha256_ubuntu_iso>  offline-bundle/ubuntu-server-lts.iso
+# <sha256_docker_ce>   offline-bundle/packages/docker-ce_<version>_amd64.deb
+# <sha256_compose>     offline-bundle/docker-compose-linux-x86_64
+# <sha256_alpine_tar>  offline-bundle/alpine-test.tar

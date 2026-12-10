@@ -1,0 +1,34 @@
+# Preuve T-00-A — Prérequis hôte Debian Linux
+# Date : 2026-12-10T23:40:39+01:00
+# Plateforme : Debian Linux (hôte)
+
+## VirtualBox
+7.2.22r175245
+# PASS : version VirtualBox = 7.2.22r175245
+
+## Modules noyau
+vboxsf                 45056  0
+vboxguest              53248  1 vboxsf
+vboxnetadp             28672  0
+vboxnetflt             40960  0
+vboxdrv               704512  2 vboxnetadp,vboxnetflt
+vboxvideo              36864  0
+# PASS : vboxdrv, vboxnetflt, vboxnetadp, vboxsf, vboxguest chargés
+
+## DKMS
+(aucun module vbox dans DKMS — installé hors DKMS)
+# INDÉTERMINÉ : modules VirtualBox absents de DKMS — installés depuis dépôt système, non recompilés par DKMS.
+# Ce n'est pas un blocage si les modules sont chargés (confirmé ci-dessus).
+
+## Groupe vboxusers
+merlin : merlin cdrom floppy audio dip video plugdev kvm netdev bluetooth scanner vboxusers docker
+# PASS : merlin est dans le groupe vboxusers
+
+## Interface vboxnet0
+Device "vboxnet0" does not exist.
+ABSENT
+# NON_EXÉCUTÉ : vboxnet0 absente — sera créée par T-00-B (setup.sh)
+
+## Secure Boot
+SecureBoot disabled
+# À documenter lors de l'exécution réelle de T-00-A

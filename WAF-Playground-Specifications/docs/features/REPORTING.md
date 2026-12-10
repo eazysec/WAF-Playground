@@ -1,0 +1,2 @@
+# Rapports
+V1 HTML et JSON locaux : versions, configuration, scénarios, attentes, observations, verdicts, métriques avec dénominateurs, inconnus, conditions, limites, recommandations. Échapper tout contenu non fiable, pas de scripts externes, secrets masqués. CSV proposé facultatif ; PDF personnalisable V2. Exports importables versionnés, intégrité et validation. Aucun résultat fictif présenté comme réel.

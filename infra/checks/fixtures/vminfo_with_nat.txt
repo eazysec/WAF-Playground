@@ -1,0 +1,79 @@
+Name:                        waf-playground
+Groups:                      /
+Guest OS:                    Ubuntu (64-bit)
+UUID:                        a1b2c3d4-e5f6-7890-abcd-ef1234567890
+Config file:                 /home/merlin/VirtualBox VMs/waf-playground/waf-playground.vbox
+Snapshot folder:             /home/merlin/VirtualBox VMs/waf-playground/Snapshots
+Log folder:                  /home/merlin/VirtualBox VMs/waf-playground/Logs
+Hardware UUID:               a1b2c3d4-e5f6-7890-abcd-ef1234567890
+Memory size:                 8192MB
+Page Fusion:                 disabled
+VRAM size:                   16MB
+CPU exec cap:                100%
+HPET:                        disabled
+CPUProfile:                  host
+Chipset:                     piix3
+Firmware:                    BIOS
+Number of CPUs:              4
+PAE:                         enabled
+Long Mode:                   enabled
+Triple Fault Reset:          disabled
+APIC:                        enabled
+X2APIC:                      enabled
+Nested VT-x/AMD-V:           disabled
+CPUID Portability Level:     0
+CPUID overrides:             None
+Boot menu mode:              message and menu
+Boot Device 1:               DVD
+Boot Device 2:               HardDisk
+Boot Device 3:               Not Assigned
+Boot Device 4:               Not Assigned
+ACPI:                        enabled
+IOAPIC:                      enabled
+BIOS APIC mode:              APIC
+Time offset:                 0ms
+RTC:                         UTC
+Hardware Virtualization:     enabled (HWVIRT)
+Nested Paging:               enabled
+Large Pages:                 enabled
+VT-x VPID:                   enabled
+VT-x Unrestricted Exec.:     enabled
+Paravirt. Provider:          Default
+Effective Paravirt. Prov.:   KVM
+State:                       powered off (since 2026-12-10T10:00:00.000000000)
+Graphics Controller:         VMSVGA
+Monitor count:               1
+3D Acceleration:             disabled
+2D Video Acceleration:       disabled
+Teleporter Enabled:          disabled
+Session name:                headless
+Video mode:                  0x0x0 at 0,0 enabled
+Shared folders:              none
+Shared Clipboard:            disabled
+VRDE:                        disabled
+USB:                         disabled
+Storage Controllers:
+#0: 'SATA', Type: IntelAhci, Instance: 0, Ports: 1 (max 30), Bootable: on
+  Port 0, Unit 0: UUID: b2c3d4e5-f6a7-8901-bcde-f12345678901, Location: '/home/merlin/VirtualBox VMs/waf-playground/waf-playground.vdi', Type: HardDisk, Variant: Standard, Size: 61440MB, Capacity: 61440MB, Encryption: disabled
+#1: 'IDE Controller', Type: PIIX4, Instance: 0, Ports: 2 (max 2), Bootable: on
+  Port 0, Unit 0: Empty
+NIC 1:                       MAC: 080027AABBCC, Attachment: NAT, Cable connected: on, Trace: off (file: none), Type: 82540EM, Reported speed: 0 Mbps, Boot priority: 0, Promisc Policy: deny, Bandwidth group: none
+NIC 2:                       MAC: 080027DDEEFF, Attachment: Host-only Interface 'vboxnet0', Cable connected: on, Trace: off (file: none), Type: 82540EM, Reported speed: 0 Mbps, Boot priority: 0, Promisc Policy: deny, Bandwidth group: none
+NIC 3:                       disabled
+NIC 4:                       disabled
+NIC 5:                       disabled
+NIC 6:                       disabled
+NIC 7:                       disabled
+NIC 8:                       disabled
+Pointing Device:             PS/2 Mouse
+Keyboard Device:             PS/2 Keyboard
+UART 1:                      disabled
+LPT 1:                       disabled
+Audio:                       disabled
+Clipboard Mode:              disabled
+Drag and Drop Mode:          disabled
+USB Device Filters:
+  <none>
+Bandwidth groups:  <none>
+Shared folders:
+Video capturing:    disabled

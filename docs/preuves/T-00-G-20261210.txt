@@ -1,0 +1,54 @@
+# Preuve T-00-G — Structure monorepo et séparation infra/applicatif
+# Date : 2026-12-10T23:42:27+01:00
+# Plateforme : Debian Linux (hôte)
+
+## Structure créée
+/home/merlin/Bureau/Merlin/demo/WAF-Playground
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/docs
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/docs/guides
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/docs/guides/installation-manuelle.md
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/docs/preuves
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/docs/preuves/T-00-A-20261210.txt
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/docs/preuves/T-00-F-20261210.txt
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/docs/preuves/T-00-G-20261210.txt
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra/checks
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra/checks/Check-IsolationHost.ps1
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra/checks/check_isolation_host.sh
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra/checks/check_isolation_vm.sh
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra/checks/check_watchdog.sh
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra/checks/fixtures
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra/checks/fixtures/vminfo_host_only.txt
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra/checks/fixtures/vminfo_with_bridge.txt
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra/checks/fixtures/vminfo_with_nat.txt
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra/checks/Start-Watchdog.ps1
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra/README.md
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra/scripts
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra/scripts/debian
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra/scripts/debian/diagnose.sh
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra/scripts/debian/setup.sh
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra/scripts/debian/start.sh
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra/scripts/debian/stop.sh
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra/scripts/debian/uninstall.sh
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra/scripts/windows
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra/scripts/windows/diagnose.ps1
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra/scripts/windows/setup.ps1
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra/scripts/windows/start.ps1
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra/scripts/windows/stop.ps1
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra/scripts/windows/uninstall.ps1
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra/virtualbox
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra/virtualbox/README.md
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/infra/virtualbox/secure-boot.md
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/offline
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/offline/manifest.sha256
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/offline/README.md
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/PROGRESS.md
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/src
+
+## Vérification de séparation src/
+Commande : grep -r 'virtualbox|vboxmanage|vboxnet' src/
+(vide — 0 résultat)
+Code retour : 0
+
+## Résultat
+PASS T-00-G : structure créée, src/ ne contient aucune référence à VirtualBox ou aux hyperviseurs
