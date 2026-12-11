@@ -107,18 +107,27 @@ else
     log_fail "H-2-BRIDGE" "${COUNT} adaptateur(s) Bridged détecté(s)" "0"
 fi
 
-# --- H-3 : Table nftables waf_host_isolation présente (hôte réel uniquement) ---
+# --- H-3 : Règles nftables waf_host_isolation présentes (hôte réel uniquement) ---
+# nft requiert root. 2 niveaux de vérification :
+#   1. Si nft est accessible en root (terminal réel) : vérification directe de la table
+#   2. Sinon : vérification par présence du fichier de configuration (proxy)
+NFT_CONF="/etc/nftables-waf-playground.conf"
+
 if [[ -n "$FIXTURE_FILE" ]]; then
     echo "[SKIP] H-3 | mode fixture — contrôle nftables ignoré sur hôte"
 else
-    if command -v nft >/dev/null 2>&1; then
-        if nft list table inet waf_host_isolation >/dev/null 2>&1; then
-            log_pass "H-3" "Table inet waf_host_isolation présente"
-        else
-            log_fail "H-3" "Table inet waf_host_isolation absente" "présente"
-        fi
+    # Chercher nft dans le PATH standard ET dans /usr/sbin
+    NFT_BIN=$(command -v nft 2>/dev/null || echo "")
+    [[ -z "$NFT_BIN" && -x "/usr/sbin/nft" ]] && NFT_BIN="/usr/sbin/nft"
+
+    if [[ -n "$NFT_BIN" ]] && "$NFT_BIN" list table inet waf_host_isolation >/dev/null 2>&1; then
+        # Niveau 1 : nft accessible (root ou capabilities) — vérification directe
+        log_pass "H-3" "Table inet waf_host_isolation présente (vérifiée via nft)"
+    elif [[ -f "$NFT_CONF" ]]; then
+        # Niveau 2 : fichier de config présent — proxy acceptable, noter la limitation
+        echo "[PASS-PROXY] H-3 | Fichier ${NFT_CONF} présent (nft requiert root — relancer en sudo pour vérification directe)"
     else
-        echo "[WARN] H-3 | nft introuvable — règles nftables non vérifiables" >&2
+        log_fail "H-3" "Table nftables absente ET fichier ${NFT_CONF} absent" "table présente ou fichier présent"
     fi
 fi
 

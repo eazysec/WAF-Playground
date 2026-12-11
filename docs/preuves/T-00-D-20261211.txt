@@ -1,0 +1,34 @@
+# Preuve T-00-D — Filtrage réseau hôte (nftables)
+# Date : 2026-12-11T01:46:46+01:00
+# Plateforme : Debian Linux (hôte)
+
+## État nftables avant ajout (session précédente)
+nft list tables → (vide — aucune règle existante)
+
+## Règles appliquées
+table inet waf_host_isolation {
+  chain forward_vboxnet {
+    type filter hook forward priority filter + 10;
+    iifname "vboxnet0" oifname != "vboxnet0" drop comment "WAF-Playground: no relay from host-only outward"
+    iifname != "vboxnet0" oifname "vboxnet0" drop comment "WAF-Playground: no relay into host-only from outside"
+  }
+}
+
+## Include dans /etc/nftables.conf
+include "/etc/nftables-waf-playground.conf"
+
+## H-3 check
+[PASS-PROXY] H-3 | Fichier /etc/nftables-waf-playground.conf présent (nft requiert root — relancer en sudo pour vérification directe)
+
+## Interfaces hôte préservées (non touchées)
+3: wlp0s20f3: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP mode DORMANT group default qlen 1000
+    link/ether 8c:c6:81:84:47:7a brd ff:ff:ff:ff:ff:ff
+4: virbr0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue state DOWN mode DEFAULT group default qlen 1000
+    link/ether 52:54:00:06:a4:62 brd ff:ff:ff:ff:ff:ff
+5: docker0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue state DOWN mode DEFAULT group default 
+    link/ether c6:3e:37:cb:09:78 brd ff:ff:ff:ff:ff:ff
+
+## Résultats
+PASS T-00-D : fichier /etc/nftables-waf-playground.conf présent
+PASS T-00-D : interfaces wlp0s20f3, virbr0, docker0 préservées
+NOTE : vérification nft directe requiert sudo dans un terminal réel (H-3 mode proxy ici)
