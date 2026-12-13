@@ -1,6 +1,6 @@
 # Contrat d'interface Claude Code / Codex
 
-**Statut : PROPOSÉ** — En attente de validation humaine sur le SHA de la révision finale.
+**Statut : ADOPTÉ** — Validé par l'utilisateur sur SHA `fcb5093` le 2026-12-13. Pilote local Claude Code → Codex → Claude Code réalisé (4 relais).
 Référence gouvernance : AGENT-GOVERNANCE.md (GOV-01 à GOV-06), DEVELOPMENT.md (DEV-001 à DEV-005).
 Vérifier que ces documents sont eux-mêmes versionnés avant d'adopter ce contrat.
 
