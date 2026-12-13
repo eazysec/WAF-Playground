@@ -26,7 +26,7 @@ class ObservationTransmitter:
             try:
                 async with httpx.AsyncClient(timeout=5.0) as client:
                     r = await client.post(self._endpoint, json=obs)
-                    if r.status_code < 400:
+                    if 200 <= r.status_code < 300:
                         return True
             except Exception as exc:
                 logger.debug("Tentative %d échouée : %s", attempt + 1, exc)

@@ -2,6 +2,7 @@
 import os
 import shutil
 import sqlite3
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -115,8 +116,8 @@ def reset_observations() -> str:
         return ""
     archive_dir = db.parent / "archives"
     archive_dir.mkdir(parents=True, exist_ok=True)
-    ts = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f")
-    archive_path = archive_dir / f"observations_{ts}.db"
+    ts = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
+    archive_path = archive_dir / f"observations_{ts}_{uuid.uuid4().hex[:8]}.db"
     # Copier d'abord, effacer ensuite (aucune perte si l'effacement échoue)
     shutil.copy2(str(db), str(archive_path))
     conn = sqlite3.connect(str(db))
