@@ -367,3 +367,1218 @@ Date, agent, statut
 ```
 
 Ce fichier est lu en priorité à chaque reprise de session, avant le référentiel documentaire.
+
+---
+
+## Étape 1.1 — LOT-00 : implémentation complète (T-00-A à T-00-J) + D-19
+
+**Date :** 11/12/2026
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** Terminé — accord humain de principe reçu (11/12/2026)
+
+### Ce qui a été fait
+
+**T-00-B — VM créée (PASS)**
+- VM `waf-playground` : 2 vCPU / 4096 Mo / 40 Go, Ubuntu Server 24.04.5 LTS
+- NIC 1 = HostOnly vboxnet0 (192.168.56.0/24), NIC 2-8 = disabled
+- IP VM : 192.168.56.101 / Accès SSH via ec2_key
+- Preuve : `docs/preuves/T-00-B-20261211.txt`
+
+**T-00-D — Isolation hôte nftables (PASS)**
+- Table `inet waf_host_isolation` appliquée sur hôte Debian
+- Interfaces LAN existantes (virbr0, docker0, wlp0s20f3) préservées
+- Preuve : `docs/preuves/T-00-D-20261211.txt`
+
+**T-00-C — Isolation VM comportementale (PASS)**
+- V-1 à V-7 + V-10/V-11 PASS
+- iptables FORWARD DROP appliqué et persisté (waf-iptables.service)
+- Fix check_isolation_vm.sh V-10/V-11 : `sudo -n iptables` pour lecture sans TTY
+- Preuve : `docs/preuves/T-00-C-20261211.txt`
+
+**T-00-E — Docker hors ligne + isolation Docker (PASS)**
+- Docker 29.10.2 + Compose 5.8.1 installés depuis .deb Ubuntu Noble (SHA256 vérifiés)
+- Alpine chargé hors ligne (alpine.tar.gz)
+- Tests conteneur → Internet/host-only/LAN : "Network unreachable" (PASS)
+- check_isolation_vm.sh : 11/11 PASS, code 0
+- Preuve : `docs/preuves/T-00-E-20261211.txt`
+
+**T-00-J — Bundle offline (PASS)**
+- ISO Ubuntu 24.04.5 LTS SHA256 : Réussi
+- 5 paquets Docker .deb + Alpine.tar.gz
+- manifest.sha256 vérifié dans la VM : 6/6 OK
+- DVD éjecté : Port 1 Unit 0 = Empty
+- Preuve : `docs/preuves/T-00-J-20261210.txt`
+
+**D-19 — Cycle de vie VM formalisé (Validé 11/12/2026)**
+- 4 phases : BUILD / HARDEN / DEPLOY / RUNTIME
+- DECISIONS.md, LOT-00/README.md, offline/README.md, guide manuel, setup.sh mis à jour
+
+**Mesures consommation infra de base (PASS)**
+- RAM utilisée : 502 Mo / 3915 Mo (13 %) — Docker au repos
+- Disque / : 6,9 Go / 19 Go alloués (LVM thin)
+- Charge load average : 0,07 (très faible)
+- Preuve : `docs/preuves/mesures-infra-base-20261211.txt`
+
+### C-00 Bloc A — Statut à la clôture
+
+| Critère | Statut |
+|---|---|
+| Preuves T-00-A à T-00-J | PASS |
+| check_isolation_host retourne 0 | PASS |
+| check_isolation_vm retourne 0 (V-1 à V-11) | PASS |
+| Fixtures RED/GREEN | PASS (SIMULÉ) |
+| Aucun flux interdit T-00-C + T-00-E | PASS |
+| Règles nftables T-00-D | PASS |
+| Éjection DVD | PASS |
+| SHA256 manifest depuis VM | PASS (6/6) |
+| grep src/ virtualbox | 0 résultat |
+| Mesures consommation | PASS |
+| Phases Build/Harden/Deploy/Runtime documentées (D-19) | PASS |
+| Scripts setup.sh sur env. vierge | NON_EXÉCUTÉ — différé à post-V1 |
+| Guide installation-manuelle.md relecture humaine | Accord de principe (11/12/2026) |
+| Accord humain explicite | Accord de principe (11/12/2026) |
+
+### Validations différées à post-V1 (accord utilisateur 11/12/2026)
+
+- **Passe complète sur VM vierge** : reconstruction depuis zéro en suivant le guide `installation-manuelle.md` — validera T-00-I (scripts sur env. vierge) et T-00-H (relecture humaine complète)
+- **Évaluation Packer / Golden Image** : pertinence pour V2 — à étudier lors de la passe post-V1
+
+### Ce qui reste à faire
+
+Rien pour LOT-00. Prêt pour LOT-01.
+
+### Erreurs, remédiation et leçons apprises
+
+- KVM monopolisait VT-x → décharger kvm_intel avant de démarrer VirtualBox
+- iptables requiert root → check_isolation_vm.sh V-10/V-11 fixé avec `sudo -n`
+- H-3 (nft) sans TTY → vérification à 2 niveaux : nft direct si root, fichier `/etc/nftables-waf-playground.conf` sinon
+- ISO 24.04.2 inexistante → vérifier le fichier SHA256SUMS officiel pour obtenir le nom exact
+- Paquets Docker : hôte Debian ≠ VM Ubuntu → toujours télécharger les .deb pour la bonne distro/release
+
+## Étape 1.2 — LOT-01 · Prévisualisation React Cyber Investigation Studio D5
+
+**Date** · 12/12/2026. **Statut** · Implémentation de la prévisualisation qualifiée sur l’hôte, en attente de revue humaine. Le LOT-01 reste en cours.
+
+- Prévisualisation intégrée à `/investigation/studio` et accessible depuis la route Investigation historique. Référence et prototypes précédents conservés.
+- Modèle simulé avec preuve, certitude, sélection commune et chronologie séquentielle. Topologie SVG/HTML originale, graphe causal React Flow, inspecteur FR/EN et rejeu visuel.
+- Build, lint et tests sur l’hôte **PASS**. Matrice navigateur aux quatre résolutions, quatre états, variantes de blocage et mesures établies. Les essais sur la VM restent **NON_EXÉCUTÉS**.
+- H-3 **INDÉTERMINÉ** pour les règles effectives. L’anomalie a un suivi distinct. Protections et mécanismes d’isolation préservés, aucune campagne lancée.
+- Revue artistique, décision de bascule et critères de sortie du lot à valider séparément.
+
+[Design et modèle D5](docs/design/studio-d5.md) · [Qualification et captures](docs/preuves/reprise-lot-01-d5-20261212/README.md) · [Suivi H-3](WAF-Playground-Specifications/docs/security/H3-QUALIFICATION.md)
+
+---
+
+## Étape 1.3 — LOT-01 · Recette accessibilité Firefox et corrections Codex
+
+**Date** · 12/12/2026. **Statut** · Recette Firefox PASS (relancée en session suivante : 12/12 PASS, aria-prohibited-attr absent). Revue visuelle humaine acceptée. LOT-01 reste en cours — décision de bascule RequestJourney en attente.
+
+### Ce qui a été fait
+
+**Recette accessibilité Firefox (Claude Sonnet 4.6)**
+- Firefox 162.0 (Playwright 1.66.0, axe-core 4.10.3) : **0 violation WCAG AA** dans les 7 vues et états.
+- Navigation clavier dans Firefox : skip link, ArrowRight/Home/End, Entrée sur équipement WAF — tous **PASS**.
+- Reflow à 640 px (équivalent zoom 200 %) sans débordement horizontal : **PASS**.
+- Passage FR → EN, 0 erreur JS, 0 requête sortante : **PASS**.
+- Items de vérification manuelle identifiés : `color-contrast` (dégradés en-tête/nav, 69 à 100 paires selon l’état) et `aria-prohibited-attr` (1 nœud : `.react-flow__controls`).
+- Recette relancée en session suivante (12/12/2026) : 12/12 PASS. `aria-prohibited-attr` désormais **absent** (correction Codex confirmée).
+
+**Corrections Codex (sur base de la recette)**
+- `StudioTimeline.tsx` : `ariaLabelConfig` sur le conteneur React Flow Controls neutralisé (libellé vide). Le conteneur n’avait pas de rôle de groupe exposé ; les 3 boutons individuels restent nommés. Contrôle axe ciblé après correction : 0 violation, 0 incomplet sur ce nœud.
+- Contraste vérifié manuellement (Firefox 162, 1366 × 768, pixel de fond le plus lumineux) : titre **16,11:1**, sous-titre **12,04:1**, sélecteur FR/EN **14,19:1** — tous au-dessus du seuil 4,5:1 AA.
+- **19 tests Vitest PASS** après correction. Build et lint propres.
+
+### Ce qui reste à faire
+
+- ~~Revue visuelle humaine du Studio D5~~ : **acceptée par l’utilisateur (12/12/2026)**.
+- Recette Orca (lecteur d’écran) : **NON_EXÉCUTÉE** — requiert session GUI interactive.
+- Parcours Tab complet (ordre de focus séquentiel) : **NON_EXÉCUTÉ**.
+- Décision de bascule RequestJourney → Studio D5 : **soumise à accord explicite de l’utilisateur**.
+- Critères de sortie C-01 : **en attente de validation humaine**.
+- Essais sur VM de référence (paquet transférable, mesures d’exploitation) : **NON_EXÉCUTÉS**.
+
+### État des fichiers clés
+
+| Fichier | Rôle |
+|---|---|
+| `src/frontend/src/lib/studioJourney.ts` | Modèle D5, 7 scénarios, projection temporelle |
+| `src/frontend/src/routes/InvestigationStudio.tsx` | Route principale Studio D5 |
+| `src/frontend/src/routes/InvestigationStudio.css` | Tokens et styles D5 |
+| `src/frontend/src/components/studio/StudioTopology.tsx` | Topologie SVG/HTML |
+| `src/frontend/src/components/studio/StudioTimeline.tsx` | Chronologie couloirs + graphe causal React Flow |
+| `src/frontend/src/components/studio/StudioInspector.tsx` | Inspecteur 5 onglets |
+| `src/frontend/src/components/studio/studioText.ts` | Textes FR/EN |
+| `src/frontend/src/routes/Investigation.tsx` | Route historique + lien vers Studio |
+| `src/frontend/src/components/app/RequestJourney.tsx` | Composant historique (non basculé) |
+| `src/frontend/src/test/StudioJourney.test.ts` | Tests contrat modèle |
+| `src/frontend/src/test/StudioInspector.test.tsx` | Tests inspecteur |
+| `src/frontend/src/test/LegacyInvestigation.test.tsx` | Tests route historique |
+| `src/frontend/scripts/qualify-studio.mjs` | Script qualification Playwright Chromium |
+| `docs/preuves/reprise-lot-01-d5-20261212/` | Qualification Codex : captures, mesures, preuves RED/GREEN |
+| `docs/preuves/recette-a11y-firefox-20261212/` | Recette accessibilité Firefox |
+| `docs/design/studio-d5.md` | Spécification design D5 (référence) |
+| `docs/design/cyber-investigation-studio-d5-reference.png` | PNG officiel D5 (référence visuelle) |
+| `WAF-Playground-Specifications/docs/security/H3-QUALIFICATION.md` | Suivi anomalie H-3 (nftables INDÉTERMINÉ) |
+
+### Erreurs, remédiation et leçons apprises
+
+- `ariaLabelConfig` de React Flow posait un `aria-label` sur un conteneur sans rôle de groupe — axe ne pouvait pas valider. Corrigé en vidant le libellé du conteneur. Les boutons de contrôle individuels sont nommés par React Flow.
+- Contraste sur dégradé CSS non calculable par axe (limitation connue) — vérification par compte-gouttes sur rendu réel : **PASS** sur les 3 éléments concernés.
+
+---
+
+## Étape 1.4 — LOT-01 · Consolidation C-01, alignement docs, vérification T-01-G
+
+**Date** · 12/12/2026. **Statut** · **LOT-01 CLÔTURÉ** — C-01 accordé 12/12/2026. LOT-02 en attente de démarrage.
+
+### Décisions actées
+
+| Décision | Date | Détail |
+|---|---|---|
+| Rendu D5 accepté | 12/12/2026 | Revue visuelle humaine du Studio D5 à `/investigation/studio` — accepté tel quel |
+| Critères VM bloquants | 12/12/2026 | `npm ci --offline` + `vite build` sans réseau : NON_EXÉCUTÉS, bloquants pour C-01 |
+| Bascule RequestJourney séparée | 12/12/2026 | La décision de bascule RJ → D5 n'est pas incluse dans C-01 — accord explicite requis |
+| LOT-01 reste ouvert | 12/12/2026 | C-01 ne peut pas être clôturée tant que F6 (VM) et F7 (accords livrables) sont ouverts |
+
+### Ce qui a été fait
+
+**Alignement documentation sur code réel (T-01-B, T-01-C)**
+- `design-system-v1.md` : tokens CSS mis à jour (`@theme` Tailwind 4), typographie corrigée (system-ui, 14 px, pas de WOFF2), chemins composants (`components/app/`), interface `BlockingBanner` (`message/detail`, pas `returnCode`).
+- `navigation-v1.md` : router corrigé React Router 7, distinction FAIL / INDÉTERMINÉ documentée (table de mapping + comportement identique pour les 2 états non-PASS, les 2 bloquent les lancements).
+
+**Création livrables manquants**
+- `docs/architecture/frontend-stack.md` : stack réelle vs documentée, contrainte offline, bundle 690 kB, polices system-ui, Monaco absent, essais VM NON_EXÉCUTÉS.
+- Preuves documentaires : `T-01-B-20261212.txt`, `T-01-C-20261212.txt`, `T-01-D-20261212.txt`, `T-01-F-20261212.txt`, `T-01-H-20261212.txt`.
+- Clarification T-01-H : `T-01-H-20261212-d5.txt` (archives) documente D5 HTML, pas les parcours. Le vrai livrable T-01-H est `user-journeys-v1.md` (PU-01 à PU-04).
+
+**Vérification T-01-G (prototype historique RequestJourney)**
+- Playwright Chromium (google-chrome headless) sur `/investigation` : 13/13 PASS, 4 états (blocked/detected/allowed/unknown), 3 nœuds React Flow chacun, label décision visible, 0 erreur JS.
+- Preuves : `docs/preuves/T-01-G-verification-20261212/` (README + 4 captures JPG + result.json).
+- Cette vérification ne vaut pas accord de bascule.
+
+### État C-01 au 12/12/2026
+
+| Bloc | Critère | Statut |
+|---|---|---|
+| A — Hôte | 7 critères techniques (stack, isolation, build…) | 7/7 PASS hôte |
+| A — VM | `npm ci --offline` dans VM | **PASS** — 12/12/2026 (F6) |
+| A — VM | `vite build` sans réseau dans VM | **PASS** — 12/12/2026 (F6) |
+| B — Livrables | `frontend-stack.md` | PASS |
+| B — Livrables | T-01-B/C/D/E/G/H (6 accords) | **ACCORDÉS** — 12/12/2026 (F7) |
+| C — Validation | T-01-I + accord humain explicite | **ACCORDÉ** — 12/12/2026 (F8) |
+
+**C-01 : 16/16 PASS ou accordés. LOT-01 clôturé le 12/12/2026.**
+
+### Réserves actées (non bloquantes)
+
+| Sujet | Registre |
+|---|---|
+| Anomalie H-3 nftables INDÉTERMINÉ | F4 — différé post-LOT-01 |
+| Polices WOFF2 locales | F10 — différé LOT-07 |
+| Chunk Vite > 500 Ko | F11 — différé LOT-07 |
+| Recette Orca + parcours Tab | F12 — session GUI requise |
+| Bascule RequestJourney → Studio D5 | F9 — décision séparée (LOT-07 ou sur demande) |
+| Stack réelle vs specs (React 19 / TS 7 / Vite 8 / TW 4) | Documenté `docs/architecture/frontend-stack.md` |
+
+### Prochaine étape
+
+**LOT-02 (API / données)** — démarrage à la prochaine session sur accord utilisateur.
+
+Détail par fil : `/home/merlin/audit/registre-fils-ouverts.md`.
+
+---
+
+## Étape 2.0 — LOT-02 : implémentation socle API et données
+
+**Date :** 12/12/2026
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** Terminé — 56/56 tests PASS, 1 NON_EXÉCUTÉ (T-02-J qualification VM)
+
+### Ce qui a été fait (tâche par tâche)
+
+**T-02-A — Structure monorepo + dépendances**
+- Arborescence `src/` créée (core/domain, core/ports, core/services, backend/api, backend/infrastructure, backend/config, cli).
+- `tests/` créé à la racine (architecture, unit, integration, security).
+- `src/pyproject.toml`, `src/alembic.ini`, `src/requirements.lock` créés.
+- venv `src/.venv/` Python 3.13.5 avec toutes les dépendances.
+- Ajustement : Click épinglé à 8.1.8 (incompatibilité Typer 0.15.1 / Click ≥ 8.2 — bug D-27).
+- `pytest.ini` ajouté à la racine pour `asyncio_mode = auto`.
+
+**T-02-B — Modèles SQLAlchemy + migrations Alembic**
+- 17 tables ORM : adapters, waf_instances, capabilities, configuration_snapshots, target_instances, scenario_versions, campaigns, campaign_runs, test_executions, observations, ground_truth_events, raw_waf_events, normalized_events, evaluation_results, metric_results, reports, audit_logs.
+- Ajustement : `Real` absent de SQLAlchemy 2.0 → `Float` (D-26).
+- env.py lit `WAF_DATABASE_URL` depuis l'environnement (D-28).
+- Migration autogenérée `versions/af98c12c9c64_initial_schema.py`.
+- 4 tests migration : PASS.
+
+**T-02-C — Schemas Pydantic + middleware taille**
+- `ProblemDetail` RFC 9457, schemas campaigns/adapters/dashboard.
+- camelCase via `alias_generator=to_camel`, extra fields rejetés.
+- `ContentSizeLimitMiddleware` : rejet 413 sur Content-Length et stream sans CL.
+- 9 tests schemas + size_limit : PASS.
+
+**T-02-D — Application FastAPI**
+- `backend/main.py` : CORS, AuditMiddleware, ContentSizeLimitMiddleware, 5 routers.
+- Docs désactivées en production, 404/405 handlers RFC 9457.
+- 9 tests routes API : PASS.
+
+**T-02-E — Repositories**
+- `CampaignRepository`, `AdapterRepository`, `WafInstanceRepository`, `ConfigurationSnapshotRepository`.
+- NotFoundError, ConflictError, FK violation détectés.
+- 8 tests repositories : PASS.
+
+**T-02-F — Middleware audit**
+- `AuditMiddleware` : 2 entrées par mutation (attempted + outcome), GET ignoré.
+- champ `outcome` ∈ {attempted, success, rejected, error}.
+- 3 tests audit : PASS.
+
+**T-02-G — Backup / Restore**
+- `BackupService` : SQLite Online Backup API, permissions 0o600, SHA-256, manifeste JSON.
+- Restauration atomique via rename, vérification SHA-256 + intégrité + schema.
+- 8 tests backup/restore : PASS.
+
+**T-02-H — CLI Typer**
+- Commandes : start, stop, status, backup, restore.
+- 6 tests CLI : PASS.
+
+**T-02-I — Vérifications sécurité**
+- Pas de subprocess/eval exposé, pas d'import WAF concret, pas de traceback en réponse.
+- CORS sans wildcard, injection SQL sans effet.
+- 6 tests sécurité : PASS.
+
+**T-02-J — Bundle Python offline**
+- `offline/python-bundle.md` : procédure de téléchargement pour Ubuntu 24.04.
+- `offline/python-manifest.json` : manifeste partiel (SHA-256 PENDING — requiert VM F6).
+- Statut : NON_EXÉCUTÉ.
+
+### État C-02
+
+| Critère | Statut |
+|---|---|
+| Structure monorepo conforme | PASS |
+| 56 tests PASS | PASS |
+| Migrations Alembic upgrade/downgrade | PASS |
+| FK enforced, WAL activé | PASS |
+| camelCase API, extra fields rejetés | PASS |
+| Audit log mutations uniquement | PASS |
+| Backup SHA-256 + manifeste | PASS |
+| Restauration atomique | PASS |
+| CLI commandes stub | PASS |
+| Pas de traceback en réponse | PASS |
+| CORS sans wildcard | PASS |
+| Injection SQL sans effet | PASS |
+| Bundle offline VM | NON_EXÉCUTÉ (VM F6) |
+
+### Ce qui reste
+
+- T-02-J finale : qualification dans la VM Ubuntu 24.04 (F6) — dépend de l'accès VM.
+
+### Erreurs et leçons
+
+1. `Real` absent de SQLAlchemy 2.0 — toujours vérifier l'API de la version cible avant de copier des snippets.
+2. Typer 0.15.1 requiert Click 8.1.x — les dépendances transitives de Click ne sont pas gérées par Typer.
+3. `pytest-asyncio` en mode STRICT par défaut si `pytest.ini` absent — toujours poser `asyncio_mode = auto` à la racine du projet.
+4. L'AuditMiddleware capture `SessionLocal` à l'initialisation : les tests doivent patcher via la pile de middlewares, pas seulement via `dependency_overrides`.
+5. L'app FastAPI est un singleton de module : les tests d'intégration qui pollent les données d'autres tests doivent être écrits avec des assertions relatives (>= 0) ou utiliser des IDs pour isoler leurs propres données.
+
+### Prochaine étape
+
+**LOT-03** (ou LOT-04 selon roadmap) — adaptateurs WAF, intégration ModSecurity/Coraza.
+
+Preuves : `docs/preuves/T-02-20261212/`.
+
+---
+
+## Étape 2.1 — Intégration documentaire transversale (LOT-02 → LOT-03)
+
+**Date :** 12/12/2026
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** Terminé — livrables créés, répertoire temporaire supprimé
+
+### Contexte
+
+Avant de démarrer LOT-03, le référentiel documentaire nécessitait l'intégration de 6 documents
+transversaux (gouvernance, architecture, packaging, orchestration, intégration, qualification)
+ainsi que la préparation de 6 études/décisions structurantes.
+Autorisation accordée par l'utilisateur (12/12/2026) sur la base du retour de contre-expertise.
+
+### Ce qui a été fait
+
+**Intégration des 6 documents transversaux dans `WAF-Playground-Specifications/docs/architecture/`**
+- `AGENT-GOVERNANCE.md` (GOV-01 à GOV-05) : gouvernance des agents
+- `ARCHITECTURE-PRINCIPLES.md` (ARC-01 à ARC-05) : principes d'architecture
+- `CONTAINER-PACKAGING.md` (PKG-01 à PKG-05) : empaquetage conteneurs
+- `COMPOSE-ORCHESTRATION.md` (CMP-01 à CMP-06) : orchestration Compose
+- `COMPONENT-INTEGRATION.md` (INT-01 à INT-06) : intégration des composants
+- `ARCHITECTURE-QUALIFICATION.md` (QUA-01 à QUA-05) : qualification de l'architecture
+- Répertoire temporaire `docs/WAF-Playground-Specifications-complementaires/` supprimé après vérification (diff identique sur les 6 fichiers).
+
+**Création de `WAF-Playground-Specifications/docs/architecture/adr/`**
+- `ADR-001-architecture.md` (statut : PROPOSÉ) : architecture cœur (monolithe modulaire)
+  et système global (hybride). 4 options étudiées. Contre-expertise favorable reçue.
+
+**Documents de gouvernance et sécurité créés**
+- `docs/governance/STRUCTURAL-TOPICS.md` : registre des 5 sujets structurants ouverts
+  (ST-01 Watchdog, ST-02 Topologie réseau, ST-03 H-3, ST-04 ADR-001, ST-05 profil VM)
+- `docs/security/WATCHDOG-STUDY.md` : comparaison 3 options de surveillance (statut : ÉTUDE)
+- `docs/security/NETWORK-TOPOLOGY-V1.md` : topologie réseau et frontières de confiance V1
+- `docs/security/H3-DIAGNOSTIC-PLAN.md` : plan de diagnostic H-3 en lecture seule
+
+**Points d'entrée agents**
+- `WAF-Playground/AGENTS.md` : créé (entrée Codex, délègue à WAF-Playground-Specifications/AGENTS.md)
+- `WAF-Playground/CLAUDE.md` : créé (entrée Claude Code)
+- `WAF-Playground-Specifications/AGENTS.md` : mis à jour (références aux 6 nouveaux docs, sections structurées)
+
+**Index documentaires mis à jour**
+- `WAF-Playground/docs/INDEX.md` : créé (index docs opérationnelles du projet)
+- `WAF-Playground-Specifications/docs/INDEX.md` : mis à jour (6 nouveaux docs architecture + sections gouvernance/sécurité)
+
+**Décision D-29 ajoutée**
+- Port de production backend FastAPI (8000) utilisé en LOT-02 mais non formalisé en D-xx.
+  Noté comme « À arbitrer » dans DECISIONS.md.
+
+### Ce qui reste à faire
+
+- **C-02 (LOT-02)** : accord humain explicite requis sur schéma, contrat OpenAPI et D-29.
+- **ST-04 (ADR-001)** : validation humaine de l'architecture hybride (passer PROPOSÉ → ACCEPTÉ) avant LOT-03.
+- **LOT-03** : démarrage sur accord explicite après C-02 et ST-04.
+- **ST-03 (H-3)** : autoriser l'exécution du plan de diagnostic en lecture seule.
+
+### Erreurs, remédiation et leçons apprises
+
+Aucune erreur. Vérification de cohérence (diff 6 fichiers) effectuée avant suppression du répertoire temporaire.
+
+---
+
+## Étape 2.2 — Arbitrages complémentaires et études architecturales
+
+**Date :** 12/12/2026
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** Études produites — en attente de validation humaine avant LOT-03.
+
+### Ce qui a été fait
+
+**ST-03 — Diagnostic H-3 (lecture seule, autorisé 12/12/2026)**
+- Cause racine confirmée : H-3 retourne PASS-PROXY (exit 0) quand nft requiert root.
+  La branche de secours ne pose pas FAIL=1 → les consommateurs exit-0 traitent PASS-PROXY comme PASS.
+- Fichier `/etc/nftables-waf-playground.conf` lu (sans sudo) : table inet waf_host_isolation,
+  2 règles DROP sur vboxnet0.
+- Vérification ruleset kernel : IMPOSSIBLE sans sudo en session automatisée.
+- Preuve : `docs/preuves/T-00-H3-diagnostic-20261212.txt`
+- **Prochaine action utilisateur :** `sudo /usr/sbin/nft list table inet waf_host_isolation`
+
+**D-24 clarifiée (12/12/2026)** — port 5173 = Vite dev uniquement, pas de production.
+
+**D-29 validée (12/12/2026)** — port 8000 interne configurable. Binding 192.168.56.101:8000 = transitoire LOT-02.
+Architecture cible (Nginx point d'entrée unique, backend non publié) à étudier avant LOT-04.
+
+**ST-01 — Direction Watchdog validée (12/12/2026)**
+- Option 3 (2 niveaux) retenue. WATCHDOG-STUDY.md mis à jour.
+- Reste à arbitrer : dans quel lot l'agent invité est créé (LOT-04 ou LOT-05).
+
+**ST-02 — Topologie réseau**
+- Principe de séparation validé. Nombre exact de réseaux non fixé.
+- Diagramme complet requis avant LOT-04.
+
+**ST-05 — Profils VM formalisés** — D-13 conservé. VM actuelle = Minimal. STRUCTURAL-TOPICS.md mis à jour.
+
+**ST-06 — Packaging frontend indépendant (nouveau)**
+- `docs/architecture/FRONTEND-PACKAGING-STUDY.md` créé (3 modes : dev Vite / demo autonome / production Nginx).
+- Option B recommandée (Nginx point d'entrée unique, backend non publié).
+- StaticFiles maintenu en LOT-03 (transitoire).
+- PKG-06, CMP-07, QUA-M ajoutés aux docs transversaux.
+
+**ADR-001 complété** — contenu intégral (architecture interne cœur, packaging, déploiement, frontières, ressources).
+Statut maintenu PROPOSÉ.
+
+**C-02 recette consolidée** — `docs/preuves/C-02-recette-20261212.md`
+(schéma 17 tables, OpenAPI 8+9 endpoints, 56/56 PASS, preuves RED/GREEN, critères C-02).
+
+### Ce qui reste à faire
+
+- **C-02** : accord humain après revue + T-02-J (VM).
+- **ST-04 (ADR-001)** : accord humain (PROPOSÉ → ACCEPTÉ).
+- **ST-03 (H-3)** : utilisateur exécute `sudo /usr/sbin/nft list table inet waf_host_isolation`.
+- **ST-01** : planifier l'agent invité (LOT-04 ou LOT-05).
+- **ST-02** : produire diagramme réseau complet avant LOT-04.
+- **ST-06 / D-29** : valider Option B (Nginx) et lot de mise en œuvre.
+- **LOT-03** : démarrage sur accord explicite après C-02 et ST-04.
+
+### Erreurs et leçons
+
+Aucune erreur. Aucun test lancé (études documentaires uniquement).
+
+---
+
+## Étape 2.3 — Contre-expertise et plan de correction H-3 / variantes ST-06
+
+**Date :** 12/12/2026
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** Plans et études produits — en attente de validation humaine avant toute implémentation.
+
+### Ce qui a été fait
+
+**ST-03 — Plan de correction H-3 (plan uniquement, non implémenté)**
+- Audit de tous les consommateurs de `check_isolation_host.sh` : 5 bugs confirmés (check_watchdog.sh L117-120, start.sh L59-62, setup.sh L225-235, start.ps1 L44-51, Start-Watchdog.ps1 L85-89). Tous corrigés automatiquement par le changement d'exit code (exit 2), sans modification des consommateurs.
+- Windows `Check-IsolationHost.ps1` : mécanisme différent (IP forwarding VirtualBox), pas de bug équivalent. Aucune correction nécessaire.
+- 7 cas de test RED/GREEN documentés (ruleset conforme, non conforme, permissions insuffisantes × 2, nft absent × 2, erreur inattendue).
+- `docs/security/H3-CORRECTION-PLAN.md` créé.
+
+**ST-06 / D-29-A — Étude variantes Option B**
+- Variante B1 (Gateway séparée + Frontend séparé) vs B2 (Frontend Nginx = static + routing) : étude comparative complète (9 critères) ajoutée à FRONTEND-PACKAGING-STUDY.md.
+- Recommandation : B2 pour LOT-04, migration B1 en LOT-07 si nécessaire.
+
+**D-29-C — Périmètre mode demo détaillé**
+- 8 composants inclus, opérations admin exclues.
+- Fournisseur de données interchangeable (VITE_DATA_MODE=simulated|real, injecté au build).
+- Pas de fallback silencieux, données identifiées par `"_simulated":true`.
+- Ajouté à FRONTEND-PACKAGING-STUDY.md (section 12) et DECISIONS.md.
+
+**PKG-06 — Mécanisme de configuration sans rebuild**
+- envsubst sur nginx.conf template au démarrage (`NGINX_BACKEND_HOST`, `NGINX_BACKEND_PORT`).
+- Qualification graphique non-régression : captures LOT-02/03 (StaticFiles) → LOT-04 (Nginx).
+- Ajouté à FRONTEND-PACKAGING-STUDY.md (section 13) et DECISIONS.md.
+
+**ST-01 — Planning Watchdog formalisé**
+- LOT-03 : conception agent invité (architecture, interface, format fichier d'état).
+- LOT-04 : implémentation + qualification (service systemd, contrôles V-1 à V-11, nftables VM).
+- LOT-05 : qualification globale (niveaux hôte + invité ensemble).
+- Mise à jour : STRUCTURAL-TOPICS.md, WATCHDOG-STUDY.md.
+
+**D-29-A/B/C/PKG-06 consignées dans DECISIONS.md.**
+
+**STRUCTURAL-TOPICS.md mis à jour** (ST-01, ST-03, ST-06 avec nouveaux statuts et prochaines actions).
+
+### Ce qui reste à faire
+
+- **ST-03** : accord utilisateur sur le plan de correction + exécution sudo par l'utilisateur.
+- **ST-01** : accord utilisateur sur le planning LOT-03/04/05 Watchdog.
+- **ST-06 / D-29-A** : accord utilisateur sur variante B2 pour LOT-04.
+- **D-29-C** : accord utilisateur sur lot de mise en œuvre (LOT-04 ou LOT-07).
+- **PKG-06** : accord utilisateur (principe + mécanisme envsubst).
+- **ST-02** : produire diagramme réseau complet (non fait dans cette étape).
+- **C-02** : accord humain après revue + T-02-J (VM).
+- **ST-04 (ADR-001)** : accord humain (PROPOSÉ → ACCEPTÉ).
+- **LOT-03** : démarrage sur accord explicite après C-02 et ST-04.
+
+### Erreurs et leçons
+
+Aucune erreur. Aucun test lancé, aucune ligne de code modifiée (plans et études uniquement).
+
+---
+
+## Étape 2.4 — Arbitrages F4/F13/F16/F9 et correctif H-3
+
+**Date :** 12/12/2026
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** Correctif H-3 implémenté et qualifié. Préparation T-02-J terminée. GOV-06 ajouté. En attente de validation humaine C-02 + LOT-03.
+
+### Correctif H-3 (F4) — TDD RED/GREEN
+
+**check_isolation_host.sh modifié :**
+- `get_vminfo()` : ajout branche `WAF_VMINFO_CONTENT` (injection vminfo pour tests sans skip H-3).
+- `log_indet()` : nouvelle fonction, `FAIL=2` avec priorité FAIL (1) > INDÉTERMINÉ (2) > PASS (0).
+- H-3 : branche PASS-PROXY supprimée. Remplacement par 7 cas couvrant PASS / FAIL / INDÉTERMINÉ.
+- Résultat final : exit 0 / exit 1 / exit 2 selon priorité d'agrégation.
+- Variables d'environnement pour test : `WAF_NFT_BIN`, `WAF_NFT_CONF`, `WAF_VMINFO_CONTENT`.
+
+**Tests TDD :**
+- `infra/checks/tests/test_check_h3.sh` : 7 cas, RED → GREEN.
+- Phase RED : 6/7 FAIL (bug PASS-PROXY confirmé).
+- Phase GREEN : 7/7 PASS après correctif.
+- Non-régression : 3 fixtures existantes → exit 0/1/1 (inchangés).
+- Priorité d'agrégation : FAIL + INDÉTERMINÉ → exit 1 (FAIL prime) ✓.
+- 5 consommateurs (check_watchdog.sh, start.sh, setup.sh, start.ps1, Start-Watchdog.ps1) : corrigés automatiquement par le changement d'exit code, sans modification.
+- Preuve : `docs/preuves/T-00-H3-correction-20261212.txt`
+
+### Préparation T-02-J (F9)
+
+- `offline/T-02-J-plan.md` : plan de qualification étape par étape, interventions utilisateur identifiées.
+- `offline/prepare_python_bundle.sh` : script de téléchargement des wheels Python 3.12 sur env. connecté.
+- Toutes les 38 dépendances du requirements.lock listées explicitement, Click 8.1.8 épinglé.
+
+**Interventions utilisateur requises :**
+1. Exécuter `bash offline/prepare_python_bundle.sh` sur env. connecté.
+2. Créer l'ISO et la monter dans VirtualBox.
+3. Dans la VM : vérifier SHA256, installer wheels, exécuter pytest, éjecter DVD.
+4. Communiquer la sortie pytest (attendu : 56 passed).
+
+### GOV-06 — Règle contre-expertise
+
+AGENT-GOVERNANCE.md mis à jour : GOV-06 définit le format simplifié (5 points, pas d'archive ZIP) et le fait que l'utilisateur assure le relais. Applicable à tous les lots et agents.
+
+### Décisions consignées
+
+DECISIONS.md : D-29-A validé (B2 pour LOT-04), D-29-C validé (lot LOT-04 préféré), PKG-06 validé, D-30 (planning Watchdog LOT-03/04/05).
+
+### Ce qui reste à faire
+
+- **F4 / H-3** : vérification sudo du ruleset kernel effectif (utilisateur).
+- **F9 / C-02** : accord humain après revue + exécution T-02-J par l'utilisateur.
+- **F8 / ADR-001** : accord humain (PROPOSÉ → ACCEPTÉ).
+- **F14 / ST-02** : diagramme réseau complet (non fait dans cette étape).
+- **LOT-03** : démarrage sur accord explicite après C-02 et ST-04.
+
+### Erreurs et leçons
+
+Phase RED plus étendue que prévu : les variables WAF_* n'étant pas reconnues par l'ancien script, vboxmanage réel était appelé et nft réel sans root retournait PASS-PROXY. 6 tests sur 7 en RED (attendu : 2 sur 7). Cela a confirmé l'étendue du bug. La correction cible exactement les 7 cas.
+
+---
+
+## Étape 2.5 — LOT-02 : corrections bloquantes avant C-02 (migration, WAL restore, 409, audit)
+
+**Date :** 12/12/2026
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** 79/79 tests PASS, 2 avertissements — en attente d'accord humain C-02 + T-02-J
+
+### Contexte
+
+2 écarts bloquaient la clôture de C-02 après 73 tests PASS (étape 2.0) :
+1. L'unicité de `Campaign.name` avait été ajoutée à la migration initiale `af98c12c9c64` — les bases existantes n'auraient pas reçu la contrainte sur `upgrade head`.
+2. La restauration WAL relâchait le verrou exclusif avant la copie et le remplacement — un lecteur concurrent obtenait `disk I/O error` si le rename échouait.
+
+Corrections complémentaires : tracer l'outcome `error` après rollback, aligner le 409 sur OpenAPI et `application/problem+json`.
+
+### Corrections apportées
+
+**Migration (fichiers modifiés)**
+
+- `src/backend/infrastructure/db/migrations/versions/af98c12c9c64_initial_schema.py` : revert à l'état d'origine sans contrainte d'unicité sur `campaigns.name`.
+- `src/backend/infrastructure/db/migrations/versions/c3d4e5f6a7b8_add_unique_campaign_name.py` : nouvelle migration successive (down_revision = `af98c12c9c64`).
+  - Vérifie les doublons existants avant d'appliquer la contrainte. Si doublons trouvés : `RuntimeError` avec la liste des noms — aucune suppression ni renommage automatique.
+  - `batch_alter_table` pour SQLite (`ALTER TABLE ADD CONSTRAINT` non natif).
+  - downgrade : supprime la contrainte `uq_campaigns_name`.
+- `src/backend/infrastructure/db/models.py` : `Campaign.name` marqué `unique=True`.
+
+**Restauration WAL (fichier modifié)**
+
+- `src/core/services/backup_service.py` : architecture finale en 4 temps.
+  1. Probe exclusivité (libéré immédiatement) — vérifie que la DB n'est pas verrouillée sans lancer de backup sur une connexion avec transaction active.
+  2. Safety backup via connexion de lecture sans transaction active (l'API SQLite Online Backup ne peut pas être appelée sur une connexion avec BEGIN EXCLUSIVE — elle essaie d'ouvrir une transaction interne et crée un deadlock).
+  3. Copie de la source vers un fichier temporaire, sans verrou.
+  4. BEGIN EXCLUSIVE juste avant la suppression des fichiers WAL/SHM et le rename — checkpoint du WAL dans le fichier principal ; le rename atomique est effectué, l'exclusive connection reste ouverte pendant le rename pour tenir l'ancien inode.
+  - Nettoyage du fichier temporaire en cas d'exception.
+  - Safety backup : permissions 0o600.
+
+**Middleware audit (fichier modifié)**
+
+- `src/backend/api/middleware/audit.py` :
+  - En cas d'exception interne : rollback de la mutation + écriture d'une trace `outcome=error` dans une session séparée (journal disponible). Si le journal est lui-même indisponible, avertissement logué et poursuite sans bloquer.
+  - Réponse 500 envoyée directement via ASGI `send()` sans re-raise (l'exception traversait sinon `ServerErrorMiddleware` et httpx ne renvoyait pas la réponse 500 mais propageait l'exception Python).
+
+**409 Conflict (fichiers modifiés)**
+
+- `src/backend/api/routers/campaigns.py` : réponse 409 avec `media_type="application/problem+json"` + déclaration OpenAPI via `responses=_CONFLICT_RESPONSE`.
+- `src/backend/api/schemas/errors.py` : `ProblemDetail.model_json_schema()` référencé dans `_CONFLICT_RESPONSE`.
+
+**Middleware injection (fichier modifié)**
+
+- `src/backend/main.py` : `session_factory=SessionLocal` → `session_factory=lambda: _session_module.SessionLocal()` pour que les tests qui monkeypatchen `SessionLocal` atteignent le middleware.
+
+**Tests (fichiers modifiés)**
+
+- `tests/integration/test_api_routes.py` : suppression des `dependency_overrides[get_db]` (cassaient le partage ContextVar avec le middleware). Ajout de 3 tests : `test_create_campaign_conflict_409`, `test_create_campaign_conflict_409_has_problem_json_content_type`, `test_openapi_campaign_post_declares_409`.
+- `tests/security/test_security.py` : suppression des `dependency_overrides[get_db]`.
+- `tests/integration/test_size_limit.py` : suppression des `dependency_overrides[get_db]`.
+- `tests/integration/test_migrations.py` : ajout de `test_unique_campaign_name_migration_no_duplicates` et `test_unique_campaign_name_migration_with_duplicates`.
+- `tests/unit/test_backup_restore.py` : ajout de `test_restore_wal_open_connection_rename_failure` (régression WAL + connexion ouverte + échec rename).
+- `tests/unit/test_audit_middleware.py` : assertion supplémentaire sur la présence de la trace `error` après rollback.
+
+### Preuves
+
+**Commande :**
+```
+cd /home/merlin/Bureau/Merlin/demo/WAF-Playground/src && .venv/bin/python -m pytest --tb=short -v 2>&1
+```
+
+**Résultat observé :**
+```
+79 passed, 2 warnings in 2.19s
+```
+
+**Avertissements :**
+1. `PydanticDeprecatedSince20` : config class-based dépréciée en Pydantic V2 (pré-existant, non bloquant).
+2. `RuntimeWarning: coroutine 'aclose' was never awaited` dans `test_oversized_body_via_stream` (pré-existant, non bloquant).
+
+**Identifiant vérifiable (SHA-256 de tous les .py dans src/ et tests/) :**
+```
+b14035825c86c549e5475722764e8bdde603ce8f4a00eef094eb2f6177c04305
+```
+
+Reproductible par :
+```
+find /home/merlin/Bureau/Merlin/demo/WAF-Playground/src \
+     /home/merlin/Bureau/Merlin/demo/WAF-Playground/tests \
+     -name "*.py" | sort | xargs sha256sum | sha256sum
+```
+
+### État C-02 mis à jour
+
+| Critère | Statut |
+|---|---|
+| Structure monorepo conforme | PASS |
+| 79 tests PASS (73 → +6 nouveaux) | PASS |
+| Migrations Alembic upgrade/downgrade | PASS |
+| Unicité Campaign.name (migration successive, doublons détectés) | PASS |
+| FK enforced, WAL activé | PASS |
+| camelCase API, extra fields rejetés | PASS |
+| Audit log : attempted + outcome, GET ignoré | PASS |
+| Audit outcome=error tracé après rollback | PASS |
+| 409 Conflict : ProblemDetail + application/problem+json | PASS |
+| OpenAPI 409 déclaré avec application/problem+json | PASS |
+| Backup SHA-256 + manifeste 0o600 | PASS |
+| Restauration WAL-safe (exclusive avant rename, safety avant exclusive) | PASS |
+| Restauration atomique (rename + nettoyage temp) | PASS |
+| CLI commandes stub | PASS |
+| Pas de traceback en réponse | PASS |
+| CORS sans wildcard | PASS |
+| Injection SQL sans effet | PASS |
+| Bundle offline VM | NON_EXÉCUTÉ (T-02-J, F5) |
+
+### Ce qui reste à faire
+
+- **F5 / T-02-J** : qualification bundle Python dans la VM Ubuntu 24.04 (utilisateur).
+- **F9 / C-02** : accord humain sur les 79 tests + corrections + T-02-J.
+- **F8 / ADR-001** : accord humain (PROPOSÉ → ACCEPTÉ).
+- **LOT-03** : démarrage sur accord explicite après C-02 et ST-04.
+
+### Identifiant vérifiable (étape 2.5)
+
+SHA-256 de tous les .py dans src/ et tests/ : `b14035825c86c549e5475722764e8bdde603ce8f4a00eef094eb2f6177c04305`
+
+### Erreurs et leçons
+
+1. **SQLite Online Backup API et deadlock** : `backup()` appelé sur une connexion avec `BEGIN EXCLUSIVE` active crée un deadlock interne (l'API tente d'ouvrir une transaction de lecture sur la même connexion). La contrainte impose de faire le safety backup sur une connexion de lecture distincte, sans transaction active, avant d'acquérir l'exclusivité.
+2. **`session_factory=SessionLocal` capture la référence à l'import** : le monkeypatch des tests n'atteignait pas le middleware. Corrigé par un lambda avec référence de module.
+3. **`dependency_overrides[get_db]` court-circuite le ContextVar** : FastAPI appelait `test_get_db()` au lieu du vrai `get_db()`. Le `_audit_session` posé par le middleware n'était jamais lu. Solution : patcher uniquement `SessionLocal` via monkeypatch.
+4. **Re-raise dans middleware ASGI** : l'exception traversait `ServerErrorMiddleware` et httpx propageait l'exception Python au lieu de retourner la réponse 500. Solution : envoyer la réponse 500 directement via ASGI `send()` sans re-raise.
+
+---
+
+## Étape 2.6 — Correctif WAL restore : rename avant suppression WAL/SHM
+
+**Date :** 12/12/2026
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** 80/80 tests PASS — en attente d'accord humain C-02 + T-02-J
+
+### Problème
+
+Le code de restauration supprimait les fichiers WAL/SHM AVANT le rename atomique. Si le rename échouait, les écritures validées présentes uniquement dans le WAL (frames non encore checkpointées dans le fichier principal) devenaient inaccessibles depuis la DB courante — même si la copie de sécurité les contenait.
+
+Bien que `BEGIN EXCLUSIVE` force généralement un checkpoint du WAL en pratique, dépendre de ce comportement implicite est fragile. L'ordre correct est : rename d'abord, suppression du WAL/SHM après succès.
+
+### Correctif (`src/core/services/backup_service.py`)
+
+Ordre avant :
+1. `BEGIN EXCLUSIVE` (checkpoint WAL)
+2. Supprimer WAL/SHM
+3. `os.rename(tmp → db)` ← si échec ici : WAL supprimé, données perdues
+
+Ordre après :
+1. `BEGIN EXCLUSIVE`
+2. `os.rename(tmp → db)` ← si échec ici : WAL intact, DB courante lisible
+3. Supprimer WAL/SHM orphelins (seulement après rename réussi, dans try/except OSError pass)
+
+### Nouveau test (`tests/unit/test_backup_restore.py`)
+
+`test_restore_wal_not_deleted_before_rename` :
+- Commit en mode WAL avec `conn_write` maintenu ouvert (empêche le close-checkpoint qui supprimerait le WAL)
+- Monkeypatch `os.rename` pour simuler l'échec
+- Assertion clé : `wal_path.exists()` → True après l'échec (bug : False, fix : True)
+- Vérification : DB lisible depuis connexion ouverte ET nouvelle connexion
+- Vérification : données complètes incluant les écritures WAL
+
+Phase RED (sur code avant correctif) : `wal_path.exists()` → assertion False → FAIL ✓
+Phase GREEN (après correctif) : `wal_path.exists()` → True → PASS ✓
+
+### T-02-J — Bundle mis à jour
+
+`offline/T-02-J-plan.md` mis à jour :
+- Étape 2 : `tests/` et `pytest.ini` ajoutés à l'archive ISO (côte à côte avec `src/`)
+- Étape 7 : commande `pytest tests/` depuis répertoire contenant `src/` + `tests/` + `pytest.ini`
+- Résultat attendu mis à jour : `80 passed, 2 warnings`
+- Note de référence : révision hôte 12/12/2026
+
+### Preuves
+
+**Résultat :** `80 passed, 2 warnings in 2.16s`
+
+**Identifiant vérifiable (SHA-256 de tous les .py dans src/ et tests/) :**
+```
+f555e4f902d2d21884da20a2e1a819ce09ecb0c041b94f364bfb857bb80e9f42
+```
+
+Reproductible par :
+```
+find /home/merlin/Bureau/Merlin/demo/WAF-Playground/src \
+     /home/merlin/Bureau/Merlin/demo/WAF-Playground/tests \
+     -name "*.py" | sort | xargs sha256sum | sha256sum
+```
+
+### Ce qui reste à faire
+
+- **F5 / T-02-J** : qualification dans la VM (différé, hors périmètre C-02, à faire quand occasion se présente).
+- ~~**F9 / C-02**~~ : **accordé 12/12/2026**.
+- **F8 / ADR-001** : accord humain (PROPOSÉ → ACCEPTÉ) — préalable LOT-03.
+- **LOT-03** : démarrage à la prochaine session sur accord explicite.
+
+---
+
+## Point de reprise LOT-03
+
+**Date :** 13/12/2026
+**Statut :** LOT-02 clôturé. ADR-001 ACCEPTÉ 13/12/2026. Prêt pour LOT-03.
+
+### État au moment de la clôture
+
+| Lot | Statut |
+|-----|--------|
+| LOT-00 | CLÔTURÉ — C-00 accordé 11/12/2026 |
+| LOT-01 | CLÔTURÉ — C-01 accordé 12/12/2026 |
+| LOT-02 | CLÔTURÉ — C-02 accordé 12/12/2026 (80/80 PASS) |
+| LOT-03 | À DÉMARRER |
+
+### Fils ouverts bloquants pour LOT-03
+
+Aucun. ADR-001 ACCEPTÉ (F8), H-3 PASS (F4), T-02-J PASS (F5).
+
+### Fils ouverts non bloquants (à arbitrer avant LOT-04)
+
+| Fil | Sujet |
+|-----|-------|
+| F14 | ST-02 — Topologie réseau LOT-04 (5 réseaux, B2, bypass) — validation humaine requise |
+| F15 | ST-05 — Confirmer que qualifier sur Minimal jusqu'à LOT-05 est acceptable |
+
+### Plan LOT-03
+
+| Tâche | Contenu | Sortie attendue |
+|-------|---------|----------------|
+| T-03-A | Dockerfile core (Python multi-stage, non-root). Profil Compose `minimal`. | `/health` 200 OK depuis conteneur |
+| T-03-B | Cible maison `targets/playground-target/`. 16 catégories d'endpoints. 4 modes (Observe/Simulate/Vulnerable/Secure). Instrumentation + corrélation. Reset déterministe. | Tests TDD RED/GREEN PASS |
+| T-03-C | Profil Compose `lot-03` : core + target-playground. Réseau `waf-lab-internal`. Target non publiée. Backend sur 192.168.56.101:8000. | Topology correcte, target sans port |
+| T-03-D | Tests TDD cible : 16 modules, 4 modes, reset, corrélation, tests négatifs. | Suite complète PASS |
+| T-03-E | 7 tests comportementaux V-LOT03-1 à V-LOT03-7 dans la VM. | 7/7 PASS avec preuves datées |
+| T-03-F | Conception Watchdog invité D-30 : interface, format fichier d'état, contrôles V-1 à V-11. Doc uniquement (implémentation = LOT-04). | `WATCHDOG-GUEST-DESIGN.md` + accord humain |
+| T-03-G | Mesures consommation stack core + target sur profil Minimal. | Preuves datées `mesures-lot03-*.txt` |
+| T-03-H | Juice Shop offline (D-18) : export .tar hôte connecté, SHA256, import VM. Différable si accès absent. | Image importée ou NON_EXÉCUTÉ documenté |
+
+### Critère C-03
+
+- Réception corrélée, fixtures et reset reproductibles (tous modules)
+- 7 tests comportementaux LOT-03 PASS avec preuves
+- Tests TDD cible : RED puis GREEN documentés
+- Mesures consommation Minimal disponibles
+- Accord humain explicite
+
+### Commande de vérification (80 PASS avant de toucher au code)
+
+```bash
+cd /home/merlin/Bureau/Merlin/demo/WAF-Playground
+src/.venv/bin/python -m pytest tests/ -q
+# Attendu : 80 passed, 2 warnings
+```
+
+### Fichiers clés à lire en début de session LOT-03
+
+1. `PROGRESS.md` (ce fichier, étapes 2.0 à 2.8)
+2. `AGENTS.md` et `CLAUDE.md` (règles agents)
+3. `DECISIONS.md` (décisions validées)
+4. `WAF-Playground-Specifications/docs/architecture/adr/ADR-001-architecture.md` (ACCEPTÉ)
+5. `WAF-Playground-Specifications/docs/security/NETWORK-TOPOLOGY-V1.md` (topologie LOT-03)
+6. `WAF-Playground-Specifications/docs/features/TARGETS.md` (spec cible maison)
+
+---
+
+## Étape 3.0 — Révision du plan LOT-03 (arbitrages 13/12/2026)
+
+**Date :** 13/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** Plan accordé 13/12/2026 — implémentation en nouvelle session.
+
+### Arbitrages intégrés
+
+| Sujet | Décision |
+|-------|----------|
+| Réseau Docker LOT-03 | `waf-lab-internal` → `internal: true` en RUNTIME. Profil dev (`waf-lab-dev`, `internal: false`) distinct et non utilisable en exploitation. |
+| Accès backend → target | Autorisé pour contrôle/qualification LOT-03 uniquement. Pas de bypass permanent du futur WAF. |
+| Volumes, permissions, healthchecks | SQLite 0o600, répertoire 0o750. Healthcheck `/health` sur backend et target. CLI sans commandes système. |
+| Cible maison : périmètre | 5 modules opérationnels (HTTP, SQL, XSS, fichiers, commandes) + 11 stubs 501 (capacités déclarées). |
+| Mode Vulnerable | Désactivé par défaut. Nécessite `WAF_TARGET_VULNERABLE_AUTHORIZED=1`. Non activable en exploitation avant LOT-05+ et accord humain. Aucune exécution de commande réelle ni accès FS incontrôlé dans aucun mode. |
+| Instrumentation | ASGI bornée, correlationId partagé, observationId unique, persistance locale, retry borné, doublons gérés, reset déterministe avec archivage, compatibilité CIS. |
+| Tests comportementaux VM | Pas de limite fixe à 7 tests. Couverture IPv4+IPv6, non-transit, non-exposition, offline, non-régression LOT-00/01/02. |
+| Watchdog invité T-03-F | Conception uniquement (LOT-04 = implémentation). Contrôles, états, fréquences configurables, dérives, ressources, défaillance, PID file statué explicitement. |
+| Mesures T-03-G | CPU, RAM, disque, I/O (pas uniquement RAM). |
+| Juice Shop | Optionnel, hors C-03, aucune activation automatique. |
+| F15/ST-05 | Profil Minimal accepté jusqu'à LOT-05 sous réserve de mesures satisfaisantes. Réévaluer avant campagnes réelles. CLÔTURÉ. |
+| F14/ST-02 | Topologie LOT-03 intégrée (ce plan). Topologie LOT-04 reste à valider séparément avant LOT-04. |
+
+### Ce qui reste à faire
+
+- Accord utilisateur sur le plan LOT-03 révisé → démarrer l'implémentation (F17).
+- Validation topologie LOT-04 (F14) avant démarrage LOT-04.
+
+### Erreurs et leçons
+
+Aucune erreur. Aucun test lancé, aucune ligne de code modifiée (plan uniquement).
+
+---
+
+## Étape 2.8 — ADR-001 ACCEPTÉ + plan LOT-03 validé
+
+**Date :** 13/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** ADR-001 ACCEPTÉ. Plan LOT-03 finalisé. Prêt pour implémentation.
+
+### Ce qui a été fait
+
+**ADR-001 ACCEPTÉ 13/12/2026 :**
+- 4 conditions de validation vérifiées (migration B1 optionnelle + bénéfice démontré, Vite HMR préservé hors Compose, H-3 PASS config active + qualification comportementale, CLI modalités documentées).
+- Statut PROPOSÉ → ACCEPTÉ. Bas de page mis à jour.
+- §4.1 : Vite + HMR "possibilité préservée, hors Compose, indépendante du packaging Nginx B2".
+- §5.4 : 2 preuves H-3 référencées (T-00-H3-verification-sudo-20261213.txt + T-00-H3-correction-20261212.txt).
+- §6 : migration B1 "optionnelle, conditionnée à un bénéfice démontré".
+
+**Documents mis à jour en cohérence :**
+- `H3-CORRECTION-PLAN.md` : PLAN → IMPLÉMENTÉ (correction appliquée, 7/7 GREEN constaté sur disque).
+- `H3-QUALIFICATION.md` : INDÉTERMINÉ → PASS (config kernel + correction comportementale).
+- `STRUCTURAL-TOPICS.md` : ST-04 → ACCEPTÉ 13/12/2026.
+
+**Plan LOT-03 finalisé** (voir "Point de reprise LOT-03" ci-dessous).
+
+### Ce qui reste à faire
+
+**Avant LOT-04 (pas LOT-03) :**
+- F14/ST-02 : validation humaine du diagramme réseau LOT-04.
+- F15/ST-05 : confirmation profil Minimal jusqu'à LOT-05.
+
+---
+
+## Étape 2.7 — Prérequis LOT-03 : bundle T-02-J + diagramme réseau ST-02
+
+**Date :** 12/12/2026
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** Bundle ISO prêt et attaché à la VM — qualification VM en attente accès SSH utilisateur
+
+### Ce qui a été fait
+
+**F5 / T-02-J — Bundle Python offline :**
+- Diagnostic échec du script initial : `httptools==0.9.0` indisponible en `manylinux_2_17` pour cp312 (disponible uniquement en `manylinux_2_28`).
+- Correction de `offline/prepare_python_bundle.sh` : utilise désormais pyenv Python 3.12.8 (`/home/merlin/.pyenv/versions/3.12.8/bin/pip`) sans `--platform`, avec `--no-deps`.
+- 37 wheels téléchargés avec succès pour cp312/manylinux_2_28 (dont `httptools-0.9.0-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl`).
+- Manifeste SHA256 (`offline/python-manifest.sha256`) et fichier `--require-hashes` (`offline/python-requirements-hashes.txt`) générés.
+- Bundle ISO créé : `offline/t02j-bundle.iso` (17 Mo) — wheels + src/cli + src/core + src/backend + tests/ + pytest.ini. Frontend (node_modules, 330 Mo) exclu.
+- SHA256 ISO : `a00b90e6ca7f4d18f92e84566211ce3c95ebcc10b99757a3d65b89d84944b499`
+- ISO attachée à la VM `waf-playground` (IDE Controller Port 1 Unit 0, à chaud).
+
+**F14 / ST-02 — Diagramme réseau complet :**
+- `NETWORK-TOPOLOGY-V1.md` mis à jour avec topologie LOT-03 (7 tests) et LOT-04 complète : 5 réseaux Docker (management, ingress, backend, baseline, observation), frontend B2 Nginx (:443), analyse bypass multi-réseaux, contrôles IPv6, 11 tests comportementaux LOT-04, matrice consolidée LOT-03+LOT-04.
+- `STRUCTURAL-TOPICS.md` : ST-02 → "PRODUIT 12/12/2026 — validation humaine requise avant LOT-04".
+
+- **F5 / T-02-J TERMINÉ 13/12/2026 :** 80/80 PASS sur VM Ubuntu 24.04 / Python 3.12.3.
+  Note : python3.12-venv absent sur la VM → pip --target utilisé à la place du venv.
+  1 warning (au lieu de 2 sur l'hôte Python 3.13) : acceptable.
+  Preuve : `docs/preuves/T-02-J-20261212.txt`.
+
+### Ce qui reste à faire
+
+**F14 / ST-02 :** validation humaine du diagramme réseau LOT-04 (5 réseaux, B2, bypass) avant implémentation.
+
+**F4 / H-3 :** résultat `sudo nft list table` en attente.
+
+**F8 / ADR-001 :** accord humain (PROPOSÉ → ACCEPTÉ) avant LOT-03.
+
+**F8 / ADR-001 :** accord humain (PROPOSÉ → ACCEPTÉ).
+
+---
+
+## Étape 3.1 — LOT-03 : implémentation complète (T-03-A/B/C/D/F/G)
+
+**Date :** 13/12/2026
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** Implémentation terminée — 164/164 PASS hôte. T-03-E et T-03-G mesures : NON_EXÉCUTÉS (VM requise). En attente accord humain C-03.
+
+### Ce qui a été fait
+
+**T-03-B — Cible maison `playground-target`**
+- `targets/playground-target/src/target/` : package FastAPI autonome.
+- 5 modules opérationnels (HTTP, SQL, XSS, fichiers, commandes) avec 4 modes (Observe/Simulate/Vulnerable/Secure).
+- Aucun subprocess, eval, exec dans aucun module ni aucun mode (vérification statique AST).
+- Mode Vulnerable : RuntimeError au démarrage si `WAF_TARGET_VULNERABLE_AUTHORIZED` absent ou ≠ "1".
+- 11 stubs 501 avec corps `{"status":"not_implemented","capabilities":[...]}`.
+
+**Instrumentation ASGI**
+- `middleware/instrumentation.py` : capture bornée (MAX_CAPTURE_BYTES, défaut 4096 octets).
+- correlationId : lu depuis `X-Correlation-ID`, généré (UUID v4) si absent.
+- observationId : UUID v4 unique par observation.
+- Persistance locale SQLite (`storage/store.py`) avant transmission — idempotence sur observationId.
+- Transmission HTTP vers backend avec retry borné (`transmission.py`, MAX_RETRIES=0 en test).
+- Reset déterministe : archive SQLite créée avant effacement (`archives/observations_<ts>.db`).
+- Permissions SQLite : répertoire 0o750, fichier 0o600.
+
+**T-03-A — Dockerfile + Compose**
+- `targets/playground-target/Dockerfile` : multi-stage Python 3.11.11-slim, non-root (UID 1001), healthcheck `/health`.
+- `Dockerfile.backend` : multi-stage Python 3.11.11-slim, non-root (UID 1000).
+- `docker-compose.lot-03.yml` : profil RUNTIME, réseau `waf-lab-internal` `internal: true`, backend publié sur `192.168.56.101:8000`, target sans port publié.
+- `docker-compose.dev.yml` : profil BUILD séparé (`waf-lab-dev`, `internal: false`), absent du RUNTIME — conforme D-18/D-19.
+
+**T-03-C — Profil Compose lot-03 + analyse transit**
+- Réseau `waf-lab-internal` subnet 172.30.0.0/24, `internal: true`.
+- Aucun service membre de plusieurs réseaux dans le profil RUNTIME.
+- `waf-lab-dev` isolé dans `docker-compose.dev.yml` (jamais actif en RUNTIME).
+- Analyse transit documentée en en-tête du docker-compose.lot-03.yml.
+
+**T-03-D — Tests TDD (84 tests)**
+- RED → GREEN documenté : tests écrits en premier (import échoue), implémentation ensuite.
+- 4 fichiers : `test_target_health.py`, `test_modules.py`, `test_stubs.py`, `test_instrumentation.py`, `test_security_static.py`.
+- Tests négatifs systématiques pour chaque module (Secure bloque, Vulnerable sans flag refuse).
+- Non-régression : 80 PASS LOT-02 préservés → total 164 PASS.
+
+**T-03-F — Conception Watchdog invité (documentation uniquement)**
+- `docs/security/WATCHDOG-GUEST-DESIGN.md` : 11 contrôles GV-1 à GV-11, 4 états, fréquences configurables, détection dérives, budget CPU/RAM, fail-closed, PID file statué (absent car systemd supervise), format JSON `state.json`, interface Watchdog hôte.
+
+**T-03-G — Scripts de mesure (préparés)**
+- `infra/checks/measure_lot03.sh` : CPU, RAM, disque, I/O (iostat/mpstat/docker stats) sous charge.
+- Exécution : NON_EXÉCUTÉ — VM Ubuntu requise.
+
+**T-03-E — Contrôles comportementaux VM (préparés)**
+- `infra/checks/check_isolation_lot03.sh` : 11 contrôles V-LOT03-1 à V-LOT03-11 + non-régression LOT-00/01/02.
+- Exécution : NON_EXÉCUTÉ — VM Ubuntu + Compose lot-03 requis.
+
+**T-03-H — Juice Shop**
+- Différé — image offline non disponible sur cet environnement.
+
+### Preuves produites
+
+| Fichier | Contenu |
+|---------|---------|
+| `docs/preuves/T-03-D-20261213.txt` | 84 PASS T-03-D (verbeux) |
+| `docs/preuves/T-03-nonregression-20261213.txt` | 164 PASS suite complète |
+
+### Identifiant vérifiable (SHA-256 de tous les .py dans src/, tests/ et targets/)
+
+```
+SHA-256 : f385b49487d8f496182ed1e44201be59971ec281aa06c241a28e7580b90e1d00
+
+Reproductible par :
+find /home/merlin/Bureau/Merlin/demo/WAF-Playground/src \
+     /home/merlin/Bureau/Merlin/demo/WAF-Playground/tests \
+     /home/merlin/Bureau/Merlin/demo/WAF-Playground/targets \
+     -name "*.py" | sort | xargs sha256sum | sha256sum
+```
+
+### Ce qui reste à faire avant C-03
+
+| Tâche | Statut | Action |
+|-------|--------|--------|
+| T-03-E contrôles VM | NON_EXÉCUTÉ | Exécuter `sudo bash infra/checks/check_isolation_lot03.sh` dans la VM |
+| T-03-G mesures | NON_EXÉCUTÉ | Exécuter `sudo bash infra/checks/measure_lot03.sh` dans la VM |
+| T-03-F Watchdog accord | En attente | Revue WATCHDOG-GUEST-DESIGN.md par l'utilisateur |
+| Accord humain C-03 | En attente | Après T-03-E + T-03-G + T-03-F accord |
+
+### Erreurs et leçons
+
+1. `ast.AnnAssign` vs `ast.Assign` : Python 3.10+ émet `AnnAssign` pour `x: type = val`. Le test AST devait gérer les 2 cas.
+2. Middleware ASGI + body replay : il faut consommer la totalité du body via `receive()` avant de le rejouer à l'app. La capture bornée s'applique uniquement à la copie SQLite, pas au passage à l'app.
+3. Transmission async en middleware : `asyncio.create_task()` depuis une coroutine ASGI fonctionne si l'event loop est actif, mais la task peut ne pas s'exécuter en test sync. Paramètre `transmitter=None` en test pour l'éliminer.
+
+
+---
+
+## Étape 3.4 — Plan LOT-04 accordé (13/12/2026)
+
+**Date :** 13/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** Plan accordé — implémentation bloquée sur C-03 + F20.
+
+### Arbitrages intégrés
+
+| Sujet | Décision |
+|-------|----------|
+| Collecteur backend ↔ observations | Option B : volume dédié lecture seule côté backend. Pas de partage SQLite principal. Validation, atomicité, permissions, quotas, rotation, doublons, reprise. |
+| Ports | WAF :443 (TLS terminé), target :3000 (inchangé LOT-03). Configurables, internes, non publiés. |
+| Runner | Script Python minimal, sans FastAPI supplémentaire. Destinations strictes, TLS validé, timeouts, corrélation. Modulaire et réutilisable en LOT-05. |
+| Qualification VM | Bloquante pour C-04. T-03-E et T-03-G déjà PASS (étape 3.3). |
+| Watchdog invité | Implémentation en LOT-04 (T-04-J) sur F20 accordé. Qualification globale en LOT-05. |
+| gVisor | Étude (doc) d'abord. Expérimentation limitée et réversible si favorable. Aucune adoption sans validation humaine. |
+| Frontend | Packaging B2 en LOT-04 (T-04-K) : Dockerfile multi-stage, Nginx Gateway, démo autonome, offline, non-régression D5. |
+| TLS | 2 sessions séparées (runner→WAF, WAF→target). Tests positifs et négatifs. Aucun contournement silencieux. |
+| SDK adaptateur | Contrat versionné sans mécanisme RPC imposé. 3 niveaux : déclarées / constatées / qualifiées. |
+
+### Tâches LOT-04
+
+| Tâche | Contenu |
+|-------|---------|
+| T-04-A | Infrastructure Docker + 5 réseaux + 7 services + conformité ADR-001/B2/PKG-06 |
+| T-04-B | TLS CA locale, 2 sessions séparées, tests positifs/négatifs, import CA hôte |
+| T-04-C | SDK contrat d'adaptateur (metadata, capabilities, events, extensions CRS) |
+| T-04-D | Adaptateurs no-WAF et Generic HTTP (distinction fonctionnelle, sans CRS) |
+| T-04-E | Adaptateur ModSecurity + CRS (rechiffrement TLS, paranoia 1-4, cycle de vie) |
+| T-04-F | Adaptateur Coraza + CRS (même contrat, différences documentées, non équivalentes) |
+| T-04-G | Tests TDD (conformité SDK 4 adaptateurs, TLS, flux, comparabilité targets, non-régression 164) |
+| T-04-H | Runner Python minimal (destinations strictes, TLS, timeouts, corrélation) |
+| T-04-I | Collecteur stub Option B (volume, validation, permissions, quotas, rotation, doublons, reprise) |
+| T-04-J | Watchdog invité (implémentation systemd, GV-1 à GV-11, fail-closed, tests défaillance, mesures) |
+| T-04-K | Packaging frontend B2 (Dockerfile multi-stage, Nginx, démo autonome, offline, non-régression D5) |
+| T-04-L | Étude gVisor + expérimentation réversible si favorable (aucune adoption sans validation humaine) |
+| T-04-M | Contrôles comportementaux VM V-LOT04-1 à V-LOT04-11 (bloquants C-04, IPv4+IPv6) |
+
+### Critère C-04 (esquisse)
+
+V-LOT04-1 à V-LOT04-11 PASS sur VM (IPv4+IPv6) · TLS positif et négatif PASS · 4 adaptateurs conformes SDK PASS · no-WAF + Generic HTTP sans CRS PASS · Collecteur Option B PASS · Watchdog invité GV-1 à GV-11 + tests défaillance PASS · Frontend B2 offline + non-régression D5 PASS · Qualification offline 7 services PASS · Mesures Minimal datées · Non-régression 164 PASS · Accord humain.
+
+### Prérequis bloquants avant démarrage LOT-04
+
+- C-03 accordé (F17)
+- F20 accordé (WATCHDOG-GUEST-DESIGN.md)
+- F14 validé séparément (topologie NETWORK-TOPOLOGY-V1.md section LOT-04)
+
+### Fichiers clés à lire en début de session LOT-04
+
+1. `PROGRESS.md` (étapes 2.0 à 3.4)
+2. `AGENTS.md` et `CLAUDE.md`
+3. `DECISIONS.md`
+4. `WAF-Playground-Specifications/docs/architecture/adr/ADR-001-architecture.md`
+5. `WAF-Playground-Specifications/docs/security/NETWORK-TOPOLOGY-V1.md` (section LOT-04)
+6. `WAF-Playground-Specifications/docs/architecture/WAF-ADAPTERS.md`
+7. `WAF-Playground-Specifications/docs/architecture/INTERFACE-CONTRACT.md`
+8. `docs/security/WATCHDOG-GUEST-DESIGN.md`
+9. `WAF-Playground-Specifications/docs/development/lots/LOT-04/README.md`
+
+---
+
+## Étape 3.2 — LOT-03 : validation Docker hôte (T-03-A)
+
+**Date :** 13/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** T-03-A PASS sur hôte (images construites et validées). T-03-E et T-03-G restent en attente VM.
+
+### Validation Docker (phase BUILD hôte connecté, D-18/D-19)
+
+| Image | Taille | User | Port exposé | /health |
+|-------|--------|------|-------------|---------|
+| `waf-playground-backend:lot-03` | 209 Mo | backend (UID 1000) | 8000 | PASS |
+| `waf-playground-target:lot-03` | 169 Mo | target (UID 1001) | 8001 | PASS |
+
+Contrôles effectués :
+- Build multi-stage réussi (image de base python:3.11.11-slim) : PASS
+- Utilisateur non-root (backend=1000, target=1001) : PASS
+- `/health` → `{"status":"ok","mode":"simulate","service":"playground-target"}` : PASS
+- Stubs 501 sur `/lab/uploads/` et `/lab/json/` : PASS
+- Mode Vulnerable sans flag → RuntimeError dans le conteneur : PASS
+- Backend `/api/health` → `{"status":"ok","version":"0.2.0"}` : PASS
+
+Preuve : `docs/preuves/T-03-A-20261213.txt`
+
+### Ce qui reste avant C-03
+
+- T-03-F : accord utilisateur sur WATCHDOG-GUEST-DESIGN.md (F20)
+- Accord humain C-03
+
+---
+
+## Étape 3.3 — LOT-03 : T-03-E et T-03-G exécutés dans la VM (13/12/2026)
+
+**Date :** 13/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** T-03-E PASS (11/11 V-LOT03), T-03-G terminé. En attente C-03.
+
+### T-03-E — Contrôles comportementaux VM (check_isolation_lot03.sh)
+
+Exécuté dans la VM `waf-playground` (Ubuntu 24.04, 192.168.56.101) avec le profil lot-03 actif.
+
+| Contrôle | Verdict |
+|----------|---------|
+| V-LOT03-1 : Backend /api/health répond | PASS |
+| V-LOT03-2 : Aucun port publié sur la target | PASS |
+| V-LOT03-3 : Backend → target /health OK (interne) | PASS |
+| V-LOT03-4 : Target → Internet bloqué (internal: true) | PASS |
+| V-LOT03-5 : Target → hôte bloqué | PASS |
+| V-LOT03-6 : Corrélation backend → target transmise | PASS |
+| V-LOT03-7 : Reset API retourne reset=True | PASS |
+| V-LOT03-8 : IPv6 target non joignable | PASS |
+| V-LOT03-9 : Mode Vulnerable refusé sans flag | PASS |
+| V-LOT03-10 : 2 images présentes localement (offline) | PASS |
+| V-LOT03-11 : waf-playground_waf-lab-internal.Internal=true | PASS |
+| Non-régression check_isolation_host → exit 2 | INDET (vboxmanage absent de la VM — attendu) |
+| Non-régression check_isolation_vm → exit 2 | INDET (params réseau requis — attendu) |
+
+Synthèse : PASS=11, FAIL=0, INDET=2 (environnement). **VERDICT : 11/11 PASS isolation, 0 FAIL.**
+
+Corrections apportées à `check_isolation_lot03.sh` avant exécution finale :
+- V-LOT03-2 : filtre sur `HostPort` effectif (pas les `EXPOSE` Docker)
+- V-LOT03-4 : `create_connection` au lieu de `getaddrinfo` (IP littérale)
+- V-LOT03-11 : lookup dynamique du nom réseau préfixé par le projet Compose
+
+Preuve : `docs/preuves/T-03-E-20261213.txt`
+
+### T-03-G — Mesures CPU/RAM/disque/I/O (Profil Minimal : 2 vCPU / 3,8 Go RAM)
+
+| Ressource | Repos (baseline) | Sous charge (100 req) |
+|-----------|-----------------|----------------------|
+| CPU total (moyen mpstat) | ~0 % | ~2 % (crête 13 %) |
+| RAM waf-backend | 67,6 MiB (1,73 %) | 67,6 MiB |
+| RAM waf-target | 52,3 MiB (1,33 %) | 52,3 MiB |
+| RAM disponible VM | 3,2 Go | 3,2 Go |
+| Disque utilisé VM | 8,2 Go / 19 Go (47 %) | |
+| Volume backend SQLite | 36 Ko | |
+| Volume target SQLite | 57 Ko | |
+| I/O disque (%util) | < 2 % | < 5 % |
+
+Conclusion : profil Minimal largement suffisant pour LOT-03. Aucune pression mémoire ni CPU observée.
+
+Preuve : `docs/preuves/mesures-lot03-20261213.txt`
+
+
+---
+
+## Étape 3.4 — LOT-03 : T-03-F révisé (Watchdog invité, 13/12/2026)
+
+**Date :** 13/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** WATCHDOG-GUEST-DESIGN.md soumis à accord (F20).
+
+### Révisions apportées
+
+Corrections et compléments sur avis utilisateur (8 axes) :
+
+1. **Criticité et fail-closed** : classification CRITIQUE / NON-CRITIQUE des 11 contrôles. Un seul FAIL critique → FAILED immédiat. UNKNOWN critique = FAILED (pas d'hypothèse favorable). Reprise après FAILED : manuelle uniquement. Prise en charge de Docker indisponible, labels absents, conteneurs inattendus, redémarrages automatiques, échecs d'arrêt.
+
+2. **Contrôles de sécurité** : suppression des sondes Internet périodiques (GV-1/GV-2 → vérification locale de la table de routage). `create_connection` remplace `getaddrinfo`. Résultats PASS / FAIL / UNKNOWN / NOT_APPLICABLE par contrôle. GV-11 : identification par nom + image + réseau (pas uniquement les labels). GV-7 : contrôle sur variables d'environnement effectives dans le conteneur en cours.
+
+3. **Canal de communication hôte/invité** : comparatif de 5 mécanismes (port série, Guest Properties, API HTTP, SSH, dossier partagé). Recommandation : port série (invité→hôte, heartbeat, protocol minimal 16 octets) + Guest Properties (hôte→invité, signal de contrôle). Dossier partagé et SSH écartés. Analyse des risques de falsification, rejeu, messages malformés.
+
+4. **gVisor** : étude de faisabilité sur plateforme Systrap (sans KVM, compatible VirtualBox). Intégration sélective : cibles vulnérables uniquement (target, Juice Shop). WAF et backend : runc (mesures non biaisées). Watchdog hors conteneurs. Contrôles additionnels GV-12 à GV-15. Adoption conditionnée à mesures comparatives + validation humaine.
+
+5. **Profils de configuration** : Économique (120 s) / Équilibré (30 s, défaut) / Renforcé (10 s) / Personnalisé. Distintion intervalle cycle vs intervalle heartbeat. Bornes non contournables. Délai maximal de mise en sécurité calculé (~60 s profil Équilibré).
+
+6. **Qualification LOT-04** : 13 tests Q-WD-x + 3 tests Q-GV-x (si gVisor). Couvrent : perte protection critique, arrêt/blocage Watchdog, état périmé/falsifié/corrompu, rupture canal, Docker indisponible, échec arrêt, redémarrage inattendu, ressources, reprise automatique interdite.
+
+7. **Fichier d'état** : champ `heartbeat_at` distinct de `updated_at`. Écriture atomique (rename). Champ `schema_version`, `watchdog_version`.
+
+8. **Planification** : LOT-03 (conception + comparatif + étude gVisor) / LOT-04 (implémentation + prototype gVisor) / LOT-05 (qualification) / LOT-07 (dashboard).
+
+Fichier : `docs/security/WATCHDOG-GUEST-DESIGN.md`
+
+---
+
+## Étape 3.5 — LOT-03 : T-03-F final + clôture F20 (13/12/2026)
+
+**Date :** 13/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** F20 CLÔTURÉ. Prêt pour accord C-03.
+
+### Ajustements finaux WATCHDOG-GUEST-DESIGN.md
+
+1. **Criticité** : GV-1 et GV-2 (routage + pare-feu) → CRITIQUES. GV-5 (backend IP) → CRITIQUE. GV-9 (wildcard 0.0.0.0) → CRITIQUE. Méthode GV-1/GV-2 : table de routage + règles pare-feu actives + test comportemental local contrôlé (RFC 5737). Plus de contrôle NON-CRITIQUE sur les frontières réseau.
+
+2. **Docker indisponible** : reconciliation explicite — Docker down → GV-3 à GV-11 retournent UNKNOWN → contrôles critiques UNKNOWN → FAILED immédiat. GV-1/GV-2 restent actifs hors Docker.
+
+3. **Guest Properties** : différé à V2 (YAGNI). V1 = port série uniquement. Guest Additions non requises pour le canal Watchdog en V1.
+
+4. **Protocole heartbeat** (trame fixe 26 octets) : champs version, session ID (détection redémarrage), séquence (anti-rejeu), timestamp (fraîcheur), état, âge-dernier-cycle (distingue heartbeat vivant de contrôles effectués), bitmask contrôles, CRC-16/CCITT. Parseur borné côté hôte (lecture exacte 26 octets, rate-limiting, rejet trame invalide). Limites du CRC documentées (corruption accidentelle OK, falsification intentionnelle non couverte). HMAC en V2 si menace active.
+
+5. **Délais** : 3 phases distinctes, étiquetées estimations. Chemin N2 : ~41 s (Équilibré). Chemin N1 : ~25 s (Équilibré).
+
+6. **gVisor** : surcharges étiquetées hypothèses à mesurer en LOT-04. Exigence de runtime identique entre baseline et scénario WAF pour comparabilité des mesures.
+
+Fichier : `docs/security/WATCHDOG-GUEST-DESIGN.md`

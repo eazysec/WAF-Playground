@@ -1,6 +1,10 @@
-# Préparation des ressources hors ligne (T-00-J)
+# Préparation des ressources hors ligne (T-00-J) — Phase BUILD
+
+Ce dossier couvre la **phase BUILD** du cycle de vie de la VM (D-19) : toutes les ressources nécessaires à l'installation sont préparées sur l'hôte connecté, avant tout déploiement dans la VM labo.
 
 La VM labo ne se connecte jamais à Internet (D-18, SEC-004). Toutes les ressources sont préparées depuis un **environnement connecté distinct**, transférées via une image ISO montée en lecture seule dans VirtualBox, puis vérifiées par SHA256 à l'arrivée.
+
+> **Cycle de vie (D-19) :** BUILD (ce dossier) → HARDEN (installation offline + durcissement réseau) → DEPLOY (setup.sh ou guide manuel) → RUNTIME (exploitation isolée).
 
 ## Ressources à préparer
 

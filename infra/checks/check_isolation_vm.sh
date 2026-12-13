@@ -233,36 +233,37 @@ if require_tool docker; then
 fi
 
 # --- V-10 : Forwarding conteneur → host-only bloqué (iptables FORWARD) ---
+# iptables requiert root. On tente sudo -n (non-interactif) ; si indisponible → INDÉTERMINÉ.
 if require_tool iptables; then
-    # Vérifier la politique par défaut de FORWARD ou une règle DROP en fin de chaîne
-    FWD_POLICY=$(iptables -L FORWARD --line-numbers -n 2>/dev/null | grep "^Chain FORWARD" | grep -oE "policy [A-Z]+" || true)
+    IPT="sudo -n iptables"
+    FWD_POLICY=$($IPT -L FORWARD --line-numbers -n 2>/dev/null | grep "^Chain FORWARD" | grep -oE "policy [A-Z]+" || true)
     if echo "$FWD_POLICY" | grep -qi "DROP"; then
         log_pass "V-10 | Politique FORWARD = DROP (iptables)"
     else
-        # Vérifier une règle DROP explicite en fin de chaîne FORWARD
-        LAST_RULE=$(iptables -L FORWARD -n 2>/dev/null | tail -1)
+        LAST_RULE=$($IPT -L FORWARD -n 2>/dev/null | tail -1)
         if echo "$LAST_RULE" | grep -qi "DROP"; then
             log_pass "V-10 | Règle DROP en fin de chaîne FORWARD (iptables)"
         else
             log_indeterminate "V-10 | Politique FORWARD non DROP et pas de règle DROP finale — analyser manuellement"
             echo "         Extrait iptables FORWARD:" >&2
-            iptables -L FORWARD -n 2>/dev/null | head -20 >&2
+            $IPT -L FORWARD -n 2>/dev/null | head -20 >&2
         fi
     fi
 fi
 
 # --- V-11 : ip6tables FORWARD DROP ---
 if command -v ip6tables >/dev/null 2>&1; then
-    FWD6_POLICY=$(ip6tables -L FORWARD --line-numbers -n 2>/dev/null | grep "^Chain FORWARD" | grep -oE "policy [A-Z]+" || true)
+    IPT6="sudo -n ip6tables"
+    FWD6_POLICY=$($IPT6 -L FORWARD --line-numbers -n 2>/dev/null | grep "^Chain FORWARD" | grep -oE "policy [A-Z]+" || true)
     if echo "$FWD6_POLICY" | grep -qi "DROP"; then
         log_pass "V-11 | ip6tables FORWARD politique = DROP"
     else
-        LAST6=$(ip6tables -L FORWARD -n 2>/dev/null | tail -1)
+        LAST6=$($IPT6 -L FORWARD -n 2>/dev/null | tail -1)
         if echo "$LAST6" | grep -qi "DROP"; then
             log_pass "V-11 | Règle DROP en fin de chaîne FORWARD ip6tables"
         else
             log_indeterminate "V-11 | ip6tables FORWARD non DROP — analyser manuellement"
-            ip6tables -L FORWARD -n 2>/dev/null | head -20 >&2
+            $IPT6 -L FORWARD -n 2>/dev/null | head -20 >&2
         fi
     fi
 else

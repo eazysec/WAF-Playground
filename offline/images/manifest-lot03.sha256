@@ -1,0 +1,10 @@
+# Manifeste SHA-256 — Images Docker LOT-03
+# Produit sur hôte connecté le 13/12/2026 (phase BUILD, D-18/D-19)
+# Vérification dans la VM : sha256sum -c manifest-lot03.sha256
+
+9c586d5f5c29c3b577f859c46db27ba11af20aaa62d362ea676a2a66f739e529  waf-playground-backend-lot03.tar.gz
+40acfcdddfa45131cfda7f5cc8fb0fb0946527e961fecb0bca5f0bf22ca5bea6  waf-playground-target-lot03.tar.gz
+
+# Import dans la VM :
+#   docker load < waf-playground-backend-lot03.tar.gz
+#   docker load < waf-playground-target-lot03.tar.gz

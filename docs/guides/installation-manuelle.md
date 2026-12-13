@@ -12,6 +12,7 @@
 
 ## Table des matières
 
+0. [Cycle de vie de la VM](#0-cycle-de-vie-de-la-vm)
 1. [Prérequis matériels](#1-prérequis-matériels)
 2. [Prérequis logiciels](#2-prérequis-logiciels)
 3. [Création de la VM pas-à-pas](#3-création-de-la-vm-pas-à-pas)
@@ -23,6 +24,21 @@
 9. [Arrêt propre](#9-arrêt-propre)
 10. [Désinstallation](#10-désinstallation)
 11. [Diagnostic des problèmes courants](#11-diagnostic-des-problèmes-courants)
+
+---
+
+## 0. Cycle de vie de la VM
+
+La VM WAF Playground suit 4 phases distinctes. Ce guide couvre les phases BUILD, HARDEN et DEPLOY. La phase RUNTIME est décrite dans le README principal du projet.
+
+| Phase | Où | Ce que vous faites |
+|---|---|---|
+| **BUILD** | Hôte connecté à Internet | Télécharger l'ISO Ubuntu, les paquets Docker, les images, constituer le bundle offline avec vérification SHA256. Sections 6 de ce guide. |
+| **HARDEN** | VM vierge, sans réseau externe | Installer l'OS et Docker depuis le bundle, appliquer le durcissement réseau (iptables DROP). Sections 3-5 puis 6-7. |
+| **DEPLOY** | Hôte, scripts ou étapes manuelles | Configurer VirtualBox, monter le bundle, lancer les contrôles d'isolation jusqu'à code 0. Sections 1-7. |
+| **RUNTIME** | VM isolée, host-only uniquement | Lancer le WAF Playground, watchdog actif. `infra/scripts/debian/start.sh`. |
+
+**Règle critique :** `check_isolation_vm.sh` doit retourner code 0 avant tout usage en RUNTIME. Un code 1 ou 2 bloque le démarrage (fail-closed).
 
 ---
 

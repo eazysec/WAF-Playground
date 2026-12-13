@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# setup.sh — WAF Playground, hôte Debian Linux
+# setup.sh — WAF Playground, hôte Debian Linux — Phase DEPLOY (D-19)
 # Crée et configure la VM VirtualBox avec isolation stricte.
+# Prérequis : bundle offline préparé (phase BUILD — voir offline/README.md).
 # Usage : setup.sh [--vm <nom>] [--profile <minimal|recommande|confort>] [--dry-run]
 # Codes de retour : 0 = succès, 1 = échec + message, 2 = environnement incompatible
 set -euo pipefail

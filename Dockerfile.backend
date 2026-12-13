@@ -1,0 +1,59 @@
+# Dockerfile.backend — Backend FastAPI WAF Playground — LOT-03
+# Multi-stage, non-root, dépendances épinglées, image de base fixée.
+# Conformité PKG-01 à PKG-05.
+
+# ── Stage 1 : build ───────────────────────────────────────────────────────────
+FROM python:3.11.11-slim AS builder
+
+WORKDIR /build
+
+COPY pyproject.toml requirements.lock ./
+
+# Installe dans /deps (pas de venv pour simplifier le COPY)
+RUN pip install --no-cache-dir --target=/deps \
+    fastapi==0.115.6 \
+    uvicorn[standard]==0.32.1 \
+    sqlalchemy==2.0.36 \
+    alembic==1.14.0 \
+    pydantic==2.10.3 \
+    pydantic-settings==2.7.0 \
+    "typer==0.15.1" \
+    "click==8.1.8" \
+    httpx==0.28.1
+
+# ── Stage 2 : exploitation ────────────────────────────────────────────────────
+FROM python:3.11.11-slim
+
+RUN groupadd --gid 1000 backend && \
+    useradd --uid 1000 --gid 1000 --no-create-home --shell /sbin/nologin backend
+
+RUN mkdir -p /data/backend && \
+    chown -R backend:backend /data && \
+    chmod 750 /data/backend
+
+WORKDIR /app
+
+COPY --from=builder /deps /app/deps
+
+# Code source backend
+COPY backend/ /app/backend/
+COPY core/ /app/core/
+COPY cli/ /app/cli/
+COPY __init__.py /app/__init__.py
+COPY alembic.ini /app/alembic.ini
+
+ENV PYTHONPATH=/app:/app/deps
+ENV WAF_ENV=production
+ENV WAF_DATABASE_URL=sqlite:////data/backend/waf_playground.db
+
+USER backend
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=10s --timeout=5s --start-period=15s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"
+
+CMD ["python", "-m", "uvicorn", "backend.main:app", \
+     "--host", "0.0.0.0", \
+     "--port", "8000", \
+     "--log-level", "info"]
