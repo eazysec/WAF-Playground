@@ -34,6 +34,7 @@ def assert_vulnerable_authorized() -> None:
 
 
 MAX_CAPTURE_BYTES: int = int(os.environ.get("WAF_TARGET_MAX_CAPTURE_BYTES", "4096"))
+MAX_READ_BYTES: int = int(os.environ.get("WAF_TARGET_MAX_READ_BYTES", str(1024 * 1024)))
 DATA_DIR: str = os.environ.get("WAF_TARGET_DATA_DIR", "/data/target")
 BACKEND_URL: str = os.environ.get("WAF_BACKEND_URL", "http://backend:8000")
 TRANSMISSION_MAX_RETRIES: int = int(os.environ.get("WAF_TARGET_MAX_RETRIES", "3"))

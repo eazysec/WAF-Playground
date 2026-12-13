@@ -10,7 +10,7 @@ from typing import Callable
 
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from target.config import MAX_CAPTURE_BYTES
+from target.config import MAX_CAPTURE_BYTES, MAX_READ_BYTES
 
 
 class InstrumentationMiddleware:
@@ -38,14 +38,20 @@ class InstrumentationMiddleware:
 
         observation_id = str(uuid.uuid4())
 
-        # --- Lecture du corps (consommation complète pour replay) ---
+        # --- Lecture du corps bornée (replay + capture) ---
+        # On accumule jusqu'à MAX_READ_BYTES ; au-delà on draine sans stocker.
+        # Le replay envoie ce qui a été lu (éventuellement tronqué) avec more_body=False.
         full_body_chunks: list[bytes] = []
+        read_bytes = 0
         more_body = True
         while more_body:
             message = await receive()
             chunk = message.get("body", b"")
-            full_body_chunks.append(chunk)
             more_body = message.get("more_body", False)
+            if read_bytes < MAX_READ_BYTES:
+                full_body_chunks.append(chunk)
+                read_bytes += len(chunk)
+            # Chunks au-delà de MAX_READ_BYTES sont drainés sans être stockés.
 
         full_body = b"".join(full_body_chunks)
         captured_body = full_body[:MAX_CAPTURE_BYTES]

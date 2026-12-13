@@ -117,7 +117,7 @@ def reset_observations() -> str:
     archive_dir = db.parent / "archives"
     archive_dir.mkdir(parents=True, exist_ok=True)
     ts = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
-    archive_path = archive_dir / f"observations_{ts}_{uuid.uuid4().hex[:8]}.db"
+    archive_path = archive_dir / f"observations_{ts}_{uuid.uuid4().hex}.db"
     # Copier d'abord, effacer ensuite (aucune perte si l'effacement échoue)
     shutil.copy2(str(db), str(archive_path))
     conn = sqlite3.connect(str(db))
