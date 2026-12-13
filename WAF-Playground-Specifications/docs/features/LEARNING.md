@@ -68,3 +68,13 @@ qu'il n'a jamais identifiée.
 - Tester la traversal par segments (`/public/../admin/` → WAF-NORM-003)
 - Comparer le comportement de Coraza vs ModSecurity sur les mêmes requêtes
 - Rédiger une règle de remédiation et vérifier qu'elle bloque les 3 variantes
+
+---
+
+## Référence opérationnelle
+
+Le patrimoine pédagogique opérationnel se trouve dans `learning/` à la racine du dépôt : catalogue des ateliers, modèle standard et ateliers rédigés ou en cours de rédaction.
+
+Ce document reste la spécification fonctionnelle du Learning Lab. `learning/` en est la mise en œuvre progressive, indépendante du moteur technique.
+
+LEARN-NORM-01 défini ci-dessus sera migré vers `learning/workshops/W-05-owasp-crs-normalisation.md` lors de la qualification de LOT-05 et de l'atelier correspondant. Les identifiants LEARN-NORM-01 et W-05 coexisteront avec une correspondance explicite pendant la transition.

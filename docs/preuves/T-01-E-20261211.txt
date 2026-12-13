@@ -1,0 +1,28 @@
+T-01-E — Maquettes HTML statiques — 5 écrans prioritaires
+Date : 2026-12-11
+Tâche : T-01-E (LOT-01)
+
+== Fichiers créés ==
+
+docs/design/mockups/dashboard.html      21 Ko
+docs/design/mockups/investigation.html  23 Ko
+docs/design/mockups/benchmark.html      27 Ko
+docs/design/mockups/events.html         32 Ko
+docs/design/mockups/learning.html       32 Ko
+
+== Contraintes vérifiées ==
+
+[OK] Zéro script externe, zéro CDN — tout inline ou style block
+[OK] Thème sombre D-22 : bg #0f1117, surface #1a1f2e, border #2d3748
+[OK] Jamais couleur seule : SeverityBadge = texte + SVG inline
+[OK] UnknownIndicator (❓ + "Inconnu") sur toutes les valeurs null/inconnues
+     → benchmark.html : AWS WAF TP/FP/latence = ❓ Inconnu avec aria-label
+[OK] Données fictives marquées <!-- FICTIF -->
+[OK] Sidebar fixe 240 px, contenu décalé, lien actif accentué
+[OK] Police system-ui (aucun import externe)
+[OK] Lisible en file://
+
+== Validation ==
+
+Statut : non testé en revue humaine — validation T-01-I requise
+Prochaine étape : T-01-G (prototype RequestJourney React Flow)

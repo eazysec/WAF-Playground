@@ -1,0 +1,165 @@
+
+ RUN  v4.1.12 /home/merlin/Bureau/Merlin/demo/WAF-Playground/src/frontend
+
+ ❯ src/test/LegacyInvestigation.test.tsx (2 tests | 2 failed) 624ms
+     × distinguishes unknown detection from permission and avoids backend claims without proof 524ms
+     × includes the threshold rule without attributing another score contribution 96ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/test/LegacyInvestigation.test.tsx > Investigation before the Studio preview > distinguishes unknown detection from permission and avoids backend claims without proof
+TestingLibraryElementError: Unable to find an element with the text: Déclenchement des règles inconnu.. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<div[39m
+      [33mstyle[39m=[32m"display: flex; flex-direction: column; height: 100vh; padding: 14px 16px; gap: 10px; box-sizing: border-box; background: rgb(15, 17, 23);"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33mstyle[39m=[32m"display: flex; align-items: center; gap: 16px; flex-wrap: wrap;"[39m
+      [36m>[39m
+        [36m<h1[39m
+          [33mstyle[39m=[32m"margin: 0px; font-size: 16px; font-weight: 700; color: rgb(226, 232, 240);"[39m
+        [36m>[39m
+          [0mInvestigation[0m
+        [36m</h1>[39m
+        [36m<div[39m
+          [33mstyle[39m=[32m"display: flex; gap: 6px;"[39m
+        [36m>[39m
+          [36m<button[39m
+            [33mstyle[39m=[32m"padding: 5px 12px; border-radius: 5px; font-size: 11px; font-weight: 600; cursor: pointer; border: 1px solid rgb(45, 55, 72); background: rgb(26, 31, 46); color: rgb(139, 152, 169);"[39m
+          [36m>[39m
+            [0mBloqué[0m
+          [36m</button>[39m
+          [36m<button[39m
+            [33mstyle[39m=[32m"padding: 5px 12px; border-radius: 5px; font-size: 11px; font-weight: 600; cursor: pointer; border: 1px solid rgb(45, 55, 72); background: rgb(26, 31, 46); color: rgb(139, 152, 169);"[39m
+          [36m>[39m
+            [0mDétecté[0m
+          [36m</button>[39m
+          [36m<button[39m
+            [33mstyle[39m=[32m"padding: 5px 12px; border-radius: 5px; font-size: 11px; font-weight: 600; cursor: pointer; border: 1px solid rgb(45, 55, 72); background: rgb(26, 31, 46); color: rgb(139, 152, 169);"[39m
+          [36m>[39m
+            [0mAutorisé[0m
+          [36m</button>[39m
+          [36m<button[39m
+            [33mstyle[39m=[32m"padding: 5px 12px; border-radius: 5px; font-size: 11px; font-weight: 600; cursor: pointer; border: 1px solid rgb(107, 114, 128); background: rgba(107, 114, 128, 0.094); color: rgb(107, 114, 128);"[39m
+          [36m>[39m
+            [0mInconnu[0m
+          [36m</button>[39m
+        [36m</div>[39m
+        [36m<a[39m
+          [33mclass[39m=[32m"rounded border border-sky-700 bg-sky-950 px-3 py-1.5 text-sm font-semibold text-sky-200 hover:bg-sky-900"[39m
+          [33mdata-discover[39m=[32m"true"[39m
+          [33mhref[39m=[32m"/investigation/studio"[39m
+        [36m>[39m
+          [0mPrévisualiser le Studio D5[0m
+        [36m</a>[39m
+        [36m<span[39m
+          [33mstyle[39m=[32m"margin-left: auto; font-size: 10px; color: rgb(75, 85, 99);"[39m
+        [36m>[39m
+          [0mPrototype T-01-G · Cliquer sur un nœud du graphe[0m
+        [36m</span>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mstyle[39m=[32m"height: 240px; flex-shrink: 0;"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mstyle[39m=[32m"background: rgb(15, 17, 23); border-radius: 10px; border: 1px solid rgb(45, 55, 72); height: 100%; position: relative;"[39m
+        [36m>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"react-flow"[39m
+            [33mdata-testid[39m=[32m"rf__wrapper"[39m
+            [33mrole[39m=[32m"application"[39m
+            [33mstyle[39m=[32m"background: rgb(15, 17, 23); border-radius: 10px; width: 100%; height: 100%; overflow: hidden; position: relative; z-index: 0;"[39m
+          [36m>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"react-flow__renderer"[39m
+              [33mstyle[39m=[32m"position: absolute; width: 100%; height: 100%; top: 0px; left: 0px;"[39m
+            [36m>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"react-flow__pane draggable"[39m
+                [33mstyle[39m=[32m"position: absolute; width: 100%; height: 100%; top: 0px; left: 0px;"[39m
+              [36m>[39m
+                [36m<div[39m
+                  [33mclass[39m=[32m"react-flow__viewport xyflow__viewport react-flow__container"[39m
+                  [33mstyle[39m=[32m"transform: translate(0px,0px) scale(1);"[39m
+                [36m>[39m
+                  [36m<div[39m
+                    [33mclass[39m=[32m"react-flow__edges"[39m
+                  [36m/>[39m
+                  [36m<div[39m
+                    [33mclass[39m=[32m"react-flow__edgelabel-renderer"[39m
+                  [36m/>[39m
+                  [36m<div[39m
+                    [33mclass[39m=[32m"react-flow__nodes"[39m
+                    [33mstyle[39m=[32m"position: absolute; width: 100%; height: 100%; top: 0px; left: 0px;"[39m
+                  [36m>[39m
+                    [36m<div[39m
+                      [33maria-describedby[39m=[32m"react-flow__node-desc-1"[39m
+                      [33maria-roledescription[39m=[32m"node"[39m
+                      [33mclass[39m=[32m"react-flow__node react-flow__node-journey"[39m
+                      [33mdata-id[39m=[32m"runner"[39m
+                      [33mdata-testid[39m=[32m"rf__node-runner"[39m
+                      [33mrole[39m=[32m"group"[39m
+                      [33mstyle[39m=[32m"z-index: 0; transform: translate(0px,0px); pointer-events: all; visibility: hidden;"[39m
+                      [33mtabindex[39m=[32m"0"[39m
+                    [36m>[39m
+                      [36m<div[39m
+                        [33maria-label[39m=[32m"Runner"[39m
+                        [33maria-pressed[39m=[32m"false"[39m
+                        [33mrole[39m=[32m"button"[39m
+                        [33mstyle[39m=[32m"background: rgb(26, 31, 46); border: 1px solid rgba(148, 163, 184, 0.314); border-radius: 8px; padding: 10px 16px; min-width: 160px; cursor: pointer; user-select: none; opacity: 1; outline: none;"[39m
+                        [33mtabindex[39m=[32m"0"[39m
+                      [36m>[39m
+                        [36m<div[39m
+                          [33mclass[39m=[32m"react-flow__handle react-flow__handle-left nodrag nopan target connectable connectablestart connectableend connectionindicator"[39m
+                          [33mdata-handleid[39m=[32m"left"[39m
+                          [33mdata-handlepos[39m=[32m"left"[39m
+                          [33mdata-id[39m=[32m"1-runner-left-target"[39m
+                          [33mdata-nodeid[39m=[32m"runner"[39m
+                          [33mstyle[39m=[32m"opacity: 0; pointer-events: none;"[39m
+                        [36m/>[39m
+                        [36m<div[39m
+                          [33mclass[39m=[32m"react-flow__handle react-flow__handle-right nodrag nopan source connectable connectablestart connectableend connectionindicator"[39m
+                          [33mdata-handleid[39m=[32m"right"[39m
+                          [33mdata-handlepos[39m=[32m"right"[39m
+                          [33mdata-id[39m=[32m"1-runner-right-source"[39m
+                          [33mdata-nodeid[39m=[32m"runner"[39m
+                          [33mst...
+ ❯ Object.getElementError node_modules/@testing-library/dom/dist/config.js:37:19
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:76:38
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:52:17
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:95:19
+ ❯ src/test/LegacyInvestigation.test.tsx:10:19
+      8|     render(<MemoryRouter><Investigation /></MemoryRouter>)
+      9|     fireEvent.click(screen.getByRole('button', { name: 'Inconnu', exac…
+     10|     expect(screen.getByText('Déclenchement des règles inconnu.')).toBe…
+       |                   ^
+     11|     expect(screen.queryByText(/trafic autorisé sans log/)).toBeNull()
+     12|     expect(screen.queryByText('Normalisé (backend)')).toBeNull()
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  src/test/LegacyInvestigation.test.tsx > Investigation before the Studio preview > includes the threshold rule without attributing another score contribution
+AssertionError: expected 'rule-949110Score : 5 · Phase 2' to contain 'Évaluation du seuil'
+
+Expected: "Évaluation du seuil"
+Received: "rule-949110Score : 5 · Phase 2"
+
+ ❯ src/test/LegacyInvestigation.test.tsx:18:37
+     16|     render(<MemoryRouter><Investigation /></MemoryRouter>)
+     17|     const evaluation = screen.getByText('rule-949110').parentElement
+     18|     expect(evaluation?.textContent).toContain('Évaluation du seuil')
+       |                                     ^
+     19|     expect(evaluation?.textContent).not.toContain('Score : 5')
+     20|   })
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  16:06:00
+   Duration  2.35s (transform 198ms, setup 39ms, import 552ms, tests 624ms, environment 961ms)
+

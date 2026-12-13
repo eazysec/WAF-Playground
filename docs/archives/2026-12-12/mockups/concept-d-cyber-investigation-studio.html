@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Concept D — Cyber Investigation Studio</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#07090f;--surface:#0d1117;--surface2:#111827;--border:#1e2535;
+  --text:#e2e8f0;--muted:#64748b;--dim:#374151;
+  --green:#22c55e;--amber:#f59e0b;--red:#ef4444;--gray:#6b7280;--blue:#3b82f6;--purple:#a855f7;
+  --mono:'JetBrains Mono',ui-monospace,monospace;
+}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;font-size:13px}
+
+/* ── VERDICT BAR ── */
+#vbar{
+  display:flex;align-items:center;gap:10px;padding:0 14px;
+  height:46px;flex-shrink:0;background:#0a0d14;border-bottom:1px solid var(--border);
+  overflow:hidden;
+}
+.state-btn{
+  padding:4px 11px;border-radius:5px;border:1px solid var(--border);background:transparent;
+  color:var(--muted);cursor:pointer;font-size:11px;font-weight:600;transition:all .15s;
+}
+.state-btn:hover{border-color:var(--dim);color:var(--text)}
+.state-btn.active{border-color:var(--sc,var(--red));color:var(--sc,var(--red));background:color-mix(in srgb,var(--sc,var(--red)) 10%,transparent)}
+#req-info{display:flex;gap:6px;align-items:center;margin-left:6px;padding-left:10px;border-left:1px solid var(--border)}
+#req-method{font-family:var(--mono);font-size:11px;color:#06b6d4;font-weight:700}
+#req-uri{font-family:var(--mono);font-size:11px;color:var(--muted);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#v-badge{
+  margin-left:4px;padding:3px 10px;border-radius:99px;border:1px solid var(--sc,var(--red));
+  color:var(--sc,var(--red));background:color-mix(in srgb,var(--sc,var(--red)) 12%,transparent);
+  font-size:11px;font-weight:700;white-space:nowrap;
+}
+.vbar-sep{flex:1}
+#replay{display:flex;align-items:center;gap:4px}
+.rb{background:none;border:1px solid var(--border);color:var(--muted);cursor:pointer;
+  width:28px;height:28px;border-radius:5px;font-size:13px;display:flex;align-items:center;justify-content:center;transition:all .15s}
+.rb:hover{border-color:var(--dim);color:var(--text)}
+.rb.active{border-color:var(--blue);color:var(--blue)}
+#replay-step{font-size:10px;color:var(--muted);min-width:60px;text-align:center}
+
+/* ── WORKSPACE ── */
+#workspace{display:flex;height:calc(100vh - 46px);overflow:hidden}
+.view{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:0;overflow:hidden;background:var(--surface);position:relative}
+#v-topo{flex:0 0 42%;border-right:none;border-top:none;border-left:none}
+#right{flex:1;display:flex;flex-direction:column}
+#v-invest{flex:0 0 42%;border-left:none;border-top:none;border-bottom:none}
+#v-timeline{flex:1;border-left:none;border-top:1px solid var(--border);border-bottom:none;border-right:none}
+
+.view-hdr{
+  display:flex;align-items:center;gap:8px;padding:7px 12px;
+  background:#0a0d14;border-bottom:1px solid var(--border);flex-shrink:0;cursor:default;
+}
+.vh-dot{width:7px;height:7px;border-radius:50%;background:var(--sc,var(--red));flex-shrink:0}
+.vh-name{font-size:11px;font-weight:700;color:var(--text)}
+.vh-hint{font-size:10px;color:var(--muted);margin-left:2px}
+.vh-exp{margin-left:auto;background:none;border:1px solid var(--border);color:var(--muted);
+  cursor:pointer;border-radius:4px;width:22px;height:22px;font-size:11px;
+  display:flex;align-items:center;justify-content:center}
+.vh-exp:hover{color:var(--text);border-color:var(--dim)}
+.view-body{flex:1;overflow:hidden;position:relative}
+
+/* ── EXPAND ── */
+.view.expanded{position:fixed!important;inset:46px 0 0 0!important;z-index:60!important;
+  flex:none!important;width:100%!important;height:calc(100vh - 46px)!important;border:none!important}
+#exp-backdrop{display:none;position:fixed;inset:0;z-index:55;background:#07090f99;cursor:pointer}
+
+/* ── TOPO SVG ── */
+.topo-node{cursor:pointer;transition:opacity .2s}
+.topo-node:hover .node-oct{filter:brightness(1.25)}
+.topo-node.active .node-oct{filter:drop-shadow(0 0 6px var(--sc,var(--red)))}
+.topo-node.dimmed{opacity:.35}
+
+/* Channel animations */
+@keyframes dashfwd{to{stroke-dashoffset:-16}}
+.flow-fwd{animation:dashfwd .85s linear infinite}
+.flow-rev{animation:dashfwd .85s linear infinite}
+@media(prefers-reduced-motion:reduce){.flow-fwd,.flow-rev{animation:none!important}}
+
+/* ── TIMELINE ── */
+#vb-timeline{padding:10px 12px;overflow-y:auto;display:flex;flex-direction:column;gap:0}
+.tl-group{font-size:9px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--dim);margin:10px 0 4px 0;padding-left:2px}
+.tl-group:first-child{margin-top:0}
+.tl-row{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:5px;
+  cursor:pointer;transition:background .12s;border-left:2px solid transparent}
+.tl-row:hover{background:#0f1521}
+.tl-row.tl-active{background:#0f1521;border-left-color:var(--sc,var(--red))}
+.tl-row.tl-skip{opacity:.4}
+.tl-name-col{width:200px;flex-shrink:0;display:flex;align-items:center;gap:6px}
+.tl-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.tl-name{font-size:11px;color:#94a3b8}
+.tl-bar-wrap{flex:1;height:18px;background:#0a0e1a;border-radius:3px;overflow:hidden;position:relative}
+.tl-bar{height:100%;border-radius:3px;display:flex;align-items:center;padding:0 6px;
+  font-size:9px;font-weight:700;white-space:nowrap;overflow:hidden}
+.tl-note{font-size:10px;color:var(--muted);max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex-shrink:0}
+
+/* ── INVESTIGATE ── */
+#vb-invest{position:relative;overflow:hidden}
+
+/* ── DRAWER ── */
+#drawer{
+  position:fixed;bottom:0;left:0;right:0;height:230px;
+  background:#0d1117;border-top:1px solid var(--border);
+  transform:translateY(100%);transition:transform .22s cubic-bezier(.4,0,.2,1);
+  z-index:70;display:flex;flex-direction:column;
+}
+#drawer.open{transform:translateY(0)}
+#drawer-hdr{display:flex;align-items:center;gap:8px;padding:9px 14px;border-bottom:1px solid var(--border);flex-shrink:0}
+#drawer-ttl{font-size:13px;font-weight:700}
+#drawer-sub{font-size:10px;color:var(--muted);flex:1}
+#drawer-close{margin-left:auto;background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px;line-height:1;padding:2px 6px}
+#drawer-body{flex:1;overflow-y:auto;padding:12px 14px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.db-col h4{font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin-bottom:7px}
+.db-row{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #0a0e1a;font-size:11px}
+.db-lbl{color:var(--muted)}
+.db-val{font-family:var(--mono);font-weight:600;font-size:10px}
+.db-warn{background:#1a1200;border:1px solid #fbbf2430;border-radius:4px;padding:6px 8px;font-size:10px;color:#fbbf24;line-height:1.5;margin-top:6px}
+.rule-card{background:#0a0e1a;border:1px solid var(--border);border-radius:5px;padding:7px 9px;margin-top:5px}
+.rule-id{color:#22d3ee;font-family:var(--mono);font-size:11px;font-weight:700}
+.rule-desc{color:#94a3b8;font-size:10px;margin-top:3px;line-height:1.4}
+.rule-match{display:block;font-family:var(--mono);font-size:10px;color:#fca5a5;background:#1a0808;border:1px solid #ef444430;padding:2px 6px;border-radius:3px;margin-top:5px}
+.simul-note{position:absolute;bottom:5px;left:0;right:0;text-align:center;font-size:9px;color:var(--dim);pointer-events:none}
+</style>
+</head>
+<body>
+
+<!-- VERDICT BAR -->
+<div id="vbar">
+  <button class="state-btn" data-s="allowed" onclick="setState('allowed')" style="--sc:#22c55e">Autorisé</button>
+  <button class="state-btn" data-s="detected" onclick="setState('detected')" style="--sc:#f59e0b">Détecté</button>
+  <button class="state-btn active" data-s="blocked" onclick="setState('blocked')" style="--sc:#ef4444">Bloqué</button>
+  <button class="state-btn" data-s="unknown" onclick="setState('unknown')" style="--sc:#6b7280">Inconnu</button>
+  <div id="req-info">
+    <code id="req-method">GET</code>
+    <code id="req-uri">/.%67it/config</code>
+  </div>
+  <span id="v-badge">Bloqué</span>
+  <div class="vbar-sep"></div>
+  <div id="replay">
+    <button class="rb" id="rb-rst" onclick="replayReset()" title="Réinitialiser">↺</button>
+    <button class="rb" id="rb-prev" onclick="replayPrev()" title="Précédent">⏮</button>
+    <button class="rb" id="rb-play" onclick="replayToggle()" title="Lecture">▶</button>
+    <button class="rb" id="rb-next" onclick="replayNext()" title="Suivant">⏭</button>
+    <span id="replay-step">Étape 0 / 0</span>
+  </div>
+</div>
+
+<!-- WORKSPACE -->
+<div id="workspace">
+
+  <!-- Vue 1: Network Topology -->
+  <div class="view" id="v-topo">
+    <div class="view-hdr">
+      <span class="vh-dot" id="dot-topo"></span>
+      <span class="vh-name">Network Topology</span>
+      <span class="vh-hint">— où circule la requête ?</span>
+      <button class="vh-exp" onclick="expandView('v-topo')" title="Agrandir">⤢</button>
+    </div>
+    <div class="view-body">
+      <svg id="topo-svg" viewBox="0 0 540 300" preserveAspectRatio="xMidYMid meet" width="100%" height="100%">
+        <defs>
+          <marker id="arr-blue" markerWidth="7" markerHeight="5" refX="5" refY="2.5" orient="auto"><path d="M0,0 L7,2.5 L0,5z" fill="#3b82f6"/></marker>
+          <marker id="arr-red"  markerWidth="7" markerHeight="5" refX="5" refY="2.5" orient="auto"><path d="M0,0 L7,2.5 L0,5z" fill="#ef4444"/></marker>
+          <marker id="arr-grn"  markerWidth="7" markerHeight="5" refX="5" refY="2.5" orient="auto"><path d="M0,0 L7,2.5 L0,5z" fill="#22c55e"/></marker>
+          <marker id="arr-amb"  markerWidth="7" markerHeight="5" refX="5" refY="2.5" orient="auto"><path d="M0,0 L7,2.5 L0,5z" fill="#f59e0b"/></marker>
+          <marker id="arr-gry"  markerWidth="7" markerHeight="5" refX="5" refY="2.5" orient="auto"><path d="M0,0 L7,2.5 L0,5z" fill="#6b7280"/></marker>
+        </defs>
+
+        <!-- Zones -->
+        <rect x="5" y="48" width="152" height="192" rx="9" fill="#3b82f608" stroke="#3b82f640" stroke-width="1"/>
+        <text x="81" y="64" text-anchor="middle" font-size="9" font-weight="700" fill="#60a5fa" letter-spacing="1">ZONE CLIENTE</text>
+
+        <rect id="z-waf" x="163" y="26" width="210" height="236" rx="9" fill="#ef444406" stroke="#ef444440" stroke-width="1"/>
+        <text x="268" y="42" text-anchor="middle" font-size="9" font-weight="700" fill="#f87171" id="z-waf-lbl" letter-spacing="1">PÉRIMÈTRE WAF</text>
+
+        <rect x="379" y="48" width="156" height="192" rx="9" fill="#22c55e06" stroke="#22c55e40" stroke-width="1" id="z-app"/>
+        <text x="457" y="64" text-anchor="middle" font-size="9" font-weight="700" fill="#4ade80" letter-spacing="1">ZONE APP</text>
+
+        <!-- ── BIDIRECTIONAL CHANNELS ── -->
+
+        <!-- Channel A: Runner ↔ WAF -->
+        <g id="ch-rw">
+          <!-- Canal body -->
+          <rect x="112" y="148" width="126" height="14" rx="7" fill="#0a0e1a" stroke="#1e2535" stroke-width="1"/>
+          <!-- Lane divider -->
+          <line x1="114" y1="155" x2="236" y2="155" stroke="#1e2535" stroke-width=".5"/>
+          <!-- Direction arrows (static, always visible) -->
+          <text x="175" y="153" text-anchor="middle" font-size="7" fill="#3b82f6" id="ch-rw-dir1">→</text>
+          <text x="175" y="163" text-anchor="middle" font-size="7" fill="#6b7280" id="ch-rw-dir2">←</text>
+          <!-- Request flow top lane (left→right) -->
+          <line id="ch-rw-req" x1="116" y1="151" x2="234" y2="151" stroke="#3b82f6" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="6 10" class="flow-fwd" opacity="0"/>
+          <!-- Response flow bottom lane (right→left) -->
+          <line id="ch-rw-resp" x1="234" y1="161" x2="116" y2="161" stroke="#6b7280" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="6 10" class="flow-rev" opacity="0"/>
+        </g>
+
+        <!-- Channel B: WAF ↔ Target -->
+        <g id="ch-wt">
+          <rect x="302" y="148" width="126" height="14" rx="7" fill="#0a0e1a" stroke="#1e2535" stroke-width="1"/>
+          <line x1="304" y1="155" x2="426" y2="155" stroke="#1e2535" stroke-width=".5"/>
+          <text x="365" y="153" text-anchor="middle" font-size="7" fill="#22c55e" id="ch-wt-dir1" opacity="0">→</text>
+          <text x="365" y="163" text-anchor="middle" font-size="7" fill="#22c55e" id="ch-wt-dir2" opacity="0">←</text>
+          <!-- Request flow top lane -->
+          <line id="ch-wt-req" x1="306" y1="151" x2="424" y2="151" stroke="#22c55e" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="6 10" class="flow-fwd" opacity="0"/>
+          <!-- Response flow bottom lane -->
+          <line id="ch-wt-resp" x1="424" y1="161" x2="306" y2="161" stroke="#22c55e" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="6 10" class="flow-rev" opacity="0"/>
+          <!-- Blocking barrier -->
+          <g id="barrier" opacity="0">
+            <rect x="299" y="143" width="6" height="26" rx="3" fill="#ef4444"/>
+            <text x="300" y="138" text-anchor="middle" font-size="10" fill="#ef4444" font-weight="900">✕</text>
+            <!-- Dimmed overlay on blocked lane -->
+            <line x1="306" y1="151" x2="424" y2="151" stroke="#ef444428" stroke-width="2.5" stroke-dasharray="4 8" stroke-linecap="round"/>
+          </g>
+        </g>
+
+        <!-- ── NODES ── -->
+
+        <!-- Runner -->
+        <g class="topo-node" id="n-runner" onclick="selectNode('runner')" tabindex="0" role="button" aria-label="Runner — cliquer pour le détail">
+          <polygon class="node-oct" id="oct-runner"
+            points="109.9,144.3 94.7,129.1 73.3,129.1 58.1,144.3 58.1,165.7 73.3,180.9 94.7,180.9 109.9,165.7"
+            fill="#0d1829" stroke="#3b82f6" stroke-width="1.5"/>
+          <svg x="69" y="137" width="30" height="28" viewBox="0 0 24 22">
+            <rect x="1" y="1" width="22" height="14" rx="2" fill="none" stroke="#60a5fa" stroke-width="2"/>
+            <line x1="7" y1="19" x2="17" y2="19" stroke="#60a5fa" stroke-width="2"/>
+            <line x1="12" y1="15" x2="12" y2="19" stroke="#60a5fa" stroke-width="2"/>
+          </svg>
+          <text x="84" y="197" text-anchor="middle" font-size="10" font-weight="700" fill="#e2e8f0">Runner</text>
+          <text id="ns-runner" x="84" y="208" text-anchor="middle" font-size="9" fill="#64748b">GET /.%67it/config</text>
+        </g>
+
+        <!-- WAF -->
+        <g class="topo-node" id="n-waf" onclick="selectNode('waf')" tabindex="0" role="button" aria-label="WAF — cliquer pour le détail">
+          <polygon class="node-oct" id="oct-waf"
+            points="299.6,142.7 282.3,125.4 257.7,125.4 240.4,142.7 240.4,167.3 257.7,184.6 282.3,184.6 299.6,167.3"
+            fill="#1a0808" stroke="#ef4444" stroke-width="2"/>
+          <svg x="254" y="131" width="28" height="28" viewBox="0 0 24 24">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="none" stroke="#f87171" stroke-width="2"/>
+            <line id="sx1" x1="9" y1="9" x2="15" y2="15" stroke="#f87171" stroke-width="2" display="none"/>
+            <line id="sx2" x1="15" y1="9" x2="9" y2="15" stroke="#f87171" stroke-width="2" display="none"/>
+          </svg>
+          <text x="270" y="197" text-anchor="middle" font-size="10" font-weight="700" fill="#e2e8f0">ModSecurity</text>
+          <text id="ns-waf" x="270" y="208" text-anchor="middle" font-size="9" fill="#64748b">v3.0.12 · Enforcement</text>
+          <!-- Score badge -->
+          <g id="score-badge" opacity="0">
+            <rect x="239" y="210" width="62" height="14" rx="4" fill="#1a0808" stroke="#ef444440"/>
+            <text id="score-txt" x="270" y="220" text-anchor="middle" font-size="9" fill="#f87171" font-weight="700" font-family="monospace">score 5 / seuil 5</text>
+          </g>
+        </g>
+
+        <!-- Target -->
+        <g class="topo-node" id="n-target" onclick="selectNode('target')" tabindex="0" role="button" aria-label="Cible — cliquer pour le détail">
+          <polygon class="node-oct" id="oct-target"
+            points="481.9,144.3 466.7,129.1 445.3,129.1 430.1,144.3 430.1,165.7 445.3,180.9 466.7,180.9 481.9,165.7"
+            fill="#0d1117" stroke="#374151" stroke-width="1.5"/>
+          <svg x="441" y="137" width="32" height="28" viewBox="0 0 24 22">
+            <rect x="1" y="1" width="22" height="8" rx="2" fill="none" stroke="#94a3b8" stroke-width="1.5"/>
+            <rect x="1" y="13" width="22" height="8" rx="2" fill="none" stroke="#94a3b8" stroke-width="1.5"/>
+            <circle cx="5" cy="5" r="1.5" fill="#94a3b8"/>
+            <circle cx="5" cy="17" r="1.5" fill="#94a3b8"/>
+          </svg>
+          <text x="457" y="197" text-anchor="middle" font-size="10" font-weight="700" fill="#e2e8f0">Cible</text>
+          <text id="ns-target" x="457" y="208" text-anchor="middle" font-size="9" fill="#64748b">app.internal:8080</text>
+        </g>
+
+        <!-- Simulé notice -->
+        <text x="270" y="288" text-anchor="middle" font-size="9" fill="#374151">Simulé · OWASP CRS 3.3 · Durées non mesurées · Données fictives documentées</text>
+      </svg>
+    </div>
+  </div>
+
+  <!-- RIGHT SIDE -->
+  <div id="right">
+
+    <!-- Vue 2: Attack Investigation -->
+    <div class="view" id="v-invest">
+      <div class="view-hdr">
+        <span class="vh-dot" id="dot-invest"></span>
+        <span class="vh-name">Attack Investigation</span>
+        <span class="vh-hint">— pourquoi cette décision ?</span>
+        <button class="vh-exp" onclick="expandView('v-invest')" title="Agrandir">⤢</button>
+      </div>
+      <div class="view-body" id="vb-invest">
+        <svg id="invest-svg" viewBox="0 0 620 170" preserveAspectRatio="xMidYMid meet" width="100%" height="100%">
+          <!-- Generated by JS -->
+        </svg>
+        <div class="simul-note" id="invest-note"></div>
+      </div>
+    </div>
+
+    <!-- Vue 3: Inspection Timeline -->
+    <div class="view" id="v-timeline">
+      <div class="view-hdr">
+        <span class="vh-dot" id="dot-timeline"></span>
+        <span class="vh-name">Inspection Timeline</span>
+        <span class="vh-hint">— quand et comment ?</span>
+        <button class="vh-exp" onclick="expandView('v-timeline')" title="Agrandir">⤢</button>
+      </div>
+      <div id="vb-timeline">
+        <!-- Generated by JS -->
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- EXPAND BACKDROP -->
+<div id="exp-backdrop" onclick="closeExpand()"></div>
+
+<!-- DETAIL DRAWER -->
+<div id="drawer">
+  <div id="drawer-hdr">
+    <span id="drawer-ttl">Détail</span>
+    <span id="drawer-sub"></span>
+    <button id="drawer-close" onclick="closeDrawer()">✕</button>
+  </div>
+  <div id="drawer-body"></div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════
+// DATA
+// ═══════════════════════════════════════════════════════════════════
+const D = {
+  allowed: {
+    label:'Autorisé', color:'#22c55e',
+    req:{ method:'GET', uri:'/api/health', host:'app.internal' },
+    waf:{ mode:'Enforcement', decision:'PASS', score:0, threshold:5, rules:[] },
+    target:{ reached:true, confidence:'inferred' },
+    resp:{ code:200, source:'target', sourceConf:'inferred' },
+    phases:[
+      { g:'Réseau',       name:'Connexion TCP',          st:'pass', note:'',                                bar:.08 },
+      { g:'WAF — Phase 1',name:'Réception en-têtes',     st:'pass', note:'GET /api/health',                 bar:.12 },
+      { g:'WAF — Phase 2',name:'Évaluation des règles',  st:'pass', note:'Aucune règle déclenchée',         bar:.18 },
+      { g:'WAF — Décision',name:'Décision WAF',          st:'pass', note:'Score 0 < seuil 5 → PASS',        bar:.08 },
+      { g:'Réseau',       name:'Transmission vers cible',st:'pass', note:'',                                bar:.20 },
+      { g:'Réponse',      name:'HTTP 200 — Cible',       st:'pass', note:'Source : cible applicative (inféré)', bar:.08 },
+    ],
+    nodes:[
+      {id:'r1', label:'Requête', sub:'GET /api/health', x:50,  y:85, r:22, c:'#3b82f6', bg:'#0d1829', icon:'req'},
+      {id:'r2', label:'WAF',     sub:'score 0/5',        x:200, y:85, r:22, c:'#22c55e', bg:'#001a0d', icon:'waf-ok'},
+      {id:'r3', label:'Cible',   sub:'atteinte',         x:360, y:85, r:22, c:'#22c55e', bg:'#001a0d', icon:'target'},
+      {id:'r4', label:'HTTP 200',sub:'Source: cible',    x:510, y:85, r:22, c:'#22c55e', bg:'#001a0d', icon:'resp'},
+    ],
+    edges:[
+      {from:'r1',to:'r2',label:'',c:'#22c55e',path:true},
+      {from:'r2',to:'r3',label:'✓ transmis',c:'#22c55e',path:true},
+      {from:'r3',to:'r4',label:'',c:'#22c55e',path:true},
+    ],
+  },
+
+  detected: {
+    label:'Détecté', color:'#f59e0b',
+    req:{ method:'GET', uri:'/.%67it/config', host:'app.internal' },
+    waf:{ mode:'DetectionOnly', decision:'LOG (non bloqué)', score:5, threshold:5,
+      rules:[{id:'930130',desc:'Restricted File Access Attempt',sev:'CRITICAL',pts:5,match:'/.git/config',ref:'OWASP CRS 3.3'}] },
+    target:{ reached:null, confidence:'unknown' },
+    resp:{ code:null, source:'unknown', sourceConf:'unknown' },
+    phases:[
+      { g:'Réseau',       name:'Connexion TCP',          st:'pass', note:'',                                            bar:.07 },
+      { g:'WAF — Phase 1',name:'Décodage URI',           st:'warn', note:'/.%67it/config → /.git/config',              bar:.12 },
+      { g:'WAF — Phase 2',name:'Règle 930130',           st:'warn', note:'CRITICAL +5 pts · seuil 5 atteint',          bar:.20 },
+      { g:'WAF — Décision',name:'Décision WAF',          st:'warn', note:'Score 5 ≥ seuil 5 · DetectionOnly → non bloqué', bar:.08 },
+      { g:'Réseau',       name:'Transmission vers cible',st:'warn', note:'Transmis malgré le match',                   bar:.18 },
+      { g:'Réponse',      name:'HTTP — Non renseignée',  st:'unk',  note:'Simulé — absent de la télémétrie',           bar:.08 },
+    ],
+    nodes:[
+      {id:'d1',label:'Requête',    sub:'GET /.%67it/config', x:50,  y:85, r:22, c:'#3b82f6', bg:'#0d1829', icon:'req'},
+      {id:'d2',label:'URI encodée',sub:'%.67 = g',           x:185, y:85, r:22, c:'#f59e0b', bg:'#1a1200', icon:'uri'},
+      {id:'d3',label:'WAF (DetOnly)',sub:'score 5/5',        x:330, y:85, r:22, c:'#f59e0b', bg:'#1a1200', icon:'waf-warn'},
+      {id:'d4',label:'930130',    sub:'+5 pts CRITICAL',     x:330, y:145,r:18, c:'#a855f7', bg:'#1a0d2a', icon:'rule'},
+      {id:'d5',label:'Cible',      sub:'statut inconnu',     x:490, y:85, r:22, c:'#6b7280', bg:'#0f1117', icon:'target'},
+    ],
+    edges:[
+      {from:'d1',to:'d2',label:'',c:'#f59e0b',path:true},
+      {from:'d2',to:'d3',label:'inspecté',c:'#f59e0b',path:true},
+      {from:'d3',to:'d4',label:'match',c:'#a855f7',path:false,vert:true},
+      {from:'d3',to:'d5',label:'transmis',c:'#f59e0b',path:true},
+    ],
+  },
+
+  blocked: {
+    label:'Bloqué', color:'#ef4444',
+    req:{ method:'GET', uri:'/.%67it/config', host:'app.internal' },
+    waf:{ mode:'Enforcement', decision:'BLOCK', score:5, threshold:5,
+      rules:[{id:'930130',desc:'Restricted File Access Attempt',sev:'CRITICAL',pts:5,match:'/.git/config',ref:'OWASP CRS 3.3'}] },
+    target:{ reached:false, confidence:'inferred' },
+    resp:{ code:403, source:'waf', sourceConf:'confirmed' },
+    phases:[
+      { g:'Réseau',        name:'Connexion TCP',          st:'pass', note:'',                                         bar:.07 },
+      { g:'WAF — Phase 1', name:'Décodage URI',           st:'warn', note:'/.%67it/config → /.git/config (%67 = g)',  bar:.13 },
+      { g:'WAF — Phase 2', name:'Règle 930130',           st:'fail', note:'CRITICAL +5 pts · seuil 5 atteint',       bar:.22 },
+      { g:'WAF — Décision',name:'Décision WAF',           st:'fail', note:'Score 5 ≥ seuil 5 · Enforcement → BLOCK', bar:.08 },
+      { g:'Réseau',        name:'Transmission vers cible',st:'skip', note:'Non exécutée — bloquée par WAF',           bar:.18 },
+      { g:'Réponse',       name:'HTTP 403 — WAF',         st:'fail', note:'Source : WAF (confirmé, signal moteur)',   bar:.08 },
+    ],
+    nodes:[
+      {id:'b1',label:'Requête',    sub:'GET /.%67it/config', x:50,  y:75, r:22, c:'#3b82f6', bg:'#0d1829', icon:'req'},
+      {id:'b2',label:'URI encodée',sub:'%.67 = g',           x:185, y:75, r:22, c:'#f59e0b', bg:'#1a1200', icon:'uri'},
+      {id:'b3',label:'WAF',        sub:'score 5/5',          x:325, y:75, r:22, c:'#ef4444', bg:'#1a0808', icon:'waf-blk'},
+      {id:'b4',label:'930130',    sub:'+5 pts CRITICAL',     x:325, y:145,r:18, c:'#a855f7', bg:'#1a0d2a', icon:'rule'},
+      {id:'b5',label:'BLOCK',     sub:'seuil atteint',       x:460, y:145,r:26, c:'#ef4444', bg:'#1a0808', icon:'block'},
+      {id:'b6',label:'HTTP 403',  sub:'Source : WAF',        x:570, y:145,r:18, c:'#ef4444', bg:'#1a0808', icon:'resp'},
+    ],
+    edges:[
+      {from:'b1',to:'b2',label:'',c:'#ef4444',path:true},
+      {from:'b2',to:'b3',label:'inspecté',c:'#ef4444',path:true},
+      {from:'b3',to:'b4',label:'match',c:'#a855f7',path:false,vert:true},
+      {from:'b4',to:'b5',label:'déclenche',c:'#ef4444',path:true},
+      {from:'b5',to:'b6',label:'',c:'#ef4444',path:true},
+    ],
+  },
+
+  unknown: {
+    label:'Inconnu', color:'#6b7280',
+    req:{ method:'GET', uri:'/.%67it/config', host:'app.internal' },
+    waf:{ mode:'?', decision:'INDÉTERMINÉ', score:null, threshold:5, rules:[] },
+    target:{ reached:null, confidence:'unknown' },
+    resp:{ code:403, source:'unknown', sourceConf:'unknown' },
+    phases:[
+      { g:'Réseau', name:'Connexion TCP',  st:'pass', note:'',                                              bar:.10 },
+      { g:'WAF',    name:'Inspection WAF', st:'unk',  note:'Aucun signal WAF disponible',                  bar:.35 },
+      { g:'Réponse',name:'HTTP 403',       st:'unk',  note:'Source indéterminée — WAF ou application ?',   bar:.10 },
+    ],
+    nodes:[
+      {id:'u1',label:'Requête', sub:'GET /.%67it/config', x:80,  y:85, r:22, c:'#6b7280', bg:'#0f1117', icon:'req'},
+      {id:'u2',label:'WAF ?',   sub:'aucun signal',        x:270, y:85, r:22, c:'#6b7280', bg:'#0f1117', icon:'waf-unk'},
+      {id:'u3',label:'HTTP 403',sub:'source inconnue',     x:460, y:85, r:22, c:'#6b7280', bg:'#0f1117', icon:'resp'},
+    ],
+    edges:[
+      {from:'u1',to:'u2',label:'',c:'#374151',path:true},
+      {from:'u2',to:'u3',label:'?',c:'#374151',path:true},
+    ],
+  },
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// REPLAY STEPS PER STATE
+// ═══════════════════════════════════════════════════════════════════
+const REPLAY = {
+  blocked:[
+    {topo:'runner', invest:null, tl:0, label:'1 — Requête émise'},
+    {topo:'ch-rw-req', invest:'b1', tl:0, label:'2 — Requête en transit'},
+    {topo:'waf', invest:'b2', tl:1, label:'3 — URI décodée par le WAF'},
+    {topo:'waf', invest:'b4', tl:2, label:'4 — Règle 930130 déclenchée'},
+    {topo:'barrier', invest:'b5', tl:3, label:'5 — Décision : BLOCK'},
+    {topo:'ch-rw-resp', invest:'b6', tl:5, label:'6 — HTTP 403 retourné au Runner'},
+  ],
+  allowed:[
+    {topo:'runner', invest:'r1', tl:0, label:'1 — Requête émise'},
+    {topo:'ch-rw-req', invest:'r1', tl:0, label:'2 — Requête en transit'},
+    {topo:'waf', invest:'r2', tl:2, label:'3 — WAF inspecte — PASS'},
+    {topo:'ch-wt-req', invest:'r3', tl:4, label:'4 — Transmis à la cible'},
+    {topo:'ch-wt-resp', invest:'r4', tl:5, label:'5 — HTTP 200 retourné'},
+  ],
+  detected:[
+    {topo:'runner', invest:'d1', tl:0, label:'1 — Requête émise'},
+    {topo:'ch-rw-req', invest:'d1', tl:0, label:'2 — En transit'},
+    {topo:'waf', invest:'d2', tl:1, label:'3 — URI décodée'},
+    {topo:'waf', invest:'d4', tl:2, label:'4 — Règle 930130 (DetectionOnly)'},
+    {topo:'ch-wt-req', invest:'d5', tl:4, label:'5 — Transmis malgré le match'},
+  ],
+  unknown:[
+    {topo:'runner', invest:'u1', tl:0, label:'1 — Requête émise'},
+    {topo:'waf', invest:'u2', tl:1, label:'2 — Inspection WAF (aucun signal)'},
+    {topo:'runner', invest:'u3', tl:2, label:'3 — HTTP 403 reçu (source ?)'},
+  ],
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// DRAWER CONTENT
+// ═══════════════════════════════════════════════════════════════════
+function drawerContent(nodeId) {
+  const s = D[currentState]
+  const contents = {
+    runner:`<div class="db-col"><h4>Requête émise</h4>
+      <div class="db-row"><span class="db-lbl">Méthode</span><span class="db-val">${s.req.method}</span></div>
+      <div class="db-row"><span class="db-lbl">URI</span><span class="db-val" style="color:#fbbf24">${s.req.uri}</span></div>
+      <div class="db-row"><span class="db-lbl">Host</span><span class="db-val">${s.req.host}</span></div>
+    </div>
+    <div class="db-col"><h4>Contexte</h4>
+      <div class="db-row"><span class="db-lbl">Campagne</span><span class="db-val">WAF-NORM-001</span></div>
+      <div class="db-row"><span class="db-lbl">Scénario</span><span class="db-val">URL-encoding bypass</span></div>
+      ${s.req.uri.includes('%67') ? '<div class="db-warn">⚠ URI partiellement encodée : %67 = g (ASCII 103). Technique de bypass WAF.</div>' : ''}
+    </div>
+    <div class="db-col"><h4>État</h4>
+      <div class="db-row"><span class="db-lbl">Verdict</span><span class="db-val" style="color:${s.color}">${s.label}</span></div>
+    </div>`,
+
+    waf:`<div class="db-col"><h4>Moteur WAF</h4>
+      <div class="db-row"><span class="db-lbl">Moteur</span><span class="db-val">ModSecurity</span></div>
+      <div class="db-row"><span class="db-lbl">Version</span><span class="db-val">3.0.12</span></div>
+      <div class="db-row"><span class="db-lbl">Mode</span><span class="db-val">${s.waf.mode}</span></div>
+      <div class="db-row"><span class="db-lbl">Ruleset</span><span class="db-val">OWASP CRS 3.3</span></div>
+    </div>
+    <div class="db-col"><h4>Décision</h4>
+      <div class="db-row"><span class="db-lbl">Verdict</span><span class="db-val" style="color:${s.color}">${s.waf.decision}</span></div>
+      <div class="db-row"><span class="db-lbl">Score</span><span class="db-val" style="color:${s.waf.score >= s.waf.threshold ? '#ef4444':'#22c55e'}">${s.waf.score ?? '?'} / seuil ${s.waf.threshold}</span></div>
+      ${s.waf.rules.length ? s.waf.rules.map(r=>`<div class="rule-card"><div class="rule-id">${r.id} <span style="float:right;color:#c084fc;font-size:10px">+${r.pts} pts</span></div><div class="rule-desc">${r.desc}</div><code class="rule-match">${r.match}</code></div>`).join('') : '<div class="db-row" style="color:#475569;font-style:italic;font-size:11px">Aucune règle déclenchée</div>'}
+    </div>
+    <div class="db-col"><h4>Référence</h4>
+      ${s.waf.rules.length ? `<div class="db-row"><span class="db-lbl">Rule ID</span><span class="db-val" style="color:#22d3ee">${s.waf.rules[0].id}</span></div>
+      <div class="db-row"><span class="db-lbl">Sévérité</span><span class="db-val" style="color:#c084fc">${s.waf.rules[0].sev}</span></div>
+      <div class="db-row"><span class="db-lbl">Score ajouté</span><span class="db-val">+${s.waf.rules[0].pts} pts</span></div>
+      <div class="db-row"><span class="db-lbl">Source</span><span class="db-val">${s.waf.rules[0].ref}</span></div>` : '<div style="color:#475569;font-size:11px">—</div>'}
+    </div>`,
+
+    target:`<div class="db-col"><h4>Cible applicative</h4>
+      <div class="db-row"><span class="db-lbl">URL</span><span class="db-val">app.internal:8080</span></div>
+      <div class="db-row"><span class="db-lbl">Réception</span><span class="db-val" style="color:${s.target.reached===true?'#22c55e':s.target.reached===false?'#ef4444':'#6b7280'}">${s.target.reached===true?'Confirmée':s.target.reached===false?'Non atteinte':'Inconnue'}</span></div>
+      <div class="db-row"><span class="db-lbl">Confiance</span><span class="db-val">${s.target.confidence}</span></div>
+    </div>
+    <div class="db-col"><h4>Note</h4>
+      <div style="font-size:10px;color:#64748b;line-height:1.6;margin-top:4px">
+        ${s.target.reached===false ? 'Non-atteinte inférée depuis le signal WAF. Non démontrée de façon indépendante.' : s.target.reached===null ? 'Statut non renseigné dans la télémétrie.' : 'Réception inférée depuis le code HTTP reçu.'}
+      </div>
+    </div>
+    <div class="db-col"><h4>Réponse HTTP</h4>
+      <div class="db-row"><span class="db-lbl">Code</span><span class="db-val" style="color:${s.color}">${s.resp.code ?? '?'}</span></div>
+      <div class="db-row"><span class="db-lbl">Source</span><span class="db-val">${s.resp.source}</span></div>
+      <div class="db-row"><span class="db-lbl">Confiance</span><span class="db-val">${s.resp.sourceConf}</span></div>
+    </div>`,
+  }
+  return contents[nodeId] || `<div class="db-col"><h4>Élément sélectionné</h4><div style="color:#475569;font-size:11px;">—</div></div>`
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════════
+let currentState = 'blocked'
+let selectedTlRow = -1
+let replayIdx = -1
+let replayTimer = null
+let expandedView = null
+
+function setState(key) {
+  currentState = key
+  replayIdx = -1
+  replayStop()
+  document.querySelectorAll('.state-btn').forEach(b => {
+    const active = b.dataset.s === key
+    b.classList.toggle('active', active)
+  })
+  const s = D[key]
+  document.getElementById('req-method').textContent = s.req.method
+  document.getElementById('req-uri').textContent = s.req.uri
+  const badge = document.getElementById('v-badge')
+  badge.textContent = s.label
+  badge.style.setProperty('--sc', s.color)
+  badge.style.borderColor = s.color + '50'
+  badge.style.color = s.color
+  badge.style.background = s.color + '18'
+  ;['dot-topo','dot-invest','dot-timeline'].forEach(id=>{
+    document.getElementById(id).style.background = s.color
+  })
+  document.getElementById('z-waf').style.fill = s.color + '05'
+  document.getElementById('z-waf').style.stroke = s.color + '40'
+  document.getElementById('z-waf-lbl').style.fill = s.color === '#22c55e' ? '#4ade80' : s.color === '#ef4444' ? '#f87171' : s.color === '#f59e0b' ? '#fbbf24' : '#9ca3af'
+
+  updateTopo(key)
+  renderInvest(key)
+  renderTimeline(key)
+  updateReplayUI()
+  closeDrawer()
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// TOPOLOGY
+// ═══════════════════════════════════════════════════════════════════
+function $s(id){ return document.getElementById(id) }
+function setAttr(id, attr, val){ const el=$s(id); if(el) el.setAttribute(attr, val) }
+function setOp(id, v){ const el=$s(id); if(el) el.style.opacity=v }
+function setDisp(id, v){ const el=$s(id); if(el) el.style.display=v }
+
+function updateTopo(key) {
+  const s = D[key]
+  const c = s.color
+
+  // Reset all flows
+  setOp('ch-rw-req', 0); setOp('ch-rw-resp', 0)
+  setOp('ch-wt-req', 0); setOp('ch-wt-resp', 0)
+  setOp('barrier', 0)
+  setOp('score-badge', 0)
+  setOp('ch-wt-dir1', 0); setOp('ch-wt-dir2', 0)
+
+  // Reset node styles
+  setAttr('oct-runner','stroke','#3b82f6')
+  setAttr('oct-waf','stroke','#ef4444')
+  setAttr('oct-waf','fill','#1a0808')
+  setAttr('oct-target','stroke','#374151')
+  setAttr('oct-target','fill','#0d1117')
+  $s('n-target').classList.remove('dimmed')
+  $s('sx1').setAttribute('display','none')
+  $s('sx2').setAttribute('display','none')
+  $s('ns-runner').textContent = s.req.uri
+  $s('ns-waf').textContent = `v3.0.12 · ${s.waf.mode}`
+  $s('score-txt').textContent = `score ${s.waf.score ?? '?'} / seuil ${s.waf.threshold}`
+
+  if(key==='blocked') {
+    setAttr('oct-waf','stroke','#ef4444')
+    setAttr('oct-waf','fill','#1a0808')
+    $s('sx1').setAttribute('display','block')
+    $s('sx2').setAttribute('display','block')
+    setAttr('oct-target','stroke','#374151')
+    $s('n-target').classList.add('dimmed')
+    // Channel rw: request top + response bottom (red)
+    setOp('ch-rw-req',1)
+    setAttr('ch-rw-req','stroke','#3b82f6')
+    setOp('ch-rw-resp',1)
+    setAttr('ch-rw-resp','stroke','#ef4444')
+    $s('ch-rw-dir1').setAttribute('fill','#3b82f6')
+    $s('ch-rw-dir2').setAttribute('fill','#ef4444')
+    // Channel wt: blocked
+    setOp('barrier', 1)
+    // Score badge
+    setOp('score-badge',1)
+    $s('score-txt').style.fill = '#f87171'
+  } else if(key==='allowed') {
+    setAttr('oct-waf','stroke','#22c55e')
+    setAttr('oct-waf','fill','#001a0d')
+    setAttr('oct-target','stroke','#22c55e')
+    setAttr('oct-target','fill','#001a0d')
+    // Both channels active, green
+    setOp('ch-rw-req',1); setAttr('ch-rw-req','stroke','#22c55e')
+    setOp('ch-rw-resp',1); setAttr('ch-rw-resp','stroke','#22c55e')
+    setOp('ch-wt-req',1); setAttr('ch-wt-req','stroke','#22c55e')
+    setOp('ch-wt-resp',1); setAttr('ch-wt-resp','stroke','#22c55e')
+    $s('ch-rw-dir1').setAttribute('fill','#22c55e')
+    $s('ch-rw-dir2').setAttribute('fill','#22c55e')
+    setOp('ch-wt-dir1', 1); setOp('ch-wt-dir2', 1)
+    $s('ch-wt-dir1').setAttribute('fill','#22c55e')
+    $s('ch-wt-dir2').setAttribute('fill','#22c55e')
+  } else if(key==='detected') {
+    setAttr('oct-waf','stroke','#f59e0b')
+    setAttr('oct-waf','fill','#1a1200')
+    setAttr('oct-target','stroke','#6b7280')
+    // rw: request + dimmed response
+    setOp('ch-rw-req',1); setAttr('ch-rw-req','stroke','#f59e0b')
+    setOp('ch-rw-resp',0.3); setAttr('ch-rw-resp','stroke','#6b7280')
+    // wt: request (transmitted despite detection)
+    setOp('ch-wt-req',0.6); setAttr('ch-wt-req','stroke','#f59e0b')
+    $s('ch-rw-dir1').setAttribute('fill','#f59e0b')
+    setOp('ch-wt-dir1',0.6)
+    setOp('score-badge',1)
+    $s('score-txt').style.fill = '#fbbf24'
+  } else { // unknown
+    setAttr('oct-waf','stroke','#6b7280')
+    setAttr('oct-waf','fill','#0f1117')
+    // rw: dimmed gray
+    setOp('ch-rw-req',0.4); setAttr('ch-rw-req','stroke','#6b7280')
+    $s('ch-rw-dir1').setAttribute('fill','#6b7280')
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// INVESTIGATION GRAPH
+// ═══════════════════════════════════════════════════════════════════
+const ICONS = {
+  req:     (c)=>`<circle r="8" fill="none" stroke="${c}" stroke-width="2"/><text y="4" text-anchor="middle" font-size="9" fill="${c}">↗</text>`,
+  uri:     (c)=>`<circle r="8" fill="none" stroke="${c}" stroke-width="2"/><text y="4" text-anchor="middle" font-size="9" fill="${c}">%</text>`,
+  'waf-ok':(c)=>`<path d="M-7 -8 L0 -10 L7 -8 L7 2 C7 7 0 10 0 10 C0 10 -7 7 -7 2Z" fill="none" stroke="${c}" stroke-width="1.5"/>`,
+  'waf-blk':(c)=>`<path d="M-7 -8 L0 -10 L7 -8 L7 2 C7 7 0 10 0 10 C0 10 -7 7 -7 2Z" fill="none" stroke="${c}" stroke-width="1.5"/><line x1="-3" y1="-2" x2="3" y2="4" stroke="${c}" stroke-width="1.5"/><line x1="3" y1="-2" x2="-3" y2="4" stroke="${c}" stroke-width="1.5"/>`,
+  'waf-warn':(c)=>`<path d="M-7 -8 L0 -10 L7 -8 L7 2 C7 7 0 10 0 10 C0 10 -7 7 -7 2Z" fill="none" stroke="${c}" stroke-width="1.5"/><text y="4" text-anchor="middle" font-size="10" fill="${c}">!</text>`,
+  'waf-unk':(c)=>`<path d="M-7 -8 L0 -10 L7 -8 L7 2 C7 7 0 10 0 10 C0 10 -7 7 -7 2Z" fill="none" stroke="${c}" stroke-width="1.5"/><text y="4" text-anchor="middle" font-size="10" fill="${c}">?</text>`,
+  rule:    (c)=>`<polygon points="0,-8 7,0 0,8 -7,0" fill="none" stroke="${c}" stroke-width="1.5"/>`,
+  target:  (c)=>`<rect x="-8" y="-5" width="16" height="6" rx="1.5" fill="none" stroke="${c}" stroke-width="1.5"/><rect x="-8" y="3" width="16" height="6" rx="1.5" fill="none" stroke="${c}" stroke-width="1.5"/>`,
+  block:   (c)=>`<circle r="10" fill="#1a0808" stroke="${c}" stroke-width="2.5"/><text y="4" text-anchor="middle" font-size="12" fill="${c}" font-weight="900">✕</text>`,
+  resp:    (c)=>`<circle r="8" fill="none" stroke="${c}" stroke-width="2"/><text y="4" text-anchor="middle" font-size="9" fill="${c}">↩</text>`,
+}
+
+function renderInvest(key) {
+  const s = D[key]
+  const nodes = s.nodes
+  const edges = s.edges
+  const svg = $s('invest-svg')
+  let out = ''
+
+  // Defs
+  out += `<defs>
+    <marker id="ia-r" markerWidth="6" markerHeight="5" refX="5" refY="2.5" orient="auto"><path d="M0,0 L6,2.5 L0,5z" fill="#ef4444"/></marker>
+    <marker id="ia-g" markerWidth="6" markerHeight="5" refX="5" refY="2.5" orient="auto"><path d="M0,0 L6,2.5 L0,5z" fill="#22c55e"/></marker>
+    <marker id="ia-a" markerWidth="6" markerHeight="5" refX="5" refY="2.5" orient="auto"><path d="M0,0 L6,2.5 L0,5z" fill="#f59e0b"/></marker>
+    <marker id="ia-p" markerWidth="6" markerHeight="5" refX="5" refY="2.5" orient="auto"><path d="M0,0 L6,2.5 L0,5z" fill="#a855f7"/></marker>
+    <marker id="ia-d" markerWidth="6" markerHeight="5" refX="5" refY="2.5" orient="auto"><path d="M0,0 L6,2.5 L0,5z" fill="#374151"/></marker>
+    <filter id="iglow"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>`
+
+  // Edges
+  const nmap = {}
+  nodes.forEach(n => nmap[n.id] = n)
+  edges.forEach(e => {
+    const a = nmap[e.from], b = nmap[e.to]
+    if(!a||!b) return
+    const mid = e.vert
+    let x1,y1,x2,y2
+    if(mid) { x1=a.x; y1=a.y+a.r; x2=b.x; y2=b.y-b.r }
+    else {
+      const dx=b.x-a.x, dy=b.y-a.y, len=Math.sqrt(dx*dx+dy*dy)||1
+      x1=a.x+dx/len*a.r; y1=a.y+dy/len*a.r; x2=b.x-dx/len*b.r; y2=b.y-dy/len*b.r
+    }
+    const markerMap={'#ef4444':'ia-r','#22c55e':'ia-g','#f59e0b':'ia-a','#a855f7':'ia-p','#374151':'ia-d'}
+    const mk = markerMap[e.c]||'ia-d'
+    const pathClass = e.path ? `filter="url(#iglow)"` : ''
+    out += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${e.c}" stroke-width="${e.path?2:1.5}" marker-end="url(#${mk})" opacity="${e.path?0.9:0.5}" ${pathClass}/>`
+    if(e.label) {
+      const lx=(x1+x2)/2, ly=(y1+y2)/2-6
+      out += `<text x="${lx}" y="${ly}" text-anchor="middle" font-size="9" fill="${e.c}" opacity=".7">${e.label}</text>`
+    }
+  })
+
+  // Nodes
+  nodes.forEach(n => {
+    const icon = (ICONS[n.icon]||ICONS.req)(n.c)
+    out += `<g class="invest-node" id="in-${n.id}" data-nid="${n.id}" cursor="pointer"
+      onclick="selectInvNode('${n.id}')" tabindex="0" role="button">
+      <circle cx="${n.x}" cy="${n.y}" r="${n.r}" fill="${n.bg}" stroke="${n.c}" stroke-width="1.5"/>
+      <g transform="translate(${n.x},${n.y})">${icon}</g>
+      <text x="${n.x}" y="${n.y+n.r+12}" text-anchor="middle" font-size="10" font-weight="700" fill="#e2e8f0">${n.label}</text>
+      <text x="${n.x}" y="${n.y+n.r+22}" text-anchor="middle" font-size="9" fill="#64748b">${n.sub}</text>
+    </g>`
+  })
+
+  svg.innerHTML = out
+  $s('invest-note').textContent = key==='blocked'||key==='detected'
+    ? 'Règle 930130 — OWASP CRS 3.3 · Score CRITICAL = 5 pts · Seuil par défaut = 5'
+    : ''
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// TIMELINE
+// ═══════════════════════════════════════════════════════════════════
+const ST_COLORS = {pass:'#22c55e',warn:'#f59e0b',fail:'#ef4444',unk:'#6b7280',skip:'#374151'}
+const ST_LABELS = {pass:'PASS',warn:'WARN',fail:'FAIL',unk:'?',skip:'—'}
+
+function renderTimeline(key) {
+  const phases = D[key].phases
+  const sc = D[key].color
+  const el = $s('vb-timeline')
+  let html = ''
+  let lastGroup = ''
+
+  phases.forEach((p,i) => {
+    if(p.g !== lastGroup) {
+      html += `<div class="tl-group">${p.g}</div>`
+      lastGroup = p.g
+    }
+    const c = ST_COLORS[p.st]
+    const lbl = ST_LABELS[p.st]
+    const pct = Math.round(p.bar * 100)
+    html += `<div class="tl-row ${p.st==='skip'?'tl-skip':''}" id="tl-${i}" onclick="selectTlRow(${i},'${key}')">
+      <div class="tl-name-col">
+        <div class="tl-dot" style="background:${c}"></div>
+        <span class="tl-name">${p.name}</span>
+      </div>
+      <div class="tl-bar-wrap">
+        <div class="tl-bar" style="width:${pct}%;background:${c}18;border:1px solid ${c}40;color:${c}">
+          ${lbl}
+        </div>
+      </div>
+      <span class="tl-note" title="${p.note}">${p.note||'—'}</span>
+    </div>`
+  })
+  html += `<div style="margin-top:10px;font-size:9px;color:#374151;padding:0 4px">Largeur des barres : séquentielle (durées non mesurées)</div>`
+  el.innerHTML = html
+}
+
+function selectTlRow(i, key) {
+  document.querySelectorAll('.tl-row').forEach(r=>r.classList.remove('tl-active'))
+  const row = $s(`tl-${i}`)
+  if(row) row.classList.add('tl-active')
+  const p = D[key||currentState].phases[i]
+  openDrawer(`Phase ${i+1} — ${p.name}`, p.g,
+    `<div class="db-col"><h4>Phase</h4>
+      <div class="db-row"><span class="db-lbl">Groupe</span><span class="db-val">${p.g}</span></div>
+      <div class="db-row"><span class="db-lbl">Statut</span><span class="db-val" style="color:${ST_COLORS[p.st]}">${ST_LABELS[p.st]}</span></div>
+      <div class="db-row"><span class="db-lbl">Note</span><span class="db-val">${p.note||'—'}</span></div>
+      <div class="db-row"><span class="db-lbl">Durée</span><span class="db-val" style="color:#64748b">Non mesurée (simulé)</span></div>
+    </div>
+    <div class="db-col"><h4>Contexte</h4>
+      <div style="font-size:10px;color:#64748b;line-height:1.6;margin-top:4px">
+        Les durées affichées sont séquentielles. Aucune mesure de performance réelle n'a été réalisée.
+      </div>
+    </div>
+    <div class="db-col"></div>`)
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// NODE SELECTION
+// ═══════════════════════════════════════════════════════════════════
+function selectNode(id) {
+  document.querySelectorAll('.topo-node').forEach(n=>n.classList.remove('active'))
+  $s(`n-${id}`).classList.add('active')
+  const titles = {runner:'Runner', waf:'ModSecurity v3.0.12', target:'Cible applicative'}
+  const subs = {runner:'Composant émetteur', waf:'Moteur WAF', target:'Backend'}
+  openDrawer(titles[id], subs[id], drawerContent(id))
+}
+
+function selectInvNode(nid) {
+  const s = D[currentState]
+  const n = s.nodes.find(x=>x.id===nid)
+  if(!n) return
+  openDrawer(n.label, n.sub,
+    `<div class="db-col"><h4>Nœud d'investigation</h4>
+      <div class="db-row"><span class="db-lbl">Label</span><span class="db-val">${n.label}</span></div>
+      <div class="db-row"><span class="db-lbl">Sous-titre</span><span class="db-val">${n.sub}</span></div>
+      ${n.icon==='rule'? `<div class="rule-card"><div class="rule-id">930130</div><div class="rule-desc">Restricted File Access Attempt — OWASP CRS 3.3</div><code class="rule-match">/.git/config</code></div>` : ''}
+      ${n.icon==='block'? `<div class="db-warn">Décision de blocage : score 5 ≥ seuil 5. ModSecurity Enforcement. Réponse HTTP 403 émise directement par le WAF.</div>` : ''}
+    </div>
+    <div class="db-col"><h4>Dans la topologie</h4>
+      <div style="font-size:10px;color:#64748b;line-height:1.6;margin-top:4px">
+        Cliquer le composant correspondant dans <strong style="color:#94a3b8">Network Topology</strong> pour voir ses métriques détaillées.
+      </div>
+    </div>
+    <div class="db-col"></div>`)
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// DRAWER
+// ═══════════════════════════════════════════════════════════════════
+function openDrawer(title, sub, bodyHtml) {
+  $s('drawer-ttl').textContent = title
+  $s('drawer-sub').textContent = sub
+  $s('drawer-body').innerHTML = bodyHtml
+  $s('drawer').classList.add('open')
+}
+function closeDrawer() { $s('drawer').classList.remove('open') }
+
+// ═══════════════════════════════════════════════════════════════════
+// EXPAND
+// ═══════════════════════════════════════════════════════════════════
+function expandView(id) {
+  if(expandedView) { closeExpand(); return }
+  expandedView = id
+  $s(id).classList.add('expanded')
+  const bd = $s('exp-backdrop')
+  bd.style.display='block'
+}
+function closeExpand() {
+  if(expandedView) { $s(expandedView).classList.remove('expanded'); expandedView=null }
+  $s('exp-backdrop').style.display='none'
+}
+document.addEventListener('keydown', e=>{ if(e.key==='Escape'){ closeExpand(); closeDrawer() }})
+
+// ═══════════════════════════════════════════════════════════════════
+// REPLAY
+// ═══════════════════════════════════════════════════════════════════
+function replayReset() { replayStop(); replayIdx=-1; clearHighlights(); updateReplayUI() }
+function replayStop() { clearInterval(replayTimer); replayTimer=null; $s('rb-play').textContent='▶'; $s('rb-play').classList.remove('active') }
+
+function replayToggle() {
+  if(replayTimer) { replayStop(); return }
+  $s('rb-play').textContent='⏸'
+  $s('rb-play').classList.add('active')
+  replayTimer = setInterval(()=>{
+    const steps = REPLAY[currentState]
+    if(replayIdx >= steps.length-1) { replayStop(); return }
+    replayIdx++
+    applyStep(replayIdx)
+    updateReplayUI()
+  }, 1200)
+}
+
+function replayNext() {
+  const steps = REPLAY[currentState]
+  if(replayIdx < steps.length-1) { replayIdx++; applyStep(replayIdx); updateReplayUI() }
+}
+function replayPrev() {
+  if(replayIdx > 0) { replayIdx--; applyStep(replayIdx); updateReplayUI() }
+  else replayReset()
+}
+
+function clearHighlights() {
+  document.querySelectorAll('.topo-node').forEach(n=>n.classList.remove('active'))
+  document.querySelectorAll('.tl-row').forEach(r=>r.classList.remove('tl-active'))
+}
+
+function applyStep(idx) {
+  const steps = REPLAY[currentState]
+  if(idx<0||idx>=steps.length) return
+  const step = steps[idx]
+  clearHighlights()
+
+  if(step.topo==='runner'||step.topo==='waf'||step.topo==='target') {
+    $s(`n-${step.topo}`)?.classList.add('active')
+  }
+  if(step.tl>=0) {
+    const row = $s(`tl-${step.tl}`)
+    if(row){ row.classList.add('tl-active'); row.scrollIntoView({block:'nearest'}) }
+  }
+
+  // Open drawer for step detail
+  const phase = D[currentState].phases[step.tl]
+  if(phase) {
+    openDrawer(`${step.label}`, phase.g,
+      `<div class="db-col"><h4>Étape du rejeu</h4>
+        <div class="db-row"><span class="db-lbl">Phase</span><span class="db-val">${phase.name}</span></div>
+        <div class="db-row"><span class="db-lbl">Statut</span><span class="db-val" style="color:${ST_COLORS[phase.st]}">${ST_LABELS[phase.st]}</span></div>
+        <div class="db-row"><span class="db-lbl">Note</span><span class="db-val">${phase.note||'—'}</span></div>
+      </div>
+      <div class="db-col"><h4>Contexte</h4>
+        <div style="font-size:10px;color:#64748b;line-height:1.6;margin-top:4px">
+          Rejeu visuel — aucune requête réseau n'est émise. Données fictives documentées.
+        </div>
+      </div>
+      <div class="db-col"></div>`)
+  }
+}
+
+function updateReplayUI() {
+  const steps = REPLAY[currentState]
+  const idx = replayIdx
+  $s('replay-step').textContent = idx<0 ? `0 / ${steps.length}` : `${idx+1} / ${steps.length}`
+  $s('rb-prev').disabled = idx <= 0
+  $s('rb-next').disabled = idx >= steps.length-1
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════════════════
+setState('blocked')
+</script>
+</body>
+</html>

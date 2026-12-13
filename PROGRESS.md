@@ -1582,3 +1582,468 @@ Fichier : `docs/security/WATCHDOG-GUEST-DESIGN.md`
 6. **gVisor** : surcharges étiquetées hypothèses à mesurer en LOT-04. Exigence de runtime identique entre baseline et scénario WAF pour comparabilité des mesures.
 
 Fichier : `docs/security/WATCHDOG-GUEST-DESIGN.md`
+
+---
+
+## Étape 3.6 — C-03 accordé / F20 clôturé / LOT-04 plan arrêté (13/12/2026)
+
+**Date :** 13/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** C-03 ACCORDÉ. F20 CLÔTURÉ. Plan LOT-04 accordé (F21). En attente F14 avant démarrage LOT-04.
+
+### Vérification des 3 conditions C-03
+
+| Condition | Statut |
+|-----------|--------|
+| T-03-E — 11/11 V-LOT03 PASS VM (IPv4+IPv6, isolation, offline) | PASS — étape 3.3 |
+| T-03-G — Mesures profil Minimal (CPU < 2 %, RAM 120 MiB, disque 8,2 Go) | PASS — étape 3.3 |
+| F20 — WATCHDOG-GUEST-DESIGN.md final accordé (protocole 26 octets, criticité, gVisor hypothèses, Guest Properties V2) | CLÔTURÉ — étape 3.5 |
+
+**C-03 : toutes conditions satisfaites. LOT-03 CLÔTURÉ.**
+
+### Corrections répercutées sur LOT-04/README.md
+
+- **T-04-J (Watchdog invité) :** canal LOT-04 = port série VirtualBox uniquement (invité→hôte). Guest Properties (hôte→invité) différé V2 — besoin fonctionnel absent en LOT-04 : N1 agit indépendamment via VBoxManage, sans signal de N2.
+- **T-04-J :** protocole heartbeat 26 octets (version, session ID, séquence, timestamp, état, âge-dernier-cycle, bitmask contrôles, CRC-16/CCITT).
+- **T-04-J :** criticité : GV-1 à GV-9 et GV-11 CRITIQUE ; GV-10 NON-CRITIQUE.
+- **T-04-L (gVisor) :** surcharges étiquetées hypothèses à mesurer, non des benchmarks établis.
+
+### Prérequis restants avant démarrage LOT-04
+
+- F14 : validation humaine section LOT-04 de NETWORK-TOPOLOGY-V1.md (F17 et F20 sont levés).
+
+---
+
+## Étape 3.7 — F14 : corrections topologie LOT-04 (13/12/2026)
+
+**Date :** 13/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** NETWORK-TOPOLOGY-V1.md corrigé — en attente accord F14.
+
+### Corrections apportées
+
+**Analyse de transit (4 catégories) :** remplacement de l'analyse par frontière unique par une matrice à 4 catégories (souhaité / techniquement possible / effectivement autorisé / interdit + mécanisme) pour runner, WAF, target et collecteur. Risque de relais runner (management ↔ ingress) explicité et mitigé par 2 mécanismes indépendants (iptables + code applicatif).
+
+**Runner port 8001 supprimé :** runner Python minimal sans port exposé. Backend→runner remplacé par runner→backend/api (runner poll). Pilotage de campagnes (backend→runner) différé LOT-05.
+
+**Mécanismes de filtrage retenus :** nouvelle section avec règles iptables par conteneur (direction, destination, port). Interactions Docker↔iptables (ordre des chaînes FORWARD/DOCKER). Protection INPUT VM et INPUT hôte. Règles ip6tables identiques. Pas de désactivation globale du FORWARD.
+
+**Collecteur protocolaire :** HTTP POST sur :8003, producteurs autorisés = WAF et target uniquement (validation par source IP dans collecteur), schema validé, taille max, quotas, rotation, déduplication sur observationId, types d'événements distincts (observed/inferred/simulated/unknown), aucun endpoint d'administration exposé aux composants expérimentaux.
+
+**Baseline observations :** target-baseline non sur waf-lab-observation en LOT-04. Runner mesure directement. Comparabilité obligatoire (image, version, fixtures, mode, runtime identiques). Activation explicite uniquement.
+
+**Qualification élargie :** V-LOT04-1 à V-LOT04-11 remplacés par 10 groupes G1 à G10 (45+ tests), couvrant : TLS positif/négatif, DNS vs IP, refus réseau vs erreur TLS, contrôles positifs, iptables/ip6tables effectifs, binds wildcard IPv4+IPv6, hôte physique, cohérence Watchdog.
+
+**LOT-04/README.md mis à jour :** T-04-H (runner sans port, runner→backend), T-04-I (collecteur protocolaire), T-04-M (qualification G1 à G10).
+
+### Arbitrage résiduel après corrections
+
+Aucun. Les 4 questions posées lors de la présentation F14 sont tranchées :
+1. Topologie 5 réseaux / 7 services : conforme avec corrections.
+2. Option B collecteur : confirmée.
+3. Ports : WAF :443, target :8001 (aligné LOT-03), collecteur :8003.
+4. Qualification : élargie aux groupes G1 à G10.
+
+---
+
+## Étape 3.8 — F14 : corrections finales NETWORK-TOPOLOGY-V1.md (13/12/2026)
+
+**Date :** 13/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** Corrections appliquées — en attente accord F14.
+
+### Corrections apportées
+
+**Option B définitive :** toutes les références Option A supprimées. Diagramme LOT-04 retiré backend du réseau waf-lab-observation. Services table : colonne observation de backend vidée. Tableau réseaux : description waf-lab-observation sans "Backend ← Collecteur". Note Option A/B remplacée par paragraphe Option B définitive. Matrice de flux : "OUI (Option A) / waf-lab-observation" → "OUI (Option B — volume RO) / volume Docker lecture seule".
+
+**Port target :8001 (aligné LOT-03) :** toutes les occurrences :3000 relatives à target corrigées en :8001 dans les sections LOT-03 et LOT-04 : diagramme, explication, table services, flux autorisés/interdits, iptables, flux LOT-04, tests G3/G5/G6/G8.
+
+**V-LOT03 statuts mis à jour :** 7 tests (V-LOT03-1 à V-LOT03-7) passés de NON_EXÉCUTÉ à PASS (T-03-E 13/12/2026). Commande V-LOT03-4 mise à jour : socket.create_connection vers 8.8.8.8:53 (aligné sur la correction du script).
+
+**V-LOT04-9 — méthode isolation Internet (G4-5, G4-6) :** méthode en 3 étapes : (1) table de routage (ip route show — pas de route default Internet) ; (2) règles iptables actives (DROP vérifié) ; (3) test comportemental RFC 5737/RFC 3849 (curl timeout). Aligné avec l'approche GV-1/GV-2 du WATCHDOG-GUEST-DESIGN.md.
+
+
+---
+
+## Étape 3.9 — F14 : compléments revue finale (13/12/2026)
+
+**Date :** 13/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** F14 CLÔTURÉ — accord utilisateur.
+
+### Ajouts après revue finale
+
+**Port target configurable :** note `WAF_TARGET_PORT` (variable d'environnement, source unique) ajoutée dans la description LOT-03 target. Cohérence Compose + iptables + scripts requise.
+
+**Runner sans accès Docker socket :** note runner complétée : runner déclenché par polling API backend, aucun accès à `/var/run/docker.sock`, aucun accès privilégié démon Docker.
+
+**Preuve causale iptables (G4-5, G4-6) :** méthode portée à 4 étapes. Étape 3 remplace RFC 5737 seul par test sur passerelle Docker (adresse naturellement joignable sans règle iptables) ; étape 4 vérifie que le compteur DROP de la règle est > 0 après le test. RFC 5737 conservé en complément facultatif.
+
+---
+
+## Étape 4.0 — LOT-04 T-04-A : infrastructure Docker + réseau (13/12/2026)
+
+**Date :** 13/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** T-04-A terminé — 53/53 PASS statiques + 164/164 non-régression.
+
+### Livrables T-04-A
+
+**docker-compose.lot-04.yml** :
+- 6 réseaux : waf-lab-public (internal: false, frontend-nginx uniquement, DNAT :443) + 5 réseaux internes.
+- 7 services : frontend-nginx, backend, runner, waf, target, target-baseline, collecteur.
+- Conformité topologie NETWORK-TOPOLOGY-V1.md vérifiée (membership, ports, variables d'env).
+- Port :443 publié sur 192.168.56.101 uniquement. Aucun wildcard 0.0.0.0.
+- Volumes : waf-tls-lot04 (TLS), waf-observations-lot04 (collecteur), waf-logs-lot04, waf-backend/target/baseline-data-lot04.
+- Non-régression : noms de réseaux et volumes distincts de LOT-03.
+
+**Dockerfiles squelettes** :
+- `runner/Dockerfile` + `runner/runner_skeleton.py` : Python non-root, aucun port, healthcheck via fichier.
+- `waf/Dockerfile` + `waf/nginx-skeleton.conf` + `waf/entrypoint.sh` : nginx:1.27-alpine, cert auto-signé si CA absente.
+- `collecteur/Dockerfile` + `collecteur/collecteur_skeleton.py` : Python non-root, HTTP sur :8003 (mTLS en T-04-F).
+- `Dockerfile.frontend-nginx` + `infra/frontend-nginx/nginx.conf` + `infra/frontend-nginx/entrypoint.sh` : multi-stage Node 20 → nginx:1.27-alpine, proxy /api → backend:8000.
+
+**Tests** :
+- `tests/lot04/test_compose_lot04.py` : 53 tests statiques (topologie, ports, env, labels, volumes, healthchecks, non-régression). 53/53 PASS.
+
+### Décision technique documentée
+
+Contrainte Docker observée en LOT-03 : `internal: true` empêche la publication DNAT des ports. Solution retenue : réseau `waf-lab-public` (internal: false) dédié à frontend-nginx (seul service d'entrée). Cette exception est justifiée, documentée en tête du compose et vérifiée en G1 (T-04-M).
+
+---
+
+## Étape 4.1 — LOT-04 T-04-B : TLS et CA locale (13/12/2026)
+
+**Date :** 13/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** T-04-B terminé — 35/35 PASS + 253/253 non-régression.
+
+### Livrables T-04-B
+
+**infra/scripts/tls/gen-ca-and-certs.sh** :
+- Génère CA (3650 jours) + 7 certs feuilles (825 jours, RSA 2048).
+- Clé CA conservée dans /tmp/waf-ca-lot04/ (hors volume, non versionnée).
+- Sortie : certs/lot04/ (exclue par .gitignore).
+- SANs : DNS par service + IP:192.168.56.101 pour frontend-nginx.
+- Certs produits : frontend/tls, waf/server + client, target/server + client, target-baseline/server, collecteur/server.
+
+**Mise à jour .gitignore** : entrée `certs/` ajoutée.
+
+**Mise à jour docker-compose.lot-04.yml** :
+- target-baseline : volume waf-tls-lot04 ajouté + env WAF_TLS_CERT/KEY/CA.
+- waf : env WAF_COLLECTOR_CERT/KEY ajoutés (cert client mTLS → collecteur).
+- target : env WAF_TLS_CERT/KEY ajoutés (cert serveur TLS session WAF→target).
+
+**Chargement dans le volume (procédure VM)** :
+```
+docker run --rm -v waf-tls-lot04:/out -v "$(pwd)/certs/lot04:/src:ro" \
+  alpine sh -c 'cp -r /src/. /out/'
+```
+
+**tests/lot04/test_tls_config.py** : 35 tests (script présent, exécutable, sans ca.key dans volume, .gitignore, structure certs, SANs, chaîne CA, permissions 0o600). 35/35 PASS.
+
+---
+
+## Étape 4.7 — LOT-04 T-04-J : Watchdog invité (13/12/2026)
+
+**Date :** 13/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** T-04-J terminé — 50/50 PASS + 414/414 non-régression.
+
+### Livrables T-04-J
+
+**infra/watchdog-guest/** :
+- `watchdog_guest.py` : Watchdog invité Python (stdlib seul). Config.validate() vérifie toutes les bornes §5.2. Contrôles GV-1 à GV-11 implémentés (via subprocess ip/nft/iptables/docker). Machine à états UNKNOWN/HEALTHY/DEGRADED/FAILED conforme §4.2 (fail-closed critique, N cycles non-critique avant DEGRADED, FAILED jamais automatiquement récupéré). Heartbeat série : trame 26 octets (magic+version+session_id+seq+timestamp+state+age+bitmask+CRC-16/CCITT). Écriture atomique state.json (rename). Profils configurables. Signal handling (SIGTERM/SIGINT).
+- `waf-watchdog-guest.service` : unit systemd type=simple, user waf-watchdog, groupe docker+dialout, CPUQuota=5%, MemoryMax=50M.
+- `config.toml.example` : template complet avec bornes documentées.
+- `install.sh` : installation dans /opt/waf-playground/, création user, service systemd.
+
+**tests/lot04/test_watchdog_guest.py** (50 tests) :
+- TestWatchdogConfig (13) : bornes non contournables, profils connus, heartbeat < cycle, TOML absent → défaut.
+- TestHeartbeatFrame (14) : 26 octets, magic, version, session_id, seq, timestamp_ms, state_code, age clamped, bitmask FAIL/UNKNOWN, CRC-16 en octets 24-25.
+- TestCRC16 (5) : vecteurs connus, déterministe, entrées distinctes → CRC distincts, bit-flip détecté.
+- TestWatchdogStateMachine (10) : PASS→HEALTHY, critique FAIL→FAILED, critique UNKNOWN→FAILED, FAILED maintenu après tout-PASS (Q-WD-12), non-critique N cycles→DEGRADED, DEGRADED→HEALTHY sur tout-PASS, GV-10 non-critique.
+- TestWatchdogStateFile (6) : fichier créé, JSON valide, champs requis, schema_version, tous contrôles présents, watchdog_version.
+
+Correction bug state machine : compteur non-critique non effacé quand des FAIL subsistent (fix : clear() uniquement si noncrit_fails vide).
+
+---
+
+## Étape 4.6 — LOT-04 T-04-G : tests TDD statiques (13/12/2026)
+
+**Date :** 13/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** T-04-G (statique) terminé — 52/52 PASS + 364/364 non-régression.
+
+### Livrables T-04-G
+
+**tests/lot04/test_tdd_lot04.py** (52 tests) :
+- `TestCollecteurSchemaValidation` (18 tests) : tous les cas _validate() — champs manquants, source invalide, timestamp malformé, native_data non-dict, doublon.
+- `TestCollecteurDedup` (5 tests) : DedupIndex — seen/mark, persistance inter-recharge, index corrompu.
+- `TestCollecteurVolume` (3 tests) : _volume_bytes(), _rotate_oldest() — comptes .json uniquement, suppression oldest.
+- `TestCollecteurTLSContext` (4 tests) : ssl.SSLContext CERT_REQUIRED constructible, TLS 1.2 minimum, CERT_OPTIONAL distinct.
+- `TestRunnerConfiguration` (8 tests) : HEALTHY_FILE, timeouts, URLs, _tls_cert_pair().
+- `TestRunnerExecution` (7 tests) : _execute_request() — correlation_id injecté, status_code, latency_ms, url, erreur ConnectionRefused, header X-Correlation-ID, baseline ≠ target direct.
+- `TestFourAdaptersComparability` (7 tests) : 4 adaptateurs importables, crs.* présent/absent, adapter_ids distincts, pas de secrets, SDK_VERSION identique, product_version distincts.
+
+Note : tests réseau flux réels (runner→WAF→target, TLS positif/négatif avec conteneurs) sont dans les contrôles VM (T-04-M).
+
+---
+
+## Étape 4.5 — LOT-04 T-04-D/E/F/H : Docker WAF + Collecteur + Runner (13/12/2026)
+
+**Date :** 13/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** Infrastructure Docker T-04-D/E/F/H créée — 312/312 non-régression.
+
+### Livrables T-04-D : Dockerfile ModSecurity
+
+- `waf/Dockerfile.modsecurity` : base `owasp/modsecurity-crs:4.9.0-nginx-alpine`. Variables PARANOIA/ANOMALY_INBOUND/ANOMALY_OUTBOUND/MODSEC_RULE_ENGINE.
+- `waf/nginx-modsec.conf` : nginx + ModSecurity + TLS rechiffrement. Session 1 : runner→WAF:443 (TLS terminé). Session 2 : WAF→target:8001 (proxy_pass https://, CA validée).
+- `waf/modsec-entrypoint.sh` : init TLS fallback + export vars pour envsubst.
+- `docker-compose.lot-04.modsecurity.yml` : override Compose pour activer ModSecurity.
+
+### Livrables T-04-E : Dockerfile Coraza
+
+- `waf/Dockerfile.coraza` : build multi-stage Go (coraza-nginx .so) + nginx:1.27-alpine + CRS 4.9.0.
+- `waf/nginx-coraza.conf` : nginx + module Coraza + TLS rechiffrement (même topologie que ModSec).
+- `waf/coraza.conf` : configuration libcoraza (SecRuleEngine, audit logs, inclusion CRS). Différences vs ModSec documentées : SecAuditLog2 absent, coraza.score propriétaire.
+- `waf/coraza-entrypoint.sh` : init TLS fallback + nginx.
+- `docker-compose.lot-04.coraza.yml` : override Compose pour activer Coraza.
+
+### Livrables T-04-F : Collecteur réel (mTLS + toutes garanties)
+
+- `collecteur/collecteur.py` : serveur HTTPS mTLS (ssl.CERT_REQUIRED). Validation JSON (schéma, types, sources autorisées, timestamp ISO 8601). Écritures atomiques (write .tmp → rename). Quota + rotation (suppression oldest si dépassé). Dédoublonnage persisté (.dedup_index.json). Thread-safe (Lock). Dir 0o750, fichiers 0o600.
+- `collecteur/Dockerfile` : mis à jour — utilise collecteur.py (remplace skeleton).
+
+### Livrables T-04-H : Runner réel (polling + corrélation)
+
+- `runner/runner.py` : polling backend /api/runner/jobs/next (HTTP management). Exécution scénario sur WAF (HTTPS + CA) + baseline (HTTPS + CA). Corrélation UUID par exécution. Envoi résultat au backend. Healthcheck via /tmp/runner.healthy.
+- `runner/Dockerfile` : mis à jour — context racine (accès wheels offline), httpx installé depuis bundle.
+- `docker-compose.lot-04.yml` : runner build context changé à `.` (racine) pour accéder aux wheels offline.
+
+---
+
+## Étape 4.3 — LOT-04 T-04-D/E/I : adaptateurs WAF Python (13/12/2026)
+
+**Date :** 13/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** T-04-D + T-04-E + T-04-I (Python) terminés — 30/30 PASS + 312/312 non-régression.
+
+### Livrables T-04-D/E/I (couche Python)
+
+**src/waf_sdk/adapters/** :
+- `__init__.py` : index des 4 adaptateurs disponibles.
+- `modsecurity.py` : ModSecurityAdapter — PRODUCT_VERSION="3.0.12", CRS_VERSION="4.9.0". Capacités : crs.paranoia_level (default=1, range=[1-4]), crs.inbound_anomaly_threshold, crs.outbound_anomaly_threshold, crs.rule_ids (note TX:anomaly_score + SecAuditLog2 modsec-specific). mode() → "detection".
+- `coraza.py` : CorazaAdapter — PRODUCT_VERSION="2.0.1", CRS_VERSION="4.9.0". Mêmes capacités avec différences documentées : coraza.score (non comparable à TX:anomaly_score), SecAuditLog2 absent, moteur Go. mode() → "detection".
+- `no_waf.py` : NoWafAdapter — capabilities() = [], mode() → "passthrough". Baseline explicite.
+- `generic_http.py` : GenericHttpAdapter — capabilities() = [], mode() → "proxy". Distinct de no-WAF (adapter_id "generic-http-proxy", product_name "GenericProxy").
+
+**tests/lot04/test_adapters.py** : 30 tests (T-04-D/E/I). 30/30 PASS.
+
+---
+
+## Étape 4.2 — LOT-04 T-04-C : SDK contrat d'adaptateur (13/12/2026)
+
+**Date :** 13/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** T-04-C terminé — 29/29 PASS + 282/282 non-régression.
+
+### Livrables T-04-C
+
+**src/waf_sdk/** :
+- `_version.py` : SDK_VERSION = "1.0.0".
+- `errors.py` : WafError, UnsupportedOperationError, UnknownOperationError (hiérarchies distinctes, messages sans secrets).
+- `types.py` : CapabilityLevel (DECLARED/OBSERVED/QUALIFIED), AdapterMetadata, Capability (préfixe crs.*), Event (native_data, normalized, provenance).
+- `adapter.py` : WafAdapterBase (ABC) — 4 méthodes abstraites (metadata, capabilities, health, endpoint), 10 méthodes optionnelles → UnsupportedOperationError par défaut.
+
+**tests/lot04/test_waf_sdk.py** : 29 tests (API surface, contrat minimal, opérations optionnelles, erreurs, agnosticisme WAF, capacités par instance). 29/29 PASS.
+
+---
+
+## Étape 3.10 — LOT-04 : corrections arbitrages résiduels (13/12/2026)
+
+**Date :** 13/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** Corrections intégrées — implémentation LOT-04 autorisée.
+
+### Corrections appliquées dans LOT-04/README.md
+
+**Renommage des tâches (collecteur = T-04-F, baseline = T-04-I) :**
+- T-04-D : devient Adaptateur ModSecurity + CRS (était T-04-E)
+- T-04-E : devient Adaptateur Coraza + CRS (était T-04-F)
+- T-04-F : devient Collecteur Option B (était T-04-I)
+- T-04-G à T-04-H : inchangés (Tests TDD, Runner)
+- T-04-I : devient Adaptateur no-WAF + Generic HTTP / baseline (était T-04-D)
+- T-04-J à T-04-M : inchangés
+
+**Authentification collecteur (mTLS, défense en profondeur) :**
+Réseau interne `waf-lab-observation` = 1er niveau (membres limités). mTLS avec la CA locale T-04-B = 2e niveau : 1 certificat client par service producteur, refus strict si absent ou invalide, pas de fallback silencieux. Qualification : changement IP Docker, cert absent, cert invalide, service non membre, redémarrage collecteur.
+
+---
+
+## Étape 4.1 — Plan LOT-05 arrêté (13/12/2026)
+
+**Date :** 13/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** Plan accordé — en attente C-04 et accord humain d'implémentation LOT-05.
+
+### Arbitrages validés
+
+| Décision | Contenu |
+|----------|---------|
+| D-31 | Runner long-polling vers `/api/jobs`. Aucun port d'écoute, aucun socket Docker, aucune base SQLite partagée avec le runner, aucun broker externe. |
+| D-32 | Corpus initial : 15 scénarios (3 seeds NORM existants + 12 nouveaux — WAF-SQLI-001/002/003, WAF-XSS-001/002, WAF-PATH-001/002, WAF-BENIGN-001/002/003, WAF-AMBIG-001/002). Validation humaine requise avant exécution réelle. Ne bloque pas T-05-A/C/D. |
+| D-33 | Profils VM : Minimal en premier, puis Recommandé (4 vCPU / 8 Go). Les 2 profils obligatoires pour C-05. |
+
+### Structure du plan LOT-05
+
+7 tâches : T-05-A (schéma JSON + validateur), T-05-B (catalogue 15 scénarios), T-05-C (API campagnes + machine à états), T-05-D (runner orchestration complète sur base T-04-H), T-05-E (qualification Watchdog N1+N2 conjointe, D-30), T-05-F (tests TDD), T-05-G (contrôles VM G11-G16 + non-régression G1-G10).
+
+Machine à états campagnes : PENDING → RESERVED → RUNNING → {COMPLETED | CANCELLED | FAILED | INTERRUPTED}. Réservation atomique, expiration, snapshot immuable, pas de reprise après INTERRUPTED. Réconcilier avec le modèle Campaign LOT-02 à l'implémentation.
+
+Arbitrage résiduel A-05-1 : authentification runner→API backend (Bearer token vs mTLS) — à trancher avant T-05-C.
+
+Références LOT-04 vérifiées : Runner = T-04-H, ModSecurity = T-04-D (après renommage étape 3.10).
+
+Non-régression C-05 : résultats réels de C-04, pas un nombre figé.
+
+---
+
+## Étape 4.2 — LOT-05 : révision stratégique du plan (13/12/2026)
+
+**Date :** 13/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** Plan révisé — en attente C-04 et accord humain d'implémentation LOT-05.
+
+### Arbitrages définitifs ajoutés
+
+| Décision | Contenu |
+|----------|---------|
+| D-34 | Vision stratégique : WAF Playground = moteur d'expérimentation reproductible. Benchmark, formation, tuning, CTF = usages distincts du même moteur. Voir VISION-006. |
+| D-35 | Modèle conceptuel : Scénario / Campagne / Run / Expérience comparative. Orchestration automatique et séquentielle. Exécution simultanée de plusieurs moteurs WAF interdite. Réutiliser entités LOT-02 avant tout ajout de table. |
+| D-36 | CLI Typer = agent d'orchestration. Exécutée sur la VM (hors conteneur, accès Docker natif). Écrit `.waf-adapter.env`, restart WAF, vérifie healthcheck + capacités, signale `adapter-ready` au backend. Aucun socket Docker pour runner/backend. |
+| D-37 | A-05-1 résolu : Bearer token + TLS. Runner → HTTPS (cert serveur CA T-04-B). Token `RUNNER_API_TOKEN`, non versionné, révocable. 401 si absent ou invalide. mTLS différé V2. |
+
+### Révisions du plan LOT-05
+
+**Modèle conceptuel (remplacement machine à états campaign) :**
+- Run : PENDING → ADAPTER_READY → RUNNING → {COMPLETED | CANCELLED | FAILED | INTERRUPTED}
+- Expérience : PENDING → RUNNING → {COMPLETED | CANCELLED | FAILED | INTERRUPTED}
+- 3 chemins : A (WAF actif), B (passthrough no-WAF, même chemin réseau qu'A), C (target-baseline direct)
+- 3 types de comparaison : A↔C (effet global WAF), B↔C (effet proxy pur), A↔B (effet filtrage net)
+
+**Renumérotation en 8 tâches (T-05-A à T-05-H) :**
+- T-05-A : schéma JSON + validateur (inchangé)
+- T-05-B : catalogue 15 scénarios (inchangé)
+- T-05-C : API Expérience/Run + backend (étendu — entités Run + Experiment + Bearer token runner)
+- T-05-D : CLI orchestration agent (nouvelle — D-36, bascule adaptateur, pipeline 15 étapes)
+- T-05-E : Runner exécution des runs sur base T-04-H (était T-05-D)
+- T-05-F : qualification Watchdog N1+N2 conjointe (était T-05-E)
+- T-05-G : tests TDD (était T-05-F, étendu — CLI + Bearer token + expériences)
+- T-05-H : contrôles VM G11-G18 + non-régression G1-G10 (était T-05-G, étendu — G17 CLI orchestration, G18 Bearer token)
+
+**Points d'extension CTF (anticipation conceptuelle — aucune implémentation LOT-05) :**
+Experiment.mode, contraintes de visibilité, scoring : prévus dans le modèle pour ne pas bloquer les extensions futures, sans aucun code ni interface ajoutée.
+
+**Documents mis à jour :**
+- `docs/features/VISION.md` : VISION-006 ajouté.
+- `docs/governance/DECISIONS.md` : D-31 à D-37 ajoutés.
+- `docs/development/lots/LOT-05/README.md` : plan complet révisé (8 tâches, modèle Run/Expérience, CLI orchestration, Bearer token, comparaisons, CTF extension points, C-05 mis à jour).
+
+Fichier : `WAF-Playground-Specifications/docs/development/lots/LOT-05/README.md`
+
+---
+
+## Étape 4.8 — LOT-04 T-04-M : script contrôles comportementaux VM (13/12/2026)
+
+**Date :** 13/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** Terminé — T-04-M complet.
+
+### Ce qui a été fait
+
+Script `infra/checks/check_isolation_lot04.sh` créé (58 contrôles : 57 V-04-Gx + 1 non-régression LOT-03).
+
+**Couverture complète G1–G10 :**
+
+| Groupe | Périmètre | Tests |
+|--------|-----------|-------|
+| G1 | Point d'entrée frontend-nginx:443 (TLS valide, TLS sans CA, proxy /api, binds IPv4/IPv6) | 5 |
+| G2 | Isolation backend port 8000 non publié (IPv4, IPv6, docker inspect) | 4 |
+| G3 | Flux runner autorisés (backend, waf, baseline) et interdits (target direct, frontend) | 6 |
+| G4 | Isolation target (collecteur+, DNS, IP directe, runner, Internet IPv4 4 étapes, IPv6, hôte, waf retour) | 8 |
+| G5 | Isolation WAF (target+, collecteur+, backend DNS, backend IP, runner) | 5 |
+| G6 | Isolation baseline (runner→baseline+, target cross DNS, IP directe, collecteur, comparabilité) | 5 |
+| G7 | Isolation collecteur (sources autorisées+, runner refusé, volume RO lecture+/écriture-) | 6 |
+| G8 | TLS (cert valide+, sans CA-, SAN incorrect-, session 1+, session 2+, grep verify=False) | 6 |
+| G9 | Filtrage effectif (iptables, ip6tables, bind 0.0.0.0, bind ::, INPUT VM, vboxnet0, ordre chaînes) | 7 |
+| G10 | Cohérence Watchdog GV-5/8/9/11 + contrôle positif bout en bout | 5 |
+
+**Conformité aux contraintes T-04-M :**
+- Chaque test négatif a un test positif correspondant (G3-1/G3-4, G5-1/G5-3, G6-1/G6-2, etc.)
+- Distinction refus réseau / erreur DNS / erreur TLS / timeout dans les grep
+- Tests par nom DNS ET adresse IP directe (G3-4+G3-5, G4-2+G4-3, G5-3+G5-4, G6-2+G6-3)
+- IPv4 et IPv6 sur chaque frontière pertinente (G1-4+G1-5, G2-1+G2-2, G4-5+G4-6, G9-1+G9-2)
+- TLS jamais désactivé (aucun `--insecure`, jamais `verify=False`)
+- Preuve causale iptables G4-5 et G4-6 : 4 étapes (passerelle Docker, remise à zéro compteurs, curl, vérification DROP > 0)
+- Configuration par variables d'environnement + arguments `--ca`, `--vm-ip`, `--project`
+- Codes de sortie : 0 (PASS), 1 (FAIL), 2 (INDET)
+- Non-régression : appel check_isolation_lot03.sh en fin de script
+
+**Syntaxe vérifiée :** `bash -n` → OK
+
+### Fichiers créés/modifiés
+
+- `infra/checks/check_isolation_lot04.sh` (créé, 58 tests, exécutable)
+- `PROGRESS.md` (cette section)
+
+### Référence : critère C-04
+
+| Critère C-04 | État |
+|---|---|
+| G1 à G10 — script créé (58 tests, IPv4+IPv6) | PRÊT |
+| TLS positif + TLS négatif | PRÊT |
+| 4 adaptateurs SDK | PASS (LOT-04 414/414) |
+| Collecteur Option B | PASS |
+| Watchdog GV-1 à GV-11 | PASS (50/50) |
+| Frontend B2 offline + non-régression D5 | À VÉRIFIER (T-04-K) |
+| gVisor compose override + mesures | PRÊT (T-04-L — exécution en VM requise) |
+| Qualification offline 7 services | À VÉRIFIER en VM |
+| Accord humain | EN ATTENTE C-04 |
+
+---
+
+## Étape 4.9 — LOT-04 T-04-L : gVisor Systrap — compose override + bench (13/12/2026)
+
+**Date :** 13/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** Terminé — livraison T-04-L complète.
+
+### Ce qui a été fait
+
+**`docker-compose.lot-04.gvisor.yml`** (override isolé du profil lot-04 principal) :
+- `runtime: runsc` sur `target` et `target-baseline` uniquement
+- WAF jamais sous gVisor (contrainte non négociable §12.4)
+- Watchdog hors gVisor (reste systemd)
+- Pas de fallback silencieux : si runsc absent, Docker retourne une erreur claire
+- Comparabilité target/target-baseline garantie (même runtime sur les 2 instances)
+- Prérequis documentés : installation runsc, daemon.json Systrap, restart docker
+
+**`infra/checks/bench_gvisor.sh`** (mesures comparatives runc vs runsc) :
+- 4 dimensions mesurées : démarrage jusqu'à healthy, latence HTTP (N=50, médiane/p95/min/max), débit SQLite (500 INSERT + 500 SELECT), CPU/RAM idle (docker stats)
+- Réseau bench isolé éphémère (créé + supprimé dans le même run)
+- Warmup 5 requêtes avant mesure latence
+- Dégradation gracieuse si runsc absent : seul runc mesuré, exit 2
+- Nettoyage garanti via trap EXIT (conteneurs + réseau)
+- Rapport horodaté enregistré dans `docs/preuves/bench-gvisor-<ts>.txt`
+- Sortie configurable : `--iterations N`, `--image`, `--out`
+- Syntaxe vérifiée : `bash -n` OK
+
+**Adoption conditionnée :** aucune décision automatique. Le rapport bench est soumis à validation humaine (§12.6 WATCHDOG-GUEST-DESIGN.md). Si gVisor retenu, GV-12 à GV-15 sont ajoutés au Watchdog (T-04-J).
+
+### Fichiers créés
+
+- `docker-compose.lot-04.gvisor.yml`
+- `infra/checks/bench_gvisor.sh` (exécutable)
+

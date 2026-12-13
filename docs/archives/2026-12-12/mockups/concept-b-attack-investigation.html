@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Concept B — Attack Investigation</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #060910; color: #e2e8f0; font-family: 'Segoe UI', system-ui, sans-serif; height: 100vh; overflow: hidden; }
+
+  .header {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 20px; background: #0a0d14; border-bottom: 1px solid #1e2535;
+    height: 48px;
+  }
+  .header-badge {
+    background: #1a0a1a; border: 1px solid #3d1a4f; color: #c084fc;
+    font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 4px;
+    letter-spacing: 0.08em; text-transform: uppercase;
+  }
+  .header-title { font-size: 13px; font-weight: 600; color: #94a3b8; }
+
+  .wrap { display: flex; height: calc(100vh - 48px); }
+
+  /* ── Graphe ── */
+  #graph-area {
+    flex: 1; position: relative; overflow: hidden;
+  }
+  #graph-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+  /* ── Nodes événements ── */
+  .ev-node {
+    position: absolute; transform: translate(-50%, -50%);
+    cursor: pointer;
+  }
+  .ev-node:hover .ev-circle { filter: brightness(1.4); }
+  .ev-node.selected .ev-circle { filter: brightness(1.5) drop-shadow(0 0 8px var(--nc)); }
+  .ev-node.on-path .ev-circle { filter: brightness(1.2); }
+
+  .ev-circle {
+    width: 52px; height: 52px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    border: 2px solid var(--nc); background: var(--bg);
+    transition: filter 0.15s;
+  }
+  .ev-circle svg { width: 22px; height: 22px; }
+
+  .ev-label {
+    text-align: center; margin-top: 7px;
+    font-size: 10px; font-weight: 700; color: #e2e8f0;
+    white-space: nowrap;
+  }
+  .ev-time {
+    text-align: center; font-size: 9px; color: #475569;
+    white-space: nowrap; margin-top: 2px;
+  }
+
+  /* ── Panneau investigation ── */
+  .inv-panel {
+    width: 320px; background: #0a0d14; border-left: 1px solid #1e2535;
+    padding: 20px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 0;
+  }
+
+  .inv-title { font-size: 14px; font-weight: 700; margin-bottom: 2px; }
+  .inv-sub { font-size: 10px; color: #64748b; margin-bottom: 16px; }
+
+  .inv-section-title {
+    font-size: 9px; font-weight: 700; letter-spacing: 0.1em;
+    text-transform: uppercase; color: #475569; margin: 14px 0 8px;
+    padding-bottom: 4px; border-bottom: 1px solid #1e2535;
+  }
+
+  .evidence-item {
+    background: #0f1521; border: 1px solid #1e2535; border-radius: 6px;
+    padding: 8px 10px; margin-bottom: 6px;
+    display: flex; gap: 8px; align-items: flex-start;
+  }
+  .ev-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-top: 3px; }
+  .evidence-text { font-size: 11px; color: #94a3b8; line-height: 1.4; }
+  .evidence-code {
+    display: block; font-family: monospace; font-size: 10px; color: #fca5a5;
+    background: #1a0808; border: 1px solid #ef444430;
+    padding: 3px 6px; border-radius: 3px; margin-top: 4px; word-break: break-all;
+  }
+
+  .chain-box {
+    background: #0d0a1a; border: 1px solid #3d1a4f;
+    border-radius: 6px; padding: 10px 12px; margin-top: 4px;
+  }
+  .chain-step {
+    display: flex; align-items: center; gap: 8px;
+    padding: 4px 0; font-size: 11px;
+  }
+  .chain-arrow { color: #7c3aed; font-size: 12px; }
+  .chain-label { color: #c4b5fd; }
+  .chain-value { color: #e2e8f0; font-family: monospace; font-weight: 600; margin-left: auto; }
+
+  /* ── Légende ── */
+  .legend-wrap {
+    position: absolute; bottom: 16px; left: 16px;
+    background: #0a0d14cc; border: 1px solid #1e2535;
+    border-radius: 8px; padding: 10px 12px; pointer-events: none;
+  }
+  .legend-title { font-size: 9px; color: #475569; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 8px; }
+  .legend-row { display: flex; align-items: center; gap: 8px; font-size: 10px; color: #94a3b8; margin-bottom: 5px; }
+  .legend-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+
+  /* chemin mise en évidence */
+  .path-edge { stroke-width: 3 !important; filter: drop-shadow(0 0 4px var(--pc)); }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-badge">Concept B</div>
+  <div class="header-title">Attack Investigation · Graphe causal</div>
+  <div style="margin-left: auto; display: flex; gap: 8px; align-items: center;">
+    <div style="font-size: 10px; padding: 3px 10px; border-radius: 99px; border: 1px solid #ef444440; color: #f87171; background: #ef444412; font-weight: 700;">● Bloqué</div>
+    <div style="font-size: 10px; color: #475569;">Cliquer un nœud pour l'investiguer</div>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <div id="graph-area">
+    <svg id="graph-svg">
+      <defs>
+        <marker id="arr-red"    markerWidth="8" markerHeight="6" refX="6" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#ef4444"/></marker>
+        <marker id="arr-purple" markerWidth="8" markerHeight="6" refX="6" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#a855f7"/></marker>
+        <marker id="arr-amber"  markerWidth="8" markerHeight="6" refX="6" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#f59e0b"/></marker>
+        <marker id="arr-blue"   markerWidth="8" markerHeight="6" refX="6" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#3b82f6"/></marker>
+        <marker id="arr-gray"   markerWidth="8" markerHeight="6" refX="6" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#374151"/></marker>
+
+        <!-- Glow filter pour chemin critique -->
+        <filter id="glow-red">
+          <feGaussianBlur stdDeviation="3" result="blur"/>
+          <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+      </defs>
+
+      <!-- Edges normales (grises) -->
+      <line id="e1" x1="140" y1="230" x2="230" y2="175" stroke="#1e2535" stroke-width="1.5" fill="none" marker-end="url(#arr-gray)"/>
+      <line id="e2" x1="140" y1="230" x2="230" y2="285" stroke="#1e2535" stroke-width="1.5" fill="none" marker-end="url(#arr-gray)"/>
+      <line id="e3" x1="286" y1="175" x2="380" y2="175" stroke="#1e2535" stroke-width="1.5" fill="none" marker-end="url(#arr-gray)"/>
+      <line id="e4" x1="286" y1="285" x2="380" y2="175" stroke="#1e2535" stroke-width="1.5" fill="none" marker-end="url(#arr-gray)"/>
+      <line id="e5" x1="436" y1="175" x2="530" y2="175" stroke="#1e2535" stroke-width="1.5" fill="none" marker-end="url(#arr-gray)"/>
+      <line id="e6" x1="586" y1="175" x2="680" y2="230" stroke="#1e2535" stroke-width="1.5" fill="none" marker-end="url(#arr-gray)"/>
+      <line id="e7" x1="586" y1="175" x2="680" y2="310" stroke="#1e2535" stroke-width="1.5" fill="none" marker-end="url(#arr-gray)"/>
+      <line id="e8" x1="736" y1="230" x2="800" y2="230" stroke="#1e2535" stroke-width="1.5" fill="none" marker-end="url(#arr-gray)"/>
+
+      <!-- Chemin critique (rouge, animé) — REQUÊTE → URI → WAF → RULE → DÉCISION → RÉPONSE -->
+      <line class="path-edge" style="--pc:#ef4444"
+        x1="140" y1="230" x2="230" y2="175" stroke="#ef4444" stroke-width="2.5" fill="none"
+        marker-end="url(#arr-red)" filter="url(#glow-red)" opacity="0.9"/>
+      <line class="path-edge" style="--pc:#ef4444"
+        x1="286" y1="175" x2="380" y2="175" stroke="#ef4444" stroke-width="2.5" fill="none"
+        marker-end="url(#arr-red)" filter="url(#glow-red)" opacity="0.9"/>
+      <line class="path-edge" style="--pc:#ef4444"
+        x1="436" y1="175" x2="530" y2="175" stroke="#ef4444" stroke-width="2.5" fill="none"
+        marker-end="url(#arr-red)" filter="url(#glow-red)" opacity="0.9"/>
+      <line class="path-edge" style="--pc:#ef4444"
+        x1="586" y1="175" x2="680" y2="230" stroke="#ef4444" stroke-width="2.5" fill="none"
+        marker-end="url(#arr-red)" filter="url(#glow-red)" opacity="0.9"/>
+      <line class="path-edge" style="--pc:#ef4444"
+        x1="736" y1="230" x2="800" y2="230" stroke="#ef4444" stroke-width="2.5" fill="none"
+        marker-end="url(#arr-red)" filter="url(#glow-red)" opacity="0.9"/>
+
+      <!-- Particule animée sur le chemin critique -->
+      <defs>
+        <path id="crit-path" d="M 140 230 L 258 175 L 408 175 L 558 175 L 708 230 L 828 230" fill="none"/>
+      </defs>
+      <circle r="4" fill="#ef4444" opacity="1">
+        <animateMotion dur="2.5s" repeatCount="indefinite"><mpath href="#crit-path"/></animateMotion>
+      </circle>
+      <circle r="4" fill="#ef4444" opacity="0.5">
+        <animateMotion dur="2.5s" begin="1.25s" repeatCount="indefinite"><mpath href="#crit-path"/></animateMotion>
+      </circle>
+
+      <!-- Labels d'edges -->
+      <text x="175" y="193" font-size="9" fill="#6b7280" text-anchor="middle">contient</text>
+      <text x="175" y="268" font-size="9" fill="#6b7280" text-anchor="middle">porte</text>
+      <text x="333" y="165" font-size="9" fill="#f87171" text-anchor="middle" font-weight="700">inspecté par</text>
+      <text x="333" y="240" font-size="9" fill="#6b7280" text-anchor="middle">analysé par</text>
+      <text x="483" y="165" font-size="9" fill="#f87171" text-anchor="middle" font-weight="700">a déclenché</text>
+      <text x="638" y="207" font-size="9" fill="#f87171" text-anchor="middle" font-weight="700">a provoqué</text>
+      <text x="638" y="260" font-size="9" fill="#6b7280" text-anchor="middle">écartée par</text>
+    </svg>
+
+    <!-- Nodes -->
+    <!-- Requête HTTP -->
+    <div class="ev-node selected on-path" id="n-req" style="left:140px; top:230px; --nc:#3b82f6;" onclick="selectNode('req')">
+      <div class="ev-circle" style="--nc:#3b82f6; --bg:#0d1829;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="2">
+          <path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.07 9.8 19.79 19.79 0 01.14 1.2a2 2 0 012-2.17h3a2 2 0 012 1.72"/>
+          <polyline points="16 2 20 2 20 6"/><line x1="20" y1="2" x2="10" y2="12"/>
+        </svg>
+      </div>
+      <div class="ev-label">Requête HTTP</div>
+      <div class="ev-time">t=0 ms</div>
+    </div>
+
+    <!-- URI encodée -->
+    <div class="ev-node on-path" id="n-uri" style="left:258px; top:175px; --nc:#f59e0b;" onclick="selectNode('uri')">
+      <div class="ev-circle" style="--nc:#f59e0b; --bg:#1a1200;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2">
+          <path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"/>
+          <path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"/>
+        </svg>
+      </div>
+      <div class="ev-label" style="color:#fbbf24;">URI encodée</div>
+      <div class="ev-time">/.%67it/config</div>
+    </div>
+
+    <!-- Headers -->
+    <div class="ev-node" id="n-headers" style="left:258px; top:285px; --nc:#64748b;" onclick="selectNode('headers')">
+      <div class="ev-circle" style="--nc:#64748b; --bg:#0f1521; opacity: 0.6;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2">
+          <line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/>
+          <line x1="4" y1="18" x2="14" y2="18"/>
+        </svg>
+      </div>
+      <div class="ev-label" style="color:#94a3b8;">Headers HTTP</div>
+      <div class="ev-time">3 en-têtes</div>
+    </div>
+
+    <!-- WAF Engine -->
+    <div class="ev-node on-path" id="n-waf" style="left:408px; top:175px; --nc:#ef4444;" onclick="selectNode('waf')">
+      <div class="ev-circle" style="--nc:#ef4444; --bg:#1a0808;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          <path d="M9 9l6 6M15 9l-6 6" stroke-width="2.5"/>
+        </svg>
+      </div>
+      <div class="ev-label" style="color:#f87171;">ModSecurity</div>
+      <div class="ev-time">Phase 1–4</div>
+    </div>
+
+    <!-- Règle déclenchée -->
+    <div class="ev-node on-path" id="n-rule" style="left:558px; top:175px; --nc:#a855f7;" onclick="selectNode('rule')">
+      <div class="ev-circle" style="--nc:#a855f7; --bg:#1a0d2a;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#c084fc" stroke-width="2">
+          <path d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+        </svg>
+      </div>
+      <div class="ev-label" style="color:#c084fc;">Règle 941100</div>
+      <div class="ev-time">Score +50</div>
+    </div>
+
+    <!-- Décision -->
+    <div class="ev-node on-path" id="n-decision" style="left:708px; top:230px; --nc:#ef4444;" onclick="selectNode('decision')">
+      <div class="ev-circle" style="--nc:#ef4444; --bg:#1a0808; width:60px; height:60px;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2">
+          <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/>
+          <line x1="12" y1="16" x2="12.01" y2="16"/>
+        </svg>
+      </div>
+      <div class="ev-label" style="color:#f87171; font-size:12px;">BLOCAGE</div>
+      <div class="ev-time">t=3 ms · Score 75</div>
+    </div>
+
+    <!-- Cible (non atteinte) -->
+    <div class="ev-node" id="n-target" style="left:708px; top:310px; --nc:#374151; opacity: 0.5;" onclick="selectNode('target')">
+      <div class="ev-circle" style="--nc:#374151; --bg:#0f1521; border-style: dashed;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#6b7280" stroke-width="2">
+          <rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/>
+          <circle cx="6" cy="6" r="1" fill="#6b7280"/><circle cx="6" cy="18" r="1" fill="#6b7280"/>
+        </svg>
+      </div>
+      <div class="ev-label" style="color:#6b7280;">Cible</div>
+      <div class="ev-time">Non atteinte</div>
+    </div>
+
+    <!-- Réponse -->
+    <div class="ev-node on-path" id="n-response" style="left:828px; top:230px; --nc:#ef4444;" onclick="selectNode('response')">
+      <div class="ev-circle" style="--nc:#ef4444; --bg:#1a0808;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2">
+          <polyline points="22 2 11 13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+        </svg>
+      </div>
+      <div class="ev-label" style="color:#f87171;">HTTP 403</div>
+      <div class="ev-time">t=3 ms · WAF</div>
+    </div>
+
+    <!-- Légende -->
+    <div class="legend-wrap">
+      <div class="legend-title">Types de nœuds</div>
+      <div class="legend-row"><div class="legend-dot" style="background:#3b82f6;"></div>Requête / Réponse</div>
+      <div class="legend-row"><div class="legend-dot" style="background:#f59e0b;"></div>Élément suspect</div>
+      <div class="legend-row"><div class="legend-dot" style="background:#ef4444; box-shadow: 0 0 6px #ef4444;"></div>Décision sécurité</div>
+      <div class="legend-row"><div class="legend-dot" style="background:#a855f7;"></div>Règle WAF</div>
+      <div class="legend-row" style="margin-top:4px;">
+        <div style="width:24px; height:2px; background:#ef4444; box-shadow:0 0 4px #ef4444;"></div>
+        Chemin causal critique
+      </div>
+    </div>
+  </div>
+
+  <!-- Panneau investigation -->
+  <div class="inv-panel">
+    <div class="inv-title" style="color:#f87171;" id="inv-title">Blocage — Chemin causal</div>
+    <div class="inv-sub" id="inv-sub">Requête → URI encodée → WAF → Règle 941100 → Décision</div>
+
+    <div class="inv-section-title">Élément sélectionné</div>
+    <div id="inv-detail">
+      <div class="chain-box">
+        <div class="chain-step"><span class="chain-arrow">①</span><span class="chain-label">Requête émise</span><span class="chain-value" style="color:#fbbf24;">t=0 ms</span></div>
+        <div class="chain-step"><span class="chain-arrow">②</span><span class="chain-label">URI partielle encodée</span><span class="chain-value" style="color:#fbbf24;">/.%67it</span></div>
+        <div class="chain-step"><span class="chain-arrow">③</span><span class="chain-label">ModSecurity inspecte</span><span class="chain-value">Phase 2</span></div>
+        <div class="chain-step"><span class="chain-arrow">④</span><span class="chain-label">Règle 941100 match</span><span class="chain-value" style="color:#c084fc;">+50 pts</span></div>
+        <div class="chain-step"><span class="chain-arrow">⑤</span><span class="chain-label">Score total</span><span class="chain-value" style="color:#f87171;">75 &gt; 25</span></div>
+        <div class="chain-step"><span class="chain-arrow">⑥</span><span class="chain-label">Blocage → HTTP 403</span><span class="chain-value" style="color:#f87171;">t=3 ms</span></div>
+      </div>
+    </div>
+
+    <div class="inv-section-title">Preuves</div>
+    <div class="evidence-item">
+      <div class="ev-dot" style="background:#f59e0b;"></div>
+      <div class="evidence-text">
+        URI avec encodage URL partiel détecté
+        <code class="evidence-code">/.%67it/config (%67 → g)</code>
+      </div>
+    </div>
+    <div class="evidence-item">
+      <div class="ev-dot" style="background:#a855f7;"></div>
+      <div class="evidence-text">
+        Règle 941100 : XSS via libinjection — path traversal imbriqué
+        <code class="evidence-code">score: 50 → cumul: 75</code>
+      </div>
+    </div>
+    <div class="evidence-item">
+      <div class="ev-dot" style="background:#ef4444;"></div>
+      <div class="evidence-text">
+        Seuil d'anomalie dépassé (75 / 25).<br>
+        Décision de blocage confirmée par signal WAF direct.
+      </div>
+    </div>
+
+    <div class="inv-section-title">Éléments hors chemin</div>
+    <div style="font-size:10px; color:#475569; line-height:1.6;">
+      Les headers HTTP (User-Agent, Accept, etc.) n'ont pas contribué à la décision.
+      La cible n'a reçu aucun paquet — non compromise.
+    </div>
+  </div>
+
+</div>
+
+<script>
+const details = {
+  req: { title: 'Requête HTTP', sub: 'Point d\'entrée · t=0 ms',
+    html: `<div class="chain-box">
+      <div class="chain-step"><span class="chain-arrow">→</span><span class="chain-label">Méthode</span><span class="chain-value">GET</span></div>
+      <div class="chain-step"><span class="chain-arrow">→</span><span class="chain-label">URI brute</span><span class="chain-value" style="color:#fbbf24;">/.%67it/config</span></div>
+      <div class="chain-step"><span class="chain-arrow">→</span><span class="chain-label">Host</span><span class="chain-value">app.internal</span></div>
+      <div class="chain-step"><span class="chain-arrow">→</span><span class="chain-label">Campagne</span><span class="chain-value">WAF-NORM-001</span></div>
+    </div>` },
+  uri: { title: 'URI encodée', sub: 'Élément suspect · Encodage partiel',
+    html: `<div class="chain-box">
+      <div class="chain-step"><span class="chain-arrow">!</span><span class="chain-label">Valeur brute</span><span class="chain-value" style="color:#fbbf24;">/.%67it/config</span></div>
+      <div class="chain-step"><span class="chain-arrow">!</span><span class="chain-label">Décodé</span><span class="chain-value">/.git/config</span></div>
+      <div class="chain-step"><span class="chain-arrow">!</span><span class="chain-label">%67</span><span class="chain-value" style="color:#fbbf24;">= 'g' (ASCII 103)</span></div>
+    </div>
+    <div style="background:#1a1200; border:1px solid #fbbf2430; border-radius:5px; padding:8px; font-size:10px; color:#fbbf24; margin-top:8px; line-height:1.5;">
+      Technique de bypass : encoder partiellement l'URI pour tromper les signatures WAF basées sur des correspondances exactes.
+    </div>` },
+  waf: { title: 'ModSecurity v3.0.12', sub: 'Moteur WAF · Phases 1–4',
+    html: `<div class="chain-box">
+      <div class="chain-step"><span class="chain-arrow">→</span><span class="chain-label">Phase 1</span><span class="chain-value">En-têtes reçus</span></div>
+      <div class="chain-step"><span class="chain-arrow">→</span><span class="chain-label">Phase 2</span><span class="chain-value" style="color:#f87171;">Corps + URI analysés</span></div>
+      <div class="chain-step"><span class="chain-arrow">→</span><span class="chain-label">Phase 3</span><span class="chain-value">En-têtes réponse</span></div>
+      <div class="chain-step"><span class="chain-arrow">→</span><span class="chain-label">Durée</span><span class="chain-value">3 ms</span></div>
+    </div>` },
+  rule: { title: 'Règle 941100', sub: 'XSS via libinjection — OWASP CRS',
+    html: `<div class="chain-box">
+      <div class="chain-step"><span class="chain-arrow">→</span><span class="chain-label">ID</span><span class="chain-value" style="color:#22d3ee;">941100</span></div>
+      <div class="chain-step"><span class="chain-arrow">→</span><span class="chain-label">Score ajouté</span><span class="chain-value" style="color:#c084fc;">+50</span></div>
+      <div class="chain-step"><span class="chain-arrow">→</span><span class="chain-label">OWASP</span><span class="chain-value">A03:2021</span></div>
+      <div class="chain-step"><span class="chain-arrow">→</span><span class="chain-label">Phase</span><span class="chain-value">2 (corps)</span></div>
+    </div>
+    <div class="evidence-item" style="margin-top:8px;">
+      <div class="ev-dot" style="background:#a855f7;"></div>
+      <div class="evidence-text">Preuve de match<code class="evidence-code">/.%67it/config</code></div>
+    </div>` },
+  decision: { title: 'Décision — BLOCAGE', sub: 'Score 75 > seuil 25 · Confirmé',
+    html: `<div class="chain-box">
+      <div class="chain-step"><span class="chain-arrow">→</span><span class="chain-label">Score total</span><span class="chain-value" style="color:#f87171;">75</span></div>
+      <div class="chain-step"><span class="chain-arrow">→</span><span class="chain-label">Seuil configuré</span><span class="chain-value">25</span></div>
+      <div class="chain-step"><span class="chain-arrow">→</span><span class="chain-label">Décision</span><span class="chain-value" style="color:#f87171;">BLOCK</span></div>
+      <div class="chain-step"><span class="chain-arrow">→</span><span class="chain-label">Source</span><span class="chain-value">Signal WAF direct</span></div>
+      <div class="chain-step"><span class="chain-arrow">→</span><span class="chain-label">t</span><span class="chain-value">3 ms</span></div>
+    </div>` },
+  response: { title: 'HTTP 403 Forbidden', sub: 'Réponse WAF directe · t=3 ms',
+    html: `<div class="chain-box">
+      <div class="chain-step"><span class="chain-arrow">→</span><span class="chain-label">Code</span><span class="chain-value" style="color:#f87171;">403</span></div>
+      <div class="chain-step"><span class="chain-arrow">→</span><span class="chain-label">Source</span><span class="chain-value" style="color:#f87171;">WAF (direct)</span></div>
+      <div class="chain-step"><span class="chain-arrow">→</span><span class="chain-label">Latence totale</span><span class="chain-value">3 ms</span></div>
+    </div>` },
+  target: { title: 'Cible — Non atteinte', sub: 'Hors chemin causal',
+    html: `<div style="background:#0f1521; border:1px solid #374151; border-radius:5px; padding:10px; font-size:11px; color:#64748b; line-height:1.6;">
+      La cible n'a reçu aucun paquet. Le WAF a bloqué la requête avant toute transmission vers le backend.
+    </div>` },
+}
+
+const chain = { title: 'Blocage — Chemin causal', sub: 'Requête → URI encodée → WAF → Règle 941100 → Décision' }
+
+function selectNode(key) {
+  document.querySelectorAll('.ev-node').forEach(n => n.classList.remove('selected'))
+  document.getElementById('n-' + key).classList.add('selected')
+  const d = details[key]
+  document.getElementById('inv-title').textContent = d.title
+  document.getElementById('inv-title').style.color = key === 'uri' ? '#fbbf24' : key === 'rule' ? '#c084fc' : key === 'target' ? '#6b7280' : '#f87171'
+  document.getElementById('inv-sub').textContent = d.sub
+  document.getElementById('inv-detail').innerHTML = d.html
+}
+</script>
+</body>
+</html>

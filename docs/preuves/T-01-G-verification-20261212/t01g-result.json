@@ -1,0 +1,57 @@
+{
+  "checks": [
+    {
+      "label": "bouton état \"blocked\" présent",
+      "status": "PASS"
+    },
+    {
+      "label": "bouton état \"detected\" présent",
+      "status": "PASS"
+    },
+    {
+      "label": "bouton état \"allowed\" présent",
+      "status": "PASS"
+    },
+    {
+      "label": "bouton état \"unknown\" présent",
+      "status": "PASS"
+    },
+    {
+      "label": "blocked : React Flow ≥ 3 nœuds (3)",
+      "status": "PASS"
+    },
+    {
+      "label": "blocked : label décision visible",
+      "status": "PASS"
+    },
+    {
+      "label": "detected : React Flow ≥ 3 nœuds (3)",
+      "status": "PASS"
+    },
+    {
+      "label": "detected : label décision visible",
+      "status": "PASS"
+    },
+    {
+      "label": "allowed : React Flow ≥ 3 nœuds (3)",
+      "status": "PASS"
+    },
+    {
+      "label": "allowed : label décision visible",
+      "status": "PASS"
+    },
+    {
+      "label": "unknown : React Flow ≥ 3 nœuds (3)",
+      "status": "PASS"
+    },
+    {
+      "label": "unknown : label décision visible",
+      "status": "PASS"
+    },
+    {
+      "label": "0 erreur JS/console",
+      "status": "PASS"
+    }
+  ],
+  "errors": []
+}

@@ -1,0 +1,158 @@
+H-3 DIAGNOSTIC — Lecture seule
+Date : 12/12/2026
+Agent : Claude Sonnet 4.6
+Type : Diagnostic en lecture seule (autorisé par l'utilisateur 12/12/2026)
+Référence : H3-QUALIFICATION.md, H3-DIAGNOSTIC-PLAN.md, check_isolation_host.sh L110-132
+Statut : INDÉTERMINÉ — règles effectives kernel non vérifiées (sudo requis)
+
+================================================================================
+[D-H3-1] ANALYSE DU CODE H-3 (check_isolation_host.sh L110-132)
+================================================================================
+
+Commande tentée (L123) :
+  "$NFT_BIN" list table inet waf_host_isolation >/dev/null 2>&1
+
+Localisation de NFT_BIN (L120-121) :
+  command -v nft 2>/dev/null → vide (nft absent du PATH utilisateur)
+  -x /usr/sbin/nft → vrai (binaire présent et exécutable)
+  → NFT_BIN="/usr/sbin/nft"
+
+Branche de secours (L126-129) :
+  [[ -f "/etc/nftables-waf-playground.conf" ]] → vrai (fichier présent)
+  → echo "[PASS-PROXY] H-3 | ..."
+  → $FAIL NON MODIFIÉ (reste à 0)
+
+ANOMALIE CONFIRMÉE :
+  La branche PASS-PROXY utilise echo, pas log_pass.
+  Elle ne pose pas FAIL=1.
+  Le résultat global exit 0 même si les règles effectives ne peuvent pas être lues.
+  Un consommateur qui vérifie seulement le code retour (0 = OK) ne distingue
+  pas PASS de PASS-PROXY.
+
+================================================================================
+[D-H3-2] REPRODUCTION DE LA BASCULE (non-root)
+================================================================================
+
+Test 1 — nft dans PATH utilisateur :
+  $ which nft
+  RÉSULTAT : nft: not found in PATH
+  → command -v nft retourne vide → NFT_BIN initialement vide
+
+Test 2 — /usr/sbin/nft accessible :
+  $ /usr/sbin/nft --version
+  RÉSULTAT : nftables v1.1.3 (Commodore Bullmoose #4)
+  → /usr/sbin/nft -x → vrai → NFT_BIN="/usr/sbin/nft"
+
+Test 3 — nft list table (non-root, sans sudo) :
+  $ /usr/sbin/nft list table inet waf_host_isolation
+  RÉSULTAT : Operation not permitted
+             netlink: Error: cache initialization failed: Operation not permitted
+  CODE RETOUR : non-zéro
+  → condition L123 FALSE → bascule vers branche fichier
+
+Test 4 — fichier /etc/nftables-waf-playground.conf :
+  $ ls -la /etc/nftables-waf-playground.conf
+  RÉSULTAT : -rw-r--r-- 1 root root 336 11 déc. 01:43 /etc/nftables-waf-playground.conf
+  → [[ -f ... ]] → TRUE → PASS-PROXY retourné
+
+VERDICT : La bascule est reproductible en conditions normales (non-root).
+  nft existe, est exécutable, mais retourne "Operation not permitted" au
+  niveau kernel (netlink). Le fichier de config existe → PASS-PROXY.
+
+================================================================================
+[D-H3-3] CONTENU DU FICHIER DE CONFIGURATION (lisible sans sudo)
+================================================================================
+
+$ cat /etc/nftables-waf-playground.conf
+---
+table inet waf_host_isolation {
+  chain forward_vboxnet {
+    type filter hook forward priority filter + 10;
+    iifname "vboxnet0" oifname != "vboxnet0" drop comment "WAF-Playground: no relay from host-only outward"
+    iifname != "vboxnet0" oifname "vboxnet0" drop comment "WAF-Playground: no relay into host-only from outside"
+  }
+}
+---
+
+ANALYSE :
+  - 1 table : inet waf_host_isolation
+  - 1 chain : forward_vboxnet (hook forward, priority filter+10)
+  - 2 règles DROP ciblant l'interface vboxnet0
+  - Pas de règle IPv6 dédiée (table inet couvre IPv4+IPv6 en théorie)
+
+LIMITES DE CETTE VÉRIFICATION :
+  Ce fichier est la configuration sur disque. Il ne prouve pas que la table
+  est chargée dans le kernel. Elle peut ne pas avoir été chargée depuis
+  le dernier démarrage, ou avoir été modifiée depuis le chargement.
+
+================================================================================
+[D-H3-4] VÉRIFICATION DU RULESET EFFECTIF
+================================================================================
+
+Test 5 — sudo -n (sans TTY) :
+  $ sudo -n /usr/sbin/nft list table inet waf_host_isolation
+  RÉSULTAT : sudo: il est nécessaire de saisir un mot de passe
+  CODE RETOUR : non-zéro
+  → Vérification directe impossible en session automatisée
+
+PROCHAINE ACTION REQUISE DE L'UTILISATEUR :
+  Dans un terminal sudo :
+  $ sudo /usr/sbin/nft list table inet waf_host_isolation
+
+  Résultat attendu si table chargée (CONFORME) :
+    table inet waf_host_isolation {
+      chain forward_vboxnet {
+        type filter hook forward priority filter + 10; policy accept;
+        iifname "vboxnet0" oifname != "vboxnet0" drop ...
+        iifname != "vboxnet0" oifname "vboxnet0" drop ...
+      }
+    }
+
+  Résultat si table absente (NON CONFORME) :
+    Error: No such file or directory; did you mean ...
+    OU : table ip waf_host_isolation with family inet not found
+
+================================================================================
+[D-H3-5] CONSOMMATEURS DU RÉSULTAT H-3
+================================================================================
+
+check_watchdog.sh : lit le code retour de check_isolation_host.sh (non lu aujourd'hui).
+  → À vérifier : traite-t-il PASS-PROXY comme PASS ?
+
+Comportement observé dans check_isolation_host.sh :
+  - PASS : log_pass → stdout → FAIL inchangé
+  - PASS-PROXY : echo "[PASS-PROXY] ..." → stdout → FAIL inchangé → exit 0
+  - FAIL : log_fail → stderr → FAIL=1 → exit 1
+  Un consommateur vérifiant seulement exit code : PASS-PROXY ≡ PASS.
+  Un consommateur parsant stdout : peut détecter [PASS-PROXY] vs [PASS].
+
+================================================================================
+[D-H3-6] COUVERTURE IPv6
+================================================================================
+
+La table est "inet" (couvre IPv4 et IPv6 dans nftables).
+Les règles filtrent sur iifname/oifname : s'appliquent aux 2 familles si table inet.
+Mais vérification comportementale IPv6 : NON_EXÉCUTÉE (accès VM requis).
+
+================================================================================
+SYNTHÈSE
+================================================================================
+
+| Observation | Valeur | Méthode |
+|------------|--------|---------|
+| Commande nft utilisée en H-3 | /usr/sbin/nft list table inet waf_host_isolation | Lecture code |
+| Condition de bascule | Commande retourne non-zéro (droits insuffisants) | Lecture code + test |
+| Fichier /etc/nftables-waf-playground.conf présent | OUI (336 octets, root:root, r--r--r--) | ls |
+| nft hors PATH utilisateur | OUI (nft absent, /usr/sbin/nft présent) | which + ls |
+| Résultat non-root | PASS-PROXY retourné, FAIL inchangé, exit 0 | Analyse code |
+| Règles effectives (sudo) | NON VÉRIFIÉES — sudo interactif requis | Limitation session |
+| Couverture IPv6 déclarée | Table inet (couvre les 2 familles) | Lecture conf |
+| Couverture IPv6 comportementale | NON_EXÉCUTÉE | Accès VM requis |
+
+STATUT : INDÉTERMINÉ — le fichier de configuration présente des règles cohérentes
+  avec les exigences. La table kernel et son efficacité comportementale restent
+  non vérifiées. Aucun PASS ne peut être déclaré sans exécution sudo confirmée.
+
+PERMISSIONS NÉCESSAIRES POUR COMPLÉTER :
+  sudo /usr/sbin/nft list table inet waf_host_isolation
+  → à fournir par l'utilisateur (hors capacité de l'agent en session automatisée)

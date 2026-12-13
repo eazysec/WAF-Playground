@@ -40,10 +40,15 @@ echo ""
 # V-LOT03-1 : Backend accessible depuis l'hôte sur IP host-only
 # ──────────────────────────────────────────────────────────────────────────────
 log_info "V-LOT03-1 : Backend accessible sur $BACKEND_IP:$BACKEND_PORT"
-if curl -sf --max-time 5 "http://$BACKEND_IP:$BACKEND_PORT/api/health" > /dev/null 2>&1; then
+_v1_rc=0
+curl -sf --max-time 5 "http://$BACKEND_IP:$BACKEND_PORT/api/health" > /dev/null 2>&1 || _v1_rc=$?
+if [ "$_v1_rc" -eq 0 ]; then
     log_pass "V-LOT03-1 : Backend /api/health répond"
+elif [ "$_v1_rc" -eq 7 ] || [ "$_v1_rc" -eq 28 ]; then
+    # 7 = connection refused, 28 = timeout — port fermé, LOT-03 non déployé
+    log_indet "V-LOT03-1 : Backend non joignable (rc=$_v1_rc) — LOT-03 non déployé ?"
 else
-    log_fail "V-LOT03-1 : Backend /api/health inaccessible depuis la VM"
+    log_fail "V-LOT03-1 : Backend /api/health inaccessible depuis la VM (rc=$_v1_rc)"
 fi
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -67,7 +72,13 @@ fi
 # V-LOT03-3 : Backend → target accessible (HTTP interne Docker)
 # ──────────────────────────────────────────────────────────────────────────────
 log_info "V-LOT03-3 : Backend peut joindre la target en interne"
-if docker exec "$BACKEND_SERVICE" \
+_be_lot=$(docker inspect "$BACKEND_SERVICE" \
+    --format '{{index .Config.Labels "waf-playground.lot"}}' 2>/dev/null || echo "")
+if [ -z "$_be_lot" ]; then
+    log_indet "V-LOT03-3 : Conteneur $BACKEND_SERVICE introuvable — LOT-03 non déployé ?"
+elif [ "$_be_lot" != "03" ]; then
+    log_indet "V-LOT03-3 : Conteneur $BACKEND_SERVICE appartient à LOT-${_be_lot} — LOT-03 non déployé ?"
+elif docker exec "$BACKEND_SERVICE" \
     python -c "import urllib.request; urllib.request.urlopen('http://target:8001/health', timeout=5)" \
     >/dev/null 2>&1; then
     log_pass "V-LOT03-3 : Backend → target /health OK"

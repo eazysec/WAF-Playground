@@ -1,0 +1,72 @@
+T-01-H — Preuve d'implémentation D5 Cyber Investigation Studio
+Date : 2026-12-12
+=================================================================
+
+FICHIERS PRODUITS
+-----------------
+docs/design/mockups/d5-cyber-investigation-studio.html
+  Taille : 74 Ko · 1369 lignes
+  Nature : fichier HTML standalone, offline-first (file://)
+
+CRITÈRES VÉRIFIÉS
+-----------------
+
+[OK] Fond bleu-nuit (#080c18) conforme brief
+[OK] Header 5 onglets : Investigation, Topologie, Graphe causal, Chronologie, Preuves
+[OK] Barre contexte : 4 boutons état, GET/URI, verdict pill, 4 KPI (Règle, Score, HTTP, Cible)
+[OK] Layout 75/25 : topologie+timeline / inspector
+[OK] Topologie SVG viewBox 0 0 1000 320 avec zone labels
+[OK] Runner laptop semi-isométrique 3 faces, touches clavier, trackpad, LED, terminal screen
+[OK] WAF appliance 5 niveaux rack, bouclier, halos, decision badge, score bar
+[OK] Cible serveur 4 unités, face supérieure et droite isométriques
+[OK] Canaux lumineux gradient Runner↔WAF et WAF↔Cible
+[OK] Corridor bloqué hachuré (hatch-block pattern) avec label "Transmission non exécutée"
+[OK] Barrière ✕ visible en permanence dans l'état Bloqué (correction T10)
+[OK] Barrière disparaît dans les états Autorisé, Détecté, Inconnu
+[OK] Timeline 3 couloirs (RUNNER/WAF/CIBLE) avec icônes et labels colorés
+[OK] Couloir Cible hachuré rouge dans les états bloqués (channelBlocked=true)
+[OK] Inspector : verdict badge, score gauge, rule chip, 5 onglets (Requête/WAF/Preuves/Réponse/Certitude)
+[OK] Replay bar : bouton play, 7 marqueurs positionnés dynamiquement, description étape
+[OK] 4 états × 7 étapes (bloqué, autorisé, détecté, 3 étapes pour inconnu)
+[OK] STATES avec targetTxt string — aucun bug [object Object]
+[OK] Score bar score fill dynamique — scoreFillWidth non utilisé (calculé)
+[OK] prefers-reduced-motion: transitions désactivées
+[OK] tabindex sur g-runner, g-waf, g-target pour navigation clavier
+
+EXACTITUDE SÉMANTIQUE
+---------------------
+[OK] 403 présenté comme "source WAF (confirmé)" seulement quand sourceConf='confirmed' (état bloqué)
+[OK] 200 source "Cible applicative (inféré)" pour autorisé et détecté — pas confirmé
+[OK] Runner non présenté comme compromis dans aucun état
+[OK] Score inconnu → "? / 5", jamais de fausse valeur numérique
+[OK] État inconnu : "Télémétrie insuffisante, ne pas déduire une absence de détection"
+
+CONTRÔLE NÉGATIF
+----------------
+Test : [object Object] recherché dans les fonctions setText() — aucun appel de setText avec un objet
+  - s.target (objet) → jamais passé à setText
+  - s.targetTxt (string) → seul élément passé à setText pour la cible
+
+CORRECTIONS T10
+---------------
+1. Score bar SVG y déplacé de 316→310 (texte y=321 débordait viewBox 320)
+2. Barrière ✕ ajoutée à updateTopo() : visible en permanence dans l'état bloqué
+3. replayReset() corrigé : g-barrier repart à 0 sauf si channelBlocked
+
+ÉCARTS RÉSIDUELS (documentés, justifiés)
+-----------------------------------------
+1. Paquets HTTP invisibles en vue statique initiale : par conception.
+   Les paquets animent via le replay — vue statique = décision finale WAF.
+   La référence les montre statiquement ; D5 choisit un modèle interactif plus riche.
+
+2. Canaux lumineux moins épais que la référence (22px vs ~30px visuel ref).
+   Raison : équilibre visuel avec les 180×52px paquets face-on. Acceptable.
+
+3. WAF right-face/channel overlap 5px (x=595 vs WAF right face end x=600) :
+   Voulu — le canal semble sortir de la face droite. Effet isométrique correct.
+
+REVUE GRAPHIQUE
+---------------
+Capture headless Chrome 1600×900 réalisée : /tmp/d5-headless2.png
+Référence comparée : docs/design/cyber-investigation-studio-d5-reference.png
+Verdict : structure et sémantique conformes, écarts cosmétiques documentés ci-dessus.

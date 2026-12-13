@@ -1,0 +1,32 @@
+T-01-G — Prototype RequestJourney (React Flow)
+Date : 2026-12-11
+Tâche : T-01-G (LOT-01)
+
+== Composant créé ==
+
+src/frontend/src/components/app/RequestJourney.tsx
+  - Bibliothèque : @xyflow/react v13.1.0 (hors ligne, dans node_modules)
+  - 3 nœuds fixes : Runner, WAF, Cible (disposition verticale, nœuds non déplaçables)
+  - 2 arêtes animées : Runner→WAF, WAF→Cible
+  - 4 états (RequestState) :
+    - allowed  : vert #22c55e, animated=true sur les 2 arêtes
+    - detected : jaune #eab308, animated=true sur les 2 arêtes
+    - blocked  : rouge #ef4444, animated=true Runner→WAF, non animé WAF→Cible (flux arrêté)
+    - unknown  : gris #6b7280, strokeDasharray pointillé, animated=false
+  - Légende fixe en bas avec couleur + label + note "signal WAF non confirmé"
+  - UnknownIndicator implicite : état "unknown" jamais silencieux (G-04)
+  - Export : <RequestJourney runner waf target state />
+
+== Tests Vitest ==
+
+src/frontend/src/test/RequestJourney.test.tsx
+  - 4 tests, 4 PASS
+  - Mock ResizeObserver dans setup.ts (jsdom ne l'implémente pas)
+
+== Build ==
+
+vite build PASS — 10/10 tests Vitest PASS
+
+== Validation ==
+
+Statut : prototype non testé en navigateur — validation T-01-I requise

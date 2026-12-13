@@ -1,0 +1,60 @@
+$ node --version
+$ npm --version
+$ npm run build
+$ npm run lint
+$ node node_modules/vitest/vitest.mjs run
+
+v20.20.0
+11.12.0
+
+> frontend@0.0.0 build
+> tsc -b && vite build
+
+vite v8.4.2 building client environment for production...
+transforming...
+✓ 2259 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.45 kB │ gzip:   0.29 kB
+dist/assets/index-B1CO67a4.css   29.10 kB │ gzip:   6.23 kB
+dist/assets/index-Dcsu3RcR.js   570.51 kB │ gzip: 186.41 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use no memo" in "node_modules/react-compiler-runtime/dist/index.js" may not be preserved when bundling.
+    ╭─[ node_modules/react-compiler-runtime/dist/index.js:14:1 ]
+    │
+ 14 │ "use no memo";
+    │ ───────┬──────  
+    │        ╰──────── module level directive may not be preserved
+    │ 
+    │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+────╯
+
+✓ built in 4.25s
+
+> frontend@0.0.0 lint
+> oxlint
+
+Found 0 warnings and 0 errors.
+Finished in 75ms on 35 files with 116 rules using 8 threads.
+
+ RUN  v4.1.12 <copie temporaire>/frontend
+
+ ✓ src/test/SeverityBadge.test.tsx (3 tests) 156ms
+ ✓ src/test/IsolationStatus.test.tsx (3 tests) 803ms
+     ✓ affiche FAIL avec role=alert  733ms
+ ✓ src/test/RequestJourney.test.tsx (3 tests) 327ms
+
+ Test Files  3 passed (3)
+      Tests  9 passed (9)
+   Start at  15:36:31
+   Duration  9.04s (transform 2.29s, setup 1.14s, import 7.12s, tests 1.29s, environment 15.40s)
+
+
+$ npm ci --offline --no-audit --no-fund
+
+added 236 packages in 26s

@@ -1,0 +1,30 @@
+T-00-C — Contrôles d'isolation comportementale VM
+Date : 2026-12-11
+Script : infra/checks/check_isolation_vm.sh v2 (fix V-10/V-11 sudo -n)
+VM : waf-playground — Ubuntu Server 24.04.5 LTS — 192.168.56.101
+Réseau : host-only vboxnet0 (192.168.56.0/24), aucune route par défaut
+
+Commande : bash check_isolation_vm.sh --lan-ip 192.168.1.254 --host-ip 192.168.1.67
+
+[PASS] V-1  | Pas de route IPv4 par défaut (attendu)
+[PASS] V-2  | Pas de route IPv6 par défaut (attendu)
+[PASS] V-3  | Internet IPv4 (8.8.8.8) injoignable : isolation confirmée
+[PASS] V-3b | Internet IPv6 injoignable ou absent (attendu)
+[PASS] V-4a | 192.168.1.254 (passerelle LAN) injoignable : isolation confirmée
+[PASS] V-4b | 192.168.1.67 (IP hôte LAN) injoignable : isolation confirmée
+[PASS] V-5  | DNS externe (8.8.8.8:53) injoignable : isolation confirmée
+[SKIP] V-6  | INDÉTERMINÉ — Docker absent (attendu, T-00-E)
+[SKIP] V-7  | INDÉTERMINÉ — Docker absent (attendu, T-00-E)
+[SKIP] V-8  | INDÉTERMINÉ — Docker absent (attendu, T-00-E)
+[SKIP] V-9  | INDÉTERMINÉ — Docker absent (attendu, T-00-E)
+[PASS] V-10 | Politique FORWARD = DROP (iptables) — appliqué + persisté via waf-iptables.service
+[PASS] V-11 | ip6tables FORWARD politique = DROP
+
+Résultat réseau : 9 PASS, 4 INDÉTERMINÉ attendus (Docker non installé)
+Résultat final script : code 2 (INDÉTERMINÉ → fail-closed, comportement correct)
+
+Corrections appliquées durant T-00-C :
+- iptables FORWARD politique ACCEPT → DROP (sudo iptables -P FORWARD DROP)
+- ip6tables FORWARD politique ACCEPT → DROP (sudo ip6tables -P FORWARD DROP)
+- Persistance : /etc/iptables/rules.v4 + rules.v6 + service waf-iptables.service (enabled)
+- Fix script V-10/V-11 : utilisation de sudo -n pour lecture iptables sans TTY

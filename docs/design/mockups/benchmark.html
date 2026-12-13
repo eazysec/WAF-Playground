@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Benchmark — WAF Playground</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1f2e;
+      --border: #2d3748;
+      --text-primary: #e2e8f0;
+      --text-secondary: #94a3b8;
+      --text-disabled: #4b5563;
+      --accent: #06b6d4;
+      --critical: #ef4444;
+      --high: #f97316;
+      --medium: #eab308;
+      --low: #3b82f6;
+      --ok: #22c55e;
+      --unknown: #6b7280;
+      --blocked: #a855f7;
+      --sidebar-w: 240px;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text-primary);
+      min-height: 100vh;
+    }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      position: fixed;
+      top: 0; left: 0;
+      width: var(--sidebar-w);
+      height: 100vh;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      z-index: 100;
+    }
+
+    .sidebar-logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 20px 16px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sidebar-logo-text { font-size: 15px; font-weight: 700; color: var(--text-primary); letter-spacing: -0.01em; }
+    .sidebar-logo-sub  { font-size: 10px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.08em; }
+
+    .sidebar-section-label {
+      padding: 16px 16px 6px;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-disabled);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+
+    .sidebar-nav { padding: 0 8px; }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 10px;
+      border-radius: 6px;
+      font-size: 14px;
+      color: var(--text-secondary);
+      text-decoration: none;
+      margin-bottom: 2px;
+    }
+
+    .nav-item:hover { background: #232a3b; color: var(--text-primary); }
+    .nav-item.active { background: #232a3b; color: var(--accent); }
+
+    .sidebar-footer {
+      margin-top: auto;
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-disabled);
+    }
+
+    /* ── Main ── */
+    .main {
+      margin-left: var(--sidebar-w);
+      padding: 32px 32px 48px;
+      min-height: 100vh;
+    }
+
+    /* ── Page header ── */
+    .page-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .page-title { font-size: 24px; font-weight: 700; color: var(--text-primary); }
+
+    /* ── Campaign selector ── */
+    .campaign-selector-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .campaign-selector-label {
+      font-size: 13px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .campaign-selector {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+      padding: 7px 32px 7px 12px;
+      border-radius: 7px;
+      outline: none;
+      cursor: pointer;
+      appearance: none;
+      -webkit-appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' stroke='%2394a3b8' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 10px center;
+      min-width: 260px;
+    }
+
+    .campaign-selector:focus { border-color: var(--accent); }
+
+    /* ── MetricCards engine row ── */
+    .engines-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-bottom: 32px;
+    }
+
+    .engine-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .engine-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(255,255,255,0.025);
+    }
+
+    .engine-name {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .engine-status-ok {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: var(--ok);
+    }
+
+    .engine-status-unconfigured {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: var(--unknown);
+      font-style: italic;
+    }
+
+    .engine-metrics {
+      padding: 16px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .engine-metric {
+      text-align: center;
+      padding: 10px 6px;
+      background: rgba(255,255,255,0.03);
+      border-radius: 7px;
+      border: 1px solid var(--border);
+    }
+
+    .engine-metric-label {
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+    }
+
+    .engine-metric-value {
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1;
+    }
+
+    .engine-metric-unit {
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    /* ── UnknownIndicator ── */
+    .unknown-indicator {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .unknown-emoji {
+      font-size: 20px;
+      line-height: 1;
+    }
+
+    .unknown-label {
+      font-size: 11px;
+      color: var(--unknown);
+      font-weight: 600;
+    }
+
+    /* ── Section header ── */
+    .section-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .section-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    /* ── Table ── */
+    .table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      margin-bottom: 32px;
+    }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+
+    thead th {
+      padding: 12px 16px;
+      text-align: left;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      border-bottom: 1px solid var(--border);
+      background: rgba(255,255,255,0.02);
+    }
+
+    thead th.num { text-align: right; }
+
+    tbody tr:not(:last-child) td { border-bottom: 1px solid var(--border); }
+    tbody tr:hover td { background: rgba(255,255,255,0.025); }
+
+    tbody td {
+      padding: 12px 16px;
+      color: var(--text-primary);
+      vertical-align: middle;
+    }
+
+    td.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+    .cell-tp { color: var(--ok);       font-weight: 600; }
+    .cell-fp { color: var(--medium);   font-weight: 600; }
+    .cell-fn { color: var(--high);     font-weight: 600; }
+    .cell-tn { color: var(--low);      font-weight: 600; }
+
+    .pct-bar-cell { min-width: 120px; }
+
+    .pct-bar-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pct-bar {
+      flex: 1;
+      height: 5px;
+      background: rgba(255,255,255,0.08);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .pct-fill { height: 100%; border-radius: 3px; }
+    .pct-fill-prec { background: var(--accent); }
+    .pct-fill-rec  { background: var(--ok); }
+
+    .pct-num { font-size: 12px; color: var(--text-secondary); min-width: 36px; text-align: right; }
+
+    .engine-cell {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 13px;
+    }
+
+    /* ── Radar placeholder ── */
+    .radar-placeholder {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 400px;
+      height: 300px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      flex-direction: column;
+      gap: 12px;
+      color: var(--text-disabled);
+    }
+
+    .radar-label {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .radar-sub { font-size: 12px; color: var(--text-disabled); }
+
+    /* SeverityBadge */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .badge-ok      { background: rgba(34,197,94,0.15);  color: var(--ok);      border: 1px solid rgba(34,197,94,0.25); }
+    .badge-unknown { background: rgba(107,114,128,0.15);color: var(--unknown); border: 1px solid rgba(107,114,128,0.25); }
+
+    .bottom-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 32px;
+      flex-wrap: wrap;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ══ SIDEBAR ══ -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+      <rect width="28" height="28" rx="7" fill="#06b6d4" fill-opacity="0.15"/>
+      <path d="M14 4L6 8v7c0 4.5 3.3 8.7 8 10 4.7-1.3 8-5.5 8-10V8L14 4z" stroke="#06b6d4" stroke-width="1.5" fill="none" stroke-linejoin="round"/>
+      <path d="M10 14l3 3 5-5" stroke="#06b6d4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <div>
+      <div class="sidebar-logo-text">WAF Playground</div>
+      <div class="sidebar-logo-sub">v0.1 · Prototype</div>
+    </div>
+  </div>
+
+  <div class="sidebar-section-label">Navigation</div>
+  <nav class="sidebar-nav">
+    <a href="dashboard.html" class="nav-item">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="1" y="1" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.5"/><rect x="9" y="1" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.5"/><rect x="1" y="9" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.5"/><rect x="9" y="9" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.5"/></svg>
+      Dashboard
+    </a>
+    <a href="#" class="nav-item">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 4h12M2 8h12M2 12h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      Événements
+    </a>
+    <a href="investigation.html" class="nav-item">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      Investigation
+    </a>
+    <a href="#" class="nav-item">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 12V7M7 12V4M11 12V9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      Campagnes
+    </a>
+    <a href="benchmark.html" class="nav-item active">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 13l4-4 3 3 5-6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Benchmark
+    </a>
+  </nav>
+
+  <div class="sidebar-section-label" style="margin-top:16px">Configuration</div>
+  <nav class="sidebar-nav">
+    <a href="#" class="nav-item">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M2.93 2.93l1.42 1.42M11.65 11.65l1.42 1.42M2.93 13.07l1.42-1.42M11.65 4.35l1.42-1.42" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+      Moteurs WAF
+    </a>
+    <a href="#" class="nav-item">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M14 10c0 2.2-1.8 4-4 4H4a3 3 0 010-6h.1A5 5 0 0114 10z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+      Isolation
+    </a>
+  </nav>
+
+  <div class="sidebar-footer">
+    <!-- FICTIF -->
+    Env : local · <span style="color:var(--ok)">●</span> Actif
+  </div>
+</aside>
+
+<!-- ══ MAIN ══ -->
+<main class="main">
+
+  <!-- Page header + campaign selector -->
+  <div class="page-header">
+    <h1 class="page-title">Benchmark moteurs</h1>
+
+    <!-- FICTIF -->
+    <div class="campaign-selector-wrap">
+      <label class="campaign-selector-label" for="campaign-select">
+        <svg width="13" height="13" viewBox="0 0 13 13" fill="none" style="display:inline;margin-right:4px;vertical-align:-2px"><path d="M3 10V6M6.5 10V3M10 10V7.5" stroke="#94a3b8" stroke-width="1.3" stroke-linecap="round"/></svg>
+        Campagne :
+      </label>
+      <select class="campaign-selector" id="campaign-select">
+        <option selected>SQLi vs OWASP CRS 3.3</option>
+        <option>XSS vs OWASP CRS 3.3</option>
+        <option>LFI-Basic</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Engine MetricCards -->
+  <!-- FICTIF -->
+  <div class="engines-row">
+
+    <!-- ModSecurity -->
+    <div class="engine-card">
+      <div class="engine-card-header">
+        <div class="engine-name">
+          <svg width="15" height="15" viewBox="0 0 15 15" fill="none"><path d="M7.5 1.5L2 4v5c0 3.3 2.4 6.4 5.5 7.4C10.6 15.4 13 12.3 13 9V4L7.5 1.5z" stroke="#06b6d4" stroke-width="1.3" fill="none" stroke-linejoin="round"/></svg>
+          ModSecurity
+        </div>
+        <div class="engine-status-ok">
+          <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><circle cx="5.5" cy="5.5" r="4.5" stroke="currentColor" stroke-width="1.2"/><path d="M3.5 5.5l1.5 1.5L7.5 4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Configuré
+        </div>
+      </div>
+      <div class="engine-metrics">
+        <div class="engine-metric">
+          <div class="engine-metric-label">TP</div>
+          <div class="engine-metric-value" style="color:var(--ok)">847</div>
+          <div class="engine-metric-unit">requêtes</div>
+        </div>
+        <div class="engine-metric">
+          <div class="engine-metric-label">FP</div>
+          <div class="engine-metric-value" style="color:var(--medium)">23</div>
+          <div class="engine-metric-unit">requêtes</div>
+        </div>
+        <div class="engine-metric">
+          <div class="engine-metric-label">Latence P95</div>
+          <div class="engine-metric-value" style="font-size:18px">12</div>
+          <div class="engine-metric-unit">ms</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Coraza -->
+    <div class="engine-card">
+      <div class="engine-card-header">
+        <div class="engine-name">
+          <svg width="15" height="15" viewBox="0 0 15 15" fill="none"><path d="M7.5 1.5L2 4v5c0 3.3 2.4 6.4 5.5 7.4C10.6 15.4 13 12.3 13 9V4L7.5 1.5z" stroke="#a855f7" stroke-width="1.3" fill="none" stroke-linejoin="round"/></svg>
+          Coraza
+        </div>
+        <div class="engine-status-ok">
+          <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><circle cx="5.5" cy="5.5" r="4.5" stroke="currentColor" stroke-width="1.2"/><path d="M3.5 5.5l1.5 1.5L7.5 4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Configuré
+        </div>
+      </div>
+      <div class="engine-metrics">
+        <div class="engine-metric">
+          <div class="engine-metric-label">TP</div>
+          <div class="engine-metric-value" style="color:var(--ok)">831</div>
+          <div class="engine-metric-unit">requêtes</div>
+        </div>
+        <div class="engine-metric">
+          <div class="engine-metric-label">FP</div>
+          <div class="engine-metric-value" style="color:var(--medium)">18</div>
+          <div class="engine-metric-unit">requêtes</div>
+        </div>
+        <div class="engine-metric">
+          <div class="engine-metric-label">Latence P95</div>
+          <div class="engine-metric-value" style="font-size:18px">9</div>
+          <div class="engine-metric-unit">ms</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- AWS WAF — non configuré, valeurs null → UnknownIndicator -->
+    <div class="engine-card" style="border-color:#3d3d4a">
+      <div class="engine-card-header" style="background:rgba(107,114,128,0.06)">
+        <div class="engine-name" style="color:var(--text-secondary)">
+          <svg width="15" height="15" viewBox="0 0 15 15" fill="none"><path d="M7.5 1.5L2 4v5c0 3.3 2.4 6.4 5.5 7.4C10.6 15.4 13 12.3 13 9V4L7.5 1.5z" stroke="#6b7280" stroke-width="1.3" fill="none" stroke-linejoin="round"/></svg>
+          AWS WAF
+        </div>
+        <div class="engine-status-unconfigured">
+          <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><circle cx="5.5" cy="5.5" r="4.5" stroke="currentColor" stroke-width="1.2"/><path d="M5.5 3v3M5.5 8v.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+          Non configuré
+        </div>
+      </div>
+      <!-- FICTIF : valeurs null explicitement affichées comme UnknownIndicator -->
+      <div class="engine-metrics">
+        <div class="engine-metric">
+          <div class="engine-metric-label">TP</div>
+          <div class="engine-metric-value">
+            <div class="unknown-indicator" aria-label="Valeur TP inconnue : moteur non configuré">
+              <span class="unknown-emoji">❓</span>
+              <span class="unknown-label">Inconnu</span>
+            </div>
+          </div>
+        </div>
+        <div class="engine-metric">
+          <div class="engine-metric-label">FP</div>
+          <div class="engine-metric-value">
+            <div class="unknown-indicator" aria-label="Valeur FP inconnue : moteur non configuré">
+              <span class="unknown-emoji">❓</span>
+              <span class="unknown-label">Inconnu</span>
+            </div>
+          </div>
+        </div>
+        <div class="engine-metric">
+          <div class="engine-metric-label">Latence P95</div>
+          <div class="engine-metric-value">
+            <div class="unknown-indicator" aria-label="Latence inconnue : moteur non configuré">
+              <span class="unknown-emoji">❓</span>
+              <span class="unknown-label">Inconnu</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  <!-- /engines-row -->
+
+  <!-- Matrice de confusion -->
+  <div class="section-header">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="1" y="1" width="6" height="6" rx="1" stroke="#06b6d4" stroke-width="1.3"/><rect x="9" y="1" width="6" height="6" rx="1" stroke="#06b6d4" stroke-width="1.3"/><rect x="1" y="9" width="6" height="6" rx="1" stroke="#06b6d4" stroke-width="1.3"/><rect x="9" y="9" width="6" height="6" rx="1" stroke="#06b6d4" stroke-width="1.3"/></svg>
+    <span class="section-title">Matrice de confusion</span>
+    <!-- FICTIF -->
+    <span style="font-size:12px;color:var(--text-disabled);margin-left:6px">Campagne : SQLi vs OWASP CRS 3.3 · 1 000 requêtes</span>
+  </div>
+
+  <!-- FICTIF -->
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Moteur</th>
+          <th class="num" style="color:var(--ok)">TP</th>
+          <th class="num" style="color:var(--medium)">FP</th>
+          <th class="num" style="color:var(--high)">FN</th>
+          <th class="num" style="color:var(--low)">TN</th>
+          <th>Précision</th>
+          <th>Rappel</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>
+            <div class="engine-cell">
+              <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 1L2 3.5v4c0 2.8 2 5.4 4.5 6.3C9 12.9 11 10.3 11 7.5v-4L6.5 1z" stroke="#06b6d4" stroke-width="1.2" fill="none" stroke-linejoin="round"/></svg>
+              ModSecurity
+            </div>
+          </td>
+          <td class="num cell-tp">847</td>
+          <td class="num cell-fp">23</td>
+          <td class="num cell-fn">53</td>
+          <td class="num cell-tn">77</td>
+          <td class="pct-bar-cell">
+            <div class="pct-bar-wrap">
+              <div class="pct-bar"><div class="pct-fill pct-fill-prec" style="width:97%"></div></div>
+              <span class="pct-num">97,4 %</span>
+            </div>
+          </td>
+          <td class="pct-bar-cell">
+            <div class="pct-bar-wrap">
+              <div class="pct-bar"><div class="pct-fill pct-fill-rec" style="width:94%"></div></div>
+              <span class="pct-num">94,1 %</span>
+            </div>
+          </td>
+        </tr>
+        <tr>
+          <td>
+            <div class="engine-cell">
+              <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 1L2 3.5v4c0 2.8 2 5.4 4.5 6.3C9 12.9 11 10.3 11 7.5v-4L6.5 1z" stroke="#a855f7" stroke-width="1.2" fill="none" stroke-linejoin="round"/></svg>
+              Coraza
+            </div>
+          </td>
+          <td class="num cell-tp">831</td>
+          <td class="num cell-fp">18</td>
+          <td class="num cell-fn">69</td>
+          <td class="num cell-tn">82</td>
+          <td class="pct-bar-cell">
+            <div class="pct-bar-wrap">
+              <div class="pct-bar"><div class="pct-fill pct-fill-prec" style="width:98%"></div></div>
+              <span class="pct-num">97,9 %</span>
+            </div>
+          </td>
+          <td class="pct-bar-cell">
+            <div class="pct-bar-wrap">
+              <div class="pct-bar"><div class="pct-fill pct-fill-rec" style="width:92%"></div></div>
+              <span class="pct-num">92,3 %</span>
+            </div>
+          </td>
+        </tr>
+        <tr style="opacity:0.65">
+          <td>
+            <div class="engine-cell" style="color:var(--text-secondary)">
+              <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 1L2 3.5v4c0 2.8 2 5.4 4.5 6.3C9 12.9 11 10.3 11 7.5v-4L6.5 1z" stroke="#6b7280" stroke-width="1.2" fill="none" stroke-linejoin="round"/></svg>
+              AWS WAF
+            </div>
+          </td>
+          <!-- FICTIF : null → UnknownIndicator explicite partout, aria-label sur chaque cellule -->
+          <td class="num">
+            <span aria-label="TP inconnu : moteur non configuré" title="Inconnu : moteur non configuré">
+              ❓ <span style="font-size:11px;color:var(--unknown)">Inconnu</span>
+            </span>
+          </td>
+          <td class="num">
+            <span aria-label="FP inconnu : moteur non configuré" title="Inconnu : moteur non configuré">
+              ❓ <span style="font-size:11px;color:var(--unknown)">Inconnu</span>
+            </span>
+          </td>
+          <td class="num">
+            <span aria-label="FN inconnu : moteur non configuré" title="Inconnu : moteur non configuré">
+              ❓ <span style="font-size:11px;color:var(--unknown)">Inconnu</span>
+            </span>
+          </td>
+          <td class="num">
+            <span aria-label="TN inconnu : moteur non configuré" title="Inconnu : moteur non configuré">
+              ❓ <span style="font-size:11px;color:var(--unknown)">Inconnu</span>
+            </span>
+          </td>
+          <td>
+            <span aria-label="Précision inconnue : moteur non configuré" title="Inconnu : moteur non configuré">
+              ❓ <span style="font-size:11px;color:var(--unknown)">Inconnu</span>
+            </span>
+          </td>
+          <td>
+            <span aria-label="Rappel inconnu : moteur non configuré" title="Inconnu : moteur non configuré">
+              ❓ <span style="font-size:11px;color:var(--unknown)">Inconnu</span>
+            </span>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Radar chart + légende -->
+  <div class="section-header">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><polygon points="8,2 14,6 12,13 4,13 2,6" stroke="#06b6d4" stroke-width="1.3" fill="none" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.5" fill="#06b6d4"/></svg>
+    <span class="section-title">Visualisation comparative</span>
+  </div>
+
+  <div class="bottom-row">
+    <!-- Radar placeholder -->
+    <div class="radar-placeholder">
+      <svg width="56" height="56" viewBox="0 0 56 56" fill="none">
+        <polygon points="28,8 48,20 44,44 12,44 8,20" stroke="#2d3748" stroke-width="1.5" fill="none" stroke-linejoin="round"/>
+        <polygon points="28,16 40,24 37,38 19,38 16,24" stroke="#2d3748" stroke-width="1" fill="none"/>
+        <polygon points="28,24 32,28 30,32 26,32 24,28" stroke="#2d3748" stroke-width="1" fill="none"/>
+        <polygon points="28,10 44,21 40,42 16,42 12,21" stroke="#06b6d4" stroke-width="1.2" fill="#06b6d4" fill-opacity="0.08" stroke-linejoin="round"/>
+        <polygon points="28,13 40,22 37,40 19,40 15,22" stroke="#a855f7" stroke-width="1.2" fill="#a855f7" fill-opacity="0.08" stroke-linejoin="round"/>
+      </svg>
+      <div class="radar-label">Radar chart — ECharts (LOT-07)</div>
+      <div class="radar-sub">Axes : TP · FP · FN · TN · Précision · Rappel</div>
+    </div>
+
+    <!-- Légende -->
+    <div style="display:flex;flex-direction:column;gap:10px;padding-top:16px">
+      <div style="font-size:12px;font-weight:600;color:var(--text-secondary);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:4px">Légende</div>
+      <div style="display:flex;align-items:center;gap:10px;font-size:13px;color:var(--text-primary)">
+        <span style="display:inline-block;width:14px;height:3px;background:#06b6d4;border-radius:2px"></span>
+        ModSecurity
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;font-size:13px;color:var(--text-primary)">
+        <span style="display:inline-block;width:14px;height:3px;background:#a855f7;border-radius:2px"></span>
+        Coraza
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;font-size:13px;color:var(--text-secondary)">
+        <span style="display:inline-block;width:14px;height:3px;background:#4b5563;border-radius:2px;border:1px dashed #6b7280"></span>
+        AWS WAF
+        <span style="font-size:11px;color:var(--unknown)">❓ Inconnu</span>
+      </div>
+
+      <div style="margin-top:16px;padding:12px 14px;background:rgba(107,114,128,0.08);border:1px solid var(--border);border-radius:8px;max-width:260px">
+        <div style="display:flex;align-items:flex-start;gap:8px;font-size:12px;color:var(--text-secondary);line-height:1.5">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" style="flex-shrink:0;margin-top:1px"><circle cx="7" cy="7" r="5.5" stroke="#6b7280" stroke-width="1.2"/><path d="M7 5v3M7 10v.3" stroke="#6b7280" stroke-width="1.2" stroke-linecap="round"/></svg>
+          AWS WAF n'est pas encore configuré sur cet environnement. Les valeurs null sont affichées explicitement plutôt que masquées.
+        </div>
+      </div>
+    </div>
+  </div>
+
+</main>
+</body>
+</html>

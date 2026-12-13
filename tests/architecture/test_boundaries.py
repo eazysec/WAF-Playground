@@ -31,3 +31,20 @@ def test_core_ports_no_concrete_waf():
                     assert not any(
                         waf in name for waf in ["modsecurity", "coraza", "nginx_waf"]
                     ), f"Import WAF concret dans ports: {f}"
+
+
+def test_moteur_independant_de_learning():
+    """Le moteur technique (src/) ne doit pas référencer le patrimoine pédagogique (learning/).
+
+    learning/ est un consommateur des capacités du moteur, pas l'inverse.
+    Ce test complète les contrôles statiques de check_learning_independence.sh.
+    """
+    src_path = pathlib.Path("src")
+    if not src_path.exists():
+        return  # src/ absent de ce contexte d'exécution, pas un échec
+    for f in src_path.rglob("*.py"):
+        src_text = f.read_text()
+        assert "learning/" not in src_text, (
+            f"{f} référence le répertoire learning/ — "
+            "le moteur doit être indépendant du patrimoine pédagogique"
+        )

@@ -1,0 +1,54 @@
+# waf-watchdog-guest.service — Service systemd Watchdog invité WAF Playground (N2)
+# LOT-04 T-04-J, référence : WATCHDOG-GUEST-DESIGN.md §9.
+#
+# Installation :
+#   sudo install -m 644 waf-watchdog-guest.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now waf-watchdog-guest
+#
+# Type simple : systemd maintient le PID via cgroups v2 (pas de PID file — §9 du design).
+
+[Unit]
+Description=WAF Playground Watchdog invité (N2) — contrôles GV-1 à GV-11
+Documentation=file:///opt/waf-playground/docs/security/WATCHDOG-GUEST-DESIGN.md
+After=docker.service network-online.target
+Requires=docker.service
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/waf-playground/infra/watchdog-guest/watchdog_guest.py
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=30
+TimeoutStopSec=15
+
+# Utilisateur dédié avec accès Docker minimal (groupe docker).
+# L'accès à /dev/ttyS0 nécessite le groupe dialout.
+User=waf-watchdog
+Group=docker
+SupplementaryGroups=dialout
+
+# Configuration.
+Environment=WATCHDOG_CONFIG=/etc/waf-watchdog-guest/config.toml
+
+# Répertoire d'état (créé par le service si absent).
+RuntimeDirectory=waf-watchdog-guest
+RuntimeDirectoryMode=0750
+
+# Isolation : limiter les vecteurs d'attaque.
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=false   # Accès cgroups nécessaire pour docker stats
+RestrictRealtime=true
+
+# Limites de ressources (budget §7 du design — profil Minimal).
+CPUQuota=5%
+MemoryMax=50M
+TasksMax=20
+
+[Install]
+WantedBy=multi-user.target

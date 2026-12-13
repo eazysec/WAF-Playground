@@ -1,0 +1,88 @@
+# Preuve — Correction H-3 PASS-PROXY → INDÉTERMINÉ
+# Date : 12/12/2026
+# Référence : ST-03, H3-CORRECTION-PLAN.md
+
+## Phase RED (avant correctif)
+
+Commande : bash infra/checks/tests/test_check_h3.sh
+Résultat :
+  [PASS] T-H3-1  nft OK, table présente | exit=0
+  [FAIL] T-H3-2  nft OK, table absente | exit=0 attendu=1
+  [FAIL] T-H3-3  permissions insuffisantes, conf présent | exit=0 attendu=2
+  [FAIL] T-H3-4  permissions insuffisantes, conf absent | exit=0 attendu=1
+  [FAIL] T-H3-5  nft absent, conf présent | exit=0 attendu=2
+  [FAIL] T-H3-6  nft absent, conf absent | exit=0 attendu=1
+  [FAIL] T-H3-7  erreur inattendue nft | exit=0 attendu=2
+  Résultat : 1 PASS, 6 FAIL
+
+Cause confirmée : WAF_VMINFO_CONTENT, WAF_NFT_BIN, WAF_NFT_CONF non reconnus
+  → vboxmanage réel utilisé, nft réel sans root → PASS-PROXY (exit 0) pour tous.
+
+## Correctif appliqué
+
+Fichier modifié : infra/checks/check_isolation_host.sh
+1. get_vminfo() : ajout branche WAF_VMINFO_CONTENT (injection vminfo sans skip H-3).
+2. log_indet() : nouvelle fonction, FAIL=2 (priorité FAIL>INDÉTERMINÉ>PASS).
+3. H-3 : détection nft via WAF_NFT_BIN (variable set, même vide) ; NFT_CONF via WAF_NFT_CONF.
+   Branche PASS-PROXY supprimée. Remplacement par :
+   - exit 0 → PASS (table vérifiée)
+   - exit 1 + "Operation not permitted" + conf présent → INDÉTERMINÉ (exit 2)
+   - exit 1 + "Operation not permitted" + conf absent → FAIL (exit 1)
+   - exit 1 sans message permission → FAIL (table absente, exit 1)
+   - exit != 0 et != 1 → INDÉTERMINÉ (exit 2)
+   - nft absent + conf présent → INDÉTERMINÉ (exit 2)
+   - nft absent + conf absent → FAIL (exit 1)
+4. Résultat final : exit 0 / exit 2 / exit 1 selon FAIL ∈ {0, 2, 1}.
+
+## Phase GREEN (après correctif)
+
+Commande : bash infra/checks/tests/test_check_h3.sh
+Résultat :
+  [PASS] T-H3-1  nft OK, table présente | exit=0
+  [PASS] T-H3-2  nft OK, table absente | exit=1
+  [PASS] T-H3-3  permissions insuffisantes, conf présent | exit=2
+  [PASS] T-H3-4  permissions insuffisantes, conf absent | exit=1
+  [PASS] T-H3-5  nft absent, conf présent | exit=2
+  [PASS] T-H3-6  nft absent, conf absent | exit=1
+  [PASS] T-H3-7  erreur inattendue nft | exit=2
+  Résultat : 7 PASS, 0 FAIL
+
+## Non-régression fixtures existantes
+
+bash infra/checks/check_isolation_host.sh --fixture infra/checks/fixtures/vminfo_host_only.txt
+  → exit 0 (PASS) ✓
+
+bash infra/checks/check_isolation_host.sh --fixture infra/checks/fixtures/vminfo_with_nat.txt
+  → exit 1 (FAIL) ✓
+
+bash infra/checks/check_isolation_host.sh --fixture infra/checks/fixtures/vminfo_with_bridge.txt
+  → exit 1 (FAIL) ✓
+
+## Non-régression priorité d'agrégation FAIL > INDÉTERMINÉ
+
+vminfo_with_nat + nft_perm + NFT_CONF présent :
+  H-1 FAIL + H-2-NAT FAIL + H-3 INDÉTERMINÉ → exit 1 (FAIL prime) ✓
+
+## Consommateurs (non modifiés, comportement corrigé automatiquement)
+
+check_watchdog.sh L117-120 : CHECK_CODE=${CHECK_CODE:-0}
+  exit 2 → CHECK_CODE=2 → not eq 0 → fail-closed déclenché ✓
+
+start.sh L59-62 : if ! cmd | tee
+  exit 2 avec pipefail → not 0 → !: condition vraie → "FAIL démarrage annulé" ✓
+
+setup.sh : même patron que start.sh ✓
+
+start.ps1 : if ($LASTEXITCODE -ne 0) → 2 ≠ 0 → vrai ✓
+
+Start-Watchdog.ps1 : if ($code -eq 0) → 2 ≠ 0 → false → fail-closed ✓
+
+Check-IsolationHost.ps1 : mécanisme différent (IP forwarding VirtualBox), pas de PASS-PROXY.
+  Aucune modification requise. ✓
+
+## Résultat
+
+PASS : 7/7 tests H-3 GREEN.
+PASS : 3/3 non-régression fixtures.
+PASS : priorité d'agrégation FAIL > INDÉTERMINÉ.
+PASS : 5/5 consommateurs corrigés automatiquement.

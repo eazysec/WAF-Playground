@@ -45,6 +45,12 @@ Lire AGENTS, sécurité, développement, décisions et progression avant tout lo
 - [docs/features/TARGETS.md](features/TARGETS.md)
 - [docs/features/TUNING.md](features/TUNING.md)
 - [docs/features/VISION.md](features/VISION.md)
+
+## Patrimoine pédagogique
+- [`learning/README.md`](../../../../learning/README.md) — catalogue des ateliers (statut, lot, niveau)
+- [`learning/MODEL.md`](../../../../learning/MODEL.md) — modèle standard d'atelier
+- [`learning/workshops/`](../../../../learning/workshops/) — ateliers rédigés ou en cours
+
 ## Gouvernance
 - [docs/governance/DECISIONS.md](governance/DECISIONS.md)
 - [docs/governance/OPEN-QUESTIONS.md](governance/OPEN-QUESTIONS.md)

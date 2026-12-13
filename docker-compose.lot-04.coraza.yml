@@ -1,0 +1,28 @@
+# docker-compose.lot-04.coraza.yml — Override LOT-04 : active Coraza + CRS (T-04-E)
+#
+# Utilisation :
+#   docker compose -f docker-compose.lot-04.yml -f docker-compose.lot-04.coraza.yml up
+#
+# Remplace le service waf par l'image Coraza (Dockerfile.coraza, build multi-stage Go + nginx).
+# Activation sélective : Coraza et ModSecurity ne tournent pas simultanément par défaut (D-14).
+#
+# Différences vs ModSecurity (documentées, non masquées) :
+#   - Moteur Go (libcoraza) vs C (libmodsecurity3)
+#   - Score propriétaire : coraza.score (non comparable à TX:anomaly_score)
+#   - SecAuditLog2 absent de Coraza
+
+services:
+  waf:
+    build:
+      context: waf
+      dockerfile: Dockerfile.coraza
+    image: waf-playground-coraza:lot-04
+    environment:
+      WAF_ADAPTER: "coraza"
+      PARANOIA: "1"
+      ANOMALY_INBOUND: "5"
+      ANOMALY_OUTBOUND: "4"
+      CORAZA_RULE_ENGINE: "On"
+      WAF_TARGET_HOST: "target"
+      WAF_TARGET_PORT: "8001"
+      WAF_TLS_CA: "/etc/waf-tls/ca/ca.crt"

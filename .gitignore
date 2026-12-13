@@ -5,6 +5,13 @@
 *.whl
 offline-bundle/
 
+# Cache npm pré-seedé (PKG-06) : non versionné (trop volumineux).
+# Seeder sur l'hôte connecté avant le build Docker :
+#   npm --prefix src/frontend ci --cache offline/npm-cache
+# Le répertoire offline/npm-cache/ est tracké via .gitkeep ; son contenu est ignoré.
+offline/npm-cache/*
+!offline/npm-cache/.gitkeep
+
 # Logs et preuves générées automatiquement (versionnés sélectivement)
 docs/preuves/watchdog-*.log
 
@@ -15,6 +22,9 @@ docs/preuves/watchdog-*.log
 *.pfx
 mok.key
 mok.crt
+
+# Certificats générés (certs/ — produits par gen-ca-and-certs.sh, jamais versionnés)
+certs/
 
 # Logs locaux
 *.log
@@ -46,5 +56,11 @@ node_modules/
 # Docker (images sauvegardées)
 *.tar.gz
 
+# Base de données locale (générée au runtime)
+waf_playground.db
+*.db-wal
+*.db-shm
+
 # Claude Code
 .claude/settings.local.json
+.claude/settings.json

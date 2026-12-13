@@ -1,0 +1,382 @@
+# docker-compose.lot-04.yml — Profil RUNTIME LOT-04
+#
+# Topologie : 5 réseaux internes + 1 réseau d'entrée pour la publication du port :443.
+# Conformité : ADR-001, B2, PKG-01 à PKG-05, CMP-01 à CMP-07, D-29-A, D-29-C.
+# Non-régression profil lot-03 (noms de réseaux et volumes distincts).
+#
+# ── CONTRAINTE DOCKER : port publication et internal: true ──────────────────
+# Docker ne crée pas les règles iptables DNAT nécessaires à la publication
+# d'un port lorsque le service n'est membre que de réseaux internal: true
+# (observé en LOT-03 : résultat {"8000/tcp":null}).
+# Solution retenue (identique à LOT-03) : réseau waf-lab-public (internal: false)
+# UNIQUEMENT pour frontend-nginx. Aucun autre service n'y est membre.
+#
+# ── ANALYSE TRANSIT MULTI-RÉSEAUX ───────────────────────────────────────────
+# (Référence complète : NETWORK-TOPOLOGY-V1.md, section LOT-04)
+#
+# Runner (management + ingress + baseline) — risque de relais :
+#   Runner peut joindre WAF (ingress) ET backend (management).
+#   Mitigation 1 : runner n'implémente aucune logique de proxy.
+#   Mitigation 2 : iptables restreint les sorties de runner par port et destination.
+#
+# WAF (ingress + backend + observation) — risque de bypass management :
+#   WAF peut joindre target (backend) ET collecteur (observation).
+#   Mitigation : iptables : sortie WAF limitée à target:8001 et collecteur:8003.
+#
+# Target (backend + observation) — risque de retour :
+#   Target peut initier des connexions vers WAF (même réseau backend).
+#   Mitigation : iptables stateful — seul ESTABLISHED/RELATED autorisé de target vers WAF.
+#
+# Frontend-nginx (public + management) — risque sortant :
+#   Frontend-nginx sur réseau public peut atteindre Internet.
+#   Mitigation : nginx configuré pour proxy /api uniquement ; iptables restreint OUTPUT.
+#
+# ── RÈGLES IPTABLES ─────────────────────────────────────────────────────────
+# Les règles iptables par conteneur complètent internal: true (2e couche indépendante).
+# Appliquées après `docker compose up` via infra/scripts/iptables-lot04.sh (T-04-M).
+# Résumé : runner, waf, target, collecteur soumis à des règles OUTPUT/INPUT par IP de conteneur.
+
+networks:
+  waf-lab-public:
+    # Réseau d'entrée : frontend-nginx uniquement.
+    # internal: false requis pour la publication iptables DNAT du port :443.
+    # Exception justifiée et qualifiée (G1 dans check_isolation_lot04.sh).
+    driver: bridge
+    internal: false
+    ipam:
+      config:
+        - subnet: 172.31.0.0/24
+
+  waf-lab-management:
+    # Plan de contrôle : frontend-nginx (proxy /api) + backend + runner.
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.1.0/24
+
+  waf-lab-ingress:
+    # Trafic expérimental : runner → WAF.
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.2.0/24
+
+  waf-lab-backend:
+    # Trafic filtré : WAF → target protégée.
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.3.0/24
+
+  waf-lab-baseline:
+    # Trafic direct : runner → target-baseline (sans WAF).
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.4.0/24
+
+  waf-lab-observation:
+    # Collecte d'observations : WAF + target → collecteur uniquement.
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.5.0/24
+
+
+services:
+
+  # ── frontend-nginx ──────────────────────────────────────────────────────────
+  # Point d'entrée unique. TLS terminé ici (D-15 CA locale — configuré en T-04-B).
+  # Proxy /api → backend:8000 sur waf-lab-management.
+  # Networks : waf-lab-public (port :443 publié) + waf-lab-management (proxy backend).
+  frontend-nginx:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend-nginx
+    image: waf-playground-frontend-nginx:lot-04
+    container_name: waf-frontend-nginx
+    restart: unless-stopped
+    networks:
+      - waf-lab-public      # Port :443 publié depuis ce réseau (DNAT)
+      - waf-lab-management  # Proxy /api → backend:8000
+    ports:
+      - "192.168.56.101:443:443"
+    volumes:
+      - waf-tls-lot04:/etc/waf-tls:ro   # Certificats TLS (créés par T-04-B)
+    environment:
+      NGINX_BACKEND_HOST: backend
+      NGINX_BACKEND_PORT: "8000"
+    healthcheck:
+      # Loopback HTTP (127.0.0.1:8080) : autonome, sans TLS, sans validation CA.
+      # La validation TLS complète est testée dans check_isolation_lot04.sh (T-04-M G8).
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    # Pas de depends_on backend : /health frontend doit répondre même si le backend
+    # est absent ou ne démarre pas (critère 6, health autonome).
+    labels:
+      waf-playground.lot: "04"
+      waf-playground.service: "frontend-nginx"
+
+  # ── backend ─────────────────────────────────────────────────────────────────
+  # FastAPI, SQLite. Non publié sur l'hôte (LOT-04 B2, D-29-A).
+  # Network : waf-lab-management uniquement.
+  backend:
+    build:
+      context: src
+      dockerfile: ../Dockerfile.backend
+    image: waf-playground-backend:lot-04
+    container_name: waf-backend
+    restart: unless-stopped
+    networks:
+      - waf-lab-management
+    # Aucun port publié hôte (D-29-A B2 : backend non exposé en LOT-04).
+    volumes:
+      - waf-backend-data-lot04:/data/backend
+      - waf-observations-lot04:/data/observations:ro   # Lecture observations collecteur (G7-4/G7-5)
+    environment:
+      WAF_ENV: production
+      WAF_DATABASE_URL: sqlite:////data/backend/waf_playground.db
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    labels:
+      waf-playground.lot: "04"
+      waf-playground.service: "backend"
+
+  # ── runner ──────────────────────────────────────────────────────────────────
+  # Runner Python minimal, aucun port exposé.
+  # Poll backend /api pour config et résultats (runner→backend, jamais l'inverse).
+  # Networks : waf-lab-management (backend) + waf-lab-ingress (waf) + waf-lab-baseline.
+  runner:
+    build:
+      context: .              # Racine du projet : accès aux wheels offline
+      dockerfile: runner/Dockerfile
+    image: waf-playground-runner:lot-04
+    container_name: waf-runner
+    restart: unless-stopped
+    networks:
+      - waf-lab-management  # Poll backend /api
+      - waf-lab-ingress     # Trafic expérimental vers WAF
+      - waf-lab-baseline    # Trafic direct vers target-baseline
+    # Aucun port publié ni exposé : runner n'écoute sur aucun port.
+    volumes:
+      - waf-tls-lot04:/etc/waf-tls:ro   # CA pour validation TLS client
+    environment:
+      WAF_BACKEND_URL: http://backend:8000
+      WAF_WAF_URL: https://waf:443
+      WAF_TARGET_PORT: "8001"
+      WAF_BASELINE_URL: https://target-baseline:8001
+      WAF_TLS_CA_BUNDLE: /etc/waf-tls/ca/ca.crt
+    healthcheck:
+      # Runner sans port : santé via fichier créé au démarrage.
+      test: ["CMD", "test", "-f", "/tmp/runner.healthy"]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    depends_on:
+      backend:
+        condition: service_healthy
+    labels:
+      waf-playground.lot: "04"
+      waf-playground.service: "runner"
+
+  # ── waf ─────────────────────────────────────────────────────────────────────
+  # WAF (adaptateur activé : no-WAF par défaut, ModSec/Coraza selon T-04-D/E).
+  # TLS session 1 : runner → WAF. TLS session 2 : WAF → target (rechiffrement).
+  # Networks : waf-lab-ingress (← runner) + waf-lab-backend (→ target) + waf-lab-observation.
+  waf:
+    build:
+      context: waf
+      dockerfile: Dockerfile
+    image: waf-playground-waf:lot-04
+    container_name: waf-waf
+    restart: unless-stopped
+    networks:
+      - waf-lab-ingress     # Reçoit le trafic expérimental depuis runner
+      - waf-lab-backend     # Transfère vers target (port 8001, WAF_TARGET_PORT)
+      - waf-lab-observation # Envoie logs/événements vers collecteur (port 8003)
+    # Aucun port publié hôte.
+    volumes:
+      - waf-tls-lot04:/etc/waf-tls:ro   # Certificats TLS (clé privée WAF + CA)
+      - waf-logs-lot04:/var/log/waf      # Logs WAF persistés (lecture par T-04-M)
+    environment:
+      WAF_TARGET_PORT: "8001"
+      WAF_TARGET_HOST: "target"
+      WAF_COLLECTOR_URL: https://collecteur:8003
+      WAF_TLS_CERT: /etc/waf-tls/waf/server.crt     # Cert serveur TLS (session runner→WAF)
+      WAF_TLS_KEY: /etc/waf-tls/waf/server.key
+      WAF_TLS_CA: /etc/waf-tls/ca/ca.crt
+      WAF_COLLECTOR_CERT: /etc/waf-tls/waf/client.crt  # Cert client mTLS (WAF→collecteur)
+      WAF_COLLECTOR_KEY: /etc/waf-tls/waf/client.key
+      WAF_ADAPTER: "no-waf"   # Adaptateur par défaut (sûr). Modifié par T-04-D/E.
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "--no-check-certificate",
+             "https://127.0.0.1/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    depends_on:
+      target:
+        condition: service_healthy
+      collecteur:
+        condition: service_healthy
+    labels:
+      waf-playground.lot: "04"
+      waf-playground.service: "waf"
+
+  # ── target ──────────────────────────────────────────────────────────────────
+  # Instance protégée de playground-target. Reçoit uniquement le trafic filtré WAF.
+  # Networks : waf-lab-backend (← waf) + waf-lab-observation (→ collecteur).
+  target:
+    build:
+      context: targets/playground-target
+      dockerfile: Dockerfile
+    image: waf-playground-target:lot-04
+    container_name: waf-target
+    restart: unless-stopped
+    networks:
+      - waf-lab-backend     # Reçoit le trafic filtré depuis WAF
+      - waf-lab-observation # Envoie observations vers collecteur (mTLS, port 8003)
+    # Aucun port publié hôte.
+    volumes:
+      - waf-target-data-lot04:/data/target
+      - waf-tls-lot04:/etc/waf-tls:ro   # CA + cert client pour mTLS collecteur
+    environment:
+      WAF_TARGET_MODE: simulate        # Mode par défaut sûr
+      WAF_TARGET_DATA_DIR: /data/target
+      WAF_TARGET_MAX_CAPTURE_BYTES: "4096"
+      WAF_TARGET_MAX_RETRIES: "3"
+      WAF_TARGET_RETRY_DELAY: "1.0"
+      WAF_TARGET_PORT: "8001"
+      WAF_TLS_CERT: /etc/waf-tls/target/server.crt  # Cert serveur TLS (session WAF→target)
+      WAF_TLS_KEY: /etc/waf-tls/target/server.key
+      WAF_TLS_CA: /etc/waf-tls/ca/ca.crt
+      WAF_COLLECTOR_URL: https://collecteur:8003
+      WAF_COLLECTOR_CERT: /etc/waf-tls/target/client.crt  # Cert client mTLS (target→collecteur)
+      WAF_COLLECTOR_KEY: /etc/waf-tls/target/client.key
+      WAF_COLLECTOR_CA: /etc/waf-tls/ca/ca.crt
+      # WAF_TARGET_VULNERABLE_AUTHORIZED: "1"  # Ne pas décommenter sans autorisation LOT-05+
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    labels:
+      waf-playground.lot: "04"
+      waf-playground.service: "target"
+
+  # ── target-baseline ─────────────────────────────────────────────────────────
+  # Instance de référence sans WAF. Même image que target (comparabilité garantie).
+  # Network : waf-lab-baseline uniquement (← runner direct).
+  # Pas de canal observation séparé : runner collecte directement les réponses reçues.
+  target-baseline:
+    build:
+      context: targets/playground-target
+      dockerfile: Dockerfile
+    image: waf-playground-target:lot-04   # Même image que target (D-comparabilité T-04-G)
+    container_name: waf-target-baseline
+    restart: unless-stopped
+    networks:
+      - waf-lab-baseline    # Reçoit le trafic direct depuis runner (sans WAF)
+    # Aucun port publié hôte.
+    volumes:
+      - waf-target-baseline-data-lot04:/data/target
+      - waf-tls-lot04:/etc/waf-tls:ro   # Cert serveur pour TLS runner → target-baseline
+    environment:
+      WAF_TARGET_MODE: simulate        # Mode identique à target pour comparabilité
+      WAF_TARGET_DATA_DIR: /data/target
+      WAF_TARGET_MAX_CAPTURE_BYTES: "4096"
+      WAF_TARGET_MAX_RETRIES: "3"
+      WAF_TARGET_RETRY_DELAY: "1.0"
+      WAF_TARGET_PORT: "8001"
+      WAF_TLS_CERT: /etc/waf-tls/target-baseline/server.crt
+      WAF_TLS_KEY: /etc/waf-tls/target-baseline/server.key
+      WAF_TLS_CA: /etc/waf-tls/ca/ca.crt
+      # Pas de WAF_BACKEND_URL : target-baseline n'est pas sur waf-lab-management.
+      # Pas de WAF_COLLECTOR_URL : observations collectées directement par runner (pas de mTLS client).
+      # WAF_TARGET_VULNERABLE_AUTHORIZED: "1"  # Ne pas décommenter sans autorisation LOT-05+
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    labels:
+      waf-playground.lot: "04"
+      waf-playground.service: "target-baseline"
+
+  # ── collecteur ──────────────────────────────────────────────────────────────
+  # Agrège les observations de WAF et target. Option B : volume dédié partagé en RO avec backend.
+  # Authentification mTLS : chaque producteur (WAF, target) présente un certificat client
+  # signé par la CA locale (T-04-B). IP Docker seule insuffisante (réattribuée au redémarrage).
+  # Network : waf-lab-observation uniquement.
+  collecteur:
+    build:
+      context: collecteur
+      dockerfile: Dockerfile
+    image: waf-playground-collecteur:lot-04
+    container_name: waf-collecteur
+    restart: unless-stopped
+    networks:
+      - waf-lab-observation  # Reçoit les observations depuis WAF et target
+    # Aucun port publié hôte.
+    volumes:
+      - waf-observations-lot04:/data/observations   # Volume partagé (RW collecteur, RO backend)
+      - waf-tls-lot04:/etc/waf-tls:ro               # CA + cert serveur pour mTLS (T-04-B)
+    environment:
+      WAF_COLLECTOR_PORT: "8003"
+      WAF_COLLECTOR_DATA_DIR: /data/observations
+      WAF_COLLECTOR_MAX_VOLUME_MB: "500"            # Quota : 500 Mo maximum
+      WAF_COLLECTOR_TLS_CERT: /etc/waf-tls/collecteur/server.crt
+      WAF_COLLECTOR_TLS_KEY: /etc/waf-tls/collecteur/server.key
+      WAF_COLLECTOR_CA: /etc/waf-tls/ca/ca.crt     # CA pour vérification certs clients (mTLS)
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import socket; s=socket.create_connection(('localhost', 8003), 2); s.close()"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    labels:
+      waf-playground.lot: "04"
+      waf-playground.service: "collecteur"
+
+
+volumes:
+  # Volumes déclarés external pour permettre le redéploiement avec -p waf
+  # tout en conservant les données existantes (certs TLS, DB, observations).
+  waf-backend-data-lot04:
+    external: true
+    name: waf-playground_waf-backend-data-lot04
+  waf-target-data-lot04:
+    external: true
+    name: waf-playground_waf-target-data-lot04
+  waf-target-baseline-data-lot04:
+    external: true
+    name: waf-playground_waf-target-baseline-data-lot04
+  waf-tls-lot04:
+    external: true
+    name: waf-playground_waf-tls-lot04
+  waf-observations-lot04:
+    external: true
+    name: waf-playground_waf-observations-lot04
+  waf-logs-lot04:
+    external: true
+    name: waf-playground_waf-logs-lot04

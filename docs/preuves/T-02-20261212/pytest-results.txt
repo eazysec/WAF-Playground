@@ -1,0 +1,77 @@
+/home/merlin/Bureau/Merlin/demo/WAF-Playground/src/.venv/lib/python3.13/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session"
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts ==============================
+platform linux -- Python 3.13.5, pytest-8.3.4, pluggy-1.7.0 -- /home/merlin/Bureau/Merlin/demo/WAF-Playground/src/.venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /home/merlin/Bureau/Merlin/demo/WAF-Playground
+configfile: pytest.ini
+plugins: asyncio-0.24.0, anyio-4.7.0
+asyncio: mode=Mode.AUTO, default_loop_scope=None
+collecting ... collected 56 items
+
+tests/architecture/test_boundaries.py::test_core_domain_no_sqlalchemy PASSED [  1%]
+tests/architecture/test_boundaries.py::test_core_domain_no_fastapi PASSED [  3%]
+tests/architecture/test_boundaries.py::test_core_ports_no_concrete_waf PASSED [  5%]
+tests/integration/test_api_routes.py::test_health PASSED                 [  7%]
+tests/integration/test_api_routes.py::test_create_campaign_201 PASSED    [  8%]
+tests/integration/test_api_routes.py::test_get_campaign_404 PASSED       [ 10%]
+tests/integration/test_api_routes.py::test_waf_status_501 PASSED         [ 12%]
+tests/integration/test_api_routes.py::test_nonexistent_route_404 PASSED  [ 14%]
+tests/integration/test_api_routes.py::test_camelcase_response PASSED     [ 16%]
+tests/integration/test_api_routes.py::test_dashboard PASSED              [ 17%]
+tests/integration/test_api_routes.py::test_list_campaigns_empty PASSED   [ 19%]
+tests/integration/test_api_routes.py::test_create_and_get_campaign PASSED [ 21%]
+tests/integration/test_migrations.py::test_migration_creates_all_tables PASSED [ 23%]
+tests/integration/test_migrations.py::test_migration_idempotent PASSED   [ 25%]
+tests/integration/test_migrations.py::test_foreign_key_enforced PASSED   [ 26%]
+tests/integration/test_migrations.py::test_wal_mode PASSED               [ 28%]
+tests/integration/test_size_limit.py::test_body_within_limit PASSED      [ 30%]
+tests/integration/test_size_limit.py::test_oversized_body_via_content_length PASSED [ 32%]
+tests/security/test_security.py::test_no_dangerous_subprocess_in_backend PASSED [ 33%]
+tests/security/test_security.py::test_no_waf_import_in_core PASSED       [ 35%]
+tests/security/test_security.py::test_no_waf_import_in_backend PASSED    [ 37%]
+tests/security/test_security.py::test_no_stacktrace_in_404 PASSED        [ 39%]
+tests/security/test_security.py::test_cors_no_wildcard PASSED            [ 41%]
+tests/security/test_security.py::test_sql_integrity_after_injection_attempt PASSED [ 42%]
+tests/unit/test_audit_middleware.py::test_post_creates_audit_entry PASSED [ 44%]
+tests/unit/test_audit_middleware.py::test_get_does_not_create_audit_entry PASSED [ 46%]
+tests/unit/test_audit_middleware.py::test_audit_outcome_field PASSED     [ 48%]
+tests/unit/test_backup_restore.py::test_backup_creates_file_and_manifest PASSED [ 50%]
+tests/unit/test_backup_restore.py::test_backup_sha256_in_manifest PASSED [ 51%]
+tests/unit/test_backup_restore.py::test_restore_success PASSED           [ 53%]
+tests/unit/test_backup_restore.py::test_restore_corrupted_sha256 PASSED  [ 55%]
+tests/unit/test_backup_restore.py::test_restore_missing_file PASSED      [ 57%]
+tests/unit/test_backup_restore.py::test_restore_missing_manifest PASSED  [ 58%]
+tests/unit/test_backup_restore.py::test_backup_default_path PASSED       [ 60%]
+tests/unit/test_backup_restore.py::test_restore_no_overwrite_without_force PASSED [ 62%]
+tests/unit/test_cli.py::test_help_exit_0 PASSED                          [ 64%]
+tests/unit/test_cli.py::test_start_exit_1 PASSED                         [ 66%]
+tests/unit/test_cli.py::test_stop_exit_1 PASSED                          [ 67%]
+tests/unit/test_cli.py::test_unknown_command_exit_nonzero PASSED         [ 69%]
+tests/unit/test_cli.py::test_restore_requires_path PASSED                [ 71%]
+tests/unit/test_cli.py::test_help_contains_commands PASSED               [ 73%]
+tests/unit/test_repositories.py::test_campaign_create_and_get PASSED     [ 75%]
+tests/unit/test_repositories.py::test_campaign_get_unknown_raises PASSED [ 76%]
+tests/unit/test_repositories.py::test_adapter_create_and_get PASSED      [ 78%]
+tests/unit/test_repositories.py::test_adapter_name_unique PASSED         [ 80%]
+tests/unit/test_repositories.py::test_campaign_list_pagination PASSED    [ 82%]
+tests/unit/test_repositories.py::test_campaign_update_status PASSED      [ 83%]
+tests/unit/test_repositories.py::test_waf_instance_fk_violation PASSED   [ 85%]
+tests/unit/test_repositories.py::test_campaign_update_status_unknown_raises PASSED [ 87%]
+tests/unit/test_schemas.py::test_campaign_create_valid_camelcase PASSED  [ 89%]
+tests/unit/test_schemas.py::test_campaign_create_rejects_snake_case PASSED [ 91%]
+tests/unit/test_schemas.py::test_campaign_create_rejects_extra_fields PASSED [ 92%]
+tests/unit/test_schemas.py::test_adapter_type_validation PASSED          [ 94%]
+tests/unit/test_schemas.py::test_adapter_type_valid PASSED               [ 96%]
+tests/unit/test_schemas.py::test_campaign_name_too_short PASSED          [ 98%]
+tests/unit/test_schemas.py::test_campaign_response_camelcase_serialization PASSED [100%]
+
+=============================== warnings summary ===============================
+tests/integration/test_api_routes.py::test_health
+  /home/merlin/Bureau/Merlin/demo/WAF-Playground/src/.venv/lib/python3.13/site-packages/pydantic/_internal/_config.py:295: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    warnings.warn(DEPRECATION_MESSAGE, DeprecationWarning)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 56 passed, 1 warning in 1.44s =========================

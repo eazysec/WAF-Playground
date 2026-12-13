@@ -1,0 +1,88 @@
+# infra/frontend-nginx/nginx.conf.template — Gateway Nginx LOT-04 (D-29-A B2, PKG-06)
+#
+# Fichier template : variables substituées par envsubst au démarrage (entrypoint.sh).
+# Variables injectées (defaults dans entrypoint.sh) :
+#   NGINX_BACKEND_HOST  — nom du service backend (défaut : backend)
+#   NGINX_BACKEND_PORT  — port backend (défaut : 8000)
+#   NGINX_TLS_CERT      — chemin absolu du certificat TLS (volume CA ou fallback /run/tls)
+#   NGINX_TLS_KEY       — chemin absolu de la clé TLS (volume CA ou fallback /run/tls)
+#
+# La variable Nginx $upstream (set par set) diffère la résolution DNS à la première
+# requête : Nginx démarre même si le backend est temporairement indisponible.
+# Cela garantit que /health répond sans dépendance au backend (critère /health autonome).
+#
+# Résolution DNS Docker : 127.0.0.11 (resolver interne Docker).
+
+worker_processes auto;
+error_log /var/log/nginx/error.log warn;
+pid /run/nginx/nginx.pid;
+
+events {
+    worker_connections 512;
+}
+
+http {
+    include       /etc/nginx/mime.types;
+    default_type  application/octet-stream;
+
+    access_log /var/log/nginx/access.log;
+    sendfile on;
+    keepalive_timeout 65;
+
+    # Résolution DNS interne Docker (requis pour proxy_pass via variable $upstream)
+    resolver 127.0.0.11 valid=5s;
+
+    # ── Healthcheck interne — loopback uniquement, sans TLS ──────────────────
+    # Utilisé exclusivement par le HEALTHCHECK Docker (wget http://127.0.0.1:8080/health).
+    # Non publié sur l'hôte (listen 127.0.0.1 — pas de bind sur 0.0.0.0 ni ::).
+    # Non accessible depuis les réseaux Docker (loopback du conteneur uniquement).
+    # Répond indépendamment du backend et des certificats TLS.
+    server {
+        listen 127.0.0.1:8080;
+
+        location /health {
+            return 200 '{"status":"healthy","service":"frontend-nginx"}\n';
+            add_header Content-Type application/json;
+        }
+    }
+
+    # ── Gateway principale TLS :443 ───────────────────────────────────────────
+    server {
+        listen 443 ssl;
+        server_name _;
+
+        ssl_certificate     ${NGINX_TLS_CERT};
+        ssl_certificate_key ${NGINX_TLS_KEY};
+        ssl_protocols       TLSv1.2 TLSv1.3;
+        ssl_ciphers         HIGH:!aNULL:!MD5;
+        ssl_session_cache   shared:SSL:1m;
+
+        root /usr/share/nginx/html;
+        index index.html;
+
+        # Endpoint de santé TLS (accessible depuis l'hôte via HTTPS pour tests externes G8)
+        location /health {
+            return 200 '{"status":"healthy","service":"frontend-nginx"}\n';
+            add_header Content-Type application/json;
+        }
+
+        # Proxy API → backend (PKG-06 : URL configurable via envsubst)
+        # $upstream est résolu à la première requête (resolver Docker), pas au démarrage.
+        # Cela permet à Nginx de démarrer avant que backend soit disponible.
+        location /api/ {
+            set $upstream "${NGINX_BACKEND_HOST}:${NGINX_BACKEND_PORT}";
+            proxy_pass         http://$upstream;
+            proxy_set_header   Host              $host;
+            proxy_set_header   X-Real-IP         $remote_addr;
+            proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+            proxy_set_header   X-Forwarded-Proto https;
+            proxy_read_timeout    30s;
+            proxy_connect_timeout  5s;
+        }
+
+        # SPA fallback : toutes les routes non-fichier → index.html (React Router)
+        location / {
+            try_files $uri $uri/ /index.html;
+        }
+    }
+}

@@ -1,0 +1,39 @@
+T-01-B — Design system documenté
+Date : 2026-12-12 (vérification documentaire — livrable produit en session 11/12/2026)
+Tâche : T-01-B (LOT-01)
+
+== Livrable ==
+
+docs/design/design-system-v1.md
+  Lignes : 359
+  Sections (##) : 26
+
+== Contenu vérifié ==
+
+[OK] Palette couleurs (thème sombre, D-22)
+[OK] Typographie
+[OK] Espacement et grille
+[OK] Icônes (Lucide React)
+[OK] Composants et états
+[OK] Niveaux de sévérité
+[OK] Accessibilité (contraste, ARIA)
+[OK] Tokens custom Tailwind référencés
+
+== Contraintes vérifiées ==
+
+[OK] Thème sombre uniquement (D-22)
+[OK] Format Markdown, versionnable git
+
+== Ce qui ne peut pas être vérifié par lecture statique ==
+
+- tailwind.config.ts mentionné dans le document → fichier absent de src/frontend/
+  (le design system réel utilise @theme CSS de Tailwind 4 et tokens CSS —
+  divergence de forme, pas de fond — à noter pour T-01-I)
+- Contrastes WCAG AA des paires texte/fond : vérifiés mécaniquement dans la recette
+  accessibilité (docs/preuves/recette-a11y-firefox-20261212/) — contrastes sur dégradé
+  mesurés manuellement : > 12:1 sur les paires concernées
+
+== Validation ==
+
+Statut : livrable présent, validé documentairement.
+Accord utilisateur (T-01-I) : REQUIS avant clôture C-01.

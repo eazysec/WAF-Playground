@@ -1,0 +1,41 @@
+T-00-E — Docker dans la VM + contrôles d'isolation complets
+Date : 2026-12-11
+VM : waf-playground — Ubuntu Server 24.04.5 LTS — 192.168.56.101
+
+=== Installation Docker (hors ligne, phase BUILD/HARDEN D-19) ===
+Paquets téléchargés sur hôte Debian, SHA256 vérifiés avant transfert :
+  containerd.io_2.4.3-1~ubuntu.24.04~noble_amd64.deb       OK
+  docker-ce-cli_29.10.2-1~ubuntu.24.04~noble_amd64.deb      OK
+  docker-ce_29.10.2-1~ubuntu.24.04~noble_amd64.deb          OK
+  docker-buildx-plugin_0.39.1-1~ubuntu.24.04~noble_amd64.deb OK
+  docker-compose-plugin_5.8.1-1~ubuntu.24.04~noble_amd64.deb OK
+
+Docker version 29.10.2 — actif (systemd)
+Docker Compose version v5.8.1
+Image Alpine : chargée hors ligne (alpine.tar.gz, 3,4 Mo)
+
+=== Tests comportementaux conteneur → extérieur ===
+Réseau interne Docker (--internal) — aucune route vers l'extérieur :
+  V-E1 : conteneur → 8.8.8.8 (Internet)        → "Network unreachable" PASS
+  V-E2 : conteneur → 192.168.56.1 (host-only)  → "Network unreachable" PASS
+  V-E3 : conteneur → 192.168.1.67 (LAN hôte)   → "Network unreachable" PASS
+
+=== check_isolation_vm.sh — résultat complet ===
+Commande : bash check_isolation_vm.sh --lan-ip 192.168.1.254 --host-ip 192.168.1.67
+
+[PASS] V-1  | Pas de route IPv4 par défaut
+[PASS] V-2  | Pas de route IPv6 par défaut
+[PASS] V-3  | Internet IPv4 (8.8.8.8) injoignable
+[PASS] V-3b | Internet IPv6 injoignable ou absent
+[PASS] V-4a | 192.168.1.254 (passerelle LAN) injoignable
+[PASS] V-4b | 192.168.1.67 (IP hôte LAN) injoignable
+[PASS] V-5  | DNS externe (8.8.8.8:53) injoignable
+[PASS] V-6  | Aucun port Docker publié sur 0.0.0.0
+[PASS] V-7  | Aucun port Docker publié sur IP LAN hôte
+[PASS] V-8  | Aucune cible vulnérable (waf-target=true) publiée
+[PASS] V-9  | Aucun port publié — conforme whitelist LOT-00 (vide)
+[PASS] V-10 | Politique FORWARD = DROP (iptables)
+[PASS] V-11 | ip6tables FORWARD politique = DROP
+
+Résultat final : [OK] code 0 — tous les contrôles PASS
+Critère C-00 "check_isolation_vm retourne 0" : SATISFAIT

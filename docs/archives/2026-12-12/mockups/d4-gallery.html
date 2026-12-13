@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>D4 — Galerie variantes C1 / C2 / C3</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d1117;--s1:#161b22;--s2:#1c2128;--b1:#30363d;
+  --t1:#e6edf3;--t2:#c9d1d9;--t3:#8b949e;--t4:#6e7681;
+  --info:#2f81f7;
+}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--t1);font-family:'Inter','Segoe UI',system-ui,sans-serif;font-size:13px}
+
+/* TOP BAR */
+#topbar{
+  height:48px;display:flex;align-items:center;gap:0;
+  background:var(--s1);border-bottom:1px solid var(--b1);
+  padding:0 16px;flex-shrink:0;
+}
+#topbar h1{font-size:14px;font-weight:700;color:var(--t2);margin-right:24px}
+.tab-btn{
+  padding:4px 16px;border:none;background:transparent;
+  color:var(--t3);cursor:pointer;font-size:12px;font-weight:600;
+  border-bottom:2px solid transparent;height:100%;transition:all .15s;
+}
+.tab-btn:hover{color:var(--t2)}
+.tab-btn.active{color:var(--t1);border-bottom-color:var(--info)}
+.hgap{flex:1}
+#fullscreen-btn{
+  padding:4px 12px;border-radius:4px;border:1px solid var(--b1);
+  background:transparent;color:var(--t3);cursor:pointer;font-size:11px;
+  transition:all .15s;
+}
+#fullscreen-btn:hover{color:var(--t2);border-color:var(--t3)}
+
+/* LABEL BAR */
+#labelbar{
+  height:32px;display:flex;align-items:center;
+  background:var(--s2);border-bottom:1px solid var(--b1);
+  padding:0;flex-shrink:0;
+}
+.col-label{
+  flex:1;text-align:center;font-size:10px;font-weight:700;
+  letter-spacing:.08em;text-transform:uppercase;color:var(--t4);
+  border-right:1px solid var(--b1);
+}
+.col-label:last-child{border-right:none}
+.col-label span{color:var(--info);margin-right:4px}
+
+/* CONTENT */
+#content{flex:1;overflow:hidden;display:flex;flex-direction:column}
+
+/* SPLIT (3-pane) */
+#split{flex:1;display:flex;overflow:hidden}
+.pane{flex:1;border-right:1px solid var(--b1);display:flex;flex-direction:column;overflow:hidden}
+.pane:last-child{border-right:none}
+.pane iframe{flex:1;border:none;width:100%;height:100%;background:var(--bg)}
+
+/* SINGLE (1-pane) */
+#single{flex:1;display:none;overflow:hidden}
+#single iframe{width:100%;height:100%;border:none;background:var(--bg)}
+
+/* BADGE */
+.pane-badge{
+  flex-shrink:0;height:28px;display:flex;align-items:center;
+  padding:0 12px;gap:8px;background:var(--s1);border-bottom:1px solid var(--b1);
+  font-size:11px;font-weight:700;color:var(--t3);
+}
+.badge-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+</style>
+</head>
+<body style="display:flex;flex-direction:column">
+
+<!-- TOP BAR -->
+<div id="topbar">
+  <h1>D4 — Variantes graphiques</h1>
+  <button class="tab-btn active" onclick="showMode('split')">Comparaison côte à côte</button>
+  <button class="tab-btn" onclick="showMode('c1')">C1 seule</button>
+  <button class="tab-btn" onclick="showMode('c2')">C2 seule</button>
+  <button class="tab-btn" onclick="showMode('c3')">C3 seule</button>
+  <div class="hgap"></div>
+  <button id="fullscreen-btn" onclick="toggleFS()">⛶ Plein écran</button>
+</div>
+
+<!-- LABEL BAR (split only) -->
+<div id="labelbar">
+  <div class="col-label"><span>C1</span>Vectorielle Professionnelle</div>
+  <div class="col-label"><span>C2</span>Semi-Isométrique</div>
+  <div class="col-label"><span>C3</span>Packet Intelligence</div>
+</div>
+
+<!-- CONTENT -->
+<div id="content">
+
+  <!-- SPLIT -->
+  <div id="split">
+    <div class="pane">
+      <iframe src="d4-c1-vectorielle-professionnelle.html" title="C1 Vectorielle Professionnelle" id="iframe-c1"></iframe>
+    </div>
+    <div class="pane">
+      <iframe src="d4-c2-semi-isometrique.html" title="C2 Semi-Isométrique" id="iframe-c2"></iframe>
+    </div>
+    <div class="pane">
+      <iframe src="d4-c3-packet-intelligence.html" title="C3 Packet Intelligence" id="iframe-c3"></iframe>
+    </div>
+  </div>
+
+  <!-- SINGLE -->
+  <iframe id="single" title="Variante plein écran"></iframe>
+
+</div>
+
+<script>
+const SRCS = {
+  c1: 'd4-c1-vectorielle-professionnelle.html',
+  c2: 'd4-c2-semi-isometrique.html',
+  c3: 'd4-c3-packet-intelligence.html',
+};
+
+let curMode = 'split';
+
+function showMode(mode){
+  curMode = mode;
+  const split = document.getElementById('split');
+  const single = document.getElementById('single');
+  const labelbar = document.getElementById('labelbar');
+
+  document.querySelectorAll('.tab-btn').forEach((b,i)=>{
+    const modes = ['split','c1','c2','c3'];
+    b.classList.toggle('active', modes[i] === mode);
+  });
+
+  if(mode === 'split'){
+    split.style.display = 'flex';
+    single.style.display = 'none';
+    labelbar.style.display = 'flex';
+  } else {
+    split.style.display = 'none';
+    single.style.display = 'block';
+    labelbar.style.display = 'none';
+    single.src = SRCS[mode];
+  }
+}
+
+function toggleFS(){
+  if(!document.fullscreenElement){
+    document.documentElement.requestFullscreen().catch(()=>{});
+  } else {
+    document.exitFullscreen().catch(()=>{});
+  }
+}
+
+document.addEventListener('fullscreenchange', ()=>{
+  document.getElementById('fullscreen-btn').textContent =
+    document.fullscreenElement ? '⛶ Quitter' : '⛶ Plein écran';
+});
+</script>
+</body>
+</html>

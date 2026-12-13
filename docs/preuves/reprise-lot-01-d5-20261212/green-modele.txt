@@ -1,0 +1,10 @@
+
+ RUN  v4.1.12 /home/merlin/Bureau/Merlin/demo/WAF-Playground/src/frontend
+
+ ✓ src/test/StudioJourney.test.ts (7 tests) 9ms
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  15:53:33
+   Duration  1.07s (transform 57ms, setup 38ms, import 40ms, tests 9ms, environment 796ms)
+

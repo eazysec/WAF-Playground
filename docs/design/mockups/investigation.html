@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Investigation #E-2847 — WAF Playground</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1f2e;
+      --border: #2d3748;
+      --text-primary: #e2e8f0;
+      --text-secondary: #94a3b8;
+      --text-disabled: #4b5563;
+      --accent: #06b6d4;
+      --critical: #ef4444;
+      --high: #f97316;
+      --medium: #eab308;
+      --low: #3b82f6;
+      --ok: #22c55e;
+      --unknown: #6b7280;
+      --blocked: #a855f7;
+      --sidebar-w: 240px;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text-primary);
+      min-height: 100vh;
+    }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      position: fixed;
+      top: 0; left: 0;
+      width: var(--sidebar-w);
+      height: 100vh;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      z-index: 100;
+    }
+
+    .sidebar-logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 20px 16px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sidebar-logo-text { font-size: 15px; font-weight: 700; color: var(--text-primary); letter-spacing: -0.01em; }
+    .sidebar-logo-sub  { font-size: 10px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.08em; }
+
+    .sidebar-section-label {
+      padding: 16px 16px 6px;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-disabled);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+
+    .sidebar-nav { padding: 0 8px; }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 10px;
+      border-radius: 6px;
+      font-size: 14px;
+      color: var(--text-secondary);
+      text-decoration: none;
+      margin-bottom: 2px;
+    }
+
+    .nav-item:hover { background: #232a3b; color: var(--text-primary); }
+    .nav-item.active { background: #232a3b; color: var(--accent); }
+
+    .sidebar-footer {
+      margin-top: auto;
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-disabled);
+    }
+
+    /* ── Main ── */
+    .main {
+      margin-left: var(--sidebar-w);
+      padding: 28px 32px 48px;
+      min-height: 100vh;
+    }
+
+    /* ── Breadcrumb ── */
+    .breadcrumb {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-bottom: 20px;
+    }
+
+    .breadcrumb a { color: var(--text-secondary); text-decoration: none; }
+    .breadcrumb a:hover { color: var(--accent); }
+    .breadcrumb-sep { color: var(--text-disabled); }
+    .breadcrumb-current { color: var(--text-primary); font-weight: 500; }
+
+    /* ── Page header ── */
+    .page-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      margin-bottom: 24px;
+      gap: 16px;
+    }
+
+    .page-title-group {}
+    .page-title { font-size: 22px; font-weight: 700; color: var(--text-primary); margin-bottom: 4px; }
+    .page-subtitle { font-size: 13px; color: var(--text-secondary); }
+
+    /* ── Score MetricCard (top-right) ── */
+    .score-card {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      background: var(--surface);
+      border: 1px solid rgba(249,115,22,0.35);
+      border-radius: 10px;
+      padding: 14px 20px;
+      flex-shrink: 0;
+    }
+
+    .score-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 4px;
+    }
+
+    .score-value {
+      font-size: 36px;
+      font-weight: 800;
+      color: var(--high);
+      line-height: 1;
+    }
+
+    .score-denom { font-size: 13px; color: var(--text-secondary); margin-top: 2px; }
+
+    /* ── 2-col layout ── */
+    .two-col {
+      display: grid;
+      grid-template-columns: 60fr 40fr;
+      gap: 20px;
+      align-items: start;
+      margin-bottom: 24px;
+    }
+
+    /* ── Panel ── */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(255,255,255,0.025);
+    }
+
+    .panel-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .panel-badge {
+      margin-left: auto;
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 10px;
+      background: rgba(239,68,68,0.15);
+      color: var(--critical);
+      border: 1px solid rgba(239,68,68,0.25);
+      font-weight: 600;
+    }
+
+    .panel-body { padding: 16px; }
+
+    /* ── HTTP block ── */
+    .http-block {
+      background: #0d1117;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 14px 16px;
+      font-family: ui-monospace, 'Cascadia Code', 'Fira Code', monospace;
+      font-size: 12.5px;
+      line-height: 1.65;
+      color: var(--text-secondary);
+      overflow-x: auto;
+      white-space: pre;
+      tab-size: 2;
+    }
+
+    .http-method { color: #f97316; font-weight: 700; }
+    .http-path   { color: #e2e8f0; }
+    .http-proto  { color: #94a3b8; }
+    .http-header-name  { color: #06b6d4; }
+    .http-header-value { color: #a5b4fc; }
+    .http-body-key   { color: #34d399; }
+    .http-body-value { color: #fbbf24; }
+    .http-status-200 { color: #22c55e; font-weight: 700; }
+    .http-status-403 { color: #ef4444; font-weight: 700; }
+    .http-comment    { color: #4b5563; font-style: italic; }
+
+    .block-sep { margin: 14px 0; border-top: 1px solid var(--border); }
+
+    /* ── Rules list ── */
+    .rule-item {
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .rule-item:last-child { border-bottom: none; }
+
+    .rule-row-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 5px;
+    }
+
+    .rule-id {
+      font-family: ui-monospace, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      background: rgba(6,182,212,0.1);
+      padding: 2px 7px;
+      border-radius: 4px;
+    }
+
+    .rule-score {
+      margin-left: auto;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .rule-score span { font-size: 11px; color: var(--text-secondary); font-weight: 400; }
+
+    .rule-description { font-size: 13px; color: var(--text-secondary); line-height: 1.4; margin-bottom: 5px; }
+
+    .rule-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 11px;
+      color: var(--text-disabled);
+    }
+
+    .rule-engine-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      background: rgba(255,255,255,0.05);
+      padding: 2px 7px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+    }
+
+    /* ── SeverityBadge ── */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .badge-critical { background: rgba(239,68,68,0.15); color: var(--critical); border: 1px solid rgba(239,68,68,0.25); }
+    .badge-high     { background: rgba(249,115,22,0.15); color: var(--high);     border: 1px solid rgba(249,115,22,0.25); }
+    .badge-medium   { background: rgba(234,179,8,0.15);  color: var(--medium);   border: 1px solid rgba(234,179,8,0.25); }
+    .badge-low      { background: rgba(59,130,246,0.15); color: var(--low);      border: 1px solid rgba(59,130,246,0.25); }
+
+    /* ── Placeholder ── */
+    .journey-placeholder {
+      background: var(--surface);
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 48px 24px;
+      text-align: center;
+      color: var(--text-disabled);
+    }
+
+    .placeholder-label {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-top: 12px;
+      margin-bottom: 6px;
+    }
+
+    .placeholder-sub { font-size: 12px; color: var(--text-disabled); }
+
+    /* ── Tabs (request / response) ── */
+    .tabs {
+      display: flex;
+      gap: 0;
+      border-bottom: 1px solid var(--border);
+      padding: 0 16px;
+      background: rgba(255,255,255,0.02);
+    }
+
+    .tab-btn {
+      padding: 10px 16px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      border: none;
+      background: none;
+      border-bottom: 2px solid transparent;
+      cursor: pointer;
+      margin-bottom: -1px;
+    }
+
+    .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+  </style>
+</head>
+<body>
+
+<!-- ══ SIDEBAR ══ -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+      <rect width="28" height="28" rx="7" fill="#06b6d4" fill-opacity="0.15"/>
+      <path d="M14 4L6 8v7c0 4.5 3.3 8.7 8 10 4.7-1.3 8-5.5 8-10V8L14 4z" stroke="#06b6d4" stroke-width="1.5" fill="none" stroke-linejoin="round"/>
+      <path d="M10 14l3 3 5-5" stroke="#06b6d4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <div>
+      <div class="sidebar-logo-text">WAF Playground</div>
+      <div class="sidebar-logo-sub">v0.1 · Prototype</div>
+    </div>
+  </div>
+
+  <div class="sidebar-section-label">Navigation</div>
+  <nav class="sidebar-nav">
+    <a href="dashboard.html" class="nav-item">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="1" y="1" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.5"/><rect x="9" y="1" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.5"/><rect x="1" y="9" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.5"/><rect x="9" y="9" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.5"/></svg>
+      Dashboard
+    </a>
+    <a href="#" class="nav-item">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 4h12M2 8h12M2 12h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      Événements
+    </a>
+    <a href="investigation.html" class="nav-item active">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      Investigation
+    </a>
+    <a href="#" class="nav-item">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 12V7M7 12V4M11 12V9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      Campagnes
+    </a>
+    <a href="benchmark.html" class="nav-item">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 13l4-4 3 3 5-6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Benchmark
+    </a>
+  </nav>
+
+  <div class="sidebar-section-label" style="margin-top:16px">Configuration</div>
+  <nav class="sidebar-nav">
+    <a href="#" class="nav-item">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M2.93 2.93l1.42 1.42M11.65 11.65l1.42 1.42M2.93 13.07l1.42-1.42M11.65 4.35l1.42-1.42" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+      Moteurs WAF
+    </a>
+    <a href="#" class="nav-item">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M14 10c0 2.2-1.8 4-4 4H4a3 3 0 010-6h.1A5 5 0 0114 10z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+      Isolation
+    </a>
+  </nav>
+
+  <div class="sidebar-footer">
+    <!-- FICTIF -->
+    Env : local · <span style="color:var(--ok)">●</span> Actif
+  </div>
+</aside>
+
+<!-- ══ MAIN ══ -->
+<main class="main">
+
+  <!-- Breadcrumb -->
+  <nav class="breadcrumb" aria-label="Fil d'Ariane">
+    <a href="#">Événements</a>
+    <span class="breadcrumb-sep">
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M4.5 3l3 3-3 3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </span>
+    <!-- FICTIF -->
+    <span class="breadcrumb-current">Événement #E-2847</span>
+  </nav>
+
+  <!-- Page header + Score card -->
+  <div class="page-header">
+    <div class="page-title-group">
+      <!-- FICTIF -->
+      <div class="page-title">Événement #E-2847</div>
+      <div class="page-subtitle">2026-12-11 14:38:02 · Campagne SQLi-ModSec · ModSecurity</div>
+    </div>
+
+    <!-- FICTIF -->
+    <div class="score-card">
+      <div>
+        <div class="score-label">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" style="display:inline;margin-right:4px"><circle cx="6" cy="6" r="5" stroke="currentColor" stroke-width="1.3"/><path d="M6 3v3l2 1.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+          Score d'anomalie
+        </div>
+        <div class="score-value">42</div>
+        <div class="score-denom">sur 100</div>
+      </div>
+      <div>
+        <span class="badge badge-high" style="font-size:13px;padding:6px 14px">
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 2.5v4M6.5 9v.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="6.5" cy="6.5" r="5.5" stroke="currentColor" stroke-width="1.3"/></svg>
+          HIGH
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2-col layout -->
+  <div class="two-col">
+
+    <!-- Colonne gauche : requête + réponse -->
+    <div style="display:flex;flex-direction:column;gap:16px">
+
+      <!-- Requête HTTP -->
+      <div class="panel">
+        <div class="panel-header">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 4h10M2 7h7M2 10h5" stroke="#06b6d4" stroke-width="1.3" stroke-linecap="round"/></svg>
+          <span class="panel-title">Requête HTTP</span>
+          <span class="panel-badge" style="background:rgba(239,68,68,0.15);color:var(--critical);border-color:rgba(239,68,68,0.25)">
+            Bloquée · 403
+          </span>
+        </div>
+
+        <div class="tabs">
+          <button class="tab-btn active">Brut</button>
+          <button class="tab-btn">Parsé</button>
+        </div>
+
+        <!-- FICTIF -->
+        <div class="panel-body">
+          <div class="http-block"><span class="http-method">POST</span> <span class="http-path">/api/v1/users/search</span> <span class="http-proto">HTTP/1.1</span>
+<span class="http-header-name">Host:</span>           <span class="http-header-value">target-app.local</span>
+<span class="http-header-name">Content-Type:</span>   <span class="http-header-value">application/x-www-form-urlencoded</span>
+<span class="http-header-name">User-Agent:</span>     <span class="http-header-value">Mozilla/5.0 (compatible; WAFPlayground/0.1)</span>
+<span class="http-header-name">Accept:</span>         <span class="http-header-value">application/json</span>
+<span class="http-header-name">Content-Length:</span> <span class="http-header-value">28</span>
+<span class="http-header-name">X-Forwarded-For:</span><span class="http-header-value">10.0.0.42</span>
+
+<span class="http-body-key">username</span>=<span class="http-body-value">admin%27+OR+1%3D1+--</span>&amp;<span class="http-body-key">password</span>=<span class="http-body-value">irrelevant</span>
+
+<span class="http-comment">&#x23; Payload décodé : username=' OR 1=1 --</span></div>
+        </div>
+      </div>
+
+      <!-- Réponse HTTP -->
+      <div class="panel">
+        <div class="panel-header">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M12 4H2M12 7H5M12 10H7" stroke="#06b6d4" stroke-width="1.3" stroke-linecap="round"/></svg>
+          <span class="panel-title">Réponse WAF</span>
+        </div>
+
+        <!-- FICTIF -->
+        <div class="panel-body">
+          <div class="http-block"><span class="http-proto">HTTP/1.1</span> <span class="http-status-403">403 Forbidden</span>
+<span class="http-header-name">Content-Type:</span>  <span class="http-header-value">application/json</span>
+<span class="http-header-name">X-WAF-Engine:</span>  <span class="http-header-value">ModSecurity/3.0.9</span>
+<span class="http-header-name">X-WAF-RuleId:</span>  <span class="http-header-value">942100, 942270, 942410</span>
+<span class="http-header-name">X-WAF-Score:</span>   <span class="http-header-value">42</span>
+
+{
+  <span class="http-body-key">"error"</span>: <span class="http-body-value">"Request blocked by WAF"</span>,
+  <span class="http-body-key">"code"</span>:  <span class="http-body-value">"WAF_BLOCK_942100"</span>,
+  <span class="http-body-key">"requestId"</span>: <span class="http-body-value">"E-2847"</span>
+}</div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Colonne droite : règles déclenchées -->
+    <div class="panel">
+      <div class="panel-header">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1L2 3.5v4c0 3 2.1 5.7 5 6.5 2.9-.8 5-3.5 5-6.5v-4L7 1z" stroke="#06b6d4" stroke-width="1.3" fill="none"/></svg>
+        <span class="panel-title">Règles déclenchées</span>
+        <!-- FICTIF -->
+        <span style="margin-left:auto;font-size:12px;color:var(--text-secondary)">3 règles</span>
+      </div>
+
+      <!-- FICTIF -->
+      <div class="panel-body" style="padding:12px 16px">
+
+        <div class="rule-item">
+          <div class="rule-row-top">
+            <span class="rule-id">942100</span>
+            <span class="badge badge-critical">
+              <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M5 2v3M5 7v.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="5" cy="5" r="4" stroke="currentColor" stroke-width="1.2"/></svg>
+              Critical
+            </span>
+            <span class="rule-score">25 <span>pts</span></span>
+          </div>
+          <div class="rule-description">SQL Injection Attack Detected via libinjection — correspondance de tautologie dans le paramètre <code style="font-family:monospace;font-size:11px;color:#fbbf24">username</code></div>
+          <div class="rule-meta">
+            <span class="rule-engine-tag">
+              <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M5 1L2 2.5v3c0 2 1.5 3.8 3 4.3 1.5-.5 3-2.3 3-4.3v-3L5 1z" stroke="currentColor" stroke-width="1.1"/></svg>
+              ModSecurity
+            </span>
+            OWASP CRS 3.3 · Phase 2
+          </div>
+        </div>
+
+        <div class="rule-item">
+          <div class="rule-row-top">
+            <span class="rule-id">942270</span>
+            <span class="badge badge-high">
+              <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M5 2v3M5 7v.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="5" cy="5" r="4" stroke="currentColor" stroke-width="1.2"/></svg>
+              High
+            </span>
+            <span class="rule-score">12 <span>pts</span></span>
+          </div>
+          <div class="rule-description">Recherche d'injection SQL de base — présence de <code style="font-family:monospace;font-size:11px;color:#fbbf24">OR 1=1</code> ou commentaire SQL <code style="font-family:monospace;font-size:11px;color:#fbbf24">--</code></div>
+          <div class="rule-meta">
+            <span class="rule-engine-tag">
+              <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M5 1L2 2.5v3c0 2 1.5 3.8 3 4.3 1.5-.5 3-2.3 3-4.3v-3L5 1z" stroke="currentColor" stroke-width="1.1"/></svg>
+              ModSecurity
+            </span>
+            OWASP CRS 3.3 · Phase 2
+          </div>
+        </div>
+
+        <div class="rule-item">
+          <div class="rule-row-top">
+            <span class="rule-id">942410</span>
+            <span class="badge badge-medium">
+              <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M5 2v3M5 7v.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="5" cy="5" r="4" stroke="currentColor" stroke-width="1.2"/></svg>
+              Medium
+            </span>
+            <span class="rule-score">5 <span>pts</span></span>
+          </div>
+          <div class="rule-description">Tentative de contournement par encodage URL — caractère <code style="font-family:monospace;font-size:11px;color:#fbbf24">%27</code> (apostrophe) dans la valeur du paramètre</div>
+          <div class="rule-meta">
+            <span class="rule-engine-tag">
+              <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M5 1L2 2.5v3c0 2 1.5 3.8 3 4.3 1.5-.5 3-2.3 3-4.3v-3L5 1z" stroke="currentColor" stroke-width="1.1"/></svg>
+              ModSecurity
+            </span>
+            OWASP CRS 3.3 · Phase 2
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+  <!-- /two-col -->
+
+  <!-- RequestJourney placeholder -->
+  <div class="section-header" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+    <div style="display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600;color:var(--text-primary)">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="3" cy="8" r="2" stroke="#06b6d4" stroke-width="1.3"/><circle cx="13" cy="8" r="2" stroke="#06b6d4" stroke-width="1.3"/><circle cx="8" cy="4" r="2" stroke="#06b6d4" stroke-width="1.3"/><path d="M5 8h3M11 8h-1M6.5 5.7l1 1.5" stroke="#06b6d4" stroke-width="1.2" stroke-linecap="round"/></svg>
+      Parcours de la requête (RequestJourney)
+    </div>
+    <span style="font-size:12px;color:var(--text-disabled)">Prototype T-01-G</span>
+  </div>
+
+  <div class="journey-placeholder">
+    <svg width="48" height="48" viewBox="0 0 48 48" fill="none" style="margin:0 auto">
+      <rect x="4" y="4" width="40" height="40" rx="10" stroke="#2d3748" stroke-width="2"/>
+      <circle cx="14" cy="24" r="4" stroke="#4b5563" stroke-width="1.5"/>
+      <circle cx="34" cy="24" r="4" stroke="#4b5563" stroke-width="1.5"/>
+      <circle cx="24" cy="14" r="4" stroke="#4b5563" stroke-width="1.5"/>
+      <path d="M18 24h3M31 24h-3M22 17l2 4" stroke="#4b5563" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M24 34v-4" stroke="#4b5563" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="2 2"/>
+    </svg>
+    <div class="placeholder-label">Prototype T-01-G — React Flow</div>
+    <div class="placeholder-sub">Visualisation du parcours requête → WAF → backend · disponible en LOT-01</div>
+  </div>
+
+</main>
+</body>
+</html>
