@@ -47,6 +47,10 @@ get_vminfo() {
             exit 2
         fi
         cat "$FIXTURE_FILE"
+    elif [[ -n "${WAF_VMINFO_CONTENT:-}" ]]; then
+        # Injection directe du contenu vminfo (tests unitaires H-3 sans --fixture,
+        # ce qui permet à H-3 de s'exécuter au lieu d'être skippée).
+        printf '%s\n' "$WAF_VMINFO_CONTENT"
     else
         if ! command -v vboxmanage >/dev/null 2>&1; then
             echo "[ERREUR] vboxmanage introuvable. VirtualBox installé ?" >&2
@@ -68,6 +72,14 @@ log_fail() {
 log_pass() {
     local ctrl="$1" detail="$2"
     echo "[PASS] ${ctrl} | ${detail}"
+}
+
+log_indet() {
+    local ctrl="$1" detail="$2"
+    echo "[INDÉTERMINÉ] ${ctrl} | ${detail}" >&2
+    # Priorité d'agrégation : FAIL (1) > INDÉTERMINÉ (2) > PASS (0).
+    # N'écrase pas un FAIL déjà posé.
+    [[ $FAIL -lt 1 ]] && FAIL=2
 }
 
 # --- H-1 : NIC 1 = HostOnly, NIC 2-8 = disabled ---
@@ -108,26 +120,50 @@ else
 fi
 
 # --- H-3 : Règles nftables waf_host_isolation présentes (hôte réel uniquement) ---
-# nft requiert root. 2 niveaux de vérification :
-#   1. Si nft est accessible en root (terminal réel) : vérification directe de la table
-#   2. Sinon : vérification par présence du fichier de configuration (proxy)
-NFT_CONF="/etc/nftables-waf-playground.conf"
+# nft requiert root. Convention codes retour : 0=PASS, 1=FAIL, 2=INDÉTERMINÉ.
+# WAF_NFT_CONF et WAF_NFT_BIN permettent de surcharger les chemins en test.
+NFT_CONF="${WAF_NFT_CONF:-/etc/nftables-waf-playground.conf}"
 
 if [[ -n "$FIXTURE_FILE" ]]; then
     echo "[SKIP] H-3 | mode fixture — contrôle nftables ignoré sur hôte"
 else
-    # Chercher nft dans le PATH standard ET dans /usr/sbin
-    NFT_BIN=$(command -v nft 2>/dev/null || echo "")
-    [[ -z "$NFT_BIN" && -x "/usr/sbin/nft" ]] && NFT_BIN="/usr/sbin/nft"
-
-    if [[ -n "$NFT_BIN" ]] && "$NFT_BIN" list table inet waf_host_isolation >/dev/null 2>&1; then
-        # Niveau 1 : nft accessible (root ou capabilities) — vérification directe
-        log_pass "H-3" "Table inet waf_host_isolation présente (vérifiée via nft)"
-    elif [[ -f "$NFT_CONF" ]]; then
-        # Niveau 2 : fichier de config présent — proxy acceptable, noter la limitation
-        echo "[PASS-PROXY] H-3 | Fichier ${NFT_CONF} présent (nft requiert root — relancer en sudo pour vérification directe)"
+    # Détection de nft.
+    # WAF_NFT_BIN (variable définie, même vide) surcharge la détection automatique :
+    #   WAF_NFT_BIN=/path/to/stub → utiliser ce stub
+    #   WAF_NFT_BIN=              → simuler l'absence de nft
+    if [[ -v WAF_NFT_BIN ]]; then
+        NFT_BIN="$WAF_NFT_BIN"
     else
-        log_fail "H-3" "Table nftables absente ET fichier ${NFT_CONF} absent" "table présente ou fichier présent"
+        NFT_BIN=$(command -v nft 2>/dev/null || echo "")
+        [[ -z "$NFT_BIN" && -x "/usr/sbin/nft" ]] && NFT_BIN="/usr/sbin/nft"
+    fi
+
+    if [[ -n "$NFT_BIN" ]]; then
+        nft_exit=0
+        nft_output=$("$NFT_BIN" list table inet waf_host_isolation 2>&1) || nft_exit=$?
+        if [[ $nft_exit -eq 0 ]]; then
+            # Vérification directe réussie
+            log_pass "H-3" "Table inet waf_host_isolation présente (vérifiée via nft)"
+        elif echo "$nft_output" | grep -qiE "Operation not permitted|Permission denied"; then
+            # Permissions insuffisantes : impossible de vérifier le ruleset effectif
+            if [[ -f "$NFT_CONF" ]]; then
+                log_indet "H-3" "Fichier ${NFT_CONF} présent — règles effectives non vérifiables (relancer en sudo)"
+            else
+                log_fail "H-3" "Permissions insuffisantes ET fichier ${NFT_CONF} absent" "table présente"
+            fi
+        elif [[ $nft_exit -eq 1 ]]; then
+            # nft a pu s'exécuter, table absente dans le kernel
+            log_fail "H-3" "Table inet waf_host_isolation absente dans le kernel" "table présente"
+        else
+            # Erreur inattendue (exit ${nft_exit}, message non reconnu)
+            log_indet "H-3" "nft a retourné une erreur inattendue (exit ${nft_exit})"
+        fi
+    elif [[ -f "$NFT_CONF" ]]; then
+        # nft introuvable, fichier de config présent → impossible de vérifier le kernel
+        log_indet "H-3" "nft introuvable — fichier ${NFT_CONF} présent mais règles effectives non vérifiables"
+    else
+        # nft introuvable, fichier de config absent → aucune preuve de configuration nftables
+        log_fail "H-3" "nft introuvable ET fichier ${NFT_CONF} absent" "nft ou fichier présent"
     fi
 fi
 
@@ -144,6 +180,9 @@ fi
 if [[ $FAIL -eq 0 ]]; then
     echo "[OK] Tous les contrôles d'isolation hôte sont PASS."
     exit 0
+elif [[ $FAIL -eq 2 ]]; then
+    echo "[INDÉTERMINÉ] Au moins 1 contrôle est INDÉTERMINÉ (environnement incompatible). Voir stderr." >&2
+    exit 2
 else
     echo "[FAIL] Au moins 1 contrôle d'isolation hôte a échoué. Voir stderr." >&2
     exit 1

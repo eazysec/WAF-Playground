@@ -1,0 +1,115 @@
+# docker-compose.lot-03.yml — Profil RUNTIME LOT-03
+#
+# Backend publié sur 192.168.56.101:8000 uniquement (D-17, D-29-B transitoire).
+# Target : aucun port publié (D-17).
+# Conformité CMP-01 à CMP-07.
+#
+# ANALYSE TRANSIT MULTI-RÉSEAUX (T-03-C) — Architecture 2 réseaux
+#
+# Contrainte Docker : internal: true empêche Docker de publier des ports vers l'hôte
+# (iptables DNAT non créé). Résultat observé avec réseau unique : {"8000/tcp":null}.
+# Solution : 2 réseaux distincts.
+#
+# waf-lab-public  (internal: false) :
+#   - Backend uniquement.
+#   - Permet la publication de 192.168.56.101:8000:8000 vers l'hôte.
+#   - Le backend accède à Internet depuis ce réseau (intentionnel en LOT-03 :
+#     transmission observations vers futur WAF). Isolé côté target.
+#
+# waf-lab-internal (internal: true) :
+#   - Backend + Target.
+#   - Pas d'accès Internet depuis ce réseau (defense-in-depth Docker layer).
+#   - DNS Docker interne préservé (résolution par nom de service).
+#
+# Risque transit : le backend est bi-réseau (waf-lab-public + waf-lab-internal).
+# Mitigation : les conteneurs Linux ne font pas de forwarding IP entre interfaces
+# par défaut (ip_forward=0 dans le namespace réseau du conteneur). Le target
+# ne peut pas atteindre waf-lab-public via le backend. Vérifié en V-LOT03-4/5.
+#
+# Le target est sur waf-lab-internal UNIQUEMENT → pas de transit possible.
+# Ce point est confirmé par V-LOT03-4 (target → Internet bloqué) et
+# V-LOT03-5 (target → hôte bloqué).
+
+networks:
+  waf-lab-public:
+    driver: bridge
+    internal: false     # Permet la publication des ports backend vers l'hôte (D-17)
+    ipam:
+      config:
+        - subnet: 172.29.0.0/24
+
+  waf-lab-internal:
+    driver: bridge
+    internal: true      # Pas d'accès Internet (defense-in-depth Docker layer)
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+services:
+  backend:
+    build:
+      context: src
+      dockerfile: ../Dockerfile.backend
+    image: waf-playground-backend:lot-03
+    container_name: waf-backend
+    restart: unless-stopped
+    networks:
+      - waf-lab-public     # pour la publication du port hôte
+      - waf-lab-internal   # pour la communication avec le target
+    ports:
+      # Publié uniquement sur l'IP host-only de la VM (D-17)
+      # Remplacer 192.168.56.101 par l'IP host-only effective si différente
+      - "192.168.56.101:8000:8000"
+    volumes:
+      - waf-backend-data:/data/backend
+    environment:
+      WAF_ENV: production
+      WAF_DATABASE_URL: sqlite:////data/backend/waf_playground.db
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    labels:
+      waf-playground.lot: "03"
+
+  target:
+    build:
+      context: targets/playground-target
+      dockerfile: Dockerfile
+    image: waf-playground-target:lot-03
+    container_name: waf-target
+    restart: unless-stopped
+    networks:
+      - waf-lab-internal   # waf-lab-internal UNIQUEMENT : pas de port publié, pas d'accès hôte
+    # Aucun port publié (D-17) : target jamais accessible depuis l'hôte directement
+    environment:
+      WAF_TARGET_MODE: simulate        # Mode par défaut sûr
+      WAF_TARGET_DATA_DIR: /data/target
+      WAF_TARGET_MAX_CAPTURE_BYTES: "4096"
+      WAF_TARGET_MAX_RETRIES: "3"
+      WAF_TARGET_RETRY_DELAY: "1.0"
+      WAF_BACKEND_URL: http://backend:8000
+      # WAF_TARGET_VULNERABLE_AUTHORIZED: "1"  # Ne pas décommenter sans autorisation LOT-05+
+    volumes:
+      - waf-target-data:/data/target
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    depends_on:
+      backend:
+        condition: service_healthy
+    labels:
+      waf-playground.lot: "03"
+
+volumes:
+  waf-backend-data:
+    driver: local
+  waf-target-data:
+    driver: local

@@ -1,0 +1,52 @@
+# docker-compose.dev.yml — Profil développement connecté
+#
+# USAGE EXCLUSIF : phase BUILD (hôte connecté, hors VM lab).
+# Ce fichier n'est JAMAIS utilisé dans la VM lab en mode RUNTIME.
+# Le réseau waf-lab-dev (internal: false) permet le pull d'images et
+# pip install pendant la phase de construction — il est absent du profil lot-03.
+#
+# Rappel (D-18/D-19) : toute construction nécessitant Internet est réalisée
+# dans un environnement connecté distinct de la VM labo.
+
+networks:
+  waf-lab-dev:
+    driver: bridge
+    internal: false    # Accès Internet autorisé en phase BUILD uniquement
+    ipam:
+      config:
+        - subnet: 172.31.0.0/24
+
+services:
+  backend-dev:
+    build:
+      context: src
+      dockerfile: ../Dockerfile.backend
+    image: waf-playground-backend:dev
+    container_name: waf-backend-dev
+    networks:
+      - waf-lab-dev
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      WAF_ENV: development
+    volumes:
+      - ./src:/app/src:ro
+    labels:
+      waf-playground.env: "dev"
+
+  target-dev:
+    build:
+      context: targets/playground-target
+      dockerfile: Dockerfile
+    image: waf-playground-target:dev
+    container_name: waf-target-dev
+    networks:
+      - waf-lab-dev
+    ports:
+      - "127.0.0.1:8001:8001"
+    environment:
+      WAF_TARGET_MODE: simulate
+      WAF_TARGET_DATA_DIR: /data/target
+      WAF_BACKEND_URL: http://backend-dev:8000
+    labels:
+      waf-playground.env: "dev"

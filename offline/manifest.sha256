@@ -1,12 +1,8 @@
-# Manifeste des ressources hors ligne — WAF Playground
-# Généré lors de la préparation des ressources (T-00-J).
-# Format : <sha256>  <chemin relatif>
-#
-# Ce fichier est versionné dans git. Les binaires (.iso, .tar, .deb) ne le sont pas.
-# Vérification : sha256sum -c offline/manifest.sha256 (depuis la racine du dépôt)
-#
-# Remplir lors de la préparation réelle des ressources (T-00-J) :
-# <sha256_ubuntu_iso>  offline-bundle/ubuntu-server-lts.iso
-# <sha256_docker_ce>   offline-bundle/packages/docker-ce_<version>_amd64.deb
-# <sha256_compose>     offline-bundle/docker-compose-linux-x86_64
-# <sha256_alpine_tar>  offline-bundle/alpine-test.tar
+97f3d7ffb032c3eb3b23d2c8be9cc76e60c2c1f2c0146ba5ba9fe01cafae0fd8  iso/ubuntu-24.04.5-live-server-amd64.iso
+ae3acbe649ceb2bb957d4267a6bc685e40f601370d7aff06d82af340b57ab044  docker-debs/containerd.io_2.4.3-1~ubuntu.24.04~noble_amd64.deb
+a9ecd4ab59dbd52f395d07712a840bc7d145c5f8bec4880d5531e0443aeceba5  docker-debs/docker-buildx-plugin_0.39.1-1~ubuntu.24.04~noble_amd64.deb
+bb6a19b365f9ee2dd41f1498ae097c89b81bbaab32c0823567b9bd4e7ea15ace  docker-debs/docker-ce_29.10.2-1~ubuntu.24.04~noble_amd64.deb
+343ce3454629bf143d9a5f7adf0ada035e0cedfd77fd27c84fa0365fcfac4ff8  docker-debs/docker-ce-cli_29.10.2-1~ubuntu.24.04~noble_amd64.deb
+9929835b00e60dadf2e8e7b843c2cd3fc3920cc3ea7148db4d1f15c9287eae10  docker-debs/docker-compose-plugin_5.8.1-1~ubuntu.24.04~noble_amd64.deb
+5ae88d5e1cc75a009dc65c72a6a517ac7fc1c2f408229891c746a12eb86230c3  alpine.tar.gz
+f4eaaf98ac864a4294b1366c3ea6cef7b030447b1e1e26a501bb059af0cf1622  nodejs_20.20.0-1nodesource1_amd64.deb

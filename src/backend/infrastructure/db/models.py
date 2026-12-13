@@ -1,0 +1,305 @@
+"""SQLAlchemy ORM models — WAF Playground V1"""
+import uuid
+from datetime import datetime, timezone
+from sqlalchemy import (
+    Column,
+    Text,
+    Integer,
+    Boolean,
+    Float,
+    ForeignKey,
+    UniqueConstraint,
+    CheckConstraint,
+    text,
+)
+from sqlalchemy.orm import DeclarativeBase, relationship
+
+
+def utcnow() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def new_uuid() -> str:
+    return str(uuid.uuid4())
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Adapter(Base):
+    __tablename__ = "adapters"
+    id = Column(Text(36), primary_key=True, default=new_uuid)
+    name = Column(Text, nullable=False, unique=True)
+    adapter_type = Column(Text, nullable=False)  # modsecurity-crs | coraza-crs | no-waf
+    version = Column(Text)
+    contract_version = Column(Text, nullable=False)
+    is_active = Column(Boolean, nullable=False, default=False)
+    created_at = Column(Text, nullable=False, default=utcnow)
+    updated_at = Column(Text, nullable=False, default=utcnow, onupdate=utcnow)
+    waf_instances = relationship("WafInstance", back_populates="adapter")
+
+
+class WafInstance(Base):
+    __tablename__ = "waf_instances"
+    id = Column(Text(36), primary_key=True, default=new_uuid)
+    adapter_id = Column(
+        Text(36), ForeignKey("adapters.id", ondelete="RESTRICT"), nullable=False
+    )
+    name = Column(Text, nullable=False, unique=True)
+    container_name = Column(Text)
+    internal_endpoint = Column(Text)
+    status = Column(Text, nullable=False, default="unknown")
+    created_at = Column(Text, nullable=False, default=utcnow)
+    updated_at = Column(Text, nullable=False, default=utcnow, onupdate=utcnow)
+    adapter = relationship("Adapter", back_populates="waf_instances")
+    capabilities = relationship("Capability", back_populates="waf_instance")
+    configuration_snapshots = relationship(
+        "ConfigurationSnapshot", back_populates="waf_instance"
+    )
+
+
+class Capability(Base):
+    __tablename__ = "capabilities"
+    id = Column(Text(36), primary_key=True, default=new_uuid)
+    waf_instance_id = Column(
+        Text(36), ForeignKey("waf_instances.id", ondelete="CASCADE"), nullable=False
+    )
+    capability_name = Column(Text, nullable=False)
+    supported = Column(Boolean, nullable=False)
+    metadata_ = Column("metadata", Text)
+    declared_at = Column(Text, nullable=False, default=utcnow)
+    __table_args__ = (UniqueConstraint("waf_instance_id", "capability_name"),)
+    waf_instance = relationship("WafInstance", back_populates="capabilities")
+
+
+class ConfigurationSnapshot(Base):
+    __tablename__ = "configuration_snapshots"
+    id = Column(Text(36), primary_key=True, default=new_uuid)
+    waf_instance_id = Column(
+        Text(36), ForeignKey("waf_instances.id", ondelete="RESTRICT"), nullable=False
+    )
+    snapshot_hash = Column(Text, nullable=False, unique=True)
+    paranoia_level = Column(Integer)
+    mode = Column(Text)
+    exclusions = Column(Text)
+    config_data = Column(Text, nullable=False)
+    created_at = Column(Text, nullable=False, default=utcnow)
+    waf_instance = relationship("WafInstance", back_populates="configuration_snapshots")
+    campaign_runs = relationship("CampaignRun", back_populates="configuration_snapshot")
+
+
+class TargetInstance(Base):
+    __tablename__ = "target_instances"
+    id = Column(Text(36), primary_key=True, default=new_uuid)
+    name = Column(Text, nullable=False, unique=True)
+    target_type = Column(Text, nullable=False)
+    internal_endpoint = Column(Text, nullable=False)
+    is_active = Column(Boolean, nullable=False, default=False)
+    created_at = Column(Text, nullable=False, default=utcnow)
+    updated_at = Column(Text, nullable=False, default=utcnow, onupdate=utcnow)
+    campaign_runs = relationship("CampaignRun", back_populates="target_instance")
+
+
+class ScenarioVersion(Base):
+    __tablename__ = "scenario_versions"
+    id = Column(Text(36), primary_key=True, default=new_uuid)
+    scenario_id = Column(Text, nullable=False)
+    version = Column(Text, nullable=False)
+    content_hash = Column(Text, nullable=False)
+    category = Column(Text, nullable=False)
+    difficulty = Column(Integer)
+    objective = Column(Text, nullable=False)
+    expected_behavior = Column(Text, nullable=False)
+    payload_data = Column(Text, nullable=False)
+    owasp_ref = Column(Text)
+    created_at = Column(Text, nullable=False, default=utcnow)
+    __table_args__ = (UniqueConstraint("scenario_id", "version"),)
+    campaign_runs = relationship("CampaignRun", back_populates="scenario_version")
+
+
+class Campaign(Base):
+    __tablename__ = "campaigns"
+    id = Column(Text(36), primary_key=True, default=new_uuid)
+    name = Column(Text, nullable=False, unique=True)
+    description = Column(Text)
+    status = Column(Text, nullable=False, default="draft", server_default="draft")
+    created_at = Column(Text, nullable=False, default=utcnow)
+    updated_at = Column(Text, nullable=False, default=utcnow, onupdate=utcnow)
+    runs = relationship("CampaignRun", back_populates="campaign")
+    reports = relationship("Report", back_populates="campaign")
+
+
+class CampaignRun(Base):
+    __tablename__ = "campaign_runs"
+    id = Column(Text(36), primary_key=True, default=new_uuid)
+    campaign_id = Column(
+        Text(36), ForeignKey("campaigns.id", ondelete="RESTRICT"), nullable=False
+    )
+    configuration_snapshot_id = Column(
+        Text(36),
+        ForeignKey("configuration_snapshots.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    scenario_version_id = Column(
+        Text(36), ForeignKey("scenario_versions.id", ondelete="RESTRICT"), nullable=False
+    )
+    target_instance_id = Column(
+        Text(36), ForeignKey("target_instances.id", ondelete="RESTRICT"), nullable=False
+    )
+    adapter_engine_version = Column(Text, nullable=False)
+    runner_version = Column(Text, nullable=False)
+    status = Column(Text, nullable=False, default="pending")
+    started_at = Column(Text)
+    completed_at = Column(Text)
+    created_at = Column(Text, nullable=False, default=utcnow)
+    campaign = relationship("Campaign", back_populates="runs")
+    configuration_snapshot = relationship(
+        "ConfigurationSnapshot", back_populates="campaign_runs"
+    )
+    scenario_version = relationship("ScenarioVersion", back_populates="campaign_runs")
+    target_instance = relationship("TargetInstance", back_populates="campaign_runs")
+    test_executions = relationship("TestExecution", back_populates="campaign_run")
+
+
+class TestExecution(Base):
+    __tablename__ = "test_executions"
+    id = Column(Text(36), primary_key=True, default=new_uuid)
+    campaign_run_id = Column(
+        Text(36), ForeignKey("campaign_runs.id", ondelete="RESTRICT"), nullable=False
+    )
+    correlation_id = Column(Text, nullable=False, unique=True)
+    sequence_number = Column(Integer, nullable=False)
+    status = Column(Text, nullable=False, default="pending")
+    started_at = Column(Text, nullable=False)
+    completed_at = Column(Text)
+    duration_ms = Column(Integer)
+    campaign_run = relationship("CampaignRun", back_populates="test_executions")
+    observations = relationship("Observation", back_populates="test_execution")
+    ground_truth_events = relationship("GroundTruthEvent", back_populates="test_execution")
+    raw_waf_events = relationship("RawWafEvent", back_populates="test_execution")
+    normalized_events = relationship("NormalizedEvent", back_populates="test_execution")
+    evaluation_result = relationship(
+        "EvaluationResult", back_populates="test_execution", uselist=False
+    )
+
+
+class Observation(Base):
+    __tablename__ = "observations"
+    id = Column(Text(36), primary_key=True, default=new_uuid)
+    test_execution_id = Column(
+        Text(36), ForeignKey("test_executions.id", ondelete="RESTRICT"), nullable=False
+    )
+    observer_type = Column(Text, nullable=False)
+    http_status = Column(Integer)
+    response_body_hash = Column(Text)
+    headers = Column(Text)
+    observed_at = Column(Text, nullable=False)
+    metadata_ = Column("metadata", Text)
+    test_execution = relationship("TestExecution", back_populates="observations")
+
+
+class GroundTruthEvent(Base):
+    __tablename__ = "ground_truth_events"
+    id = Column(Text(36), primary_key=True, default=new_uuid)
+    test_execution_id = Column(
+        Text(36), ForeignKey("test_executions.id", ondelete="RESTRICT"), nullable=False
+    )
+    expected_outcome = Column(Text, nullable=False)
+    expected_status_range = Column(Text)
+    rationale = Column(Text)
+    created_at = Column(Text, nullable=False, default=utcnow)
+    test_execution = relationship("TestExecution", back_populates="ground_truth_events")
+
+
+class RawWafEvent(Base):
+    __tablename__ = "raw_waf_events"
+    id = Column(Text(36), primary_key=True, default=new_uuid)
+    test_execution_id = Column(
+        Text(36), ForeignKey("test_executions.id", ondelete="RESTRICT"), nullable=False
+    )
+    event_type = Column(Text, nullable=False)
+    rule_id = Column(Text)
+    severity = Column(Text)
+    raw_data = Column(Text, nullable=False)
+    received_at = Column(Text, nullable=False)
+    test_execution = relationship("TestExecution", back_populates="raw_waf_events")
+    normalized_events = relationship("NormalizedEvent", back_populates="raw_waf_event")
+
+
+class NormalizedEvent(Base):
+    __tablename__ = "normalized_events"
+    id = Column(Text(36), primary_key=True, default=new_uuid)
+    test_execution_id = Column(
+        Text(36), ForeignKey("test_executions.id", ondelete="RESTRICT"), nullable=False
+    )
+    raw_waf_event_id = Column(
+        Text(36), ForeignKey("raw_waf_events.id", ondelete="SET NULL"), nullable=True
+    )
+    event_type = Column(Text, nullable=False)
+    verdict = Column(Text, nullable=False)
+    rule_id_normalized = Column(Text)
+    severity_normalized = Column(Text)
+    normalized_at = Column(Text, nullable=False)
+    test_execution = relationship("TestExecution", back_populates="normalized_events")
+    raw_waf_event = relationship("RawWafEvent", back_populates="normalized_events")
+
+
+class EvaluationResult(Base):
+    __tablename__ = "evaluation_results"
+    id = Column(Text(36), primary_key=True, default=new_uuid)
+    test_execution_id = Column(
+        Text(36),
+        ForeignKey("test_executions.id", ondelete="RESTRICT"),
+        nullable=False,
+        unique=True,
+    )
+    verdict = Column(Text, nullable=False)
+    evaluator_version = Column(Text, nullable=False)
+    evaluated_at = Column(Text, nullable=False)
+    notes = Column(Text)
+    test_execution = relationship("TestExecution", back_populates="evaluation_result")
+    metric_results = relationship("MetricResult", back_populates="evaluation_result")
+
+
+class MetricResult(Base):
+    __tablename__ = "metric_results"
+    id = Column(Text(36), primary_key=True, default=new_uuid)
+    evaluation_result_id = Column(
+        Text(36), ForeignKey("evaluation_results.id", ondelete="RESTRICT"), nullable=False
+    )
+    metric_name = Column(Text, nullable=False)
+    metric_value = Column(Float, nullable=False)
+    unit = Column(Text)
+    computed_at = Column(Text, nullable=False)
+    __table_args__ = (UniqueConstraint("evaluation_result_id", "metric_name"),)
+    evaluation_result = relationship("EvaluationResult", back_populates="metric_results")
+
+
+class Report(Base):
+    __tablename__ = "reports"
+    id = Column(Text(36), primary_key=True, default=new_uuid)
+    campaign_id = Column(
+        Text(36), ForeignKey("campaigns.id", ondelete="RESTRICT"), nullable=False
+    )
+    format = Column(Text, nullable=False)
+    content_hash = Column(Text, nullable=False)
+    storage_path = Column(Text, nullable=False)
+    created_at = Column(Text, nullable=False, default=utcnow)
+    campaign = relationship("Campaign", back_populates="reports")
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+    id = Column(Text(36), primary_key=True, default=new_uuid)
+    event_id = Column(Text, nullable=False, unique=True)
+    timestamp_utc = Column(Text, nullable=False)
+    correlation_id = Column(Text)
+    action = Column(Text, nullable=False)
+    http_method = Column(Text)
+    route = Column(Text)
+    entity_type = Column(Text)
+    entity_id = Column(Text)
+    outcome = Column(Text, nullable=False)  # attempted | success | rejected | error
+    http_status = Column(Integer)
+    actor = Column(Text)  # NULL en V1

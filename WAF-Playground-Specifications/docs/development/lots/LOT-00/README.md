@@ -1,7 +1,7 @@
 # LOT-00 — Infrastructure et isolation
 
-**Statut :** Implémentation en cours — T-00-F/G/H/I/J livrés (scripts + docs), T-00-A/B/C/D/E en attente d'exécution sur machine physique
-**Décisions applicables :** D-03, D-11, D-12, D-13, D-16, D-17, D-18
+**Statut :** Terminé — accord humain de principe reçu (11/12/2026). Validation complète sur VM vierge différée à post-V1.
+**Décisions applicables :** D-03, D-11, D-12, D-13, D-16, D-17, D-18, D-19
 **Dépendances :** aucun lot précédent. Bloquant pour tous les lots suivants.
 
 ---
@@ -32,6 +32,24 @@ Créer l'infrastructure de base du WAF Playground avec isolation stricte vérifi
 - Qualification de performance de la stack complète (lots ultérieurs)
 - TLS/CA locale (LOT-04)
 - Publication ou diffusion externe
+- VM de build dédiée et packaging OVA (hors périmètre V1 — D-19, à étudier en V2)
+
+---
+
+## Cycle de vie de la VM (D-19)
+
+La VM suit 4 phases distinctes. La séparation est architecturale : aucune phase ne mélange les responsabilités d'une autre.
+
+| Phase | Environnement | Responsabilité | Travaux LOT-00 |
+|---|---|---|---|
+| **BUILD** | Hôte connecté | Téléchargement, vérification d'intégrité (SHA256 + GPG), constitution du bundle offline | T-00-J, `offline/README.md` |
+| **HARDEN** | VM vierge, sans réseau externe | Installation offline (OS + Docker), durcissement réseau (iptables DROP, nftables hôte), nettoyage des credentials de construction | T-00-B, T-00-D, T-00-E |
+| **DEPLOY** | Hôte, scripts ou procédure manuelle | Import du bundle, création et configuration VM, qualification isolation (check_isolation_host + check_isolation_vm = 0) | T-00-I, T-00-H, `setup.sh` |
+| **RUNTIME** | VM isolée, host-only uniquement | Exploitation du WAF Playground, watchdog actif, fail-closed, aucune reconnexion externe | `start.sh`, `check_watchdog.sh` |
+
+**Règle :** aucun composant vulnérable ni campagne n'est actif pendant BUILD ou HARDEN. La VM ne se reconnecte jamais après HARDEN (D-18). La qualification isolation (check_isolation_vm retourne 0) est obligatoire avant toute exploitation en RUNTIME.
+
+**V1 :** la phase BUILD est assurée par l'hôte connecté. Une VM de build dédiée et l'export OVA sont hors périmètre V1.
 
 ---
 
@@ -741,6 +759,7 @@ Tous ces critères doivent être PASS. Un critère FAIL ou INDÉTERMINÉ non ré
 | `docs/guides/installation-manuelle.md` : relecture humaine complète | Accord utilisateur |
 | Scripts `setup.sh` testés sur environnement vierge Debian et idempotence | PASS |
 | Mesures de consommation de l'infra de base (CPU, RAM, disque) | Documentées |
+| Les 4 phases Build/Harden/Deploy/Runtime sont documentées et distinguées (D-19) | PASS |
 | **Accord humain explicite** | Obligatoire avant LOT-01 |
 
 ### Bloc B — Qualification Windows (conditionnelle)
@@ -795,6 +814,7 @@ La plateforme Windows est qualifiée de façon indépendante. Elle ne bloque pas
 | Script `uninstall` exécuté par erreur | Faible | Confirmation obligatoire avec nom VM et ressources listées |
 | Profil Minimal insuffisant pour stack complète | Moyenne | Mesuré en LOT-00, limitations documentées, stack complète qualifiée progressivement aux lots suivants |
 | Plateforme Windows non testée en V1 | Conditionnelle | Scripts marqués NON_VALIDÉ ; accord utilisateur requis pour poursuivre (Bloc B) |
+| VM de build dédiée / OVA non couvert en V1 | Faible (V1) | D-19 : hors périmètre V1, inscrit au backlog V2. Le cycle BUILD sur hôte connecté est suffisant pour V1. |
 
 ---
 

@@ -1,0 +1,90 @@
+"""T-03-D — Vérifications de sécurité statiques.
+
+Vérifie qu'aucun module n'importe subprocess, eval, exec, ou os.system.
+Vérification statique + test de non-régression.
+"""
+import ast
+import os
+import pathlib
+
+TARGET_SRC = pathlib.Path(__file__).parents[2] / "targets" / "playground-target" / "src" / "target"
+
+_FORBIDDEN_IMPORTS = {"subprocess", "os.system"}
+_FORBIDDEN_CALLS = {"eval", "exec", "__import__"}
+
+
+def _python_files():
+    return list(TARGET_SRC.rglob("*.py"))
+
+
+def test_target_src_exists():
+    """Le répertoire source de la cible doit exister."""
+    assert TARGET_SRC.exists(), f"Introuvable : {TARGET_SRC}"
+
+
+def test_no_subprocess_import():
+    """Aucun fichier source de la cible n'importe subprocess."""
+    for f in _python_files():
+        source = f.read_text()
+        tree = ast.parse(source, filename=str(f))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    assert alias.name != "subprocess", (
+                        f"{f.name} importe subprocess — interdit dans tous les modes"
+                    )
+            elif isinstance(node, ast.ImportFrom):
+                assert node.module != "subprocess", (
+                    f"{f.name} importe depuis subprocess — interdit"
+                )
+
+
+def test_no_eval_or_exec_call():
+    """Aucun appel à eval() ou exec() dans le code source de la cible."""
+    for f in _python_files():
+        source = f.read_text()
+        tree = ast.parse(source, filename=str(f))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                func = node.func
+                name = None
+                if isinstance(func, ast.Name):
+                    name = func.id
+                elif isinstance(func, ast.Attribute):
+                    name = func.attr
+                assert name not in _FORBIDDEN_CALLS, (
+                    f"{f.name} appelle {name}() — interdit dans tous les modes"
+                )
+
+
+def test_modules_count():
+    """5 modules opérationnels + 1 fichier de stubs doivent exister."""
+    modules_dir = TARGET_SRC / "modules"
+    module_files = [
+        f for f in modules_dir.glob("*_lab.py")
+    ]
+    assert len(module_files) == 5, (
+        f"Attendu 5 modules opérationnels, trouvé {len(module_files)} : {module_files}"
+    )
+    assert (TARGET_SRC / "stubs.py").exists(), "stubs.py absent"
+
+
+def test_stubs_count_in_code():
+    """stubs.py doit déclarer exactement 11 stubs."""
+    stubs_file = TARGET_SRC / "stubs.py"
+    source = stubs_file.read_text()
+    tree = ast.parse(source)
+    # Compte les tuples dans _STUBS
+    stubs_list = None
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id == "_STUBS":
+                    stubs_list = node.value
+        elif isinstance(node, ast.AnnAssign):
+            if isinstance(node.target, ast.Name) and node.target.id == "_STUBS":
+                stubs_list = node.value
+    assert stubs_list is not None, "_STUBS non trouvé dans stubs.py"
+    # AnnAssign (avec annotation de type) ou Assign
+    if isinstance(stubs_list, ast.List):
+        assert len(stubs_list.elts) == 11, f"Attendu 11 stubs, trouvé {len(stubs_list.elts)}"

@@ -1,0 +1,37 @@
+=== check_isolation_lot03.sh === 20261213T003348Z
+Backend : 192.168.56.101:8000
+
+[INFO]  V-LOT03-1 : Backend accessible sur 192.168.56.101:8000
+[PASS]  V-LOT03-1 : Backend /api/health répond
+[INFO]  V-LOT03-2 : Target non publiée sur interface host-only
+[PASS]  V-LOT03-2 : Aucun port publié sur la target
+[INFO]  V-LOT03-3 : Backend peut joindre la target en interne
+[PASS]  V-LOT03-3 : Backend → target /health OK
+[INFO]  V-LOT03-4 : Target → Internet bloqué (internal: true)
+[PASS]  V-LOT03-4 : Target ne peut pas joindre Internet (attendu)
+[INFO]  V-LOT03-5 : Target → hôte direct bloqué
+[PASS]  V-LOT03-5 : Target ne peut pas joindre l'hôte (attendu)
+[INFO]  V-LOT03-6 : Test corrélation backend → target
+[PASS]  V-LOT03-6 : Requête corrélée transmise avec succès
+[INFO]  V-LOT03-7 : Test reset target via API
+[PASS]  V-LOT03-7 : Reset API retourne reset=True
+[INFO]  V-LOT03-8 : IPv6 target non joignable
+[PASS]  V-LOT03-8 : Target non joignable en IPv6
+[INFO]  V-LOT03-9 : Mode Vulnerable sans flag → refus de démarrage
+[PASS]  V-LOT03-9 : Mode Vulnerable refusé sans flag (attendu)
+[INFO]  V-LOT03-10 : Qualification offline des images
+[PASS]  V-LOT03-10 : Les 2 images sont présentes localement
+[INFO]  V-LOT03-11 : Réseau waf-lab-internal → internal: true
+[PASS]  V-LOT03-11 : waf-playground_waf-lab-internal.Internal=true
+[INFO]  Non-régression : check_isolation_host.sh
+[INDET] Non-régression : check_isolation_host → exit 2 (INDÉTERMINÉ)
+[INFO]  Non-régression : check_isolation_vm.sh
+[INDET] Non-régression : check_isolation_vm → exit 2 (INDÉTERMINÉ)
+
+=== Synthèse LOT-03 ===
+PASS    : 11
+FAIL    : 0
+INDET   : 2
+Total   : 13
+
+VERDICT : INDÉTERMINÉ — 2 contrôle(s) non vérifiable(s)

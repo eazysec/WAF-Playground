@@ -1,0 +1,26 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "statusMessage": "CI-06 : vérification branche protégée…",
+            "command": "cmd=$(jq -r '.tool_input.command // \"\"'); if echo \"$cmd\" | grep -qE '^git commit( |$)' && ! echo \"$cmd\" | grep -q -- '--amend'; then branch=$(cd /home/merlin/Bureau/Merlin/demo/WAF-Playground && git rev-parse --abbrev-ref HEAD 2>/dev/null); if [ \"$branch\" = \"main\" ] || [ \"$branch\" = \"master\" ]; then echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"CI-06 : commit direct sur main interdit. Crée une branche lot/N ou transversal/nom avant de commiter.\"}}'; exit 2; fi; fi"
+          },
+          {
+            "type": "command",
+            "statusMessage": "CI-06 : vérification staging explicite…",
+            "command": "cmd=$(jq -r '.tool_input.command // \"\"'); if echo \"$cmd\" | grep -qE '^git add (-A|--all|\\.)( |$)'; then echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"CI-06 : git add -A et git add . sont interdits. Stagez les fichiers explicitement : git add <fichier>\"}}'; exit 2; fi"
+          },
+          {
+            "type": "command",
+            "statusMessage": "CI-06 : vérification amend…",
+            "command": "cmd=$(jq -r '.tool_input.command // \"\"'); if echo \"$cmd\" | grep -qE 'git commit.*--amend'; then REPO=/home/merlin/Bureau/Merlin/demo/WAF-Playground; branch=$(cd \"$REPO\" && git rev-parse --abbrev-ref HEAD 2>/dev/null); local_sha=$(cd \"$REPO\" && git rev-parse HEAD 2>/dev/null); remote_sha=$(cd \"$REPO\" && git rev-parse \"origin/$branch\" 2>/dev/null || echo ''); if [ -n \"$remote_sha\" ] && [ \"$local_sha\" = \"$remote_sha\" ]; then echo \"{\\\"systemMessage\\\":\\\"CI-06 — AVERTISSEMENT : ce commit est déjà poussé sur origin/$branch. Un amend réécrit l'historique public. Vérifie que c'est intentionnel avant de force-pusher.\\\"\"}\" ; fi; fi 2>/dev/null || true"
+          }
+        ]
+      }
+    ]
+  }
+}

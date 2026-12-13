@@ -1,6 +1,7 @@
 #Requires -Version 7.0
-# setup.ps1 — WAF Playground, hôte Windows
+# setup.ps1 — WAF Playground, hôte Windows — Phase DEPLOY (D-19)
 # Crée et configure la VM VirtualBox avec isolation stricte.
+# Prérequis : bundle offline préparé (phase BUILD — voir offline/README.md).
 # Usage : setup.ps1 [-VmName <nom>] [-Profile <minimal|recommande|confort>] [-DryRun]
 # Codes de retour : 0 = succès, 1 = échec, 2 = environnement incompatible
 [CmdletBinding()]

@@ -1,0 +1,21 @@
+=== Preuve T-03-A — Build et validation images Docker LOT-03 ===
+Date : 2026-12-13T00:18:03Z
+
+--- Images construites ---
+waf-playground-backend:lot-03        090c97f9a97a        209MB             0B        
+waf-playground-target:lot-03         3d0eec87d6fb        169MB             0B        
+
+--- Inspection image target ---
+User=target ExposedPorts=map[8001/tcp:{}]
+
+--- Test health target ---
+9395157b3ed03eacb1568ad0275a0d562cd096730686d7db62becfecca84b4a1
+{"status":"ok","mode":"simulate","service":"playground-target"}
+--- Stubs 501 target ---
+uploads=501 json=501
+
+--- Test health backend ---
+d8e8a458e304fc6a7d5da26c42fab37390207b7a5f6d3bbeea956f9d588821ff
+{"status":"ok","version":"0.2.0"}
+
+VERDICT T-03-A : PASS — 2 images construites, health OK, stubs 501 OK
