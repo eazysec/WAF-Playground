@@ -1,0 +1,50 @@
+import os
+from contextvars import ContextVar
+from typing import Optional
+from sqlalchemy import create_engine, event
+from sqlalchemy.orm import sessionmaker, Session
+
+DATABASE_URL = os.getenv("WAF_DATABASE_URL", "sqlite:///./waf_playground.db")
+
+engine = create_engine(
+    DATABASE_URL,
+    connect_args={"check_same_thread": False},
+)
+
+
+@event.listens_for(engine, "connect")
+def set_sqlite_pragma(dbapi_connection, connection_record):
+    cursor = dbapi_connection.cursor()
+    cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.execute("PRAGMA journal_mode=WAL")
+    cursor.close()
+
+
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+# Session partagée entre AuditMiddleware et les repositories dans le même contexte de requête.
+# None = chemin hors middleware (tests unitaires, CLI). AuditMiddleware set/reset ce ContextVar.
+_audit_session: ContextVar[Optional[Session]] = ContextVar("_audit_session", default=None)
+
+
+async def get_db():
+    """Dépendance FastAPI async pour obtenir une session SQLAlchemy.
+
+    Si AuditMiddleware a injecté une session via _audit_session (ContextVar),
+    cette session est retournée directement — le middleware gère son cycle de vie.
+    Sinon une nouvelle session est créée et fermée après usage.
+
+    La version async est requise pour que le ContextVar reste visible dans la
+    coroutine asyncio ; une version sync serait exécutée dans un thread (via
+    contextmanager_in_threadpool) et ne verrait pas le ContextVar setté par
+    le middleware.
+    """
+    db = _audit_session.get()
+    if db is not None:
+        yield db
+    else:
+        db = SessionLocal()
+        try:
+            yield db
+        finally:
+            db.close()

@@ -1,0 +1,139 @@
+"""
+waf_sdk.adapters.coraza — Adaptateur Coraza + OWASP CRS (T-04-E).
+
+Implémente WafAdapterBase pour Coraza (moteur Go, conteneur nginx-coraza ou caddy-coraza).
+Même contrat d'interface que ModSecurity (D-14).
+
+Différences Coraza vs ModSecurity (documentées, non masquées) :
+    - Coraza est écrit en Go (libcoraza) ; ModSecurity en C (libmodsecurity3).
+    - Score propriétaire : coraza.score (non comparable avec TX:anomaly_score ModSecurity).
+    - SecAuditLog2 absent de Coraza.
+    - Certaines directives ModSecurity non supportées par Coraza (voir manifeste).
+    - Comportement JSON parser peut différer sur certains payloads.
+
+Activation sélective : Coraza et ModSecurity ne tournent pas simultanément par défaut.
+L'adaptateur actif est contrôlé par la variable d'environnement WAF_ADAPTER dans Compose.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from waf_sdk._version import SDK_VERSION
+from waf_sdk.adapter import WafAdapterBase
+from waf_sdk.types import AdapterMetadata, Capability, CapabilityLevel
+
+
+class CorazaAdapter(WafAdapterBase):
+    """
+    Adaptateur pour Coraza + OWASP CRS.
+
+    Même contrat d'interface que ModSecurityAdapter (D-14).
+    Les différences de comportement et de capacités sont documentées explicitement.
+    Les scores propriétaires ne sont pas transposés entre moteurs.
+    """
+
+    PRODUCT_VERSION = "2.0.1"
+    CRS_VERSION = "4.9.0"
+
+    def __init__(
+        self,
+        base_url: str,
+        ca_bundle: str,
+        paranoia_level: int = 1,
+        inbound_anomaly_threshold: int = 5,
+        outbound_anomaly_threshold: int = 4,
+        product_version: str = PRODUCT_VERSION,
+    ) -> None:
+        self._base_url = base_url
+        self._ca_bundle = ca_bundle
+        self._paranoia_level = paranoia_level
+        self._inbound_threshold = inbound_anomaly_threshold
+        self._outbound_threshold = outbound_anomaly_threshold
+        self._product_version = product_version
+
+    def metadata(self) -> AdapterMetadata:
+        return AdapterMetadata(
+            adapter_id="coraza-nginx-crs",
+            product_name="Coraza",
+            product_version=self._product_version,
+            sdk_version=SDK_VERSION,
+        )
+
+    def capabilities(self) -> list[Capability]:
+        """
+        Capacités Coraza + CRS déclarées par cette instance.
+
+        Différences avec ModSecurity (documentées, non masquées) :
+        - Score propriétaire coraza.score : non comparable avec TX:anomaly_score
+        - SecAuditLog2 absent de Coraza
+        - Moteur Go (libcoraza) vs C (libmodsecurity3)
+        """
+        return [
+            Capability(
+                name="crs.paranoia_level",
+                level=CapabilityLevel.DECLARED,
+                description="Niveau de paranoïa OWASP CRS (1-4). Configuré via env PARANOIA.",
+                metadata={
+                    "current": self._paranoia_level,
+                    "default": 1,
+                    "range": [1, 2, 3, 4],
+                    "crs_version": self.CRS_VERSION,
+                },
+            ),
+            Capability(
+                name="crs.inbound_anomaly_threshold",
+                level=CapabilityLevel.DECLARED,
+                description="Score d'anomalie entrant (défaut 5).",
+                metadata={
+                    "current": self._inbound_threshold,
+                    "default": 5,
+                },
+            ),
+            Capability(
+                name="crs.outbound_anomaly_threshold",
+                level=CapabilityLevel.DECLARED,
+                description="Score d'anomalie sortant (défaut 4).",
+                metadata={
+                    "current": self._outbound_threshold,
+                    "default": 4,
+                },
+            ),
+            Capability(
+                name="crs.rule_ids",
+                level=CapabilityLevel.DECLARED,
+                description="Identifiants de règles CRS actives.",
+                metadata={
+                    "score_key": "coraza.score",
+                    "note": (
+                        "Score coraza.score propriétaire Coraza, "
+                        "non comparable avec TX:anomaly_score ModSecurity"
+                    ),
+                    "absent_vs_modsec": ["SecAuditLog2"],
+                    "engine": "Go (libcoraza)",
+                },
+            ),
+        ]
+
+    def health(self) -> dict[str, Any]:
+        return {
+            "status": "healthy",
+            "adapter": "coraza-nginx-crs",
+            "paranoia_level": self._paranoia_level,
+            "note": "health check via GET /health (implémentation réseau en T-04-G)",
+        }
+
+    def endpoint(self) -> str:
+        return self._base_url
+
+    def mode(self) -> str:
+        return "detection"
+
+    def config_read(self) -> dict[str, Any]:
+        return {
+            "paranoia_level": self._paranoia_level,
+            "inbound_anomaly_threshold": self._inbound_threshold,
+            "outbound_anomaly_threshold": self._outbound_threshold,
+            "product_version": self._product_version,
+            "crs_version": self.CRS_VERSION,
+            "engine": "Go (libcoraza)",
+        }
