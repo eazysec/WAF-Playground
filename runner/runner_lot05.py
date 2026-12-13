@@ -50,12 +50,11 @@ ALLOWED_HOSTS: frozenset[str] = frozenset({
     os.environ.get("BACKEND_HOST", "backend"),
 })
 
-# Plages IP privées Docker (RFC 1918 + loopback)
+# Plages IP privées Docker (RFC 1918 uniquement — le loopback 127.0.0.0/8 est exclu)
 _PRIVATE_NETWORKS = [
     ipaddress.ip_network("10.0.0.0/8"),
     ipaddress.ip_network("172.16.0.0/12"),
     ipaddress.ip_network("192.168.0.0/16"),
-    ipaddress.ip_network("127.0.0.0/8"),
 ]
 
 # Variables proxy : lues et ignorées explicitement
@@ -85,15 +84,16 @@ def _validate_host(host: str) -> None:
             f"Destination interdite : '{host}' n'est pas dans la liste des hôtes autorisés "
             f"({', '.join(sorted(ALLOWED_HOSTS))})"
         )
-    # Résolution DNS
+    # Résolution DNS : obligatoire, échec = refus (E2)
     try:
         ip = socket.gethostbyname(host)
-    except socket.gaierror:
-        # Hôte non résolvable : accepté (environnement de test sans DNS)
-        return
+    except socket.gaierror as exc:
+        raise RuntimeError(
+            f"Destination refusée : résolution DNS impossible pour '{host}' : {exc}"
+        )
     if not _is_private_ip(ip):
         raise RuntimeError(
-            f"Destination refusée : l'IP résolue pour '{host}' ({ip}) est externe (non privée)"
+            f"Destination refusée : l'IP résolue pour '{host}' ({ip}) est externe (non RFC 1918)"
         )
 
 
@@ -391,7 +391,7 @@ def main_loop() -> None:
     ca_path = pathlib.Path(TLS_CA)
     tls_verify: str | bool = str(TLS_CA) if ca_path.exists() else True
 
-    backend_client = _make_secure_client(verify=False)   # HTTP management
+    backend_client = _make_secure_client(verify=tls_verify)  # TLS si CA disponible (E4)
     waf_client = _make_secure_client(verify=tls_verify)
     baseline_client = _make_secure_client(verify=tls_verify)
 

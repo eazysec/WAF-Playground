@@ -1,4 +1,5 @@
 """WAF Playground CLI — LOT-02 + LOT-05."""
+import subprocess
 import typer
 import sys
 import os
@@ -357,12 +358,46 @@ def experiment_start(
 @adapter_app.command("switch")
 def adapter_switch(
     adapter_type: str = typer.Argument(..., help="Type d'adaptateur (ex: modsecurity-crs)"),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Afficher les actions sans les exécuter."),
 ):
-    """Écrire .waf-adapter.env avec le type d'adaptateur choisi."""
+    """Configurer l'adaptateur WAF et recréer le conteneur (D-36 : compose up --pull never --no-build waf)."""
     path = _adapter_env_path()
+    project_dir = _project_dir()
     _log("adapter.switch", before="?", after=adapter_type)
+
+    if dry_run:
+        typer.echo(f"[dry-run] écrire {path} WAF_ADAPTER_TYPE={adapter_type}")
+        typer.echo("[dry-run] docker compose up -d --pull never --no-build waf")
+        return
+
     _write_adapter_env(adapter_type)
     typer.echo(f"Adaptateur configuré : {adapter_type} ({path})")
+
+    # Recréer le conteneur WAF (D-36 — jamais docker compose restart).
+    # La liste cmd est composée de littéraux uniquement : adapter_type n'est
+    # jamais injecté dans la commande Docker (S6).
+    cmd = ["docker", "compose", "up", "-d", "--pull", "never", "--no-build", "waf"]
+    _log("adapter.compose_up", before="?", after="RUNNING", verdict=f"adapter={adapter_type}")
+    try:
+        result = subprocess.run(
+            cmd,
+            cwd=project_dir,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    except FileNotFoundError:
+        typer.echo("Erreur : docker introuvable.", err=True)
+        raise typer.Exit(code=1)
+    except subprocess.TimeoutExpired:
+        typer.echo("Erreur : docker compose up timeout (60s).", err=True)
+        raise typer.Exit(code=1)
+
+    if result.returncode != 0:
+        typer.echo(f"Erreur docker compose up (rc={result.returncode}) : {result.stderr[:300]}", err=True)
+        raise typer.Exit(code=1)
+
+    typer.echo(f"Conteneur WAF redémarré avec l'adaptateur {adapter_type}.")
 
 
 @adapter_app.command("verify")

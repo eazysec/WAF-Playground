@@ -127,7 +127,9 @@ def test_adapter_switch_cree_fichier(monkeypatch, tmp_path):
     """waf adapter switch modsecurity-crs → crée .waf-adapter.env avec le bon contenu."""
     monkeypatch.setenv("WAF_PROJECT_DIR", str(tmp_path))
 
-    result = runner.invoke(app, ["adapter", "switch", "modsecurity-crs"])
+    with patch("cli.main.subprocess.run") as mock_proc:
+        mock_proc.return_value = MagicMock(returncode=0, stderr="")
+        result = runner.invoke(app, ["adapter", "switch", "modsecurity-crs"])
 
     assert result.exit_code == 0
     env_file = tmp_path / ".waf-adapter.env"
@@ -140,14 +142,42 @@ def test_adapter_switch_met_a_jour_fichier(monkeypatch, tmp_path):
     """2 appels successifs avec adaptateurs différents → fichier mis à jour."""
     monkeypatch.setenv("WAF_PROJECT_DIR", str(tmp_path))
 
-    runner.invoke(app, ["adapter", "switch", "modsecurity-crs"])
-    env_file = tmp_path / ".waf-adapter.env"
-    assert "modsecurity-crs" in env_file.read_text()
+    with patch("cli.main.subprocess.run") as mock_proc:
+        mock_proc.return_value = MagicMock(returncode=0, stderr="")
+        runner.invoke(app, ["adapter", "switch", "modsecurity-crs"])
+        env_file = tmp_path / ".waf-adapter.env"
+        assert "modsecurity-crs" in env_file.read_text()
 
-    runner.invoke(app, ["adapter", "switch", "coraza-crs"])
-    content = env_file.read_text()
-    assert "WAF_ADAPTER_TYPE=coraza-crs" in content
-    assert "modsecurity-crs" not in content
+        runner.invoke(app, ["adapter", "switch", "coraza-crs"])
+        content = env_file.read_text()
+        assert "WAF_ADAPTER_TYPE=coraza-crs" in content
+        assert "modsecurity-crs" not in content
+
+
+def test_adapter_switch_appelle_compose_up(monkeypatch, tmp_path):
+    """waf adapter switch → appelle docker compose up -d --pull never --no-build waf."""
+    monkeypatch.setenv("WAF_PROJECT_DIR", str(tmp_path))
+
+    with patch("cli.main.subprocess.run") as mock_proc:
+        mock_proc.return_value = MagicMock(returncode=0, stderr="")
+        result = runner.invoke(app, ["adapter", "switch", "coraza-crs"])
+
+    assert result.exit_code == 0
+    mock_proc.assert_called_once()
+    cmd = mock_proc.call_args[0][0]
+    assert cmd == ["docker", "compose", "up", "-d", "--pull", "never", "--no-build", "waf"]
+
+
+def test_adapter_switch_dry_run_pas_compose(monkeypatch, tmp_path):
+    """waf adapter switch --dry-run → affiche actions, n'appelle pas subprocess."""
+    monkeypatch.setenv("WAF_PROJECT_DIR", str(tmp_path))
+
+    with patch("cli.main.subprocess.run") as mock_proc:
+        result = runner.invoke(app, ["adapter", "switch", "modsecurity-crs", "--dry-run"])
+
+    assert result.exit_code == 0
+    assert "dry-run" in result.output.lower() or "[dry-run]" in result.output
+    mock_proc.assert_not_called()
 
 
 # ── Tests experiment start --dry-run ─────────────────────────────────────────

@@ -214,6 +214,7 @@ class WatchdogHost:
         self.vm_name = vm_name
         self.heartbeat_interval = heartbeat_interval
         self.dry_run = dry_run
+        self._startup_time: float = time.time()
         self._last_heartbeat_ts: Optional[float] = None
         self._invalid_frame_count: int = 0
         self._vm_stopped: bool = False
@@ -248,17 +249,44 @@ class WatchdogHost:
             self._do_stop_vm(f"heartbeat state={state}")
 
     def _do_stop_vm(self, reason: str) -> None:
-        """Arrête la VM une seule fois (idempotent)."""
+        """Arrête la VM (idempotent).
+
+        Si l'arrêt réussit : la boucle de surveillance s'arrête.
+        Si l'arrêt échoue : N1 continue de surveiller et alerte — l'opérateur doit
+        intervenir manuellement. _vm_stopped est réinitialisé pour permettre une
+        nouvelle tentative au prochain déclenchement (F).
+        """
         if self._vm_stopped:
             return
         self._vm_stopped = True
-        self._running = False
-        log.warning("Arrêt VM déclenchée (raison : %s).", reason)
-        _stop_vm(self.vm_name, dry_run=self.dry_run)
+        log.warning("Arrêt VM déclenché (raison : %s).", reason)
+        success = _stop_vm(self.vm_name, dry_run=self.dry_run)
+        if success:
+            self._running = False
+        else:
+            # Arrêt échoué : réinitialiser pour permettre une nouvelle tentative.
+            self._vm_stopped = False
+            log.error(
+                "Arrêt VM ÉCHOUÉ (raison : %s). N1 continue de surveiller. "
+                "Intervention manuelle requise.",
+                reason,
+            )
 
     def _check_freshness(self) -> None:
-        """Vérifie la fraîcheur du dernier heartbeat reçu."""
+        """Vérifie la fraîcheur du dernier heartbeat reçu.
+
+        Si aucun heartbeat n'a encore été reçu, le délai est compté depuis le démarrage
+        de N1. Dépasser 3×intervalle sans aucun heartbeat déclenche l'arrêt VM (F).
+        """
         if self._last_heartbeat_ts is None:
+            # Pas encore de heartbeat : compter depuis le démarrage.
+            elapsed = time.time() - self._startup_time
+            if elapsed > 3 * self.heartbeat_interval:
+                log.error(
+                    "Aucun heartbeat reçu depuis le démarrage (> 3×%ds) → arrêt VM.",
+                    int(self.heartbeat_interval),
+                )
+                self._do_stop_vm("aucun heartbeat initial")
             return
         if not check_heartbeat_freshness(
             self._last_heartbeat_ts, self.heartbeat_interval

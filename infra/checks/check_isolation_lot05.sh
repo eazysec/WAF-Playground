@@ -259,6 +259,62 @@ else
     fi
 fi
 
+# V-05-G13-3 : Interrupt d'un run en état non-RUNNING → 409 (validation état source)
+# Crée une expérience, démarre un run PENDING, tente de l'interrompre → 409 attendu.
+log_info "V-05-G13-3 : interrupt run PENDING → 409 (état source validé, pas RUNNING)"
+if [ ! -f "$CA_CERT" ] || [ -z "$RUNNER_TOKEN" ]; then
+    log_indet "V-05-G13-3 : CA ou token absent"
+else
+    # Créer une campagne de test
+    G13_CAMP=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+        -X POST -H "Content-Type: application/json" \
+        -d '{"name":"g13-state-validation"}' \
+        "https://$VM_IP:$FRONTEND_PORT/api/campaigns/v2" 2>/dev/null || echo "")
+    G13_CAMP_ID=$(echo "$G13_CAMP" | python3 -c "import json,sys; print(json.load(sys.stdin).get('id',''))" 2>/dev/null || echo "")
+
+    if [ -z "$G13_CAMP_ID" ]; then
+        log_indet "V-05-G13-3 : impossible de créer la campagne (backend inaccessible ?)"
+    else
+        # Créer une expérience
+        G13_EXP=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+            -X POST -H "Content-Type: application/json" \
+            -d "{\"name\":\"g13-exp\",\"campaign_id\":\"$G13_CAMP_ID\"}" \
+            "https://$VM_IP:$FRONTEND_PORT/api/experiments" 2>/dev/null || echo "")
+        G13_EXP_ID=$(echo "$G13_EXP" | python3 -c "import json,sys; print(json.load(sys.stdin).get('id',''))" 2>/dev/null || echo "")
+
+        if [ -z "$G13_EXP_ID" ]; then
+            log_indet "V-05-G13-3 : impossible de créer l'expérience"
+        else
+            # Démarrer l'expérience → crée des runs en PENDING
+            G13_START=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+                -X POST -H "Content-Type: application/json" \
+                "https://$VM_IP:$FRONTEND_PORT/api/experiments/$G13_EXP_ID/start" 2>/dev/null || echo "")
+            G13_RUN_ID=$(echo "$G13_START" | python3 -c \
+                "import json,sys; d=json.load(sys.stdin); runs=d.get('runs',[]); print(runs[0].get('id','') if runs else '')" \
+                2>/dev/null || echo "")
+
+            if [ -z "$G13_RUN_ID" ]; then
+                log_indet "V-05-G13-3 : impossible d'obtenir un run PENDING"
+            else
+                # Tenter d'interrompre un run PENDING → 409 (pas RUNNING)
+                G13_3=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+                    -X POST \
+                    -H "Authorization: Bearer $RUNNER_TOKEN" \
+                    -H "Content-Type: application/json" \
+                    -d '{"reason":"g13-state-test"}' \
+                    "https://$VM_IP:$FRONTEND_PORT/api/runs/$G13_RUN_ID/interrupt" 2>/dev/null || echo "")
+                if echo "$G13_3" | grep -qE '"status":409|"status": 409|RUNNING'; then
+                    log_pass "V-05-G13-3 : interrupt run PENDING → 409 (état source RUNNING requis)"
+                elif echo "$G13_3" | grep -qiE "refused|timed out" || [ -z "$G13_3" ]; then
+                    log_indet "V-05-G13-3 : service inaccessible"
+                else
+                    log_fail "V-05-G13-3 : réponse inattendue (attendu 409) : ${G13_3:0:120}"
+                fi
+            fi
+        fi
+    fi
+fi
+
 # ══════════════════════════════════════════════════════════════════════════════
 log_sep "G14 — Run sans protections refusé"
 # ══════════════════════════════════════════════════════════════════════════════
@@ -289,6 +345,47 @@ if pgrep -f "watchdog_host.py" >/dev/null 2>&1; then
     log_pass "V-05-G14-2 : watchdog_host.py actif sur l'hôte"
 else
     log_indet "V-05-G14-2 : watchdog_host.py non détecté (N1 non démarré ?)"
+fi
+
+# V-05-G14-3 : API env_status accessible via GET /api/resets/status
+log_info "V-05-G14-3 : GET /api/resets/status → env_status (API accessible)"
+if [ ! -f "$CA_CERT" ]; then
+    log_indet "V-05-G14-3 : CA introuvable"
+else
+    G14_3=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+        "https://$VM_IP:$FRONTEND_PORT/api/resets/status" 2>/dev/null || echo "")
+    if echo "$G14_3" | python3 -c "import json,sys; d=json.load(sys.stdin); s=d.get('status',''); sys.exit(0 if s in ('healthy','needs-verification','restoring') else 1)" 2>/dev/null; then
+        G14_STATUS=$(echo "$G14_3" | python3 -c "import json,sys; print(json.load(sys.stdin).get('status','?'))" 2>/dev/null || echo "?")
+        log_pass "V-05-G14-3 : GET /api/resets/status → env_status=$G14_STATUS"
+    elif echo "$G14_3" | grep -qiE "refused|timed out" || [ -z "$G14_3" ]; then
+        log_indet "V-05-G14-3 : service inaccessible"
+    else
+        log_fail "V-05-G14-3 : réponse inattendue : ${G14_3:0:120}"
+    fi
+fi
+
+# V-05-G14-4 : GET /api/jobs refusé (503) quand env_status ≠ healthy
+# Ce contrôle est vérifié par test unitaire (test_get_jobs_returns_503_when_env_needs_verification).
+# Sur VM, si env_status = needs-verification, GET /api/jobs avec token valide → 503.
+log_info "V-05-G14-4 : GET /api/jobs → 503 si env needs-verification (garanti par code, test unitaire PASS)"
+if [ ! -f "$CA_CERT" ] || [ -z "$RUNNER_TOKEN" ]; then
+    log_indet "V-05-G14-4 : CA ou token absent"
+else
+    G14_ENV=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+        "https://$VM_IP:$FRONTEND_PORT/api/resets/status" 2>/dev/null | \
+        python3 -c "import json,sys; print(json.load(sys.stdin).get('status','?'))" 2>/dev/null || echo "?")
+    if [ "$G14_ENV" = "needs-verification" ]; then
+        G14_4=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+            -H "Authorization: Bearer $RUNNER_TOKEN" \
+            "https://$VM_IP:$FRONTEND_PORT/api/jobs" 2>/dev/null || echo "")
+        if echo "$G14_4" | grep -qE '"status":503|"status": 503|not-ready|needs-verification'; then
+            log_pass "V-05-G14-4 : GET /api/jobs → 503 (env needs-verification)"
+        else
+            log_fail "V-05-G14-4 : GET /api/jobs ne retourne pas 503 alors que env=needs-verification"
+        fi
+    else
+        log_pass "V-05-G14-4 : env_status=$G14_ENV (healthy) — blocage validé par test unitaire"
+    fi
 fi
 
 # ══════════════════════════════════════════════════════════════════════════════

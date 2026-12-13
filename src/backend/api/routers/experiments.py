@@ -206,7 +206,23 @@ async def run_adapter_ready(run_id: str, db: Session = Depends(get_db)):
 
 @router.get("/jobs", dependencies=[Depends(require_runner_token)])
 async def poll_jobs(db: Session = Depends(get_db)):
-    """Long-polling (timeout 30s) : retourne un run ADAPTER_READY ou 204."""
+    """Long-polling (timeout 30s) : retourne un run ADAPTER_READY ou 204.
+
+    Bloqué si l'environnement n'est pas en état 'healthy' (C7 / I5).
+    """
+    from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
+    env_status = CheckpointRepository(db).get_env_status()
+    if env_status != "healthy":
+        return JSONResponse(
+            status_code=503,
+            content={
+                "type": "https://waf-playground.local/errors/env-not-ready",
+                "title": "Environment Not Ready",
+                "status": 503,
+                "detail": f"Impossible de démarrer un run : environnement en état '{env_status}'",
+            },
+        )
+
     expiry = settings.heartbeat_expiry_seconds
     run_repo = RunRepository(db)
 
@@ -534,8 +550,8 @@ async def interrupt_run(
     except NotFoundError:
         return _not_found_response("Run", run_id, f"/api/runs/{run_id}/interrupt")
 
-    _TERMINAL = {"COMPLETED", "CANCELLED", "FAILED", "INTERRUPTED"}
-    if run.status in _TERMINAL:
+    # Seule la transition RUNNING → INTERRUPTED est autorisée (C5).
+    if run.status != "RUNNING":
         return JSONResponse(
             status_code=409,
             media_type="application/problem+json",
@@ -543,7 +559,10 @@ async def interrupt_run(
                 "type": "https://waf-playground.local/errors/conflict",
                 "title": "Conflict",
                 "status": 409,
-                "detail": f"Run {run_id} est déjà dans l'état {run.status}",
+                "detail": (
+                    f"Run {run_id} ne peut pas être interrompu : "
+                    f"état actuel '{run.status}', état requis 'RUNNING'"
+                ),
             },
         )
 

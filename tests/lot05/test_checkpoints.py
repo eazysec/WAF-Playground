@@ -647,9 +647,10 @@ async def test_fail_closed_healthcheck_ko_post_restore(app_client, monkeypatch):
 # ── Tests GET /api/resets/status ─────────────────────────────────────────────
 
 @pytest.mark.asyncio
-async def test_get_reset_status_default_healthy(app_client):
+async def test_get_reset_status_default_needs_verification(app_client):
+    """Sans ligne EnvStatus en DB, l'état par défaut est 'needs-verification' (fail-secure)."""
     app, _ = app_client
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         resp = await client.get("/api/resets/status")
     assert resp.status_code == 200
-    assert resp.json()["status"] == "healthy"
+    assert resp.json()["status"] == "needs-verification"

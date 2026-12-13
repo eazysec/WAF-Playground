@@ -55,21 +55,26 @@ def test_infer_waf_decision_unknown_302():
 # ── Tests validation hôte ─────────────────────────────────────────────────────
 
 def test_allowed_host_waf():
-    """Hôte 'waf' dans ALLOWED_HOSTS et DNS non résolvable → autorisé."""
-    # Patch socket pour simuler une erreur DNS (hôte non résolvable = autorisé)
-    with patch("runner_lot05.socket.gethostbyname", side_effect=lot05.socket.gaierror):
-        # Ne doit pas lever d'exception
+    """Hôte 'waf' dans ALLOWED_HOSTS et DNS résolu vers IP privée → autorisé."""
+    with patch("runner_lot05.socket.gethostbyname", return_value="10.0.0.1"):
         lot05._validate_host("waf")
 
 
 def test_allowed_host_backend():
-    with patch("runner_lot05.socket.gethostbyname", side_effect=lot05.socket.gaierror):
+    with patch("runner_lot05.socket.gethostbyname", return_value="10.0.0.1"):
         lot05._validate_host("backend")
 
 
 def test_allowed_host_baseline():
-    with patch("runner_lot05.socket.gethostbyname", side_effect=lot05.socket.gaierror):
+    with patch("runner_lot05.socket.gethostbyname", return_value="10.0.0.1"):
         lot05._validate_host("target-baseline")
+
+
+def test_allowed_host_dns_failure_raises():
+    """Echec DNS pour un hôte autorisé → RuntimeError (E2 : DNS failure = block)."""
+    with patch("runner_lot05.socket.gethostbyname", side_effect=lot05.socket.gaierror("Name or service not known")):
+        with pytest.raises(RuntimeError, match="DNS impossible"):
+            lot05._validate_host("waf")
 
 
 def test_forbidden_host_raises():
@@ -138,7 +143,8 @@ def test_private_ip_192_168():
 
 
 def test_private_ip_loopback():
-    assert lot05._is_private_ip("127.0.0.1") is True
+    # Loopback exclu de RFC 1918 : le runner refuse de contacter 127.x.x.x (E2).
+    assert lot05._is_private_ip("127.0.0.1") is False
 
 
 def test_external_ip_8_8_8_8():
@@ -268,7 +274,7 @@ def test_execute_scenario_request_follows_redirect_allowed():
     mock_client.request.return_value = redirect_resp
     mock_client.get.return_value = final_resp
 
-    with patch("runner_lot05.socket.gethostbyname", side_effect=lot05.socket.gaierror):
+    with patch("runner_lot05.socket.gethostbyname", return_value="10.0.0.1"):
         resp, latency = lot05._execute_scenario_request(
             mock_client,
             "https://waf",
@@ -289,7 +295,7 @@ def test_execute_scenario_request_refuses_redirect_to_forbidden():
 
     mock_client.request.return_value = redirect_resp
 
-    with patch("runner_lot05.socket.gethostbyname", side_effect=lot05.socket.gaierror):
+    with patch("runner_lot05.socket.gethostbyname", return_value="10.0.0.1"):
         with pytest.raises(RuntimeError, match="interdit"):
             lot05._execute_scenario_request(
                 mock_client,
@@ -336,7 +342,7 @@ def test_execute_run_cancelled_mid_run_stops_cleanly():
 
     with patch("runner_lot05.check_run_cancelled", side_effect=fake_check_cancelled):
         with patch("runner_lot05.post_partial_result", return_value=True) as mock_post:
-            with patch("runner_lot05.socket.gethostbyname", side_effect=lot05.socket.gaierror):
+            with patch("runner_lot05.socket.gethostbyname", return_value="10.0.0.1"):
                 results = lot05.execute_run(backend_client, waf_client, baseline_client, job)
 
     # 2 scénarios exécutés avant annulation
@@ -367,7 +373,7 @@ def test_execute_run_partial_results_have_5_fields():
 
     with patch("runner_lot05.check_run_cancelled", return_value=False):
         with patch("runner_lot05.post_partial_result", return_value=True):
-            with patch("runner_lot05.socket.gethostbyname", side_effect=lot05.socket.gaierror):
+            with patch("runner_lot05.socket.gethostbyname", return_value="10.0.0.1"):
                 results = lot05.execute_run(backend_client, waf_client, baseline_client, job)
 
     assert len(results) == 1

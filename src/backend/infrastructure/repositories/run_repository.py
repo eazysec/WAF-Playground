@@ -106,14 +106,22 @@ class RunRepository:
         return _run_from_model(obj)
 
     def transition_to_adapter_ready(self, id: str) -> tuple[Run, RunSnapshot]:
-        """PENDING → ADAPTER_READY, crée le RunSnapshot associé."""
+        """PENDING → ADAPTER_READY, crée le RunSnapshot avec métadonnées de qualification (C6)."""
         obj = self.db.get(RunModel, id)
         if obj is None:
             raise NotFoundError("Run", id)
         obj.status = "ADAPTER_READY"
+        import os, json as _json
         snapshot = RunSnapshotModel(
             run_id=obj.id,
             adapter_type=obj.adapter_type,
+            adapter_version=os.environ.get("WAF_ADAPTER_VERSION"),
+            crs_version=os.environ.get("WAF_CRS_VERSION"),
+            waf_image_digest=os.environ.get("WAF_IMAGE_DIGEST"),
+            target_image_digest=os.environ.get("TARGET_IMAGE_DIGEST"),
+            scenario_corpus_hash=os.environ.get("SCENARIO_CORPUS_HASH"),
+            runtime_profile=os.environ.get("RUNTIME_PROFILE"),
+            config_data=os.environ.get("WAF_CONFIG_DATA", "{}"),
         )
         self.db.add(snapshot)
         self.db.flush()

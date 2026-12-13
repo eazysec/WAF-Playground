@@ -53,6 +53,47 @@ class LabResetError(Exception):
     pass
 
 
+def _reload_waf_config_via_sdk(adapter_type: str, snap_data: dict) -> None:  # pragma: no cover
+    """Recharge la configuration WAF via le SDK adaptateur (config_apply).
+
+    Instancie l'adapter Python correspondant à adapter_type et appelle config_apply(snap_data).
+    Lève LabResetError si l'adapter n'est pas supporté ou si config_apply n'est pas implémenté.
+    Cette fonction n'est jamais appelée en mode dry-run (LAB_RESET_DRY_RUN=1).
+    """
+    _ADAPTER_MODULES = {
+        "modsecurity-crs": ("waf_sdk.adapters.modsecurity", "ModSecurityAdapter"),
+        "coraza-crs": ("waf_sdk.adapters.coraza", "CorazaAdapter"),
+    }
+    entry = _ADAPTER_MODULES.get(adapter_type)
+    if entry is None:
+        raise LabResetError(
+            f"Adaptateur non reconnu pour reload_config_via_sdk : {adapter_type!r}. "
+            f"Adaptateurs supportés : {list(_ADAPTER_MODULES)}"
+        )
+
+    module_name, class_name = entry
+    try:
+        from importlib import import_module
+        module = import_module(module_name)
+        cls = getattr(module, class_name)
+    except (ImportError, AttributeError) as exc:
+        raise LabResetError(
+            f"Impossible de charger l'adaptateur SDK {adapter_type!r} : {exc}"
+        )
+
+    waf_url = os.environ.get("WAF_URL", "https://waf:443")
+    ca_bundle = os.environ.get("TLS_CA", "")
+    adapter = cls(base_url=waf_url, ca_bundle=ca_bundle)
+
+    try:
+        adapter.config_apply(snap_data)
+    except NotImplementedError:
+        raise LabResetError(
+            f"config_apply non implémenté pour {adapter_type!r} : "
+            "recharge manuelle de la configuration requise."
+        )
+
+
 class LabResetService:
 
     def __init__(self, docker_runner: Optional[Callable[[List[str]], None]] = None) -> None:
@@ -81,13 +122,25 @@ class LabResetService:
         """6 pré-validations bloquantes."""
         cp = self._load_checkpoint(checkpoint_id, session)
 
-        # PV-pre-2 : scenario_corpus_hash cohérent (simulé : on fait confiance à la DB)
+        # PV-pre-2 : scenario_corpus_hash présent et cohérent avec l'environnement actuel
         if not cp.scenario_corpus_hash:
             raise LabResetError("scenario_corpus_hash absent")
+        current_corpus_hash = os.environ.get("SCENARIO_CORPUS_HASH")
+        if current_corpus_hash is not None and current_corpus_hash != cp.scenario_corpus_hash:
+            raise LabResetError(
+                f"scenario_corpus_hash incohérent : checkpoint={cp.scenario_corpus_hash[:16]}… "
+                f"actuel={current_corpus_hash[:16]}…"
+            )
 
-        # PV-pre-3 : target_image_digest cohérent (simulé)
+        # PV-pre-3 : target_image_digest présent et cohérent avec l'environnement actuel
         if not cp.target_image_digest:
             raise LabResetError("target_image_digest absent")
+        current_target_digest = os.environ.get("TARGET_IMAGE_DIGEST")
+        if current_target_digest is not None and current_target_digest != cp.target_image_digest:
+            raise LabResetError(
+                f"target_image_digest incohérent : checkpoint={cp.target_image_digest[:16]}… "
+                f"actuel={current_target_digest[:16]}…"
+            )
 
         # PV-pre-4 : digest image WAF cohérent avec ConfigurationSnapshot (simulé)
         # En mode test, on accepte si configuration_snapshot_id est None ou présent
@@ -151,12 +204,10 @@ class LabResetService:
                     ["docker", "compose", "up", "-d", "--pull", "never", "--no-build", "waf"]
                 )
         else:
-            # Même adaptateur → reload_config
+            # Même adaptateur → reload_config via SDK adaptateur (D-38)
             action = "reload_config"
             if not _dry_run():  # pragma: no cover
-                import httpx
-                resp = httpx.post("http://waf/reload-config", timeout=10)
-                resp.raise_for_status()
+                _reload_waf_config_via_sdk(checkpoint_adapter, snap_data)
 
         _audit(session, f"reset_waf:{action}", checkpoint_id, "success")
         return {"ok": True, "action": action, "checkpoint_id": checkpoint_id}
@@ -164,7 +215,11 @@ class LabResetService:
     # ── restore_checkpoint ───────────────────────────────────────────────────
 
     def restore_checkpoint(self, checkpoint_id: str, session: Session) -> dict:
-        """reset_target + reset_waf en séquence, avec pré-validation."""
+        """reset_target + reset_waf en séquence, avec pré-validation et post-validation (I5).
+
+        L'état 'healthy' n'est enregistré que si toutes les PV (verify_integrity) passent.
+        Fail-closed : toute PV échouée → needs-verification, exception levée.
+        """
         self._pre_validate(checkpoint_id, session)
 
         repo = CheckpointRepository(session)
@@ -178,13 +233,23 @@ class LabResetService:
             _audit(session, "restore_checkpoint", checkpoint_id, "error")
             raise
 
-        repo.set_env_status("healthy")
+        # Post-validation : ne passer en 'healthy' que si toutes les PV passent (I5).
+        # verify_integrity met déjà à jour EnvStatus selon le résultat.
+        integrity = self.verify_integrity(checkpoint_id, session)
+        if not integrity["ok"]:
+            _audit(session, "restore_checkpoint", checkpoint_id, "error_pv")
+            raise LabResetError(
+                "Post-validation échouée après restauration : environnement en needs-verification. "
+                "Résoudre les PV en échec avant de relancer."
+            )
+
         _audit(session, "restore_checkpoint", checkpoint_id, "success")
         return {
             "ok": True,
             "checkpoint_id": checkpoint_id,
             "target": target_result,
             "waf": waf_result,
+            "integrity": integrity,
         }
 
     # ── reset_lab ────────────────────────────────────────────────────────────
@@ -219,11 +284,13 @@ class LabResetService:
 
         checks = []
 
-        # PV-1 : Healthcheck WAF (simulé)
-        checks.append({"id": "PV-1", "name": "WAF healthcheck", "result": "PASS", "detail": "simulated"})
+        # PV-1 : Healthcheck WAF (simulé — env var PV_1_RESULT pour tests négatifs)
+        pv1 = os.environ.get("PV_1_RESULT", "PASS")
+        checks.append({"id": "PV-1", "name": "WAF healthcheck", "result": pv1, "detail": "simulated"})
 
-        # PV-2 : Healthcheck target (simulé)
-        checks.append({"id": "PV-2", "name": "Target healthcheck", "result": "PASS", "detail": "simulated"})
+        # PV-2 : Healthcheck target (simulé — env var PV_2_RESULT)
+        pv2 = os.environ.get("PV_2_RESULT", "PASS")
+        checks.append({"id": "PV-2", "name": "Target healthcheck", "result": pv2, "detail": "simulated"})
 
         # PV-3 : Watchdog HEALTHY (simulé)
         watchdog_status = os.environ.get("WATCHDOG_STATUS", "HEALTHY")
@@ -250,8 +317,9 @@ class LabResetService:
         checks.append({"id": "PV-6", "name": "Mode cible = checkpoint", "result": pv6,
                         "detail": f"current={current_target_mode} expected={cp.target_mode}"})
 
-        # PV-7 : Config cible par module cohérente (simulé)
-        checks.append({"id": "PV-7", "name": "Config cible par module", "result": "PASS", "detail": "simulated"})
+        # PV-7 : Config cible par module cohérente (simulé — env var PV_7_RESULT)
+        pv7 = os.environ.get("PV_7_RESULT", "PASS")
+        checks.append({"id": "PV-7", "name": "Config cible par module", "result": pv7, "detail": "simulated"})
 
         # PV-8 : Digest image WAF active = digest enregistré
         checkpoint_image = cp.target_image_digest
@@ -260,8 +328,9 @@ class LabResetService:
         checks.append({"id": "PV-8", "name": "Digest image WAF", "result": pv8,
                         "detail": f"current={current_image} expected={checkpoint_image}"})
 
-        # PV-9 : Digest image cible active = target_image_digest (simulé PASS)
-        checks.append({"id": "PV-9", "name": "Digest image cible", "result": "PASS", "detail": "simulated"})
+        # PV-9 : Digest image cible active = target_image_digest (simulé — env var PV_9_RESULT)
+        pv9 = os.environ.get("PV_9_RESULT", "PASS")
+        checks.append({"id": "PV-9", "name": "Digest image cible", "result": pv9, "detail": "simulated"})
 
         # PV-10 : Hash corpus = scenario_corpus_hash
         current_corpus_hash = os.environ.get("SCENARIO_CORPUS_HASH", cp.scenario_corpus_hash)
@@ -269,11 +338,13 @@ class LabResetService:
         checks.append({"id": "PV-10", "name": "Hash corpus scénarios", "result": pv10,
                         "detail": f"current={current_corpus_hash} expected={cp.scenario_corpus_hash}"})
 
-        # PV-11 : Isolation réseau (simulé)
-        checks.append({"id": "PV-11", "name": "Isolation réseau", "result": "PASS", "detail": "simulated"})
+        # PV-11 : Isolation réseau (simulé — env var PV_11_RESULT)
+        pv11 = os.environ.get("PV_11_RESULT", "PASS")
+        checks.append({"id": "PV-11", "name": "Isolation réseau", "result": pv11, "detail": "simulated"})
 
-        # PV-12 : Ports non autorisés (simulé)
-        checks.append({"id": "PV-12", "name": "Ports non autorisés", "result": "PASS", "detail": "simulated"})
+        # PV-12 : Ports non autorisés (simulé — env var PV_12_RESULT)
+        pv12 = os.environ.get("PV_12_RESULT", "PASS")
+        checks.append({"id": "PV-12", "name": "Ports non autorisés", "result": pv12, "detail": "simulated"})
 
         all_pass = all(c["result"] == "PASS" for c in checks)
         env_status = "healthy" if all_pass else "needs-verification"

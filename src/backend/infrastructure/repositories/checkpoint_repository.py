@@ -76,7 +76,8 @@ class CheckpointRepository:
     def get_env_status(self) -> str:
         row = self.db.get(EnvStatus, 1)
         if row is None:
-            return "healthy"
+            # Fail-secure : aucun état enregistré → environnement non vérifié.
+            return "needs-verification"
         return row.status
 
     def set_env_status(self, status: str) -> None:

@@ -76,6 +76,14 @@ def app_with_db(db_engine, monkeypatch):
     monkeypatch.setattr(db_session_module, "engine", db_engine)
     monkeypatch.setattr(db_session_module, "SessionLocal", TestSession)
 
+    # Initialise env_status = "healthy" pour que poll_jobs fonctionne (C7/I5).
+    # Les tests qui vérifient le comportement 503 utilisent une fixture sans cet init.
+    _seed = TestSession()
+    from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
+    CheckpointRepository(_seed).set_env_status("healthy")
+    _seed.commit()
+    _seed.close()
+
     # Token de test
     monkeypatch.setattr(settings, "runner_api_token", "test-secret-token")
 
@@ -489,3 +497,66 @@ async def test_experiment_results_comparisons(app_with_db, valid_token):
     # La comparaison A↔C doit être présente
     comparisons = data["comparisons"]
     assert any("A" in k and "C" in k for k in comparisons.keys())
+
+
+# ── Tests env_status guard (C7/I5) ───────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_get_jobs_returns_503_when_env_not_healthy(db_engine, monkeypatch):
+    """GET /api/jobs → 503 si env_status != 'healthy' (C7/I5)."""
+    from sqlalchemy.orm import sessionmaker
+    from fastapi import FastAPI
+    from fastapi.middleware.cors import CORSMiddleware
+    import backend.infrastructure.db.session as db_session_module
+    from backend.api.middleware.audit import AuditMiddleware
+    from backend.api.middleware.size_limit import ContentSizeLimitMiddleware
+    from backend.api.routers import campaigns, experiments
+    from backend.config.settings import settings
+
+    TestSession = sessionmaker(bind=db_engine, autocommit=False, autoflush=False)
+    monkeypatch.setattr(db_session_module, "engine", db_engine)
+    monkeypatch.setattr(db_session_module, "SessionLocal", TestSession)
+    monkeypatch.setattr(settings, "runner_api_token", "test-secret-token")
+
+    # Env_status laissé à "needs-verification" (aucune initialisation)
+    app = FastAPI()
+    app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+    app.add_middleware(ContentSizeLimitMiddleware, max_bytes=1 * 1024 * 1024)
+    app.add_middleware(AuditMiddleware, session_factory=TestSession)
+    app.include_router(campaigns.router, prefix="/api")
+    app.include_router(experiments.router, prefix="/api")
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        r = await client.get("/api/jobs", headers={"Authorization": "Bearer test-secret-token"})
+    assert r.status_code == 503
+    body = r.json()
+    assert body["status"] == 503
+    assert "needs-verification" in body["detail"]
+
+
+# ── Tests interrupt (état non-RUNNING → 409) ─────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_interrupt_pending_run_returns_409(app_with_db, valid_token):
+    """Interrompre un run PENDING → 409 (seul RUNNING est interruptible)."""
+    async with AsyncClient(transport=ASGITransport(app=app_with_db), base_url="http://test") as client:
+        camp = await _create_campaign(client)
+        r_exp = await client.post("/api/experiments", json={
+            "name": "exp-interrupt-test",
+            "campaignId": camp["id"],
+            "runs": [{"adapterType": "modsecurity-crs", "executionPath": "A"}],
+        })
+        assert r_exp.status_code == 201
+        r_get = await client.get(f"/api/experiments/{r_exp.json()['id']}")
+        run_id = r_get.json()["runs"][0]["id"]
+
+        # Le run est en PENDING (pas encore RUNNING) — interrupt doit retourner 409
+        r_interrupt = await client.post(
+            f"/api/runs/{run_id}/interrupt",
+            json={"reason": "watchdog-failed"},
+            headers={"Authorization": f"Bearer {valid_token}"},
+        )
+    assert r_interrupt.status_code == 409
+    body = r_interrupt.json()
+    assert body["status"] == 409
+    assert "RUNNING" in body["detail"]

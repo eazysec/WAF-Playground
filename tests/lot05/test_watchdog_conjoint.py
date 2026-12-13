@@ -306,6 +306,13 @@ def app_with_db(db_engine, monkeypatch):
     monkeypatch.setattr(db_session_module, "SessionLocal", TestSession)
     monkeypatch.setattr(settings, "runner_api_token", "test-secret-token")
 
+    # Initialise env_status = "healthy" pour que poll_jobs fonctionne (C7/I5).
+    _seed = TestSession()
+    from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
+    CheckpointRepository(_seed).set_env_status("healthy")
+    _seed.commit()
+    _seed.close()
+
     test_app = FastAPI()
     test_app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
     test_app.add_middleware(ContentSizeLimitMiddleware, max_bytes=1 * 1024 * 1024)
