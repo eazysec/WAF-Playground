@@ -2,12 +2,20 @@
 
 Toutes les interactions Docker et réseau sont simulées en mode test.
 La variable d'environnement LAB_RESET_DRY_RUN=1 active le mode simulé.
+
+D-36 : c'est la CLI (hors conteneur) qui orchestre les redémarrages Docker.
+Le backend ne doit pas appeler subprocess directement. Les opérations Docker
+(docker compose up) sont déléguées via un docker_runner injecté. L'API crée
+LabResetService() sans docker_runner (None) : toute demande de changement
+d'adaptateur hors dry-run lève LabResetError, signalant que la CLI doit
+orchestrer l'opération.
 """
 from __future__ import annotations
 
 import json
 import os
 import uuid
+from typing import Callable, List, Optional
 from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 
@@ -46,6 +54,14 @@ class LabResetError(Exception):
 
 
 class LabResetService:
+
+    def __init__(self, docker_runner: Optional[Callable[[List[str]], None]] = None) -> None:
+        """
+        docker_runner : callable(cmd) appelé pour les opérations Docker (docker compose up).
+        None par défaut : toute demande d'exécution Docker hors dry-run lève LabResetError.
+        La CLI injecte un runner concret (subprocess) ; l'API laisse None (D-36).
+        """
+        self._docker_runner = docker_runner
 
     # ── Helpers pré-validation ───────────────────────────────────────────────
 
@@ -123,13 +139,16 @@ class LabResetService:
             )
 
         if current_adapter != checkpoint_adapter:
-            # Adaptateur différent → docker compose up
+            # Adaptateur différent → docker compose up (orchestré par la CLI, D-36)
             action = "docker_compose_up"
             if not _dry_run():  # pragma: no cover
-                import subprocess
-                subprocess.run(
-                    ["docker", "compose", "up", "-d", "--pull", "never", "--no-build", "waf"],
-                    check=True,
+                if self._docker_runner is None:
+                    raise LabResetError(
+                        "Le changement d'adaptateur nécessite une orchestration CLI "
+                        "(D-36 : docker compose up doit être appelé par la CLI, pas par le backend)"
+                    )
+                self._docker_runner(
+                    ["docker", "compose", "up", "-d", "--pull", "never", "--no-build", "waf"]
                 )
         else:
             # Même adaptateur → reload_config
