@@ -1,0 +1,100 @@
+T-02-J — Qualification bundle Python offline dans VM Ubuntu 24.04
+Date : 13/12/2026 (session démarrée le 12/12/2026)
+Agent : Claude Sonnet 4.6
+
+=== ENVIRONNEMENT VM ===
+
+OS : Ubuntu 24.04.5 LTS (Noble Numbat)
+Noyau : Linux 6.8.0-139-generic #139-Ubuntu SMP x86_64
+Python : Python 3.12.3 (main, Jul 15 2026, 23:46:41) [GCC 13.3.0]
+IP VM : 192.168.56.101 (host-only uniquement)
+
+=== MÉTHODE D'INSTALLATION ===
+
+Méthode retenue : pip install --target (au lieu du venv prévu dans le plan initial).
+Raison : python3.12-venv absent sur la VM (hors ligne, apt inopérant).
+        pip --prefix génère local/lib/python3.12/dist-packages (spécificité Ubuntu).
+        pip --target installe dans un répertoire isolé utilisable via PYTHONPATH.
+
+Commandes exécutées dans la VM (via SSH, sans réseau) :
+
+  PYTHONPATH=/home/waf-user/t02j-wheels/pip-24.3.1-py3-none-any.whl \
+  python3 -m pip install \
+      --no-index \
+      --find-links /home/waf-user/t02j-wheels/ \
+      --require-hashes \
+      --no-deps \
+      -r /home/waf-user/t02j-wheels/python-requirements-hashes.txt \
+      --target /home/waf-user/t02j-pkgs
+
+Résultat pip : 37 packages installés (Successfully installed ... 37 packages)
+  SQLAlchemy-2.0.36 alembic-1.14.0 annotated_types-0.8.0 anyio-4.7.0
+  certifi-2026.11.20 click-8.1.8 fastapi-0.115.6 h11-0.16.0 httpcore-1.0.9
+  httptools-0.9.0 httpx-0.28.1 idna-3.22 iniconfig-2.3.1 mako-1.4.3
+  markdown_it_py-4.3.0 markupsafe-3.0.4 mdurl-0.1.2 packaging-26.4
+  pluggy-1.7.0 pydantic-2.10.3 pydantic_core-2.27.1 pydantic_settings-2.7.0
+  pygments-2.21.0 pytest-8.3.4 pytest_asyncio-0.24.0 python_dotenv-1.2.4
+  pyyaml-6.0.4 rich-15.0.0 shellingham-1.5.4 sniffio-1.3.1 starlette-0.41.3
+  typer-0.15.1 typing_extensions-4.16.0 uvicorn-0.32.1 uvloop-0.24.0
+  watchfiles-1.3.0 websockets-17.4
+
+PYTHONPATH utilisé pour pytest : /home/waf-user/t02j-pkgs
+
+=== SHA256 DES WHEELS (vérification) ===
+
+Manifeste : offline/python-manifest.sha256 (37 entrées)
+Résultat vérification (cd t02j-wheels && sha256sum -c python-manifest.sha256) :
+  37 OK / 0 FAILED
+
+=== RÉSULTAT PYTEST ===
+
+Commande :
+  cd /home/waf-user/waf-qualify
+  export PYTHONPATH=/home/waf-user/t02j-pkgs
+  python3 -m pytest tests/ -q --tb=short 2>&1 | tee /tmp/t02j-results.txt
+
+Sortie complète :
+/home/waf-user/t02j-pkgs/pytest_asyncio/plugin.py:208: PytestDeprecationWarning:
+The configuration option "asyncio_default_fixture_loop_scope" is unset. [...]
+  warnings.warn(PytestDeprecatedWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+
+........................................................................ [ 90%]
+........                                                                 [100%]
+
+=============================== warnings summary ===============================
+tests/integration/test_api_routes.py::test_health
+  /home/waf-user/t02j-pkgs/pydantic/_internal/_config.py:295: PydanticDeprecatedSince20:
+  Support for class-based `config` is deprecated, use ConfigDict instead.
+  Deprecated in Pydantic V2.0 to be removed in V3.0.
+  See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    warnings.warn(DEPRECATION_MESSAGE, DeprecationWarning)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+80 passed, 1 warning in 73.06s (0:01:13)
+
+=== COMPARAISON AVEC L'HÔTE ===
+
+Résultat hôte (12/12/2026, Python 3.13 Debian) :
+  80 passed, 2 warnings in 2.16s
+
+Résultat VM (13/12/2026, Python 3.12.3 Ubuntu 24.04) :
+  80 passed, 1 warning in 73.06s
+
+Différences attendues et non bloquantes :
+- 1 avertissement au lieu de 2 : RuntimeWarning coroutine 'aclose' absent sur Python 3.12.3.
+  Ce warning est spécifique au comportement de pytest-asyncio sur Python 3.13 (Debian hôte).
+  Résultat : ACCEPTABLE.
+- Durée 73s vs 2s : attendu (VM avec 1 vCPU/4 Go, profil Minimal, disque dynamique).
+  Résultat : ACCEPTABLE.
+- Nombre de tests : 80/80 identique. Résultat : PASS.
+
+=== CONCLUSION ===
+
+T-02-J : PASS
+Les wheels Python 3.12 (cp312/manylinux_2_28) téléchargés depuis PyPI sur l'hôte connecté
+sont correctement installables et fonctionnels dans la VM Ubuntu 24.04 hors ligne.
+La suite de tests s'exécute intégralement (80/80 PASS) avec les packages offline.
+
+Note procédurale : python3.12-venv absent sur la VM Ubuntu 24.04 minimaliste.
+Utiliser pip --target à la place du venv prévu dans le plan initial (T-02-J-plan.md).
+L'isolation est assurée par PYTHONPATH pointant exclusivement sur le répertoire --target.

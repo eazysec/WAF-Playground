@@ -1,0 +1,13 @@
+T-00-H — Guide d'installation manuelle
+Date de rédaction : 2026-12-10
+Date de mise à jour (D-19) : 2026-12-11
+Statut : LIVRÉ — relecture humaine en attente (critère C-00)
+
+Livrable : docs/guides/installation-manuelle.md
+Sections : 11 + section 0 "Cycle de vie" ajoutée le 11/12/2026 (D-19)
+Version VirtualBox de référence : 7.2.x
+OS hôte testé : Debian Linux (PASS sur Debian 12 avec VirtualBox 7.2.22)
+OS hôte Windows : NON_EXÉCUTÉ (scripts créés mais non testés sur machine physique)
+
+Vérification de cohérence (non testée sur environnement vierge) : SIMULÉ
+Critère C-00 "relecture humaine complète" : EN ATTENTE d'accord utilisateur

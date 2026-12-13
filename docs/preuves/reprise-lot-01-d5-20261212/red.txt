@@ -1,0 +1,32 @@
+
+ RUN  v4.1.12 /home/merlin/Bureau/Merlin/demo/WAF-Playground/src/frontend
+
+ ❯ src/test/StudioJourney.test.ts (0 test)
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/test/StudioJourney.test.ts [ src/test/StudioJourney.test.ts ]
+Error: Failed to resolve import "@/lib/studioJourney" from "src/test/StudioJourney.test.ts". Does the file exist?
+  Plugin: vite:import-analysis
+  File: /home/merlin/Bureau/Merlin/demo/WAF-Playground/src/frontend/src/test/StudioJourney.test.ts:2:74
+  1  |  import { describe, expect, it } from "vitest";
+  2  |  import { studioCases, projectJourney, safeHttpHeaders, safeExcerpt } from "@/lib/studioJourney";
+     |                                                                             ^
+  3  |  describe("Studio D5 evidence and replay", () => {
+  4  |  	it("keeps an observed 403 separate from an unknown decision, detection and response origin", () => {
+ ❯ TransformPluginContext._formatLog node_modules/vite/dist/node/chunks/node.js:8826:39
+ ❯ TransformPluginContext.error node_modules/vite/dist/node/chunks/node.js:8823:14
+ ❯ resolveId node_modules/vite/dist/node/chunks/node.js:27787:18
+ ❯ node_modules/vite/dist/node/chunks/node.js:27886:23
+ ❯ TransformPluginContext.transform node_modules/vite/dist/node/chunks/node.js:27859:4
+ ❯ EnvironmentPluginContainer.transform node_modules/vite/dist/node/chunks/node.js:8596:14
+ ❯ loadAndTransform node_modules/vite/dist/node/chunks/node.js:19144:26
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  no tests
+   Start at  15:52:08
+   Duration  1.16s (transform 22ms, setup 30ms, import 0ms, tests 0ms, environment 879ms)
+

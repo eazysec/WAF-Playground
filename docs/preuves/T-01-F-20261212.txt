@@ -1,0 +1,51 @@
+T-01-F — Skeleton frontend fonctionnel
+Date : 2026-12-12 (vérification documentaire — livrable produit en session 11/12/2026)
+Tâche : T-01-F (LOT-01)
+
+== Composants fondamentaux ==
+
+src/frontend/src/components/app/ — 10 composants :
+  SeverityBadge.tsx       — badge texte + couleur + pictogramme
+  IsolationStatus.tsx     — PASS / FAIL bloquant / INDÉTERMINÉ
+  MetricCard.tsx          — valeur, label, tendance, dénominateur
+  EmptyState.tsx          — icône, texte, action suggérée
+  LoadingState.tsx        — skeleton loaders
+  UnknownIndicator.tsx    — valeur inconnue jamais masquée
+  BlockingBanner.tsx      — bannière rouge bloquante isolation non-PASS
+  RequestJourney.tsx      — prototype React Flow (T-01-G)
+  Sidebar.tsx             — navigation latérale
+  InvestigationPanel.tsx  — panneau investigation (héritage)
+  ScrollToTop.tsx         — utilitaire navigation
+
+== Tests Vitest (relancés 12/12/2026) ==
+
+6 suites, 19 tests — tous PASS
+  StudioJourney.test.ts         7 tests PASS
+  StudioInspector.test.tsx      1 test  PASS
+  RequestJourney.test.tsx       3 tests PASS
+  SeverityBadge.test.tsx        3 tests PASS
+  IsolationStatus.test.tsx      3 tests PASS
+  LegacyInvestigation.test.tsx  2 tests PASS
+
+== Build ==
+
+vite build : PASS (1,80 s, 12/12/2026)
+oxlint : 0 avertissement, 0 erreur (45 fichiers, 116 règles)
+TypeScript : 0 erreur
+
+== Contraintes vérifiées ==
+
+[OK] grep cdn/unpkg/jsdelivr/fonts.google src/frontend/src/ → 0 résultat
+[OK] grep -r "virtualbox|vboxmanage" src/ → 0 résultat
+[OK] Bundle JS+CSS minifié (hors Monaco) : 690 kB < 1 024 kB
+
+== Ce qui reste NON_EXÉCUTÉ ==
+
+- npm ci --offline dans la VM
+- vite build sans réseau dans la VM
+- Navigation clavier focus visible sur toutes les pages (test manuel)
+
+== Validation ==
+
+Statut : skeleton fonctionnel sur hôte, critères mécaniques PASS.
+Revue humaine (T-01-I) : REQUISE sur le contenu et l'organisation des composants.

@@ -1,0 +1,30 @@
+T-01-H — Parcours utilisateur formalisés
+Date : 2026-12-12 (vérification documentaire — livrable produit en session 11/12/2026/12/12/2026)
+Tâche : T-01-H (LOT-01)
+
+NOTE : le fichier docs/archives/2026-12-12/preuves/T-01-H-20261212-d5.txt porte cet
+identifiant mais documente la maquette HTML D5 (prototype Cyber Investigation Studio),
+pas les parcours utilisateur. L'ambiguïté est signalée dans le rapport d'audit
+(docs/preuves/audit-lot-01-d5-20261212/README.md). Ce fichier-ci documente le livrable
+T-01-H réel : user-journeys-v1.md.
+
+== Livrable ==
+
+docs/design/user-journeys-v1.md   197 lignes
+
+== Contenu vérifié ==
+
+[OK] PU-01 — Investigation d'une campagne existante
+[OK] PU-02 — Lancement d'une campagne de détection
+[OK] PU-03 — Comparaison avant/après tuning
+[OK] PU-04 — Challenge pédagogique
+[OK] Catalogue des états globaux
+
+Critère LOT-01 : formalisation avec préconditions, étapes, postconditions, états.
+Vérification détaillée du contenu par lecture statique : NON_EFFECTUÉE dans cette session.
+(Vérification humaine attendue en T-01-I)
+
+== Validation ==
+
+Statut : livrable présent, structure PU-01 à PU-04 vérifiée.
+Accord utilisateur (T-01-I) sur le contenu : REQUIS avant clôture C-01.

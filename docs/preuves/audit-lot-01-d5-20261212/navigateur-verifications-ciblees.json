@@ -1,0 +1,332 @@
+{
+  "react": {
+    "1280": {
+      "initial": {
+        "flow": {
+          "left": 227,
+          "top": 53.5,
+          "right": 1263,
+          "bottom": 291.5
+        },
+        "label": {
+          "left": 457.21661376953125,
+          "top": 314.95001220703125,
+          "right": 644.2833862304688,
+          "bottom": 345.70623779296875
+        },
+        "path": {
+          "left": 356.5,
+          "top": 224.29998779296875,
+          "right": 745,
+          "bottom": 298.76251220703125
+        },
+        "target": {
+          "left": 1004,
+          "top": 124.74687194824219,
+          "right": 1263,
+          "bottom": 220.25311279296875
+        },
+        "app": {
+          "left": 0,
+          "top": 0,
+          "right": 1280,
+          "bottom": 720
+        },
+        "clip": "hidden",
+        "marker": "url('#url(#arrow-red)')"
+      },
+      "recenter": {
+        "flow": {
+          "left": 227,
+          "top": 53.5,
+          "right": 1263,
+          "bottom": 291.5
+        },
+        "label": {
+          "left": 457.21661376953125,
+          "top": 314.95001220703125,
+          "right": 644.2833862304688,
+          "bottom": 345.70623779296875
+        },
+        "path": {
+          "left": 356.5,
+          "top": 224.29998779296875,
+          "right": 745,
+          "bottom": 298.76251220703125
+        },
+        "target": {
+          "left": 1004,
+          "top": 124.74687194824219,
+          "right": 1263,
+          "bottom": 220.25311279296875
+        },
+        "app": {
+          "left": 0,
+          "top": 0,
+          "right": 1280,
+          "bottom": 720
+        },
+        "clip": "hidden",
+        "marker": "url('#url(#arrow-red)')"
+      }
+    },
+    "1366": {
+      "initial": {
+        "flow": {
+          "left": 227,
+          "top": 53.5,
+          "right": 1349,
+          "bottom": 291.5
+        },
+        "label": {
+          "left": 476.3272399902344,
+          "top": 326.7749938964844,
+          "right": 678.9227294921875,
+          "bottom": 360.0843811035156
+        },
+        "path": {
+          "left": 367.25,
+          "top": 228.60000610351562,
+          "right": 788,
+          "bottom": 309.2437438964844
+        },
+        "target": {
+          "left": 1068.5,
+          "top": 120.7828140258789,
+          "right": 1349,
+          "bottom": 224.21719360351562
+        },
+        "app": {
+          "left": 0,
+          "top": 0,
+          "right": 1366,
+          "bottom": 768
+        },
+        "clip": "hidden",
+        "marker": "url('#url(#arrow-red)')"
+      },
+      "recenter": {
+        "flow": {
+          "left": 227,
+          "top": 53.5,
+          "right": 1349,
+          "bottom": 291.5
+        },
+        "label": {
+          "left": 476.3272399902344,
+          "top": 326.7749938964844,
+          "right": 678.9227294921875,
+          "bottom": 360.0843811035156
+        },
+        "path": {
+          "left": 367.25,
+          "top": 228.60000610351562,
+          "right": 788,
+          "bottom": 309.2437438964844
+        },
+        "target": {
+          "left": 1068.5,
+          "top": 120.7828140258789,
+          "right": 1349,
+          "bottom": 224.21719360351562
+        },
+        "app": {
+          "left": 0,
+          "top": 0,
+          "right": 1366,
+          "bottom": 768
+        },
+        "clip": "hidden",
+        "marker": "url('#url(#arrow-red)')"
+      }
+    },
+    "1920": {
+      "initial": {
+        "flow": {
+          "left": 227,
+          "top": 53.5,
+          "right": 1397.96875,
+          "bottom": 291.5
+        },
+        "label": {
+          "left": 487.2158508300781,
+          "top": 333.51251220703125,
+          "right": 698.6591186523438,
+          "bottom": 368.27655029296875
+        },
+        "path": {
+          "left": 373.375,
+          "top": 231.04998779296875,
+          "right": 812.5,
+          "bottom": 315.21563720703125
+        },
+        "target": {
+          "left": 1105.25,
+          "top": 118.52421569824219,
+          "right": 1398,
+          "bottom": 226.47576904296875
+        },
+        "app": {
+          "left": 0,
+          "top": 0,
+          "right": 1414.96875,
+          "bottom": 1080
+        },
+        "clip": "hidden",
+        "marker": "url('#url(#arrow-red)')"
+      },
+      "recenter": {
+        "flow": {
+          "left": 227,
+          "top": 53.5,
+          "right": 1397.96875,
+          "bottom": 291.5
+        },
+        "label": {
+          "left": 487.2158508300781,
+          "top": 333.51251220703125,
+          "right": 698.6591186523438,
+          "bottom": 368.27655029296875
+        },
+        "path": {
+          "left": 373.375,
+          "top": 231.04998779296875,
+          "right": 812.5,
+          "bottom": 315.21563720703125
+        },
+        "target": {
+          "left": 1105.25,
+          "top": 118.52421569824219,
+          "right": 1398,
+          "bottom": 226.47576904296875
+        },
+        "app": {
+          "left": 0,
+          "top": 0,
+          "right": 1414.96875,
+          "bottom": 1080
+        },
+        "clip": "hidden",
+        "marker": "url('#url(#arrow-red)')"
+      }
+    },
+    "2560": {
+      "initial": {
+        "flow": {
+          "left": 227,
+          "top": 53.5,
+          "right": 1397.96875,
+          "bottom": 291.5
+        },
+        "label": {
+          "left": 487.2158508300781,
+          "top": 333.51251220703125,
+          "right": 698.6591186523438,
+          "bottom": 368.27655029296875
+        },
+        "path": {
+          "left": 373.375,
+          "top": 231.04998779296875,
+          "right": 812.5,
+          "bottom": 315.21563720703125
+        },
+        "target": {
+          "left": 1105.25,
+          "top": 118.52421569824219,
+          "right": 1398,
+          "bottom": 226.47576904296875
+        },
+        "app": {
+          "left": 0,
+          "top": 0,
+          "right": 1414.96875,
+          "bottom": 1440
+        },
+        "clip": "hidden",
+        "marker": "url('#url(#arrow-red)')"
+      },
+      "recenter": {
+        "flow": {
+          "left": 227,
+          "top": 53.5,
+          "right": 1397.96875,
+          "bottom": 291.5
+        },
+        "label": {
+          "left": 487.2158508300781,
+          "top": 333.51251220703125,
+          "right": 698.6591186523438,
+          "bottom": 368.27655029296875
+        },
+        "path": {
+          "left": 373.375,
+          "top": 231.04998779296875,
+          "right": 812.5,
+          "bottom": 315.21563720703125
+        },
+        "target": {
+          "left": 1105.25,
+          "top": 118.52421569824219,
+          "right": 1398,
+          "bottom": 226.47576904296875
+        },
+        "app": {
+          "left": 0,
+          "top": 0,
+          "right": 1414.96875,
+          "bottom": 1440
+        },
+        "clip": "hidden",
+        "marker": "url('#url(#arrow-red)')"
+      }
+    },
+    "selection": {
+      "enter": "false",
+      "space": "false",
+      "click": "true",
+      "panelUnchanged": true,
+      "focusOutline": "none"
+    }
+  },
+  "html": {
+    "tabs": {
+      "Topologie": {
+        "active": true,
+        "mainUnchanged": true
+      },
+      "Graphe causal": {
+        "active": true,
+        "mainUnchanged": true
+      },
+      "Chronologie": {
+        "active": true,
+        "mainUnchanged": true
+      },
+      "Preuves": {
+        "active": true,
+        "mainUnchanged": true
+      }
+    },
+    "geometry": {
+      "inspector": {
+        "left": 1024.5,
+        "top": 88,
+        "right": 1366,
+        "bottom": 708
+      },
+      "workspace": {
+        "left": 0,
+        "top": 88,
+        "right": 1366,
+        "bottom": 708
+      },
+      "clip": null,
+      "marker": null
+    },
+    "staticCallout": "\n          \n          \n          \n          403\n          Forbidden\n          ← Réponse HTTP\n          \n        ",
+    "lastUnknownPacket": "\n          \n          \n          \n          ?\n          Forbidden\n          X-WAF-Rule: 930130\n          Content-Type: text/plain\n          \n        ",
+    "noAdditionalNetwork": true,
+    "fileOfflinePlayback": "2 / 7"
+  },
+  "outboundAttempts": []
+}

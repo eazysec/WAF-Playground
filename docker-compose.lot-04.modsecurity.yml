@@ -1,0 +1,24 @@
+# docker-compose.lot-04.modsecurity.yml — Override LOT-04 : active ModSecurity + CRS (T-04-D)
+#
+# Utilisation :
+#   docker compose -f docker-compose.lot-04.yml -f docker-compose.lot-04.modsecurity.yml up
+#
+# Remplace le service waf par l'image ModSecurity (Dockerfile.modsecurity).
+# Variables CRS configurables : PARANOIA (1-4), ANOMALY_INBOUND (défaut 5), ANOMALY_OUTBOUND (défaut 4).
+# Logs natifs ModSecurity préservés dans waf-logs-lot04 (/var/log/waf/).
+
+services:
+  waf:
+    build:
+      context: waf
+      dockerfile: Dockerfile.modsecurity
+    image: waf-playground-modsecurity:lot-04
+    environment:
+      WAF_ADAPTER: "modsecurity"
+      PARANOIA: "1"
+      ANOMALY_INBOUND: "5"
+      ANOMALY_OUTBOUND: "4"
+      MODSEC_RULE_ENGINE: "On"
+      WAF_TARGET_HOST: "target"
+      WAF_TARGET_PORT: "8001"
+      WAF_TLS_CA: "/etc/waf-tls/ca/ca.crt"

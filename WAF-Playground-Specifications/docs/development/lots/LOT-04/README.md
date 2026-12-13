@@ -1,8 +1,7 @@
 # LOT-04 — Abstraction WAF et TLS
 
-**Statut :** Plan accordé 13/12/2026 — implémentation en attente de C-03 et F20 clôturés.
-**Dépendances bloquantes :** C-03 accordé + F20 (WATCHDOG-GUEST-DESIGN.md) accordé.
-**Prérequis F14 :** validation humaine distincte de NETWORK-TOPOLOGY-V1.md avant démarrage.
+**Statut :** AUTORISÉ À IMPLÉMENTER — 13/12/2026.
+Bloquants levés : C-03 accordé (13/12/2026) + F20 clôturé (13/12/2026) + F14 validé (13/12/2026).
 
 ---
 
@@ -85,17 +84,7 @@ Capacités constatées par instance (pas seulement par produit).
 Événements natifs et leur provenance préservés (pas de normalisation avec perte).
 Agnosticisme WAF : contrat extensible à des moteurs non-CRS sans modification du Core/UI/scénarios.
 
-### T-04-D — Adaptateur no-WAF (baseline) + Generic HTTP
-
-**no-WAF :** pass-through explicite, niveau L1 Black Box, démarrage sans OWASP CRS.
-Rôle : instance de référence sans filtrage, baseline pour comparaison.
-
-**Generic HTTP :** proxy HTTP sans logs natifs, niveau L1.
-Distinct de no-WAF : un proxy HTTP peut avoir des comportements (re-écriture headers, keepalive) qui n'existent pas en pass-through pur.
-
-Distinction fonctionnelle documentée entre les 2 adaptateurs.
-
-### T-04-E — Adaptateur ModSecurity + OWASP CRS (référence)
+### T-04-D — Adaptateur ModSecurity + OWASP CRS (référence)
 
 Conteneur ModSecurity (version épinglée dans le manifeste offline).
 CRS (version épinglée). Paranoia levels 1-4 configurables.
@@ -104,7 +93,7 @@ Rechiffrement TLS runner → WAF → target (2 sessions TLS séparées, T-04-B).
 Cycle de vie et activation sélective documentés (démarrage, arrêt, rechargement de règles).
 Logs natifs préservés avec provenance. Capacités déclarées exactes.
 
-### T-04-F — Adaptateur Coraza + OWASP CRS (second moteur)
+### T-04-E — Adaptateur Coraza + OWASP CRS (second moteur)
 
 Conteneur Coraza (version épinglée). Même contrat d'interface que ModSecurity (D-14).
 Activation sélective : Coraza et ModSecurity ne tournent pas simultanément par défaut.
@@ -113,6 +102,28 @@ Différences de comportement et de capacités documentées explicitement (pas ma
 - Règles CRS communes : comportement identique ou écart documenté
 - Règles ou extensions présentes dans l'un, absentes de l'autre
 - Scores propriétaires : aucune transposition entre moteurs
+
+### T-04-F — Collecteur (Option B — volume dédié)
+
+Volume dédié monté en lecture seule côté backend. Pas de partage de la base SQLite principale.
+Collecteur écrit dans le volume (Option B) ; backend lit sans rejoindre waf-lab-observation.
+
+**Authentification des producteurs (défense en profondeur) :**
+Le réseau interne `waf-lab-observation` limite les membres (WAF et target uniquement) : c'est un premier niveau de filtrage. Il ne suffit pas seul : Docker peut réattribuer les adresses IP au redémarrage des conteneurs. Second niveau : mTLS avec la CA locale créée en T-04-B — chaque producteur autorisé présente un certificat client signé par la CA du labo.
+- 1 certificat client par service producteur (WAF, target), jamais versionné, jamais tracé en clair dans les logs
+- Refus strict : certificat absent ou invalide → connexion rejetée, pas de fallback silencieux
+- Qualification obligatoire : changement d'adresse IP Docker, certificat manquant, certificat invalide, tentative depuis un service non membre de waf-lab-observation, redémarrage du collecteur
+
+Garanties obligatoires :
+- Validation des données à l'entrée (schéma, types)
+- Écritures atomiques (pas de lecture partielle côté backend)
+- Permissions : répertoire 0o750, fichiers 0o600
+- Quotas : taille maximale du volume ; comportement défini si dépassé (refus ou rotation)
+- Rotation : archivage ou suppression des entrées les plus anciennes
+- Gestion des doublons (observationId déjà présent → rejeté ou ignoré silencieusement avec log)
+- Reprise après interruption : données incomplètes écartées, pas de corruption
+
+Hors périmètre LOT-04 : observabilité complète, dashboards, corrélation graphique (LOT-06).
 
 ### T-04-G — Tests TDD
 
@@ -141,31 +152,31 @@ Non-régression 164 PASS LOT-00/01/02/03.
 
 ### T-04-H — Runner minimal
 
-Script Python sans service FastAPI supplémentaire. Structure modulaire et testable, réutilisable en LOT-05.
+Script Python sans service FastAPI supplémentaire. Aucun port exposé. Structure modulaire et testable, réutilisable en LOT-05.
 
-Comportements obligatoires :
-- Destinations strictement définies (waf, target-baseline uniquement ; jamais target en direct)
-- Validation TLS (pas de bypass silencieux)
-- Timeouts configurables
-- Corrélation : X-Correlation-ID injecté sur chaque requête
+**Communication backend ↔ runner :**
+- runner → backend : runner poll `/api` pour récupérer la configuration et reporter les résultats (HTTP sur waf-lab-management).
+- Sens inverse impossible : runner n'expose aucun port, backend ne contacte pas runner.
+- Port 8001 supprimé du plan. Le pilotage de campagnes complet (backend déclenche runner) est prévu en LOT-05 avec un mécanisme adapté (file de jobs, endpoint runner, ou autre — à définir).
 
-Hors périmètre LOT-04 : scénarios d'attaque, orchestration de campagnes (LOT-05).
+**Comportements obligatoires :**
+- Destinations strictement définies par configuration : waf:443 et target-baseline:8001 (`WAF_TARGET_PORT`, source unique) uniquement. Jamais target en direct.
+- Validation TLS : vérification de la chaîne de certification, sans bypass (`verify=True`, jamais de `--insecure`).
+- Timeouts configurables (connexion et lecture).
+- Corrélation : X-Correlation-ID injecté sur chaque requête.
+- Résultats baseline collectés directement par runner (réponses reçues) — pas de canal séparé vers collecteur.
 
-### T-04-I — Collecteur (Option B — volume dédié)
+**Hors périmètre LOT-04 :** scénarios d'attaque, orchestration de campagnes, déclenchement par backend (LOT-05).
 
-Volume dédié monté en lecture seule côté backend. Pas de partage de la base SQLite principale.
-Collecteur écrit dans le volume (Option B) ; backend lit sans rejoindre waf-lab-observation.
+### T-04-I — Adaptateur no-WAF (baseline) + Generic HTTP
 
-Garanties obligatoires :
-- Validation des données à l'entrée (schéma, types)
-- Écritures atomiques (pas de lecture partielle côté backend)
-- Permissions : répertoire 0o750, fichiers 0o600
-- Quotas : taille maximale du volume ; comportement défini si dépassé (refus ou rotation)
-- Rotation : archivage ou suppression des entrées les plus anciennes
-- Gestion des doublons (observationId déjà présent → rejeté ou ignoré silencieusement avec log)
-- Reprise après interruption : données incomplètes écartées, pas de corruption
+**no-WAF :** pass-through explicite, niveau L1 Black Box, démarrage sans OWASP CRS.
+Rôle : instance de référence sans filtrage, baseline pour comparaison.
 
-Hors périmètre LOT-04 : observabilité complète, dashboards, corrélation graphique (LOT-06).
+**Generic HTTP :** proxy HTTP sans logs natifs, niveau L1.
+Distinct de no-WAF : un proxy HTTP peut avoir des comportements (re-écriture headers, keepalive) qui n'existent pas en pass-through pur.
+
+Distinction fonctionnelle documentée entre les 2 adaptateurs.
 
 ### T-04-J — Watchdog invité (D-30 / F20)
 
@@ -180,10 +191,10 @@ Implémentation systemd conforme à WATCHDOG-GUEST-DESIGN.md (F20 accordé avant
 - Profils configurables (économique / équilibré / renforcé / personnalisé, §5)
 - Fail-closed : conteneurs `waf-vulnerable=true` arrêtés en FAILED
 
-**Canal hôte/invité — architecture hybride (§11.3 du design) :**
-- **Port série VirtualBox (invité→hôte) :** heartbeat compact (trame fixe 16 octets : magic, séquence, timestamp, état, checksum). L'hôte ouvre le pipe en lecture seule. Toute trame dont le timestamp dépasse 2 × heartbeat_interval ou dont le checksum est invalide est rejetée.
-- **Guest Properties (hôte→invité) :** signal de contrôle optionnel (arrêt demandé). Le Watchdog invité lit sans en dépendre pour sa sécurité.
-- Fallback N1 : si le canal est rompu (pipe absent, Guest Additions indisponibles), N1 passe en fail-closed et arrête la VM via VBoxManage.
+**Canal hôte/invité — LOT-04 (§11.3 du design) :**
+- **Port série VirtualBox (invité→hôte) :** heartbeat compact — trame fixe 26 octets (version, session ID anti-redémarrage, séquence anti-rejeu, timestamp fraîcheur, état, âge-dernier-cycle, bitmask contrôles, CRC-16/CCITT). L'hôte ouvre le pipe en lecture seule, parseur borné (lecture exacte 26 octets, rate-limiting, rejet trame invalide). Limites du CRC documentées : corruption accidentelle couverte, falsification intentionnelle non (HMAC différé V2).
+- **Guest Properties (hôte→invité) : différé V2.** Besoin absent en LOT-04 : N1 agit indépendamment via VBoxManage, sans signal vers N2. Guest Additions non requises pour le canal Watchdog en V1.
+- Fallback N1 : si le canal est rompu (pipe absent), N1 passe en fail-closed et arrête la VM via VBoxManage.
 
 **Tests de qualification TDD (Q-WD-1 à Q-WD-13 — §13 du design) :**
 
@@ -241,24 +252,29 @@ Aucune adoption définitive sans validation humaine sur les mesures produites.
 
 ### T-04-M — Contrôles comportementaux VM
 
-Script `check_isolation_lot04.sh` couvrant V-LOT04-1 à V-LOT04-11 (définis dans NETWORK-TOPOLOGY-V1.md).
+Script `check_isolation_lot04.sh` couvrant les groupes G1 à G10 définis dans NETWORK-TOPOLOGY-V1.md (section "Vérifications comportementales LOT-04").
 Résultats bloquants pour C-04 (pas différés).
 
-| Contrôle | Mécanisme |
-|----------|-----------|
-| V-LOT04-1 : backend port 8000 non publié | ss -tlnp sur VM |
-| V-LOT04-2 : hôte → frontend:443 OK | curl -sk https://192.168.56.101/ |
-| V-LOT04-3 : hôte → backend:8000 refusé | curl --max-time 3 → timeout |
-| V-LOT04-4 : runner → target direct refusé | depuis runner : curl target → not found |
-| V-LOT04-5 : runner → target via WAF OK | requête via waf → réponse filtrée |
-| V-LOT04-6 : runner → target-baseline OK | requête directe baseline → réponse |
-| V-LOT04-7 : target → management refusé | depuis target : curl backend → timeout |
-| V-LOT04-8 : waf → management refusé | depuis waf : curl backend → timeout |
-| V-LOT04-9 : target → Internet refusé | depuis target : curl https://example.com → timeout |
-| V-LOT04-10 : target-baseline isolée de target | depuis target-baseline : curl target → timeout |
-| V-LOT04-11 : pas de bind wildcard | docker compose ps → aucun 0.0.0.0 |
+**Périmètre couvert par le script :**
+- G1 : point d'entrée frontend-nginx:443 (TLS valide, TLS invalide refusé, proxy /api)
+- G2 : isolation backend (port 8000 non publié, aucun wildcard IPv4/IPv6)
+- G3 : flux runner autorisés (backend, waf, target-baseline) et interdits (target direct, frontend)
+- G4 : isolation target (management, hôte, Internet IPv4/IPv6, waf retour)
+- G5 : isolation WAF (management, runner)
+- G6 : isolation baseline (target-baseline ↔ target, collecteur)
+- G7 : isolation collecteur (sources autorisées, volume RO backend, aucune connexion sortante)
+- G8 : TLS (certificat valide, expiré, SAN incorrect — test positif + négatif par frontière)
+- G9 : filtrage effectif (iptables/ip6tables actifs, aucun bind wildcard 0.0.0.0 ni ::)
+- G10 : cohérence Watchdog (GV-5/GV-8/GV-9/GV-11, contrôle positif de bout en bout)
 
-IPv4 + IPv6 vérifiés sur chaque frontière.
+**Contraintes de qualification :**
+- Chaque test négatif a un test positif correspondant (chemin autorisé fonctionne).
+- Distinguer : refus réseau / erreur DNS / erreur TLS / service indisponible (causes différentes).
+- Tester noms DNS et adresses IP directes.
+- IPv4 et IPv6 sur chaque frontière pertinente.
+- TLS vérifié sans désactivation de la validation (jamais --insecure).
+- Preuve causale iptables (G4-5, G4-6) : 4 étapes — identifier la passerelle Docker (joignable naturellement sans règle), remettre les compteurs à zéro, curl vers cette passerelle, vérifier que le compteur DROP est > 0. RFC 5737 (192.0.2.1) et 2001:db8::1 en complément facultatif.
+- Vérifier iptables/ip6tables effectifs, pas uniquement ss ou docker compose ps.
 
 ---
 
@@ -266,7 +282,7 @@ IPv4 + IPv6 vérifiés sur chaque frontière.
 
 | Critère | Bloquant |
 |---------|---------|
-| V-LOT04-1 à V-LOT04-11 PASS sur VM (IPv4 + IPv6) | Oui |
+| G1 à G10 PASS sur VM (45+ tests comportementaux, IPv4 + IPv6) | Oui |
 | TLS positif PASS (certificat valide, 2 sessions) | Oui |
 | TLS négatif PASS (expiré, CA non approuvée, SAN incorrect) | Oui |
 | 4 adaptateurs conformes SDK (manifeste, capacités, erreurs, events) | Oui |
@@ -284,13 +300,29 @@ IPv4 + IPv6 vérifiés sur chaque frontière.
 
 ## Prérequis et gouvernance
 
-- C-03 accordé avant démarrage.
-- F20 (WATCHDOG-GUEST-DESIGN.md) accordé avant démarrage.
-- F14 (NETWORK-TOPOLOGY-V1.md section LOT-04) validé séparément avant démarrage.
+- C-03 accordé 13/12/2026. ✓
+- F20 (WATCHDOG-GUEST-DESIGN.md) clôturé 13/12/2026. ✓
+- F14 (NETWORK-TOPOLOGY-V1.md section LOT-04) validé 13/12/2026. ✓
 - Contrat d'interface Claude Code / Codex (INTERFACE-CONTRACT.md) : applicable à tous les lots V1.
 - DEV-001 : 1 seul agent actif à la fois sur le code.
 - Aucune décision structurante sans accord humain (GOV-02).
 - Aucun flux réseau externe pendant les tests de conformité.
+
+---
+
+## Impact pédagogique
+
+LOT-04 débloque les ateliers pédagogiques suivants dans `learning/` :
+
+| Atelier | Statut après LOT-04 |
+|---------|---------------------|
+| W-02 — Comprendre le parcours HTTP | READY (chemins A/B/C disponibles via profil lot-04) |
+| W-04 — Fonctionnement et décisions d'un WAF | READY (ModSecurity + Coraza + TLS qualifiés) |
+
+W-02 passe de DRAFT à READY quand LOT-04 est qualifié : le chemin WAF actif (chemin A) est disponible, permettant de montrer l'interception effective d'une requête.
+W-04 devient rédigeable et qualifiable : modes blocage/détection/permissif, profils WAF, TLS, différences ModSecurity vs Coraza sur les mêmes requêtes.
+
+Les ateliers consomment les capacités déclarées du contrat SDK (T-04-C) et l'API backend existante. Aucun atelier ne modifie le code métier ni les images Docker.
 
 ---
 

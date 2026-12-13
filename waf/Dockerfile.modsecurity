@@ -1,0 +1,41 @@
+# waf/Dockerfile.modsecurity — WAF LOT-04 T-04-D : ModSecurity + OWASP CRS
+#
+# Base : owasp/modsecurity-crs:4.9.0-nginx-alpine
+# (nginx 1.27-alpine + libmodsecurity3 + ModSecurity-nginx connector + CRS 4.9.0)
+#
+# Variables d'environnement Compose actives :
+#   PARANOIA              Niveau de paranoïa CRS (1-4, défaut 1)
+#   ANOMALY_INBOUND       Score d'anomalie entrant (défaut 5)
+#   ANOMALY_OUTBOUND      Score d'anomalie sortant (défaut 4)
+#   MODSEC_RULE_ENGINE    On | Off | DetectionOnly (défaut On)
+#   WAF_TARGET_HOST       Nom de service Docker cible (défaut target)
+#   WAF_TARGET_PORT       Port cible (défaut 8001)
+#   WAF_TLS_CA            Chemin CA pour validation TLS WAF→target
+#
+# TLS : 2 sessions séparées (T-04-B).
+#   Session 1 : runner → WAF:443   (nginx termine TLS, cert waf/server.crt)
+#   Session 2 : WAF → target:8001  (proxy_pass https://, validation CA)
+#
+# Conformité : non-root (nginx:nginx), pas de socket Docker.
+# Activation : WAF_ADAPTER=modsecurity dans Compose (ou override).
+
+FROM owasp/modsecurity-crs:4.9.0-nginx-alpine
+
+# Répertoires de logs et TLS créés par l'image de base, on ajoute ce qui manque.
+RUN mkdir -p /var/log/waf /run/nginx && \
+    chown -R nginx:nginx /var/log/waf /run/nginx
+
+# Config nginx personnalisée avec TLS bidirectionnel et rechiffrement.
+COPY nginx-modsec.conf /etc/nginx/templates/conf.d/default.conf.template
+
+# Entrypoint personnalisé : génère cert auto-signé si CA absente, puis délègue à l'image de base.
+COPY modsec-entrypoint.sh /docker-entrypoint.d/01-waf-tls.sh
+RUN chmod +x /docker-entrypoint.d/01-waf-tls.sh
+
+EXPOSE 443
+
+HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=3 \
+    CMD wget -qO- --no-check-certificate https://127.0.0.1/health || exit 1
+
+# L'image de base définit son propre ENTRYPOINT + CMD (nginx -g "daemon off;").
+# Notre script est dans /docker-entrypoint.d/ et sera exécuté automatiquement.

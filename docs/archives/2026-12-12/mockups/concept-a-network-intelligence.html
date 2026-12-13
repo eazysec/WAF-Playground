@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Concept A — Network Intelligence</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #060910; color: #e2e8f0; font-family: 'Segoe UI', system-ui, sans-serif; height: 100vh; overflow: hidden; }
+
+  .header {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 20px; background: #0a0d14; border-bottom: 1px solid #1e2535;
+    height: 48px;
+  }
+  .header-badge {
+    background: #0e1a30; border: 1px solid #1e3a5f; color: #60a5fa;
+    font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 4px;
+    letter-spacing: 0.08em; text-transform: uppercase;
+  }
+  .header-title { font-size: 13px; font-weight: 600; color: #94a3b8; }
+  .header-pill {
+    margin-left: auto; font-size: 11px; font-weight: 700;
+    padding: 3px 10px; border-radius: 99px;
+    border: 1px solid #ef444440; color: #f87171; background: #ef444412;
+  }
+
+  .canvas-wrap {
+    position: relative; width: 100%; height: calc(100vh - 48px);
+    display: flex;
+  }
+
+  /* ── SVG canvas ── */
+  #canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+  /* ── Zones réseau ── */
+  .zone {
+    position: absolute; border-radius: 16px;
+    border: 1px solid; padding: 10px 14px 8px;
+    pointer-events: none;
+  }
+  .zone-label {
+    font-size: 9px; font-weight: 700; letter-spacing: 0.1em;
+    text-transform: uppercase; opacity: 0.6;
+  }
+  .zone-client  { left: 60px;  top: 110px; width: 180px; height: 150px; border-color: #3b82f640; background: #3b82f608; }
+  .zone-waf     { left: 300px; top:  80px; width: 200px; height: 210px; border-color: #f59e0b40; background: #f59e0b06; }
+  .zone-app     { left: 560px; top: 110px; width: 180px; height: 150px; border-color: #22c55e40; background: #22c55e08; }
+  .zone-client .zone-label  { color: #60a5fa; }
+  .zone-waf    .zone-label  { color: #fbbf24; }
+  .zone-app    .zone-label  { color: #4ade80; }
+
+  /* ── Nodes hexagonaux ── */
+  .node {
+    position: absolute; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center;
+    transform: translate(-50%, -50%);
+    transition: filter 0.2s;
+  }
+  .node:hover { filter: brightness(1.3); }
+  .node.selected .hex-body { filter: drop-shadow(0 0 12px var(--nc)); }
+
+  .hex-wrap { position: relative; }
+  .hex-svg { display: block; }
+  .hex-icon {
+    position: absolute; inset: 0; display: flex; align-items: center;
+    justify-content: center; color: #e2e8f0; font-size: 20px;
+  }
+  .node-label {
+    margin-top: 8px; font-size: 11px; font-weight: 700; color: #e2e8f0;
+    text-align: center; white-space: nowrap;
+  }
+  .node-sub {
+    font-size: 9px; color: #64748b; text-align: center; margin-top: 2px;
+    white-space: nowrap;
+  }
+
+  /* ── Panneau détail ── */
+  .detail-panel {
+    position: absolute; right: 0; top: 0; bottom: 0; width: 320px;
+    background: #0a0d14; border-left: 1px solid #1e2535;
+    padding: 20px 16px; overflow-y: auto;
+    transform: translateX(100%);
+    transition: transform 0.25s cubic-bezier(0.4,0,0.2,1);
+    z-index: 10;
+  }
+  .detail-panel.open { transform: translateX(0); }
+
+  .panel-close {
+    position: absolute; top: 12px; right: 12px;
+    background: none; border: none; color: #64748b; cursor: pointer;
+    font-size: 16px; line-height: 1;
+  }
+  .panel-title { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+  .panel-sub { font-size: 10px; color: #64748b; margin-bottom: 16px; }
+
+  .metric-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 6px 0; border-bottom: 1px solid #0f1521;
+    font-size: 11px;
+  }
+  .metric-label { color: #64748b; }
+  .metric-value { color: #e2e8f0; font-family: monospace; font-weight: 600; }
+  .metric-value.red { color: #f87171; }
+  .metric-value.green { color: #4ade80; }
+  .metric-value.amber { color: #fbbf24; }
+
+  .rule-card {
+    background: #0f1521; border: 1px solid #1e2535; border-radius: 6px;
+    padding: 8px 10px; margin-top: 8px;
+  }
+  .rule-id { color: #22d3ee; font-size: 11px; font-weight: 700; font-family: monospace; }
+  .rule-desc { color: #94a3b8; font-size: 10px; margin-top: 3px; line-height: 1.4; }
+  .rule-evidence {
+    background: #1a0808; border: 1px solid #ef444430;
+    color: #fca5a5; font-size: 10px; font-family: monospace;
+    padding: 3px 7px; border-radius: 4px; margin-top: 6px;
+    word-break: break-all;
+  }
+
+  .section-title {
+    font-size: 9px; font-weight: 700; letter-spacing: 0.1em;
+    text-transform: uppercase; color: #475569; margin: 14px 0 6px;
+  }
+
+  /* ── Légende ── */
+  .legend {
+    position: absolute; bottom: 16px; left: 16px;
+    display: flex; flex-direction: column; gap: 6px;
+    background: #0a0d14cc; border: 1px solid #1e2535;
+    border-radius: 8px; padding: 10px 12px; pointer-events: none;
+  }
+  .legend-item { display: flex; align-items: center; gap: 8px; font-size: 10px; color: #94a3b8; }
+  .legend-line { width: 24px; height: 2px; border-radius: 1px; }
+  .legend-line.animated { background: repeating-linear-gradient(90deg, #ef4444 0, #ef4444 6px, transparent 6px, transparent 12px); }
+
+  /* ── Tooltip edge ── */
+  .edge-tooltip {
+    position: absolute; background: #0f1521; border: 1px solid #1e2535;
+    border-radius: 6px; padding: 8px 10px; font-size: 10px; color: #94a3b8;
+    pointer-events: none; opacity: 0; transition: opacity 0.15s;
+    white-space: nowrap; z-index: 20;
+  }
+  .edge-tooltip.visible { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-badge">Concept A</div>
+  <div class="header-title">Network Intelligence · Topologie WAF</div>
+  <div style="margin-left: auto; display: flex; gap: 8px; align-items: center;">
+    <div class="header-pill">● Bloqué</div>
+    <div style="font-size: 10px; color: #475569;">Cliquer sur un nœud ou une connexion</div>
+  </div>
+</div>
+
+<div class="canvas-wrap" id="wrap">
+
+  <!-- Zones réseau -->
+  <div class="zone zone-client"><div class="zone-label">Zone cliente</div></div>
+  <div class="zone zone-waf"><div class="zone-label">Périmètre WAF</div></div>
+  <div class="zone zone-app"><div class="zone-label">Zone applicative</div></div>
+
+  <!-- SVG pour les edges -->
+  <svg id="canvas">
+    <defs>
+      <marker id="arr-red" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+        <path d="M0,0 L0,6 L8,3 z" fill="#ef4444"/>
+      </marker>
+      <marker id="arr-gray" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+        <path d="M0,0 L0,6 L8,3 z" fill="#374151"/>
+      </marker>
+      <marker id="arr-green" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+        <path d="M0,0 L0,6 L8,3 z" fill="#22c55e"/>
+      </marker>
+
+      <!-- Gradient edge bloquée -->
+      <linearGradient id="grad-req" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#3b82f6"/>
+        <stop offset="100%" stop-color="#ef4444"/>
+      </linearGradient>
+    </defs>
+
+    <!-- Edge requête : Runner → WAF -->
+    <path id="e-req" class="edge" d="M 196 200 L 310 200" stroke="url(#grad-req)" stroke-width="2.5"
+      fill="none" marker-end="url(#arr-red)" cursor="pointer"/>
+
+    <!-- Edge blocage : WAF → Cible (barrée) -->
+    <path id="e-block" d="M 490 200 L 570 200" stroke="#ef444450" stroke-width="2"
+      stroke-dasharray="5 4" fill="none" marker-end="url(#arr-gray)" cursor="pointer"/>
+
+    <!-- Croix de blocage -->
+    <line x1="525" y1="193" x2="535" y2="207" stroke="#ef4444" stroke-width="2.5" stroke-linecap="round"/>
+    <line x1="535" y1="193" x2="525" y2="207" stroke="#ef4444" stroke-width="2.5" stroke-linecap="round"/>
+
+    <!-- Arc retour WAF → Runner (en bas) -->
+    <path id="e-return" d="M 400 240 V 290 H 150 V 240"
+      stroke="#ef4444" stroke-width="2" fill="none" stroke-dasharray="6 3"
+      marker-end="url(#arr-red)" cursor="pointer"/>
+
+    <!-- Label retour -->
+    <rect x="232" y="280" width="92" height="17" rx="3" fill="#0a0d14" stroke="#ef444430"/>
+    <text x="278" y="292" text-anchor="middle" font-size="9" fill="#f87171" font-family="monospace" font-weight="700">← HTTP 403 (WAF)</text>
+
+    <!-- Label requête -->
+    <rect x="228" y="182" width="56" height="14" rx="3" fill="#0a0d14" stroke="#3b82f630"/>
+    <text x="256" y="192" text-anchor="middle" font-size="9" fill="#93c5fd">Requête</text>
+
+    <!-- Particules animées sur l'edge retour -->
+    <circle r="3" fill="#ef4444" opacity="0.9">
+      <animateMotion dur="1.8s" repeatCount="indefinite" keyPoints="0;1" keyTimes="0;1" calcMode="linear">
+        <mpath href="#e-return"/>
+      </animateMotion>
+    </circle>
+    <circle r="3" fill="#ef4444" opacity="0.6">
+      <animateMotion dur="1.8s" begin="0.6s" repeatCount="indefinite" keyPoints="0;1" keyTimes="0;1" calcMode="linear">
+        <mpath href="#e-return"/>
+      </animateMotion>
+    </circle>
+    <circle r="3" fill="#ef4444" opacity="0.3">
+      <animateMotion dur="1.8s" begin="1.2s" repeatCount="indefinite" keyPoints="0;1" keyTimes="0;1" calcMode="linear">
+        <mpath href="#e-return"/>
+      </animateMotion>
+    </circle>
+
+    <!-- Particules sur la requête -->
+    <path id="e-req-anim" d="M 196 200 L 310 200" fill="none" visibility="hidden"/>
+    <circle r="3" fill="#60a5fa" opacity="0.8">
+      <animateMotion dur="0.9s" repeatCount="indefinite" keyPoints="0;1" keyTimes="0;1" calcMode="linear">
+        <mpath href="#e-req-anim"/>
+      </animateMotion>
+    </circle>
+  </svg>
+
+  <!-- Nodes -->
+  <!-- Runner -->
+  <div class="node" id="n-runner" style="left: 150px; top: 200px; --nc: #3b82f6"
+       onclick="openPanel('runner')">
+    <div class="hex-wrap">
+      <svg class="hex-svg" width="72" height="82" viewBox="0 0 72 82">
+        <polygon class="hex-body" points="36,2 70,20 70,62 36,80 2,62 2,20"
+          fill="#0d1829" stroke="#3b82f6" stroke-width="1.5"/>
+      </svg>
+      <div class="hex-icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="2">
+          <rect x="2" y="3" width="20" height="14" rx="2"/>
+          <line x1="8" y1="21" x2="16" y2="21"/>
+          <line x1="12" y1="17" x2="12" y2="21"/>
+        </svg>
+      </div>
+    </div>
+    <div class="node-label">Runner</div>
+    <div class="node-sub">GET /.%67it/config</div>
+  </div>
+
+  <!-- WAF Engine -->
+  <div class="node" id="n-waf" style="left: 400px; top: 185px; --nc: #ef4444"
+       onclick="openPanel('waf')">
+    <div class="hex-wrap">
+      <svg class="hex-svg" width="90" height="104" viewBox="0 0 90 104">
+        <polygon class="hex-body" points="45,2 88,24 88,78 45,102 2,78 2,24"
+          fill="#1a0808" stroke="#ef4444" stroke-width="2"/>
+        <!-- Anneau de score -->
+        <circle cx="45" cy="52" r="34" fill="none" stroke="#ef444420" stroke-width="6"/>
+        <circle cx="45" cy="52" r="34" fill="none" stroke="#ef4444" stroke-width="6"
+          stroke-dasharray="107 107" stroke-dashoffset="27" stroke-linecap="round"
+          transform="rotate(-90 45 52)"/>
+      </svg>
+      <div class="hex-icon" style="flex-direction: column; gap: 2px;">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          <path d="M9 9l6 6M15 9l-6 6" stroke-width="2.5"/>
+        </svg>
+        <span style="font-size: 10px; font-weight: 700; color: #f87171;">75</span>
+      </div>
+    </div>
+    <div class="node-label">ModSecurity</div>
+    <div class="node-sub">v3.0.12 · Bloqué</div>
+  </div>
+
+  <!-- Cible -->
+  <div class="node" id="n-target" style="left: 650px; top: 200px; --nc: #64748b; opacity: 0.5"
+       onclick="openPanel('target')">
+    <div class="hex-wrap">
+      <svg class="hex-svg" width="72" height="82" viewBox="0 0 72 82">
+        <polygon class="hex-body" points="36,2 70,20 70,62 36,80 2,62 2,20"
+          fill="#0d1117" stroke="#374151" stroke-width="1.5" stroke-dasharray="5 3"/>
+      </svg>
+      <div class="hex-icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2">
+          <rect x="2" y="2" width="20" height="8" rx="2"/>
+          <rect x="2" y="14" width="20" height="8" rx="2"/>
+          <circle cx="6" cy="6" r="1" fill="#64748b"/>
+          <circle cx="6" cy="18" r="1" fill="#64748b"/>
+        </svg>
+      </div>
+    </div>
+    <div class="node-label" style="color: #64748b;">Cible</div>
+    <div class="node-sub">Non atteinte</div>
+  </div>
+
+  <!-- Légende -->
+  <div class="legend">
+    <div class="legend-item">
+      <div style="width: 24px; height: 2px; background: linear-gradient(90deg, #3b82f6, #ef4444);"></div>
+      Requête HTTP
+    </div>
+    <div class="legend-item">
+      <div style="width: 24px; height: 2px; background: #ef4444;"></div>
+      Réponse WAF (403)
+    </div>
+    <div class="legend-item">
+      <div style="width: 24px; height: 2px; background: #ef444450; border-top: 2px dashed #ef444450;"></div>
+      Flux bloqué (non transmis)
+    </div>
+    <div class="legend-item" style="margin-top: 4px; color: #475569; font-size: 9px;">
+      Particules = direction du flux en temps réel
+    </div>
+  </div>
+
+  <!-- Panneau détail -->
+  <div class="detail-panel" id="panel">
+    <button class="panel-close" onclick="closePanel()">✕</button>
+    <div id="panel-content"></div>
+  </div>
+
+</div>
+
+<!-- Tooltip edge -->
+<div class="edge-tooltip" id="tooltip"></div>
+
+<script>
+const panels = {
+  runner: `
+    <div class="panel-title" style="color: #60a5fa;">Runner</div>
+    <div class="panel-sub">Composant émetteur · Zone cliente</div>
+    <div class="section-title">Requête émise</div>
+    <div class="metric-row"><span class="metric-label">Méthode</span><span class="metric-value">GET</span></div>
+    <div class="metric-row"><span class="metric-label">URI</span><span class="metric-value" style="color:#fbbf24;">/.%67it/config</span></div>
+    <div class="metric-row"><span class="metric-label">URI décodée</span><span class="metric-value">/.git/config</span></div>
+    <div class="metric-row"><span class="metric-label">Host</span><span class="metric-value">app.internal</span></div>
+    <div style="background:#1a1200; border:1px solid #fbbf2430; border-radius:5px; padding:8px; font-size:10px; color:#fbbf24; margin-top:10px; line-height:1.5;">
+      ⚠ Chemin URL-encodé partiellement (%67 = g)<br>
+      Écart de normalisation WAF/backend probable.
+    </div>
+  `,
+  waf: `
+    <div class="panel-title" style="color: #f87171;">ModSecurity v3.0.12</div>
+    <div class="panel-sub">Moteur WAF · Périmètre sécurisé</div>
+    <div class="section-title">Décision</div>
+    <div class="metric-row"><span class="metric-label">Verdict</span><span class="metric-value red">BLOQUÉ</span></div>
+    <div class="metric-row"><span class="metric-label">Confiance</span><span class="metric-value green">Confirmé</span></div>
+    <div class="metric-row"><span class="metric-label">Score d'anomalie</span><span class="metric-value red">75 / 25</span></div>
+    <div class="metric-row"><span class="metric-label">Réponse émise</span><span class="metric-value red">HTTP 403</span></div>
+    <div class="metric-row"><span class="metric-label">Traitement</span><span class="metric-value">3 ms</span></div>
+    <div class="section-title">Règles déclenchées</div>
+    <div class="rule-card">
+      <div class="rule-id">941100</div>
+      <div class="rule-desc">XSS via libinjection — tentative de script dans le chemin</div>
+      <div class="rule-evidence">/.%67it/config</div>
+    </div>
+    <div class="rule-card">
+      <div class="rule-id">930110</div>
+      <div class="rule-desc">Path Traversal — accès à une ressource sensible</div>
+    </div>
+  `,
+  target: `
+    <div class="panel-title" style="color: #64748b;">Cible applicative</div>
+    <div class="panel-sub">Backend · Zone applicative</div>
+    <div class="section-title">Statut</div>
+    <div class="metric-row"><span class="metric-label">Réception</span><span class="metric-value red">Non atteinte</span></div>
+    <div class="metric-row"><span class="metric-label">Confiance</span><span class="metric-value">Confirmé (signal WAF)</span></div>
+    <div class="metric-row"><span class="metric-label">URL</span><span class="metric-value">app.internal:8080</span></div>
+    <div style="background:#0f1521; border:1px solid #1e2535; border-radius:5px; padding:8px; font-size:10px; color:#64748b; margin-top:10px; line-height:1.5;">
+      Le WAF a bloqué la requête avant transmission.<br>
+      La cible n'a reçu aucun paquet.
+    </div>
+  `
+}
+
+function openPanel(key) {
+  document.querySelectorAll('.node').forEach(n => n.classList.remove('selected'))
+  document.getElementById('n-' + key).classList.add('selected')
+  document.getElementById('panel-content').innerHTML = panels[key]
+  document.getElementById('panel').classList.add('open')
+}
+
+function closePanel() {
+  document.getElementById('panel').classList.remove('open')
+  document.querySelectorAll('.node').forEach(n => n.classList.remove('selected'))
+}
+
+// Tooltip edges
+const tooltip = document.getElementById('tooltip')
+function edgeTip(id, text) {
+  const el = document.getElementById(id)
+  if (!el) return
+  el.addEventListener('mousemove', e => {
+    tooltip.textContent = text
+    tooltip.style.left = (e.pageX + 12) + 'px'
+    tooltip.style.top  = (e.pageY - 28) + 'px'
+    tooltip.classList.add('visible')
+  })
+  el.addEventListener('mouseleave', () => tooltip.classList.remove('visible'))
+}
+edgeTip('e-req', 'GET /.%67it/config — Score d\'anomalie : 75')
+edgeTip('e-block', 'Flux bloqué — requête jamais transmise à la cible')
+edgeTip('e-return', 'Réponse WAF directe — HTTP 403 Forbidden')
+</script>
+</body>
+</html>

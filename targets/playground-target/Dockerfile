@@ -34,6 +34,11 @@ COPY --from=builder /deps /app/deps
 COPY src/ /app/src/
 COPY main.py /app/main.py
 
+# Émulateur curl pour check_isolation_lot04.sh (conteneur sans curl natif).
+# Réécrit http://collecteur → https:// avec mTLS client target.
+COPY curl-wrapper.py /usr/local/bin/curl
+RUN chmod +x /usr/local/bin/curl
+
 # Ajout des dépendances au PYTHONPATH
 ENV PYTHONPATH=/app/src:/app/deps
 

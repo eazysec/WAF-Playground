@@ -21,3 +21,7 @@ Plateforme pédagogique, expérimentale et comparative de WAF, modulaire, agnost
 ## VISION-005
 
 Le cycle pédagogique central de la V1 est : campagne, investigation, ajustement, rejeu, preuve mesurable de l’amélioration. Limiter le volume initial de scénarios et challenges sans réduire les exigences de sécurité.
+
+## VISION-006
+
+Le WAF Playground est un **moteur d’expérimentation reproductible**. Le benchmark WAF, la formation, le tuning et le CTF (offensif, défensif, mixte) en sont des usages distincts, non des fonctionnalités séparées. L’architecture doit permettre à l’utilisateur de définir un protocole expérimental, de le lancer et d’obtenir des résultats comparatifs sans orchestration manuelle. L’automatisation reste déterministe, observable et auditable. Les extensions futures (scoring CTF, gamification, multi-utilisateurs) s’appuient sur ce socle sans en modifier les invariants de sécurité et d’isolation.

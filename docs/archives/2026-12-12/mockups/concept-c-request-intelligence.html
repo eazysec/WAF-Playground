@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Concept C — Request Intelligence</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #060910; color: #e2e8f0; font-family: 'Segoe UI', system-ui, sans-serif; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+
+  .header {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 20px; background: #0a0d14; border-bottom: 1px solid #1e2535;
+    height: 48px; flex-shrink: 0;
+  }
+  .header-badge {
+    background: #001a0d; border: 1px solid #064e1e; color: #34d399;
+    font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 4px;
+    letter-spacing: 0.08em; text-transform: uppercase;
+  }
+  .header-title { font-size: 13px; font-weight: 600; color: #94a3b8; }
+
+  /* ── Top : topologie compacte ── */
+  .topo-bar {
+    display: flex; align-items: center; justify-content: center;
+    gap: 0; padding: 14px 0 10px; flex-shrink: 0;
+    background: #0a0d14; border-bottom: 1px solid #1e2535;
+    position: relative;
+  }
+
+  .topo-node {
+    display: flex; flex-direction: column; align-items: center;
+    padding: 0 20px; cursor: pointer; position: relative;
+    transition: opacity 0.2s;
+  }
+  .topo-node:hover { opacity: 0.85; }
+  .topo-node.active .topo-icon { filter: drop-shadow(0 0 8px var(--tc)); }
+
+  .topo-icon {
+    width: 42px; height: 42px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    border: 1.5px solid var(--tc); background: var(--tbg);
+    transition: filter 0.2s;
+  }
+  .topo-label { font-size: 10px; font-weight: 700; margin-top: 5px; }
+  .topo-sub { font-size: 9px; color: #475569; margin-top: 2px; }
+
+  .topo-arrow {
+    display: flex; align-items: center; padding-bottom: 18px;
+  }
+
+  /* Flèche avec état */
+  .flow-arrow {
+    position: relative; display: flex; align-items: center;
+  }
+  .flow-line {
+    height: 2px; width: 70px; position: relative; overflow: hidden;
+  }
+  .flow-line-inner {
+    height: 100%; width: 100%;
+    background: linear-gradient(90deg, transparent, var(--fc), transparent);
+    animation: flow 1.2s linear infinite;
+  }
+  @keyframes flow {
+    from { transform: translateX(-100%); }
+    to   { transform: translateX(100%); }
+  }
+  .flow-line.blocked .flow-line-inner { background: linear-gradient(90deg, transparent, #ef4444, transparent); animation-direction: reverse; }
+  .flow-arrowhead {
+    width: 0; height: 0;
+    border-top: 5px solid transparent;
+    border-bottom: 5px solid transparent;
+    border-left: 7px solid var(--fc);
+  }
+
+  /* ── Zone principale : timeline + panneau ── */
+  .main-area {
+    flex: 1; display: flex; overflow: hidden; min-height: 0;
+  }
+
+  /* ── Timeline waterfall ── */
+  .timeline-wrap {
+    flex: 1; display: flex; flex-direction: column; overflow: hidden;
+    padding: 16px 20px 16px 20px;
+    min-width: 0;
+  }
+
+  .timeline-header {
+    display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-shrink: 0;
+  }
+  .timeline-title { font-size: 12px; font-weight: 700; color: #94a3b8; }
+  .timeline-total {
+    margin-left: auto; font-size: 11px; color: #64748b;
+    font-family: monospace;
+  }
+
+  /* Réglette temps */
+  .time-ruler {
+    display: flex; justify-content: space-between; padding: 0 0 6px 180px;
+    font-size: 9px; color: #374151; flex-shrink: 0;
+    border-bottom: 1px solid #1e2535; margin-bottom: 10px;
+  }
+  .time-mark { font-family: monospace; }
+
+  /* Lignes de phases */
+  .phase-row {
+    display: flex; align-items: center; gap: 10px;
+    margin-bottom: 7px; cursor: pointer;
+    padding: 4px 6px; border-radius: 6px;
+    transition: background 0.15s;
+    position: relative;
+  }
+  .phase-row:hover { background: #0f1521; }
+  .phase-row.active { background: #0f1521; }
+  .phase-row.dimmed { opacity: 0.35; }
+
+  .phase-component {
+    width: 160px; flex-shrink: 0;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .phase-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .phase-name { font-size: 11px; color: #94a3b8; }
+
+  .phase-bar-wrap {
+    flex: 1; position: relative; height: 22px;
+    background: #0d1117; border-radius: 4px;
+    overflow: hidden;
+  }
+  .phase-bar {
+    position: absolute; top: 3px; height: 16px; border-radius: 3px;
+    display: flex; align-items: center; padding: 0 6px;
+    font-size: 9px; font-weight: 700; color: rgba(255,255,255,0.9);
+    white-space: nowrap; overflow: hidden;
+    transition: left 0.3s, width 0.3s;
+  }
+
+  .phase-dur {
+    width: 48px; flex-shrink: 0; text-align: right;
+    font-size: 10px; font-family: monospace; color: #475569;
+  }
+
+  /* Groupe de phase */
+  .phase-group-label {
+    font-size: 9px; font-weight: 700; letter-spacing: 0.08em;
+    text-transform: uppercase; color: #334155;
+    margin: 10px 0 4px 6px; flex-shrink: 0;
+  }
+
+  /* Curseur temps -->
+  .time-cursor {
+    position: absolute; top: 0; bottom: 0; width: 1px;
+    background: #ef444460; pointer-events: none;
+  }
+
+  /* ── Panneau détail ── */
+  .detail-panel {
+    width: 300px; flex-shrink: 0; background: #0a0d14;
+    border-left: 1px solid #1e2535; padding: 16px;
+    overflow-y: auto; display: flex; flex-direction: column; gap: 0;
+  }
+
+  .dp-title { font-size: 13px; font-weight: 700; margin-bottom: 2px; }
+  .dp-sub { font-size: 10px; color: #64748b; margin-bottom: 14px; }
+  .dp-section { font-size: 9px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #334155; margin: 12px 0 7px; }
+  .dp-row { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #0f1521; font-size: 11px; }
+  .dp-label { color: #64748b; }
+  .dp-val { color: #e2e8f0; font-family: monospace; font-weight: 600; }
+  .dp-val.red { color: #f87171; }
+  .dp-val.amber { color: #fbbf24; }
+  .dp-val.green { color: #4ade80; }
+
+  .rule-mini {
+    background: #0f1521; border: 1px solid #1e2535; border-radius: 5px;
+    padding: 7px 9px; margin-bottom: 5px;
+  }
+  .rule-mini-id { color: #22d3ee; font-size: 10px; font-family: monospace; font-weight: 700; }
+  .rule-mini-score { color: #c084fc; font-size: 10px; float: right; }
+  .rule-mini-match { color: #fca5a5; font-size: 9px; font-family: monospace; display: block; margin-top: 3px; background: #1a0808; padding: 2px 5px; border-radius: 3px; }
+
+  /* Anomaly score gauge */
+  .gauge-wrap { margin: 10px 0; }
+  .gauge-label { display: flex; justify-content: space-between; font-size: 10px; margin-bottom: 4px; }
+  .gauge-label span { color: #64748b; }
+  .gauge-label strong { color: #f87171; }
+  .gauge-track { background: #1e2535; border-radius: 99px; height: 6px; overflow: hidden; }
+  .gauge-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #22c55e 0%, #f59e0b 50%, #ef4444 100%); }
+  .gauge-threshold {
+    position: relative; height: 10px; margin-top: -8px;
+  }
+  .gauge-tick {
+    position: absolute; width: 1px; height: 10px; background: #fff; opacity: 0.3; top: -4px;
+  }
+  .gauge-tick-label { position: absolute; font-size: 8px; color: #475569; top: 7px; transform: translateX(-50%); }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-badge">Concept C</div>
+  <div class="header-title">Request Intelligence · Waterfall d'inspection</div>
+  <div style="margin-left: auto; display: flex; gap: 8px; align-items: center;">
+    <div style="font-size: 10px; padding: 3px 10px; border-radius: 99px; border: 1px solid #ef444440; color: #f87171; background: #ef444412; font-weight: 700;">● Bloqué · 3 ms</div>
+    <div style="font-size: 10px; color: #475569;">Cliquer une phase pour le détail</div>
+  </div>
+</div>
+
+<!-- Topologie compacte en haut -->
+<div class="topo-bar">
+  <div class="topo-node active" id="tn-runner" style="--tc:#3b82f6; --tbg:#0d1829;" onclick="topoClick('runner')">
+    <div class="topo-icon">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="2">
+        <rect x="2" y="3" width="20" height="14" rx="2"/>
+        <line x1="8" y1="21" x2="16" y2="21"/>
+        <line x1="12" y1="17" x2="12" y2="21"/>
+      </svg>
+    </div>
+    <div class="topo-label" style="color:#60a5fa;">Runner</div>
+    <div class="topo-sub">t=0 ms</div>
+  </div>
+
+  <div class="topo-arrow">
+    <div class="flow-arrow">
+      <div class="flow-line" style="--fc:#3b82f6;">
+        <div class="flow-line-inner" style="background: linear-gradient(90deg, transparent, #3b82f6, transparent);"></div>
+      </div>
+      <div class="flow-arrowhead" style="--fc:#3b82f6;"></div>
+    </div>
+  </div>
+
+  <div class="topo-node active" id="tn-waf" style="--tc:#ef4444; --tbg:#1a0808;" onclick="topoClick('waf')">
+    <div class="topo-icon" style="border-color:#ef4444;">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+        <path d="M9 9l6 6M15 9l-6 6" stroke-width="2.5"/>
+      </svg>
+    </div>
+    <div class="topo-label" style="color:#f87171;">ModSecurity</div>
+    <div class="topo-sub">0–3 ms · Score 75</div>
+  </div>
+
+  <div class="topo-arrow">
+    <div class="flow-arrow">
+      <div class="flow-line blocked" style="--fc:#ef4444;">
+        <div class="flow-line-inner"></div>
+      </div>
+      <div class="flow-arrowhead" style="--fc:#ef444450; border-left-color:#ef444450;"></div>
+    </div>
+    <!-- Croix -->
+    <span style="position:absolute; left:50%; transform:translateX(-50%) translateY(-18px); color:#ef4444; font-size:12px; font-weight:900;">✕</span>
+  </div>
+
+  <div class="topo-node" id="tn-target" style="--tc:#374151; --tbg:#0f1117; opacity:0.45;" onclick="topoClick('target')">
+    <div class="topo-icon" style="border-style:dashed; border-color:#374151;">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6b7280" stroke-width="2">
+        <rect x="2" y="2" width="20" height="8" rx="2"/>
+        <rect x="2" y="14" width="20" height="8" rx="2"/>
+        <circle cx="6" cy="6" r="1" fill="#6b7280"/>
+      </svg>
+    </div>
+    <div class="topo-label" style="color:#6b7280;">Cible</div>
+    <div class="topo-sub">Non atteinte</div>
+  </div>
+
+  <!-- Arc de retour WAF → Runner (en dessous de la topologie) -->
+  <svg style="position:absolute; bottom:0; left:50%; transform:translateX(-50%); width:400px; height:14px; overflow:visible;">
+    <path d="M 200 0 H 60 V -6" stroke="#ef4444" stroke-width="1.5" fill="none" stroke-dasharray="4 3" opacity="0.6" marker-end="none"/>
+    <text x="130" y="-2" font-size="8" fill="#f87171" text-anchor="middle" opacity="0.7" font-family="monospace">← HTTP 403</text>
+  </svg>
+</div>
+
+<!-- Zone principale -->
+<div class="main-area">
+
+  <!-- Waterfall timeline -->
+  <div class="timeline-wrap">
+    <div class="timeline-header">
+      <div class="timeline-title">Inspection WAF — Waterfall</div>
+      <div style="font-size:10px; color:#334155; background:#0f1521; padding:3px 8px; border-radius:4px; border:1px solid #1e2535;">
+        GET /.%67it/config
+      </div>
+      <div class="timeline-total">Durée totale : <strong style="color:#e2e8f0;">3 ms</strong></div>
+    </div>
+
+    <!-- Réglette -->
+    <div class="time-ruler">
+      <span class="time-mark">0 ms</span>
+      <span class="time-mark">0.5</span>
+      <span class="time-mark">1.0</span>
+      <span class="time-mark">1.5</span>
+      <span class="time-mark">2.0</span>
+      <span class="time-mark">2.5</span>
+      <span class="time-mark">3 ms</span>
+    </div>
+
+    <!-- Phases -->
+    <div style="overflow-y: auto; flex: 1; min-height: 0;">
+
+      <div class="phase-group-label">Connexion réseau</div>
+
+      <div class="phase-row" onclick="selectPhase('connection')">
+        <div class="phase-component">
+          <div class="phase-dot" style="background:#3b82f6;"></div>
+          <span class="phase-name">Réception TCP</span>
+        </div>
+        <div class="phase-bar-wrap">
+          <div class="phase-bar" style="left:0%; width:5%; background:#3b82f650; border:1px solid #3b82f640;">syn</div>
+        </div>
+        <div class="phase-dur">0.15 ms</div>
+      </div>
+
+      <div class="phase-group-label">Phase 1 — En-têtes de requête</div>
+
+      <div class="phase-row active" onclick="selectPhase('headers-in')" id="pr-headers-in">
+        <div class="phase-component">
+          <div class="phase-dot" style="background:#06b6d4;"></div>
+          <span class="phase-name">Parsing en-têtes</span>
+        </div>
+        <div class="phase-bar-wrap">
+          <div class="phase-bar" style="left:5%; width:12%; background:#06b6d430; border:1px solid #06b6d440;">parse</div>
+        </div>
+        <div class="phase-dur">0.3 ms</div>
+      </div>
+
+      <div class="phase-row" onclick="selectPhase('uri-decode')">
+        <div class="phase-component">
+          <div class="phase-dot" style="background:#f59e0b;"></div>
+          <span class="phase-name">Décodage URI</span>
+        </div>
+        <div class="phase-bar-wrap">
+          <div class="phase-bar" style="left:17%; width:8%; background:#f59e0b40; border:1px solid #f59e0b50;">
+            <span style="color:#fbbf24;">%67→g</span>
+          </div>
+        </div>
+        <div class="phase-dur" style="color:#fbbf24;">0.2 ms</div>
+      </div>
+
+      <div class="phase-group-label">Phase 2 — Corps de requête</div>
+
+      <div class="phase-row" onclick="selectPhase('body-parse')">
+        <div class="phase-component">
+          <div class="phase-dot" style="background:#64748b;"></div>
+          <span class="phase-name">Parsing corps</span>
+        </div>
+        <div class="phase-bar-wrap">
+          <div class="phase-bar" style="left:25%; width:7%; background:#64748b30; border:1px solid #64748b40;">vide</div>
+        </div>
+        <div class="phase-dur">0.1 ms</div>
+      </div>
+
+      <div class="phase-group-label">Évaluation des règles</div>
+
+      <div class="phase-row" onclick="selectPhase('rule-941100')" style="border-left: 2px solid #ef4444; padding-left: 4px;">
+        <div class="phase-component">
+          <div class="phase-dot" style="background:#a855f7;"></div>
+          <span class="phase-name" style="color:#c084fc;">Règle 941100 ✕</span>
+        </div>
+        <div class="phase-bar-wrap">
+          <div class="phase-bar" style="left:32%; width:20%; background:linear-gradient(90deg,#a855f740,#ef444450); border:1px solid #ef444460;">
+            <span>+50 pts</span>
+          </div>
+        </div>
+        <div class="phase-dur" style="color:#c084fc;">0.5 ms</div>
+      </div>
+
+      <div class="phase-row dimmed" onclick="selectPhase('rule-930110')" style="border-left: 2px solid #ef4444; padding-left: 4px;">
+        <div class="phase-component">
+          <div class="phase-dot" style="background:#a855f7;"></div>
+          <span class="phase-name" style="color:#c084fc;">Règle 930110 ✕</span>
+        </div>
+        <div class="phase-bar-wrap">
+          <div class="phase-bar" style="left:52%; width:15%; background:linear-gradient(90deg,#a855f740,#ef444450); border:1px solid #ef444460;">
+            <span>+25 pts</span>
+          </div>
+        </div>
+        <div class="phase-dur" style="color:#c084fc;">0.4 ms</div>
+      </div>
+
+      <div class="phase-group-label">Décision</div>
+
+      <div class="phase-row" onclick="selectPhase('decision')" style="border-left: 2px solid #ef4444; padding-left: 4px;">
+        <div class="phase-component">
+          <div class="phase-dot" style="background:#ef4444; box-shadow: 0 0 6px #ef4444;"></div>
+          <span class="phase-name" style="color:#f87171; font-weight:700;">BLOCAGE</span>
+        </div>
+        <div class="phase-bar-wrap">
+          <div class="phase-bar" style="left:67%; width:28%; background:#ef444430; border:1px solid #ef444460;">
+            <span>Score 75 / 25</span>
+          </div>
+        </div>
+        <div class="phase-dur" style="color:#f87171;">0.05 ms</div>
+      </div>
+
+      <div class="phase-group-label">Réponse</div>
+
+      <div class="phase-row" onclick="selectPhase('response')">
+        <div class="phase-component">
+          <div class="phase-dot" style="background:#ef4444;"></div>
+          <span class="phase-name" style="color:#f87171;">HTTP 403 (WAF)</span>
+        </div>
+        <div class="phase-bar-wrap">
+          <div class="phase-bar" style="left:95%; width:5%; background:#ef444430; border:1px solid #ef444460;">←</div>
+        </div>
+        <div class="phase-dur" style="color:#f87171;">3 ms</div>
+      </div>
+
+    </div><!-- /overflow -->
+  </div><!-- /timeline-wrap -->
+
+  <!-- Panneau détail -->
+  <div class="detail-panel" id="detail-panel">
+    <div class="dp-title" id="dp-title" style="color:#ef4444;">Règle 941100</div>
+    <div class="dp-sub" id="dp-sub">XSS via libinjection — OWASP CRS</div>
+
+    <div id="dp-body">
+      <div class="dp-section">Correspondance</div>
+      <div class="dp-row"><span class="dp-label">ID règle</span><span class="dp-val" style="color:#22d3ee;">941100</span></div>
+      <div class="dp-row"><span class="dp-label">Score ajouté</span><span class="dp-val" style="color:#c084fc;">+50</span></div>
+      <div class="dp-row"><span class="dp-label">Phase</span><span class="dp-val">2 (corps + URI)</span></div>
+      <div class="dp-row"><span class="dp-label">OWASP</span><span class="dp-val">A03:2021 Injection</span></div>
+      <div class="dp-row"><span class="dp-label">Durée</span><span class="dp-val">0.5 ms</span></div>
+
+      <div class="dp-section">Preuve de match</div>
+      <div class="rule-mini">
+        <div class="rule-mini-id">941100 <span class="rule-mini-score">+50</span></div>
+        <code class="rule-mini-match">/.%67it/config</code>
+      </div>
+
+      <div class="dp-section">Score d'anomalie</div>
+      <div class="gauge-wrap">
+        <div class="gauge-label">
+          <span>0</span>
+          <strong>75 / 100</strong>
+        </div>
+        <div class="gauge-track">
+          <div class="gauge-fill" style="width: 75%;"></div>
+        </div>
+        <div class="gauge-threshold">
+          <div class="gauge-tick" style="left: 25%;"></div>
+          <div class="gauge-tick-label" style="left: 25%;">seuil 25</div>
+        </div>
+      </div>
+
+      <div class="dp-section">Règles déclenchées (total)</div>
+      <div class="rule-mini">
+        <div class="rule-mini-id">941100 <span class="rule-mini-score">+50</span></div>
+        <code class="rule-mini-match">/.%67it/config</code>
+      </div>
+      <div class="rule-mini" style="opacity: 0.7;">
+        <div class="rule-mini-id">930110 <span class="rule-mini-score">+25</span></div>
+        <code class="rule-mini-match">path traversal : /.git/</code>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /main-area -->
+
+<script>
+const phaseData = {
+  'connection': {
+    title: 'Réception TCP', sub: 'Établissement de la connexion réseau',
+    color: '#60a5fa',
+    rows: [['Protocole','TCP'],['SYN reçu','t=0 ms'],['ACK envoyé','t=0.1 ms'],['Durée','0.15 ms']],
+    extra: ''
+  },
+  'headers-in': {
+    title: 'Parsing en-têtes', sub: 'Phase 1 — En-têtes de requête HTTP',
+    color: '#22d3ee',
+    rows: [['Phase WAF','1'],['Méthode','GET'],['Host','app.internal'],['User-Agent','runner/1.0'],['Durée','0.3 ms']],
+    extra: ''
+  },
+  'uri-decode': {
+    title: 'Décodage URI', sub: 'Anomalie de normalisation détectée',
+    color: '#fbbf24',
+    rows: [['URI brute','/.%67it/config'],['%67 → ','g'],['URI décodée','/.git/config'],['Durée','0.2 ms']],
+    extra: '<div style="background:#1a1200; border:1px solid #fbbf2430; border-radius:5px; padding:8px; font-size:10px; color:#fbbf24; margin-top:10px; line-height:1.5;">⚠ Encodage URL partiel. Le WAF inspecte la valeur brute ; le backend normalise. Écart structurel WAF-NORM-001.</div>'
+  },
+  'body-parse': {
+    title: 'Parsing corps', sub: 'Phase 2 — Corps de requête',
+    color: '#64748b',
+    rows: [['Corps','Vide (GET)'],['Content-Type','—'],['Durée','0.1 ms']],
+    extra: '<div style="font-size:10px; color:#475569; margin-top:8px;">Aucun corps transmis. L\'inspection de Phase 2 est réduite à l\'URI et aux paramètres.</div>'
+  },
+  'rule-941100': {
+    title: 'Règle 941100', sub: 'XSS via libinjection — match sur URI',
+    color: '#c084fc',
+    rows: [['ID','941100'],['Score ajouté','+50'],['Phase','2'],['OWASP','A03:2021'],['Durée','0.5 ms']],
+    extra: '<div class="rule-mini" style="margin-top:10px;"><div class="rule-mini-id">941100 <span class="rule-mini-score">+50</span></div><code class="rule-mini-match">/.%67it/config</code></div>'
+  },
+  'rule-930110': {
+    title: 'Règle 930110', sub: 'Path traversal — accès ressource sensible',
+    color: '#c084fc',
+    rows: [['ID','930110'],['Score ajouté','+25'],['Phase','2'],['CWE','CWE-22'],['Durée','0.4 ms']],
+    extra: '<div class="rule-mini" style="margin-top:10px;"><div class="rule-mini-id">930110 <span class="rule-mini-score">+25</span></div><code class="rule-mini-match">path traversal : /.git/</code></div>'
+  },
+  'decision': {
+    title: 'Décision — BLOCAGE', sub: 'Score 75 > seuil 25 · Confirmé',
+    color: '#f87171',
+    rows: [['Score total','75'],['Seuil','25'],['Verdict','BLOCK'],['Source','Signal WAF direct'],['t','3 ms']],
+    extra: '<div class="gauge-wrap" style="margin-top:10px;"><div class="gauge-label"><span>Score</span><strong>75</strong></div><div class="gauge-track"><div class="gauge-fill" style="width:75%;"></div></div><div class="gauge-threshold"><div class="gauge-tick" style="left:25%;"></div><div class="gauge-tick-label" style="left:25%;">seuil 25</div></div></div>'
+  },
+  'response': {
+    title: 'HTTP 403 Forbidden', sub: 'Réponse directe du WAF · t=3 ms',
+    color: '#f87171',
+    rows: [['Code','403'],['Source','WAF (direct)'],['Latence totale','3 ms'],['Cible atteinte','Non']],
+    extra: ''
+  },
+}
+
+function selectPhase(key) {
+  document.querySelectorAll('.phase-row').forEach(r => r.classList.remove('active'))
+  const pd = phaseData[key]
+  if (!pd) return
+  document.getElementById('dp-title').textContent = pd.title
+  document.getElementById('dp-title').style.color = pd.color
+  document.getElementById('dp-sub').textContent = pd.sub
+  let html = '<div class="dp-section">Métriques</div>'
+  pd.rows.forEach(([l, v]) => {
+    html += `<div class="dp-row"><span class="dp-label">${l}</span><span class="dp-val">${v}</span></div>`
+  })
+  if (pd.extra) html += pd.extra
+  document.getElementById('dp-body').innerHTML = html
+}
+
+function topoClick(node) {
+  document.querySelectorAll('.topo-node').forEach(n => n.classList.remove('active'))
+  document.getElementById('tn-' + node).classList.add('active')
+  if (node === 'runner') selectPhase('connection')
+  else if (node === 'waf') selectPhase('decision')
+  else if (node === 'target') {
+    document.getElementById('dp-title').textContent = 'Cible — Non atteinte'
+    document.getElementById('dp-title').style.color = '#6b7280'
+    document.getElementById('dp-sub').textContent = 'Hors chemin causal'
+    document.getElementById('dp-body').innerHTML = '<div style="background:#0f1521; border:1px solid #374151; border-radius:5px; padding:10px; font-size:11px; color:#64748b; line-height:1.6; margin-top:10px;">Le WAF a bloqué la requête avant toute transmission. La cible n\'a reçu aucun paquet.</div>'
+  }
+}
+
+// Sélection initiale
+selectPhase('rule-941100')
+document.getElementById('pr-headers-in').classList.remove('active')
+document.querySelectorAll('.phase-row').forEach(r => {
+  if (r.onclick && r.onclick.toString().includes('rule-941100')) r.classList.add('active')
+})
+</script>
+</body>
+</html>

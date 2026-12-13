@@ -1,0 +1,61 @@
+# Dockerfile.frontend-nginx — Frontend Nginx Gateway LOT-04 (D-29-A B2, PKG-06, D-29-C)
+#
+# Build multi-stage :
+#   - Stage builder : Node.js 20 — compile le frontend React/TypeScript (Vite)
+#   - Stage final   : Nginx alpine — sert les assets et proxie /api → backend:8000
+#
+# TLS terminé ici (D-15 CA locale — certs issus de T-04-B, montés via volume waf-tls-lot04).
+# En l'absence des certs CA, l'entrypoint génère un cert auto-signé (1 jour, squelette T-04-A).
+# Mode dev Vite/HMR : préservé hors Compose (séparé du profil lot-04, docker-compose.dev.yml).
+# Mode démo : non activé dans ce Dockerfile (LOT-07).
+# Conformité PKG-01 à PKG-06 : non-root (nginx standard), pas de Node en production, offline ok.
+
+# ── Stage 1 : build frontend ───────────────────────────────────────────────
+FROM node:20.20.0-alpine AS builder
+
+WORKDIR /build
+
+# Copier manifestes de dépendances en premier (layer cache)
+COPY src/frontend/package.json src/frontend/package-lock.json ./
+
+# Cache npm pré-seedé (PKG-06 : npm ci --offline).
+# offline/npm-cache/ doit être alimenté sur l'hôte connecté avant le build :
+#   npm --prefix src/frontend ci --cache offline/npm-cache
+# Le contenu de offline/npm-cache/ est listé dans .gitignore (non versionné).
+COPY offline/npm-cache/ /root/.npm/
+
+# npm ci --offline (PKG-06) : installation déterministe depuis le cache local uniquement.
+# Échoue si offline/npm-cache/ n'a pas été pré-seedé (prérequis de build).
+RUN npm ci --offline
+
+# Copier les sources frontend
+COPY src/frontend/ .
+
+# Build Vite (TypeScript + React)
+RUN npm run build
+
+# ── Stage 2 : nginx gateway ────────────────────────────────────────────────
+FROM nginx:1.27-alpine
+
+RUN apk add --no-cache openssl gettext
+
+# Répertoires de travail
+RUN mkdir -p /etc/waf-tls/frontend /var/cache/nginx /run/nginx && \
+    chown -R nginx:nginx /var/cache/nginx /run/nginx
+
+# Assets frontend compilés (depuis le stage builder)
+COPY --from=builder /build/dist /usr/share/nginx/html
+
+# Configuration nginx (template — substitué par envsubst au démarrage, PKG-06)
+COPY infra/frontend-nginx/nginx.conf.template /etc/nginx/nginx.conf.template
+
+# Entrypoint : génère un cert auto-signé si les certs CA sont absents
+COPY infra/frontend-nginx/entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+EXPOSE 443
+
+HEALTHCHECK --interval=10s --timeout=5s --start-period=20s --retries=3 \
+    CMD wget -qO- http://127.0.0.1:8080/health || exit 1
+
+ENTRYPOINT ["/entrypoint.sh"]

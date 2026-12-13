@@ -1,0 +1,58 @@
+{
+  "browser": "162.0",
+  "viewport": "1366x768",
+  "contrast": [
+    {
+      "selector": ".d5-brand strong",
+      "fg": [
+        240,
+        245,
+        255
+      ],
+      "bg": [
+        12,
+        25,
+        45
+      ],
+      "ratio": "16.11"
+    },
+    {
+      "selector": ".d5-brand small",
+      "fg": [
+        192,
+        216,
+        243
+      ],
+      "bg": [
+        12,
+        25,
+        45
+      ],
+      "ratio": "12.04"
+    },
+    {
+      "selector": ".d5-lang select",
+      "fg": [
+        240,
+        245,
+        255
+      ],
+      "bg": [
+        17,
+        37,
+        60
+      ],
+      "ratio": "14.19"
+    }
+  ],
+  "role": null,
+  "aria": "- button \"Zoom In\":\n  - img\n- button \"Zoom Out\":\n  - img\n- button \"Fit View\":\n  - img",
+  "after": {
+    "label": "",
+    "aria": "- button \"Zoom In\":\n  - img\n- button \"Zoom Out\":\n  - img\n- button \"Fit View\":\n  - img",
+    "axe": {
+      "violations": 0,
+      "incomplete": 0
+    }
+  }
+}

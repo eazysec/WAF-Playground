@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>D3 — Galerie comparative des directions artistiques</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#070c14;--s1:#0c1420;--s2:#111d2e;--s3:#172538;
+  --b1:rgba(255,255,255,.07);--b2:rgba(255,255,255,.12);
+  --t1:#d8ecff;--t2:#7a9bc4;--t3:#3d5a7a;--t4:#1a3048;
+  --ok:#0dd68c;--warn:#f5a623;--danger:#e84545;--info:#3f8eff;
+  --rule:#8866ee;
+}
+html,body{min-height:100%;background:var(--bg);color:var(--t1);font-family:'Inter','Segoe UI',system-ui,sans-serif;font-size:14px;overflow-x:hidden}
+
+header{
+  padding:28px 40px 20px;border-bottom:1px solid var(--b1);
+  background:var(--s1);
+}
+header h1{font-size:20px;font-weight:800;color:var(--t1);margin-bottom:4px}
+header p{font-size:13px;color:var(--t3)}
+.meta{display:flex;gap:16px;margin-top:10px;flex-wrap:wrap}
+.meta-pill{font-size:11px;padding:2px 10px;border-radius:4px;border:1px solid var(--b2);color:var(--t3)}
+
+main{padding:32px 40px 60px;max-width:1400px;margin:0 auto}
+.gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-bottom:40px}
+
+.card{
+  background:var(--s1);border-radius:10px;border:1px solid var(--b1);
+  overflow:hidden;display:flex;flex-direction:column;transition:border-color .2s;
+}
+.card:hover{border-color:var(--b2)}
+.card-preview{
+  position:relative;overflow:hidden;cursor:pointer;
+  background-color:var(--bg);
+  background-image:radial-gradient(circle,#1a2d42 1px,transparent 1px);
+  background-size:28px 28px;
+  height:280px;border-bottom:1px solid var(--b1);
+}
+.card-preview iframe{
+  width:200%;height:200%;border:none;
+  transform:scale(.5);transform-origin:0 0;
+  pointer-events:none;overflow:hidden;
+}
+.card-preview .open-btn{
+  position:absolute;top:10px;right:10px;
+  background:rgba(10,20,32,.85);border:1px solid var(--b2);
+  color:var(--t2);border-radius:5px;padding:5px 10px;
+  font-size:11px;cursor:pointer;text-decoration:none;
+  transition:all .15s;
+}
+.card-preview .open-btn:hover{background:var(--s2);color:var(--t1)}
+.card-preview .dir-label{
+  position:absolute;bottom:10px;left:10px;
+  background:rgba(10,20,32,.85);border:1px solid var(--b2);
+  color:var(--t2);border-radius:4px;padding:3px 8px;font-size:10px;font-weight:700;letter-spacing:.06em;
+}
+.card-body{padding:16px 18px;flex:1;display:flex;flex-direction:column;gap:10px}
+.card-title{font-size:14px;font-weight:800;color:var(--t1)}
+.card-subtitle{font-size:11px;color:var(--t3);margin-top:-6px}
+.card-desc{font-size:12px;color:var(--t2);line-height:1.6;flex:1}
+.card-tags{display:flex;flex-wrap:wrap;gap:5px}
+.tag{font-size:10px;padding:2px 8px;border-radius:3px;border:1px solid var(--b1);color:var(--t3)}
+.card-open{
+  display:flex;align-items:center;justify-content:center;
+  padding:9px;border-top:1px solid var(--b1);background:var(--bg);
+  text-decoration:none;color:var(--t3);font-size:12px;font-weight:600;
+  transition:all .15s;cursor:pointer;border:none;width:100%;
+}
+.card-open:hover{background:var(--s2);color:var(--t2)}
+
+/* Design system comparison */
+.ds-section{margin-top:0}
+.ds-section h2{font-size:15px;font-weight:700;color:var(--t1);margin-bottom:16px;padding-bottom:8px;border-bottom:1px solid var(--b1)}
+.ds-table{width:100%;border-collapse:collapse}
+.ds-table th{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--t4);padding:8px 12px;border-bottom:1px solid var(--b1);text-align:left}
+.ds-table td{font-size:12px;color:var(--t2);padding:9px 12px;border-bottom:1px solid var(--b1)}
+.ds-table tr:last-child td{border-bottom:none}
+.ds-table tr:hover td{background:var(--s2)}
+.ds-table td:first-child{color:var(--t3);font-size:11px;font-weight:600;min-width:140px}
+.swatch{display:inline-flex;gap:3px;align-items:center}
+.sw{width:12px;height:12px;border-radius:2px;display:inline-block}
+.verdict{font-size:10px;font-weight:700;padding:2px 7px;border-radius:3px}
+.vok   {background:color-mix(in srgb,#0dd68c 15%,transparent);color:#33e8a0}
+.vwarn {background:color-mix(in srgb,#f5a623 15%,transparent);color:#ffc044}
+.vhigh {background:color-mix(in srgb,#e84545 15%,transparent);color:#ff7777}
+.vmed  {background:color-mix(in srgb,#f5a623 12%,transparent);color:#ffc044}
+
+.note-section{margin-top:32px;padding:16px 20px;background:var(--s1);border-radius:8px;border:1px solid var(--b1);font-size:12px;color:var(--t2);line-height:1.7}
+.note-section strong{color:var(--t1)}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>D3 — Galerie comparative · Directions artistiques</h1>
+  <p>3 directions haute fidélité pour le Cyber Investigation Studio. Ouvrir chaque direction dans un onglet pour l'évaluer en plein écran.</p>
+  <div class="meta">
+    <span class="meta-pill">Données : OWASP CRS 3.3 · Règle 930130 · Score 5/5</span>
+    <span class="meta-pill">4 états : Autorisé · Détecté · Bloqué · Inconnu</span>
+    <span class="meta-pill">Fonctionnel · Hors ligne · Simulé</span>
+  </div>
+</header>
+
+<main>
+  <div class="gallery">
+
+    <!-- DIRECTION A -->
+    <div class="card">
+      <div class="card-preview">
+        <iframe src="d3-direction-a-command-center.html" scrolling="no" title="Direction A"></iframe>
+        <span class="dir-label">Direction A</span>
+        <a href="d3-direction-a-command-center.html" target="_blank" class="open-btn">Ouvrir ↗</a>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Command Center</div>
+        <div class="card-subtitle">Sidebar verticale + Graphe causal + Inspecteur</div>
+        <div class="card-desc">
+          Topologie compacte en sidebar verticale avec nodes-cartes (icon + statut). Graphe d'investigation causal au centre — vue principale. Panel sécurité avec synthèse, score et preuves à droite. Timeline et graphe accessibles par onglets. Rejoue pas à pas avec log d'étapes.
+        </div>
+        <div class="card-tags">
+          <span class="tag">3 colonnes</span>
+          <span class="tag">Sidebar verticale</span>
+          <span class="tag">DAG causal centré</span>
+          <span class="tag">Step log</span>
+          <span class="tag">Bleu profond</span>
+        </div>
+      </div>
+      <a href="d3-direction-a-command-center.html" target="_blank" class="card-open">Ouvrir en plein écran ↗</a>
+    </div>
+
+    <!-- DIRECTION B -->
+    <div class="card">
+      <div class="card-preview">
+        <iframe src="d3-direction-b-soc-workbench.html" scrolling="no" title="Direction B"></iframe>
+        <span class="dir-label">Direction B</span>
+        <a href="d3-direction-b-soc-workbench.html" target="_blank" class="open-btn">Ouvrir ↗</a>
+      </div>
+      <div class="card-body">
+        <div class="card-title">SOC Workbench</div>
+        <div class="card-subtitle">Log d'investigation + Canvas réseau + Timeline</div>
+        <div class="card-desc">
+          Inspiré de l'image de référence : log d'investigation à gauche avec icônes d'événements, canvas réseau au centre avec fond grille de points (nodes horizontaux compacts, lignes fines colorées), timeline chronologique et inspecteur à droite. Layout 3 colonnes, plus dense.
+        </div>
+        <div class="card-tags">
+          <span class="tag">3 colonnes</span>
+          <span class="tag">Grille de points</span>
+          <span class="tag">Log événements</span>
+          <span class="tag">Nodes canvas</span>
+          <span class="tag">Bleu-vert</span>
+        </div>
+      </div>
+      <a href="d3-direction-b-soc-workbench.html" target="_blank" class="card-open">Ouvrir en plein écran ↗</a>
+    </div>
+
+    <!-- DIRECTION C -->
+    <div class="card">
+      <div class="card-preview">
+        <iframe src="d3-direction-c-network-intelligence.html" scrolling="no" title="Direction C"></iframe>
+        <span class="dir-label">Direction C</span>
+        <a href="d3-direction-c-network-intelligence.html" target="_blank" class="open-btn">Ouvrir ↗</a>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Network Intelligence</div>
+        <div class="card-subtitle">Topologie pleine largeur + KPI + Chronologie</div>
+        <div class="card-desc">
+          La topologie est la star : pleine largeur avec fond grille de points, nodes larges et riches (WAF occupe 390px et affiche mode, décision, score et règle directement dans le node). KPI tiles dans le header. Bas de page : chronologie swimlane à gauche, inspecteur à droite.
+        </div>
+        <div class="card-tags">
+          <span class="tag">Topologie pleine largeur</span>
+          <span class="tag">KPI tiles</span>
+          <span class="tag">Node WAF enrichi</span>
+          <span class="tag">Swimlane</span>
+          <span class="tag">Bleu acier</span>
+        </div>
+      </div>
+      <a href="d3-direction-c-network-intelligence.html" target="_blank" class="card-open">Ouvrir en plein écran ↗</a>
+    </div>
+
+  </div>
+
+  <!-- Design system comparison -->
+  <div class="ds-section">
+    <h2>Comparaison des systèmes graphiques</h2>
+    <table class="ds-table">
+      <thead>
+        <tr>
+          <th>Critère</th>
+          <th>Direction A — Command Center</th>
+          <th>Direction B — SOC Workbench</th>
+          <th>Direction C — Network Intelligence</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Fond principal</td>
+          <td><span class="swatch"><span class="sw" style="background:#060b13"></span> #060b13</span></td>
+          <td><span class="swatch"><span class="sw" style="background:#070c14"></span> #070c14 + grille points</span></td>
+          <td><span class="swatch"><span class="sw" style="background:#060d16"></span> #060d16 + grille points</span></td>
+        </tr>
+        <tr>
+          <td>Layout</td>
+          <td>3 col : sidebar topo | graphe causal | panel droit</td>
+          <td>3 col : log événements | canvas réseau | timeline + detail</td>
+          <td>Topologie pleine largeur + bas splitté (tl | detail)</td>
+        </tr>
+        <tr>
+          <td>Vue principale</td>
+          <td>Graphe d'investigation causal (DAG)</td>
+          <td>Canvas réseau avec nodes compacts</td>
+          <td>Topologie réseau pleine largeur</td>
+        </tr>
+        <tr>
+          <td>Topologie</td>
+          <td>Sidebar 230px, nodes verticaux 100%</td>
+          <td>Canvas SVG horizontal, nodes rectangulaires ~170×80px</td>
+          <td>Canvas SVG pleine largeur, WAF node 390px enrichi</td>
+        </tr>
+        <tr>
+          <td>Connexions</td>
+          <td>Canaux 2 voies dans sidebar (dots animés)</td>
+          <td>Lignes fines 2.5px + indicateurs direction</td>
+          <td>Lignes fines 2.5px + barrier WAF intégré</td>
+        </tr>
+        <tr>
+          <td>Accent Autorisé</td>
+          <td><span class="swatch"><span class="sw" style="background:#10b981"></span> #10b981 emerald</span></td>
+          <td><span class="swatch"><span class="sw" style="background:#00cc66"></span> #00cc66 vert vif</span></td>
+          <td><span class="swatch"><span class="sw" style="background:#0dd68c"></span> #0dd68c menthe</span></td>
+        </tr>
+        <tr>
+          <td>Accent Bloqué</td>
+          <td><span class="swatch"><span class="sw" style="background:#ef4444"></span> #ef4444</span></td>
+          <td><span class="swatch"><span class="sw" style="background:#ff4444"></span> #ff4444</span></td>
+          <td><span class="swatch"><span class="sw" style="background:#e84545"></span> #e84545</span></td>
+        </tr>
+        <tr>
+          <td>Score WAF visible</td>
+          <td>Panel sécurité (jauge + valeur)</td>
+          <td>En bas du panel gauche + dans node WAF</td>
+          <td>KPI tile header + dans node WAF + panel</td>
+        </tr>
+        <tr>
+          <td>Règle 930130</td>
+          <td>Rule block dans panel droit</td>
+          <td>Rule mini dans panel gauche + dans node WAF</td>
+          <td>Chip intégré au node WAF + panel inspecteur</td>
+        </tr>
+        <tr>
+          <td>Complexité impl.</td>
+          <td><span class="verdict vmed">Moyenne</span> — channels CSS custom</td>
+          <td><span class="verdict vok">Faible</span> — SVG lignes simples</td>
+          <td><span class="verdict vok">Faible</span> — SVG, layout simple</td>
+        </tr>
+        <tr>
+          <td>Densité information</td>
+          <td><span class="verdict vmed">Moyenne</span> — 3 zones distinctes</td>
+          <td><span class="verdict vhigh">Haute</span> — tout visible simultanément</td>
+          <td><span class="verdict vmed">Moyenne</span> — topo dominante</td>
+        </tr>
+        <tr>
+          <td>Fidélité à la référence visuelle</td>
+          <td><span class="verdict vwarn">Partielle</span> — compact mais vertical</td>
+          <td><span class="verdict vok">Proche</span> — 3 col, grille, nodes canvas</td>
+          <td><span class="verdict vwarn">Partielle</span> — nodes inspirés</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="note-section">
+    <strong>Note — Corrections sémantiques état Inconnu :</strong> Les 3 directions corrigent les problèmes identifiés.
+    La cible n'a plus de halo rouge (couleur neutre quand statut inconnu).
+    "Aucune règle déclenchée" est remplacé par "Déclenchement des règles inconnu — télémétrie indisponible."
+    Le graphe causal représente les relations hypothétiques en pointillés avec opacité réduite.
+    Le HTTP 403 reste de source inconnue dans l'état Inconnu.
+  </div>
+</main>
+
+</body>
+</html>

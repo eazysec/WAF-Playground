@@ -1,0 +1,38 @@
+Mesures consommation infrastructure de base — WAF Playground
+Date : 2026-12-11
+VM : waf-playground — Ubuntu Server 24.04.5 LTS
+Profil : Minimal (2 vCPU / 4096 Mo RAM / 40 Go disque dynamique)
+État mesuré : infra de base uniquement (OS + Docker, aucun service applicatif)
+
+=== Configuration VM (VirtualBox) ===
+vCPU     : 2
+RAM      : 4096 Mo
+Disque   : 40 Go dynamique
+
+=== Consommation mesurée dans la VM (uptime : 28 min) ===
+RAM totale   : 3915 Mo
+RAM utilisée : 502 Mo (13 %)
+RAM libre    : 2614 Mo
+Buff/cache   : 1028 Mo
+Disponible   : 3413 Mo
+Swap total   : 3914 Mo (non utilisé)
+
+Disque / (LVM)  : 19 Go alloués (LVM thin), 6,9 Go utilisés (39 %), 11 Go libres
+(Note : LVM alloue 19 Go sur les 40 Go dynamiques — extension possible sans recréer la VM)
+
+Charge (load average) : 0,11 / 0,14 / 0,07 (très faible, infra au repos)
+
+Docker :
+  Conteneurs actifs : 0
+  Images chargées   : 1 (alpine:latest)
+  Storage driver    : overlayfs
+  Logging driver    : json-file (max 10 Mo × 3 fichiers)
+
+=== Observations ===
+Le profil Minimal est suffisant pour l'infra de base.
+La RAM disponible (3,4 Go) laisse de la marge pour les services applicatifs des lots suivants.
+L'espace disque (11 Go libres) devra être surveillé lors du déploiement des images WAF et cibles.
+La qualification stack complète est progressivement réalisée aux lots suivants (D-13).
+
+=== Critère C-00 ===
+Mesures documentées : SATISFAIT

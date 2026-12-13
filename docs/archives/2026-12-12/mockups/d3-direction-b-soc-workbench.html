@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>D3 — Direction B : SOC Workbench</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#070c14;--s1:#0c1420;--s2:#111d2e;--s3:#172538;--s4:#1f3148;
+  --b1:rgba(255,255,255,.07);--b2:rgba(255,255,255,.12);--b3:rgba(255,255,255,.20);
+  --t1:#dde8ff;--t2:#7a9bc4;--t3:#3d5a7a;--t4:#1e3050;
+  --ok:#00cc66;--ok-bg:#003318;
+  --warn:#ffaa00;--warn-bg:#2a1a00;
+  --danger:#ff4444;--danger-bg:#2a0808;
+  --info:#4488ff;--info-bg:#0d1e3a;
+  --rule:#9966ff;--rule-bg:#1a0d33;
+  --unk:#556677;--unk-bg:#0d1520;
+  --mono:'JetBrains Mono','Cascadia Code',ui-monospace,monospace;
+  --sc:#ff4444;
+}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--t1);font-family:'Inter','Segoe UI',system-ui,sans-serif;font-size:13px}
+
+/* ─── HEADER ─────────────────────── */
+#hdr{
+  height:44px;display:flex;align-items:center;gap:0;flex-shrink:0;
+  background:var(--s1);border-bottom:1px solid var(--b1);padding:0 10px;
+}
+.h-grp{display:flex;align-items:center;gap:5px;padding:0 10px;border-right:1px solid var(--b1)}
+.h-grp:last-child{border-right:none}
+.state-btn{padding:3px 9px;border-radius:4px;border:1px solid var(--b1);background:transparent;color:var(--t3);cursor:pointer;font-size:11px;font-weight:600;transition:all .15s}
+.state-btn:hover{border-color:var(--b2);color:var(--t2)}
+.state-btn.active{border-color:var(--sc);color:var(--sc);background:color-mix(in srgb,var(--sc) 10%,transparent)}
+.h-method{font-family:var(--mono);font-size:11px;color:#06b6d4;font-weight:700}
+.h-uri{font-family:var(--mono);font-size:11px;color:var(--t3);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#verdict-pill{padding:3px 11px;border-radius:4px;border:1px solid var(--sc);color:var(--sc);background:color-mix(in srgb,var(--sc) 10%,transparent);font-size:11px;font-weight:700;white-space:nowrap;transition:all .2s}
+.h-gap{flex:1}
+.re-btn{background:none;border:1px solid var(--b1);color:var(--t3);cursor:pointer;width:26px;height:26px;border-radius:4px;font-size:11px;display:flex;align-items:center;justify-content:center;transition:all .15s}
+.re-btn:hover{border-color:var(--b2);color:var(--t2)}
+.re-btn.active{border-color:var(--info);color:var(--info)}
+#re-label{font-size:10px;color:var(--t3);min-width:44px;text-align:center}
+
+/* ─── WORKSPACE ──────────────────── */
+#workspace{display:flex;height:calc(100vh - 44px - 40px);overflow:hidden}
+
+/* ─── LEFT — INVESTIGATION LOG ───── */
+#left{
+  width:240px;flex-shrink:0;display:flex;flex-direction:column;
+  background:var(--s1);border-right:1px solid var(--b1);overflow:hidden;
+}
+.panel-hdr{
+  display:flex;align-items:center;gap:6px;padding:7px 12px;
+  border-bottom:1px solid var(--b1);flex-shrink:0;
+}
+.panel-hdr-label{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--t4)}
+.ev-list{flex:1;overflow-y:auto;padding:6px 0}
+.ev-item{
+  display:flex;align-items:flex-start;gap:9px;padding:8px 12px;
+  cursor:pointer;transition:background .12s;border-left:2px solid transparent;
+}
+.ev-item:hover{background:var(--s2)}
+.ev-item.ev-active{background:var(--s2);border-left-color:var(--sc)}
+.ev-num{font-family:var(--mono);font-size:9px;color:var(--t4);min-width:14px;text-align:right;padding-top:2px;flex-shrink:0}
+.ev-icon{width:28px;height:28px;border-radius:5px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:12px}
+.ev-body{flex:1;min-width:0}
+.ev-title{font-size:11px;font-weight:600;color:var(--t2);line-height:1.3}
+.ev-sub{font-size:9px;color:var(--t4);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Score badge in left panel */
+#left-score-block{
+  flex-shrink:0;padding:10px 12px;border-top:1px solid var(--b1);
+  display:flex;flex-direction:column;gap:6px;
+}
+.score-row{display:flex;align-items:center;gap:8px}
+.score-lbl{font-size:10px;color:var(--t3);min-width:50px}
+.score-gauge{flex:1;height:4px;background:var(--s4);border-radius:2px;overflow:hidden}
+.score-fill{height:100%;border-radius:2px;transition:width .4s,background .3s}
+.score-val{font-family:var(--mono);font-size:10px;font-weight:700;min-width:28px;text-align:right}
+#rule-mini{padding:8px 10px;background:var(--s2);border-radius:5px;border-left:3px solid var(--rule)}
+.rm-id{font-family:var(--mono);font-size:11px;color:#66ccff;font-weight:700}
+.rm-sev{font-size:9px;font-weight:700;padding:1px 5px;border-radius:3px;background:color-mix(in srgb,var(--danger) 20%,transparent);color:#ff8888;margin-left:5px}
+.rm-desc{font-size:10px;color:var(--t2);margin-top:3px;line-height:1.4}
+.no-rule-mini{font-size:10px;color:var(--t4);font-style:italic}
+
+/* ─── CENTER — TOPOLOGY CANVAS ───── */
+#center{
+  flex:1;display:flex;flex-direction:column;min-width:0;overflow:hidden;
+  position:relative;
+}
+.canvas-tabs{display:flex;height:34px;background:var(--s1);border-bottom:1px solid var(--b1);flex-shrink:0;padding:0 12px}
+.c-tab{padding:0 12px;height:100%;border:none;background:none;color:var(--t3);font-size:11px;font-weight:600;cursor:pointer;border-bottom:2px solid transparent;transition:all .15s;white-space:nowrap}
+.c-tab:hover{color:var(--t2)}
+.c-tab.active{color:var(--t1);border-bottom-color:var(--info)}
+.c-pane{flex:1;overflow:hidden;display:none}
+.c-pane.active{display:flex;flex-direction:column}
+/* Dot grid canvas */
+#topo-canvas{
+  flex:1;overflow:hidden;position:relative;
+  background-color:var(--bg);
+  background-image:radial-gradient(circle,#1a2a3e 1px,transparent 1px);
+  background-size:28px 28px;
+}
+#topo-svg{width:100%;height:100%}
+/* Nodes on canvas */
+.canvas-node{cursor:pointer;transition:all .15s}
+.canvas-node:hover .cn-card{filter:brightness(1.15)}
+.canvas-node.cn-active .cn-card{filter:drop-shadow(0 0 10px color-mix(in srgb,var(--sc) 60%,transparent))}
+/* Investigation pane */
+#invest-canvas{flex:1;overflow:hidden;background:var(--bg);background-image:radial-gradient(circle,#1a2a3e 1px,transparent 1px);background-size:28px 28px}
+#invest-svg{width:100%;height:100%}
+
+/* ─── RIGHT — SECURITY DETAIL ────── */
+#right{
+  width:260px;flex-shrink:0;display:flex;flex-direction:column;
+  background:var(--s1);border-left:1px solid var(--b1);overflow:hidden;
+}
+/* Verdict block */
+#verdict-block{flex-shrink:0;padding:12px;border-bottom:1px solid var(--b1)}
+#verdict-badge{
+  display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:6px;
+  background:color-mix(in srgb,var(--sc) 8%,var(--s2));
+  border:1px solid color-mix(in srgb,var(--sc) 25%,transparent);
+  margin-bottom:8px;transition:all .25s;
+}
+.vb-icon{font-size:20px;line-height:1}
+#vb-label{font-size:16px;font-weight:800;color:var(--sc);transition:color .2s}
+#vb-explain{font-size:11px;color:var(--t2);line-height:1.6}
+/* Activity timeline in right panel */
+#activity-timeline{flex:1;overflow:hidden;display:flex;flex-direction:column}
+.at-hdr{display:flex;align-items:center;gap:6px;padding:7px 12px;border-bottom:1px solid var(--b1);flex-shrink:0}
+.at-hdr-label{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--t4)}
+#at-list{flex:1;overflow-y:auto;padding:6px 0}
+.at-item{
+  display:flex;align-items:flex-start;gap:8px;padding:5px 12px;
+  cursor:pointer;transition:background .12s;border-left:2px solid transparent;
+  font-size:11px;
+}
+.at-item:hover{background:var(--s2)}
+.at-item.at-active{background:var(--s2);border-left-color:var(--sc)}
+.at-item.at-skip{opacity:.4}
+.at-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;margin-top:3px}
+.at-body{flex:1;min-width:0}
+.at-name{color:var(--t2);line-height:1.3}
+.at-verdict{font-size:9px;font-weight:700;padding:1px 5px;border-radius:3px;margin-top:2px;display:inline-block}
+.at-note{font-size:9px;color:var(--t4);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Inspector tabs */
+#inspector{flex-shrink:0;border-top:1px solid var(--b1);max-height:200px;display:flex;flex-direction:column}
+.insp-tabs{display:flex;height:30px;background:var(--s1);border-bottom:1px solid var(--b1);flex-shrink:0;overflow-x:auto}
+.insp-tab{padding:0 9px;height:100%;border:none;background:none;color:var(--t3);font-size:10px;cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap;transition:all .12s}
+.insp-tab:hover{color:var(--t2)}
+.insp-tab.active{color:var(--t1);border-bottom-color:var(--info)}
+.insp-pane{flex:1;overflow-y:auto;padding:8px 10px;display:none;flex-direction:column;gap:3px}
+.insp-pane.active{display:flex}
+.i-row{display:flex;justify-content:space-between;align-items:baseline;padding:3px 0;border-bottom:1px solid var(--b1);font-size:11px}
+.i-lbl{color:var(--t3)}
+.i-val{font-family:var(--mono);font-size:10px;font-weight:600;text-align:right;max-width:130px;overflow:hidden;text-overflow:ellipsis}
+.i-sec{font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--t4);margin-top:5px}
+.i-note{font-size:10px;color:var(--t2);line-height:1.6;padding:5px 7px;background:var(--s2);border-radius:4px}
+.cbadge{display:inline-flex;padding:1px 5px;border-radius:3px;font-size:9px;font-weight:700}
+.cc{background:color-mix(in srgb,var(--ok) 15%,transparent);color:#33ee88}
+.ci{background:color-mix(in srgb,var(--warn) 15%,transparent);color:#ffcc44}
+.cu{background:var(--s3);color:var(--t3)}
+.ev-evidence{background:var(--s2);border-radius:5px;border-left:3px solid var(--rule);padding:6px 8px}
+.ev-t{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--t4);margin-bottom:2px}
+.ev-b{font-size:10px;color:var(--t2);line-height:1.4}
+
+/* ─── VERDICT BADGES ─────────────── */
+.tv-exec  {background:color-mix(in srgb,#00cc66 15%,transparent);color:#33ee88}
+.tv-detect{background:color-mix(in srgb,#ffaa00 15%,transparent);color:#ffcc44}
+.tv-rule  {background:color-mix(in srgb,#9966ff 20%,transparent);color:#bb88ff}
+.tv-block {background:color-mix(in srgb,#ff4444 15%,transparent);color:#ff8888}
+.tv-skip  {background:var(--s3);color:var(--t3)}
+.tv-unk   {background:var(--s3);color:var(--t3)}
+
+/* ─── REPLAY BAR ─────────────────── */
+#replay-bar{
+  height:40px;display:flex;align-items:center;gap:7px;padding:0 12px;
+  background:var(--s1);border-top:1px solid var(--b1);flex-shrink:0;
+}
+.re-slider-wrap{flex:1;display:flex;align-items:center}
+#re-slider{flex:1;accent-color:var(--info);cursor:pointer}
+#re-step-label{font-size:10px;color:var(--t3);min-width:60px}
+select#re-speed{background:var(--s2);border:1px solid var(--b1);color:var(--t2);border-radius:4px;padding:2px 4px;font-size:10px;cursor:pointer}
+
+/* Channel animations on canvas */
+@keyframes dash-fwd{to{stroke-dashoffset:-16}}
+@keyframes dash-rev{to{stroke-dashoffset:16}}
+.flow-fwd{animation:dash-fwd 1s linear infinite}
+.flow-rev{animation:dash-rev 1s linear infinite}
+@media(prefers-reduced-motion:reduce){.flow-fwd,.flow-rev{animation:none!important}}
+</style>
+</head>
+<body>
+
+<div id="hdr">
+  <div class="h-grp" style="gap:5px">
+    <button class="state-btn" data-s="allowed"  onclick="setState('allowed')"  style="--sc:#00cc66">Autorisé</button>
+    <button class="state-btn" data-s="detected" onclick="setState('detected')" style="--sc:#ffaa00">Détecté</button>
+    <button class="state-btn active" data-s="blocked" onclick="setState('blocked')" style="--sc:#ff4444">Bloqué</button>
+    <button class="state-btn" data-s="unknown"  onclick="setState('unknown')"  style="--sc:#556677">Inconnu</button>
+  </div>
+  <div class="h-grp">
+    <code class="h-method" id="h-method">GET</code>
+    <code class="h-uri" id="h-uri">/.%67it/config</code>
+    <span id="verdict-pill">Bloqué</span>
+  </div>
+  <div class="h-gap"></div>
+  <div class="h-grp" style="gap:5px">
+    <button class="re-btn" onclick="replayReset()">↺</button>
+    <button class="re-btn" onclick="replayPrev()">⏮</button>
+    <button class="re-btn" id="re-play-hdr" onclick="replayToggle()">▶</button>
+    <button class="re-btn" onclick="replayNext()">⏭</button>
+    <span id="re-label">0 / 0</span>
+  </div>
+</div>
+
+<div id="workspace">
+
+  <!-- LEFT: Investigation log -->
+  <div id="left">
+    <div class="panel-hdr">
+      <svg width="12" height="12" viewBox="0 0 12 12"><path d="M1,3 L11,3 M1,6 L11,6 M1,9 L8,9" stroke="#3d5a7a" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg>
+      <span class="panel-hdr-label">Journal d'investigation</span>
+    </div>
+    <div class="ev-list" id="ev-list"><!-- JS --></div>
+    <div id="left-score-block">
+      <div class="score-row">
+        <span class="score-lbl">Anomalie</span>
+        <div class="score-gauge"><div class="score-fill" id="score-fill"></div></div>
+        <span class="score-val" id="score-val-txt"></span>
+      </div>
+      <div id="rule-mini"><!-- JS --></div>
+    </div>
+  </div>
+
+  <!-- CENTER: Topology canvas + Investigation -->
+  <div id="center">
+    <div class="canvas-tabs">
+      <button class="c-tab active" data-tab="topo"   onclick="switchCTab('topo')">Topologie réseau</button>
+      <button class="c-tab"        data-tab="invest" onclick="switchCTab('invest')">Enquête causale</button>
+    </div>
+
+    <!-- Topology canvas -->
+    <div class="c-pane active" id="ctab-topo">
+      <div id="topo-canvas">
+        <svg id="topo-svg" preserveAspectRatio="xMidYMid meet" viewBox="0 0 700 340" width="100%" height="100%">
+          <defs>
+            <!-- Arrow markers -->
+            <marker id="arr-blue" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6z" fill="#4488ff"/></marker>
+            <marker id="arr-green" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6z" fill="#00cc66"/></marker>
+            <marker id="arr-amber" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6z" fill="#ffaa00"/></marker>
+            <marker id="arr-red"   markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6z" fill="#ff4444"/></marker>
+            <marker id="arr-gray"  markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6z" fill="#556677"/></marker>
+          </defs>
+
+          <!-- Zone backgrounds (subtle) -->
+          <rect x="28" y="60" width="174" height="220" rx="8" fill="#4488ff04" stroke="#4488ff18" stroke-width="1"/>
+          <rect x="218" y="40" width="264" height="260" rx="8" id="z-waf-rect" fill="#ff444404" stroke="#ff444420" stroke-width="1"/>
+          <rect x="498" y="60" width="174" height="220" rx="8" fill="#00cc6604" stroke="#00cc6618" stroke-width="1"/>
+
+          <!-- Zone labels -->
+          <text x="115" y="78" text-anchor="middle" font-size="9" font-weight="700" fill="#4488ff55" letter-spacing="1.5">ZONE CLIENTE</text>
+          <text x="350" y="58" text-anchor="middle" font-size="9" font-weight="700" fill="#ff444455" letter-spacing="1.5" id="z-waf-label">PÉRIMÈTRE WAF</text>
+          <text x="585" y="78" text-anchor="middle" font-size="9" font-weight="700" fill="#00cc6655" letter-spacing="1.5">ZONE APP</text>
+
+          <!-- Connection: Runner → WAF (top lane: outbound) -->
+          <!-- The connections are thin lines between node edges -->
+          <line id="conn-rw-out" x1="202" y1="162" x2="218" y2="162"
+            stroke="#4488ff" stroke-width="0" marker-end="url(#arr-blue)"/>
+          <line id="conn-rw-in" x1="218" y1="172" x2="202" y2="172"
+            stroke="#556677" stroke-width="0"/>
+          <!-- Full connection lines (shown by state) -->
+          <g id="ch-rw">
+            <!-- Lane track background -->
+            <rect x="202" y="154" width="16" height="24" rx="4" fill="#0d1828" stroke="#1e2a40" stroke-width="1"/>
+            <!-- Lane divider -->
+            <line x1="204" y1="166" x2="216" y2="166" stroke="#1e2a40" stroke-width=".5"/>
+            <!-- Outbound flow (top) -->
+            <line id="ch-rw-flow-out" x1="204" y1="161" x2="216" y2="161"
+              stroke="#4488ff" stroke-width="2" stroke-dasharray="4 5" stroke-linecap="round" class="flow-fwd" opacity="0"/>
+            <!-- Inbound flow (bottom) -->
+            <line id="ch-rw-flow-in" x1="216" y1="171" x2="204" y2="171"
+              stroke="#556677" stroke-width="2" stroke-dasharray="4 5" stroke-linecap="round" class="flow-rev" opacity="0"/>
+            <!-- Direction arrows (static) -->
+            <text x="210" y="163" text-anchor="middle" font-size="6" fill="#4488ff44">▼</text>
+            <text x="210" y="172" text-anchor="middle" font-size="6" fill="#55667744">▲</text>
+          </g>
+
+          <!-- Connection: WAF → Target -->
+          <g id="ch-wt">
+            <rect x="482" y="154" width="16" height="24" rx="4" fill="#0d1828" stroke="#1e2a40" stroke-width="1"/>
+            <line x1="484" y1="166" x2="496" y2="166" stroke="#1e2a40" stroke-width=".5"/>
+            <line id="ch-wt-flow-out" x1="484" y1="161" x2="496" y2="161"
+              stroke="#00cc66" stroke-width="2" stroke-dasharray="4 5" stroke-linecap="round" class="flow-fwd" opacity="0"/>
+            <line id="ch-wt-flow-in" x1="496" y1="171" x2="484" y2="171"
+              stroke="#00cc66" stroke-width="2" stroke-dasharray="4 5" stroke-linecap="round" class="flow-rev" opacity="0"/>
+            <text x="490" y="163" text-anchor="middle" font-size="6" fill="#00cc6644">▼</text>
+            <text x="490" y="172" text-anchor="middle" font-size="6" fill="#00cc6644">▲</text>
+            <!-- Barrier when blocked -->
+            <g id="barrier" opacity="0">
+              <rect x="478" y="150" width="5" height="30" rx="2.5" fill="#ff4444"/>
+              <text x="480" y="145" text-anchor="middle" font-size="10" fill="#ff4444" font-weight="900">✕</text>
+              <line x1="484" y1="161" x2="496" y2="161" stroke="#ff444430" stroke-width="2" stroke-dasharray="3 6"/>
+            </g>
+          </g>
+
+          <!-- RUNNER NODE -->
+          <g class="canvas-node" id="cn-runner" onclick="selectNode('runner')" tabindex="0" role="button">
+            <!-- Card background -->
+            <rect class="cn-card" x="30" y="118" width="170" height="80" rx="7" fill="#0d1828" stroke="#1e3050" stroke-width="1"/>
+            <!-- Left accent bar -->
+            <rect x="30" y="118" width="4" height="80" rx="4" fill="#4488ff" id="cn-runner-accent"/>
+            <!-- Icon box -->
+            <rect x="40" y="128" width="38" height="38" rx="6" fill="#0a1e3a"/>
+            <svg x="47" y="135" width="24" height="24" viewBox="0 0 24 20" fill="none" stroke="#6699ff" stroke-width="1.5" stroke-linecap="round">
+              <rect x="1" y="1" width="22" height="14" rx="2"/><line x1="1" y1="18" x2="23" y2="18"/><line x1="12" y1="15" x2="12" y2="18"/>
+              <polyline points="5,11 9,8.5 5,6" stroke-width="1.5"/><line x1="11" y1="11" x2="16" y2="11"/>
+            </svg>
+            <!-- Name -->
+            <text x="84" y="138" font-size="12" font-weight="700" fill="#dde8ff">Runner</text>
+            <!-- Host -->
+            <text x="84" y="150" font-size="10" fill="#3d5a7a">172.20.0.1</text>
+            <!-- URI -->
+            <text x="84" y="162" font-size="9" fill="#ffaa00" id="cn-runner-uri">/.%67it/config</text>
+            <!-- Status badge -->
+            <rect x="40" y="172" width="78" height="16" rx="3" fill="#0a1e3a"/>
+            <text x="79" y="183" text-anchor="middle" font-size="9" fill="#6699ff">GET request</text>
+          </g>
+
+          <!-- WAF NODE -->
+          <g class="canvas-node" id="cn-waf" onclick="selectNode('waf')" tabindex="0" role="button">
+            <rect class="cn-card" x="220" y="104" width="260" height="110" rx="7" fill="#1a0808" stroke="#330a0a" stroke-width="1" id="waf-card"/>
+            <rect x="220" y="104" width="4" height="110" rx="4" fill="#ff4444" id="cn-waf-accent"/>
+            <!-- Icon box -->
+            <rect x="230" y="116" width="44" height="44" rx="6" fill="#2a0808" id="waf-icon-bg"/>
+            <svg x="239" y="123" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ff6666" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+              <line id="sx1" x1="9" y1="9" x2="15" y2="15" display="none" stroke-width="2"/><line id="sx2" x1="15" y1="9" x2="9" y2="15" display="none" stroke-width="2"/>
+            </svg>
+            <!-- Name -->
+            <text x="282" y="128" font-size="12" font-weight="700" fill="#dde8ff">ModSecurity</text>
+            <text x="282" y="141" font-size="10" fill="#3d5a7a">v3.0.12 · OWASP CRS 3.3</text>
+            <text x="282" y="153" font-size="10" id="waf-mode-txt" fill="#3d5a7a">Enforcement</text>
+            <!-- Decision badge -->
+            <rect x="230" y="166" width="90" height="18" rx="4" fill="#2a0808" id="waf-badge-bg"/>
+            <text x="275" y="178" text-anchor="middle" font-size="10" font-weight="700" fill="#ff6666" id="waf-badge-txt">⬟ Bloqué</text>
+            <!-- Score -->
+            <rect x="334" y="166" width="130" height="18" rx="4" fill="#0d1828"/>
+            <text x="344" y="178" font-size="9" fill="#3d5a7a">Score</text>
+            <text x="440" y="178" text-anchor="end" font-size="9" font-weight="700" fill="#ff4444" font-family="monospace" id="waf-score-txt">5 / seuil 5</text>
+          </g>
+
+          <!-- TARGET NODE -->
+          <g class="canvas-node" id="cn-target" onclick="selectNode('target')" tabindex="0" role="button">
+            <rect class="cn-card" x="500" y="118" width="170" height="80" rx="7" fill="#0d1520" stroke="#1e2a40" stroke-width="1" id="target-card"/>
+            <rect x="500" y="118" width="4" height="80" rx="4" fill="#374151" id="cn-target-accent"/>
+            <rect x="510" y="128" width="38" height="38" rx="6" fill="#0d1520" id="target-icon-bg"/>
+            <svg x="516" y="134" width="26" height="26" viewBox="0 0 24 20" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-linecap="round">
+              <rect x="1" y="1" width="22" height="7" rx="1.5"/>
+              <rect x="1" y="11" width="22" height="7" rx="1.5"/>
+              <circle cx="19" cy="4.5" r="1.5" fill="#94a3b8" stroke="none"/>
+              <circle cx="19" cy="14.5" r="1.5" fill="#94a3b8" stroke="none"/>
+              <circle cx="15.5" cy="4.5" r="1" fill="#374151" stroke="none"/>
+              <circle cx="15.5" cy="14.5" r="1" fill="#374151" stroke="none"/>
+            </svg>
+            <text x="556" y="138" font-size="12" font-weight="700" fill="#dde8ff">Cible applicative</text>
+            <text x="556" y="150" font-size="10" fill="#3d5a7a">app.internal:8080</text>
+            <!-- Reached badge -->
+            <rect x="510" y="172" width="140" height="16" rx="3" fill="#0d1520" id="target-badge-bg"/>
+            <text x="580" y="183" text-anchor="middle" font-size="9" font-weight="700" fill="#556677" id="target-badge-txt">? statut inconnu</text>
+          </g>
+
+          <!-- Footer note -->
+          <text x="350" y="328" text-anchor="middle" font-size="9" fill="#1e3050">Simulé · OWASP CRS 3.3 · Données fictives documentées</text>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Investigation graph -->
+    <div class="c-pane" id="ctab-invest">
+      <div id="invest-canvas">
+        <svg id="invest-svg" preserveAspectRatio="xMidYMid meet" width="100%" height="100%"><!-- JS --></svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT: Security detail + Timeline -->
+  <div id="right">
+    <div id="verdict-block">
+      <div id="verdict-badge">
+        <span class="vb-icon" id="vb-icon">🛡</span>
+        <span id="vb-label">Bloqué</span>
+      </div>
+      <p id="vb-explain"></p>
+    </div>
+
+    <div id="activity-timeline">
+      <div class="at-hdr">
+        <svg width="12" height="12" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4" fill="none" stroke="#3d5a7a" stroke-width="1.5"/><line x1="6" y1="3" x2="6" y2="6" stroke="#3d5a7a" stroke-width="1.5"/><line x1="6" y1="6" x2="8.5" y2="8.5" stroke="#3d5a7a" stroke-width="1.5"/></svg>
+        <span class="at-hdr-label">Chronologie</span>
+      </div>
+      <div id="at-list"><!-- JS --></div>
+    </div>
+
+    <div id="inspector">
+      <div class="insp-tabs">
+        <button class="insp-tab active" data-dt="req"  onclick="switchDetail('req')">Requête</button>
+        <button class="insp-tab" data-dt="waf"   onclick="switchDetail('waf')">WAF</button>
+        <button class="insp-tab" data-dt="preuv" onclick="switchDetail('preuv')">Preuves</button>
+        <button class="insp-tab" data-dt="cert"  onclick="switchDetail('cert')">Certitude</button>
+      </div>
+      <div class="insp-pane active" id="dp-req"></div>
+      <div class="insp-pane" id="dp-waf"></div>
+      <div class="insp-pane" id="dp-preuv"></div>
+      <div class="insp-pane" id="dp-cert"></div>
+    </div>
+  </div>
+
+</div><!-- /workspace -->
+
+<div id="replay-bar">
+  <button class="re-btn" onclick="replayReset()">↺</button>
+  <button class="re-btn" onclick="replayPrev()">⏮</button>
+  <button class="re-btn" id="re-play-bar" onclick="replayToggle()">▶</button>
+  <button class="re-btn" onclick="replayNext()">⏭</button>
+  <div class="re-slider-wrap">
+    <input type="range" id="re-slider" min="-1" value="-1" oninput="replaySeek(+this.value)">
+  </div>
+  <span id="re-step-label">Étape 0 / 0</span>
+  <select id="re-speed" onchange="replaySpeedChange(+this.value)">
+    <option value="1600">×0.5</option><option value="800" selected>×1</option>
+    <option value="400">×2</option><option value="200">×4</option>
+  </select>
+</div>
+
+<script>
+// DATA — same as Direction A
+const D = {
+  allowed:{
+    label:'Autorisé',color:'#00cc66',icon:'✅',
+    explain:'Score 0, aucune règle déclenchée. Requête transmise à la cible.',
+    req:{method:'GET',uri:'/api/health',host:'app.internal',campaign:'WAF-NORM-001',scenario:'Health check'},
+    waf:{mode:'Enforcement',decision:'Autorisé',score:0,threshold:5,rules:[]},
+    target:{reached:true,conf:'inferred'},
+    resp:{code:200,source:'Cible applicative',sourceConf:'inferred'},
+    phases:[
+      {sl:'Réseau',  name:'Connexion TCP',         v:'exec',  note:'Établie'},
+      {sl:'WAF',     name:'Réception en-têtes',    v:'exec',  note:'GET /api/health'},
+      {sl:'WAF',     name:'Évaluation des règles', v:'exec',  note:'Aucune règle déclenchée'},
+      {sl:'WAF',     name:'Décision',               v:'exec',  note:'Score 0 < seuil 5 → Autorisé'},
+      {sl:'Réseau',  name:'Transmission vers cible',v:'exec', note:'Requête transmise'},
+      {sl:'Réponse', name:'HTTP 200',               v:'exec',  note:'Source : cible (inféré)'},
+    ],
+    nodes:[
+      {id:'a1',label:'Requête', sub:'GET /api/health',   shape:'rect',  c:'#4488ff',bg:'#0a1e3a',x:70, y:90},
+      {id:'a2',label:'WAF',     sub:'score 0 / seuil 5', shape:'hex',   c:'#00cc66',bg:'#003318',x:240,y:90},
+      {id:'a3',label:'Cible',   sub:'atteinte',          shape:'rect',  c:'#00cc66',bg:'#003318',x:400,y:90},
+      {id:'a4',label:'HTTP 200',sub:'source: cible',     shape:'circle',c:'#00cc66',bg:'#003318',x:540,y:90},
+    ],
+    edges:[
+      {f:'a1',t:'a2',label:'',c:'#00cc66'},{f:'a2',t:'a3',label:'✓ transmis',c:'#00cc66'},{f:'a3',t:'a4',label:'',c:'#00cc66'}
+    ],
+    replay:[
+      {node:'cn-runner',at:0,label:'Requête émise par le Runner'},
+      {node:'ch-rw',    at:0,label:'En transit vers le WAF'},
+      {node:'cn-waf',   at:2,label:'WAF inspecte — score 0 → Autorisé'},
+      {node:'ch-wt',    at:4,label:'Transmis à la cible applicative'},
+      {node:'cn-target',at:5,label:'HTTP 200 reçu de la cible'},
+    ],
+  },
+  detected:{
+    label:'Détecté',color:'#ffaa00',icon:'⚠️',
+    explain:'Règle 930130 déclenchée. Score 5 ≥ seuil 5. Mode Détection : logue sans bloquer.',
+    req:{method:'GET',uri:'/.%67it/config',host:'app.internal',campaign:'WAF-NORM-001',scenario:'URL-encoding bypass (.git)'},
+    waf:{mode:'DetectionOnly',decision:'Détecté — Non bloqué',score:5,threshold:5,
+      rules:[{id:'930130',desc:'Restricted File Access Attempt',sev:'CRITICAL',pts:5,match:'/.git/config',ref:'OWASP CRS 3.3'}]},
+    target:{reached:null,conf:'unknown'},
+    resp:{code:null,source:'Inconnue',sourceConf:'unknown'},
+    phases:[
+      {sl:'Réseau', name:'Connexion TCP',         v:'exec',   note:'Établie'},
+      {sl:'WAF',    name:'Décodage URI',           v:'detect', note:'/.%67it/config → /.git/config'},
+      {sl:'WAF',    name:'Règle 930130',           v:'rule',   note:'CRITICAL +5 pts · seuil atteint'},
+      {sl:'WAF',    name:'Décision',               v:'detect', note:'DetectionOnly → non bloqué'},
+      {sl:'Réseau', name:'Transmission vers cible',v:'detect', note:'Transmis malgré le match'},
+      {sl:'Réponse',name:'HTTP — Non renseignée',  v:'unk',    note:'Absent de la télémétrie'},
+    ],
+    nodes:[
+      {id:'d1',label:'Requête',   sub:'GET /.%67it/config',shape:'rect',   c:'#4488ff',bg:'#0a1e3a',x:55, y:90},
+      {id:'d2',label:'Encodage',  sub:'%67 = g',           shape:'diamond',c:'#ffaa00',bg:'#2a1a00',x:195,y:90},
+      {id:'d3',label:'WAF',       sub:'DetectionOnly',     shape:'hex',    c:'#ffaa00',bg:'#2a1a00',x:340,y:90},
+      {id:'d4',label:'930130',    sub:'+5 pts CRITICAL',   shape:'rect',   c:'#9966ff',bg:'#1a0d33',x:340,y:170},
+      {id:'d5',label:'Cible',     sub:'statut inconnu',    shape:'rect',   c:'#556677',bg:'#0d1520',x:490,y:90},
+    ],
+    edges:[
+      {f:'d1',t:'d2',label:'',c:'#ffaa00'},{f:'d2',t:'d3',label:'inspecté',c:'#ffaa00'},
+      {f:'d3',t:'d4',label:'match',c:'#9966ff',vert:true},{f:'d3',t:'d5',label:'transmis',c:'#ffaa00'}
+    ],
+    replay:[
+      {node:'cn-runner',at:0,label:'Requête émise'},
+      {node:'ch-rw',    at:0,label:'En transit vers le WAF'},
+      {node:'cn-waf',   at:1,label:'URI décodée : %67 = g'},
+      {node:'cn-waf',   at:2,label:'Règle 930130 déclenchée (DetectionOnly)'},
+      {node:'ch-wt',    at:4,label:'Transmis malgré le match'},
+    ],
+  },
+  blocked:{
+    label:'Bloqué',color:'#ff4444',icon:'🛡',
+    explain:'Règle 930130 déclenchée (+5 pts CRITICAL). Score 5 ≥ seuil 5. Mode Enforcement : BLOCK. HTTP 403 émis par le WAF.',
+    req:{method:'GET',uri:'/.%67it/config',host:'app.internal',campaign:'WAF-NORM-001',scenario:'URL-encoding bypass (.git)'},
+    waf:{mode:'Enforcement',decision:'Bloqué',score:5,threshold:5,
+      rules:[{id:'930130',desc:'Restricted File Access Attempt',sev:'CRITICAL',pts:5,match:'/.git/config',ref:'OWASP CRS 3.3'}]},
+    target:{reached:false,conf:'inferred'},
+    resp:{code:403,source:'WAF (ModSecurity)',sourceConf:'confirmed'},
+    phases:[
+      {sl:'Réseau', name:'Connexion TCP',          v:'exec',  note:'Établie'},
+      {sl:'WAF',    name:'Décodage URI',            v:'detect',note:'/.%67it/config → /.git/config (%67 = g)'},
+      {sl:'WAF',    name:'Règle 930130',            v:'rule',  note:'CRITICAL +5 pts · seuil 5 atteint'},
+      {sl:'WAF',    name:'Décision',                v:'block', note:'Enforcement → Bloqué'},
+      {sl:'Réseau', name:'Transmission vers cible', v:'skip',  note:'Non exécutée — bloquée par WAF'},
+      {sl:'Réponse',name:'HTTP 403',                v:'block', note:'Source : WAF (confirmé)'},
+    ],
+    nodes:[
+      {id:'b1',label:'Requête',  sub:'GET /.%67it/config',shape:'rect',   c:'#4488ff',bg:'#0a1e3a',x:55, y:80},
+      {id:'b2',label:'Encodage', sub:'%67 = g',           shape:'diamond',c:'#ffaa00',bg:'#2a1a00',x:195,y:80},
+      {id:'b3',label:'WAF',      sub:'score 5 / seuil 5', shape:'hex',    c:'#ff4444',bg:'#2a0808',x:340,y:80},
+      {id:'b4',label:'930130',   sub:'+5 pts CRITICAL',   shape:'rect',   c:'#9966ff',bg:'#1a0d33',x:340,y:165},
+      {id:'b5',label:'BLOCK',    sub:'seuil atteint',     shape:'oct',    c:'#ff4444',bg:'#2a0808',x:470,y:165},
+      {id:'b6',label:'HTTP 403', sub:'Source : WAF',      shape:'circle', c:'#ff4444',bg:'#2a0808',x:575,y:165},
+    ],
+    edges:[
+      {f:'b1',t:'b2',label:'',c:'#ff4444'},{f:'b2',t:'b3',label:'inspecté',c:'#ff4444'},
+      {f:'b3',t:'b4',label:'match',c:'#9966ff',vert:true},{f:'b4',t:'b5',label:'déclenche',c:'#ff4444'},
+      {f:'b5',t:'b6',label:'',c:'#ff4444'}
+    ],
+    replay:[
+      {node:'cn-runner', at:0,label:'Requête émise'},
+      {node:'ch-rw',     at:0,label:'En transit vers le WAF'},
+      {node:'cn-waf',    at:1,label:'URI décodée : %67 = g'},
+      {node:'cn-waf',    at:2,label:'Règle 930130 déclenchée'},
+      {node:'barrier',   at:3,label:'Décision : Bloqué'},
+      {node:'cn-runner', at:5,label:'HTTP 403 retourné au Runner'},
+    ],
+  },
+  unknown:{
+    label:'Inconnu',color:'#556677',icon:'❓',
+    explain:'Aucun signal WAF dans la télémétrie. HTTP 403 reçu, source indéterminée.',
+    req:{method:'GET',uri:'/.%67it/config',host:'app.internal',campaign:'WAF-NORM-001',scenario:'URL-encoding bypass (.git)'},
+    waf:{mode:'?',decision:'Indéterminé',score:null,threshold:5,rules:null},
+    target:{reached:null,conf:'unknown'},
+    resp:{code:403,source:'Inconnue',sourceConf:'unknown'},
+    phases:[
+      {sl:'Réseau', name:'Connexion TCP', v:'exec',note:'Établie'},
+      {sl:'WAF',    name:'Inspection WAF',v:'unk', note:'Aucun signal WAF disponible'},
+      {sl:'Réponse',name:'HTTP 403',      v:'unk', note:'Source indéterminée — WAF ou application ?'},
+    ],
+    nodes:[
+      {id:'u1',label:'Requête', sub:'GET /.%67it/config',shape:'rect',  c:'#556677',bg:'#0d1520',x:70, y:90},
+      {id:'u2',label:'WAF ?',   sub:'aucun signal',      shape:'hex',   c:'#374151',bg:'#0d1520',x:260,y:90,hypo:true},
+      {id:'u3',label:'HTTP 403',sub:'source inconnue',   shape:'circle',c:'#556677',bg:'#0d1520',x:430,y:90},
+    ],
+    edges:[
+      {f:'u1',t:'u2',label:'',c:'#374151',hypo:true},{f:'u2',t:'u3',label:'?',c:'#374151',hypo:true}
+    ],
+    replay:[
+      {node:'cn-runner',at:0,label:'Requête émise'},
+      {node:'cn-waf',   at:1,label:'Inspection WAF (aucun signal)'},
+      {node:'cn-runner',at:2,label:'HTTP 403 reçu (source ?)'},
+    ],
+  },
+}
+
+const VC={exec:{label:'Exécuté',cls:'tv-exec',dot:'#00cc66'},detect:{label:'Détecté',cls:'tv-detect',dot:'#ffaa00'},rule:{label:'Règle déclenchée',cls:'tv-rule',dot:'#9966ff'},block:{label:'Bloqué',cls:'tv-block',dot:'#ff4444'},skip:{label:'Non exécuté',cls:'tv-skip',dot:'#374151'},unk:{label:'Inconnu',cls:'tv-unk',dot:'#374151'}}
+
+function $s(id){return document.getElementById(id)}
+
+function updateTopo(key){
+  const s=D[key],c=s.color
+  // Reset flows
+  ;['ch-rw-flow-out','ch-rw-flow-in','ch-wt-flow-out','ch-wt-flow-in'].forEach(id=>{const e=$s(id);if(e)e.style.opacity='0'})
+  $s('barrier').style.opacity='0'
+  $s('sx1').setAttribute('display','none');$s('sx2').setAttribute('display','none')
+  // WAF node colors
+  const wafColors={allowed:{bg:'#003318',border:'#00cc66',badge:'✓ Autorisé',bbg:'#003318',btxt:'#33ee88'},detected:{bg:'#2a1a00',border:'#ffaa00',badge:'⚠ Détecté',bbg:'#2a1a00',btxt:'#ffcc44'},blocked:{bg:'#2a0808',border:'#ff4444',badge:'⬟ Bloqué',bbg:'#2a0808',btxt:'#ff6666'},unknown:{bg:'#0d1520',border:'#374151',badge:'? Inconnu',bbg:'#0d1520',btxt:'#556677'}}
+  const wc=wafColors[key]
+  $s('waf-card').setAttribute('fill',wc.bg);$s('waf-card').setAttribute('stroke',wc.border+'33')
+  $s('cn-waf-accent').setAttribute('fill',wc.border)
+  $s('waf-icon-bg').setAttribute('fill',wc.bg)
+  $s('waf-badge-bg').setAttribute('fill',wc.bg);$s('waf-badge-txt').textContent=wc.badge;$s('waf-badge-txt').setAttribute('fill',wc.btxt)
+  $s('waf-mode-txt').textContent=s.waf.mode
+  const sc=s.waf.score
+  $s('waf-score-txt').textContent=sc===null?'? / seuil 5':`${sc} / seuil ${s.waf.threshold}`
+  $s('waf-score-txt').setAttribute('fill',sc===null?'#556677':sc>=s.waf.threshold?'#ff4444':'#00cc66')
+  // Target
+  const targetColors={allowed:{border:'#00cc66',badge:'✓ Atteinte (inféré)',btxt:'#33ee88'},detected:{border:'#374151',badge:'? Inconnu',btxt:'#556677'},blocked:{border:'#374151',badge:'✕ Non atteinte (inféré)',btxt:'#ff6666'},unknown:{border:'#374151',badge:'? Inconnu',btxt:'#556677'}}
+  const tc=targetColors[key]
+  $s('cn-target-accent').setAttribute('fill',tc.border)
+  $s('target-badge-txt').textContent=tc.badge;$s('target-badge-txt').setAttribute('fill',tc.btxt)
+  // Runner URI color
+  $s('cn-runner-uri').textContent=s.req.uri
+  $s('cn-runner-uri').setAttribute('fill',s.req.uri.includes('%')?'#ffaa00':'#3d5a7a')
+  // Flows per state
+  if(key==='allowed'){
+    ;['ch-rw-flow-out','ch-rw-flow-in','ch-wt-flow-out','ch-wt-flow-in'].forEach(id=>{const e=$s(id);if(e)e.style.opacity='1'})
+    $s('ch-rw-flow-out').setAttribute('stroke','#00cc66');$s('ch-rw-flow-in').setAttribute('stroke','#00cc66')
+  } else if(key==='detected'){
+    $s('ch-rw-flow-out').style.opacity='1';$s('ch-rw-flow-out').setAttribute('stroke','#ffaa00')
+    $s('ch-wt-flow-out').style.opacity='.5';$s('ch-wt-flow-out').setAttribute('stroke','#ffaa00')
+    $s('sx1').setAttribute('display','block');$s('sx2').setAttribute('display','block')
+  } else if(key==='blocked'){
+    $s('ch-rw-flow-out').style.opacity='1';$s('ch-rw-flow-out').setAttribute('stroke','#ff4444')
+    $s('ch-rw-flow-in').style.opacity='1';$s('ch-rw-flow-in').setAttribute('stroke','#ff4444')
+    $s('barrier').style.opacity='1'
+    $s('sx1').setAttribute('display','block');$s('sx2').setAttribute('display','block')
+  }
+  // WAF zone color
+  $s('z-waf-rect').setAttribute('fill',c+'04');$s('z-waf-rect').setAttribute('stroke',c+'20')
+  $s('z-waf-label').setAttribute('fill',c+'55')
+}
+
+function selectNode(id){
+  document.querySelectorAll('.canvas-node').forEach(n=>n.classList.remove('cn-active'))
+  $s('cn-'+id).classList.add('cn-active')
+  if(id==='runner') switchDetail('req')
+  else if(id==='waf') switchDetail('waf')
+  else switchDetail('cert')
+}
+
+// Investigation graph — same rendering as Direction A
+const NR={rect:{w:50,h:22},diamond:{w:34,h:34},hex:{w:30,h:26},oct:{w:28,h:28},circle:{w:22,h:22}}
+function nodeEdge(n,dir){const r=NR[n.shape||'rect'];if(dir==='right')return{x:n.x+r.w,y:n.y};if(dir==='left')return{x:n.x-r.w,y:n.y};if(dir==='bottom')return{x:n.x,y:n.y+r.h};return{x:n.x,y:n.y-r.h}}
+function drawNode(n){const{x,y,c,bg,label,sub,shape,hypo}=n;const op=hypo?.5:1;let sh='';if(shape==='rect'){const[w,h]=[NR.rect.w,NR.rect.h];sh=`<rect x="${x-w}" y="${y-h}" width="${w*2}" height="${h*2}" rx="5" fill="${bg}" stroke="${c}" stroke-width="1.5"/>`}else if(shape==='diamond'){const s=NR.diamond.w;sh=`<polygon points="${x},${y-s} ${x+s},${y} ${x},${y+s} ${x-s},${y}" fill="${bg}" stroke="${c}" stroke-width="1.5"/>`}else if(shape==='hex'){const r=NR.hex.w,h=NR.hex.h;sh=`<polygon points="${x-r},${y} ${x-r/2},${y-h} ${x+r/2},${y-h} ${x+r},${y} ${x+r/2},${y+h} ${x-r/2},${y+h}" fill="${bg}" stroke="${c}" stroke-width="1.5"/>`}else if(shape==='oct'){const r=NR.oct.w,a=r*.41;sh=`<polygon points="${x-a},${y-r} ${x+a},${y-r} ${x+r},${y-a} ${x+r},${y+a} ${x+a},${y+r} ${x-a},${y+r} ${x-r},${y+a} ${x-r},${y-a}" fill="${bg}" stroke="${c}" stroke-width="1.5"/>`}else{const r=NR.circle.w;sh=`<circle cx="${x}" cy="${y}" r="${r}" fill="${bg}" stroke="${c}" stroke-width="1.5"/>`}
+return`<g id="ig-${n.id}" opacity="${op}" onclick="void(0)"><g>${sh}</g><text x="${x}" y="${y+4}" text-anchor="middle" font-size="10" font-weight="700" fill="${c}">${label}</text><text x="${x}" y="${y+18}" text-anchor="middle" font-size="8" fill="#3d5a7a">${sub}</text></g>`}
+function drawEdge(nodes,e){const from=nodes.find(n=>n.id===e.f),to=nodes.find(n=>n.id===e.t);if(!from||!to)return'';const dash=e.hypo?'5,4':'none';const op=e.hypo?.5:.85;let path='',mx=0,my=0;if(e.vert){const p1=nodeEdge(from,'bottom'),p2=nodeEdge(to,'top');path=`M${p1.x},${p1.y} C${p1.x},${(p1.y+p2.y)/2} ${p2.x},${(p1.y+p2.y)/2} ${p2.x},${p2.y}`;mx=(p1.x+p2.x)/2;my=(p1.y+p2.y)/2}else{const p1=nodeEdge(from,'right'),p2=nodeEdge(to,'left');const cx1=(p1.x*2+p2.x)/3,cx2=(p1.x+p2.x*2)/3;path=`M${p1.x},${p1.y} C${cx1},${p1.y} ${cx2},${p2.y} ${p2.x},${p2.y}`;mx=(p1.x+p2.x)/2;my=Math.min(p1.y,p2.y)-10}const iid=`ia-${e.f}-${e.t}`;return`<defs><marker id="${iid}" markerWidth="6" markerHeight="5" refX="5" refY="2.5" orient="auto"><path d="M0,0 L6,2.5 L0,5z" fill="${e.c}" opacity="${op}"/></marker></defs><path d="${path}" stroke="${e.c}" stroke-width="1.5" fill="none" stroke-dasharray="${dash}" opacity="${op}" marker-end="url(#${iid})"/>${e.label?`<text x="${mx}" y="${my}" text-anchor="middle" font-size="9" fill="${e.c}" font-style="italic" opacity="${op}">${e.label}</text>`:''}`}
+function renderInvest(key){const s=D[key];const nodes=s.nodes,edges=s.edges;const xs=nodes.map(n=>n.x),ys=nodes.map(n=>n.y);const pad=50;const minX=Math.min(...xs)-pad,maxX=Math.max(...xs)+pad,minY=Math.min(...ys)-pad,maxY=Math.max(...ys)+pad+20;const svg=$s('invest-svg');svg.setAttribute('viewBox',`${minX} ${minY} ${maxX-minX} ${maxY-minY}`);let html='';edges.forEach(e=>{html+=drawEdge(nodes,e)});nodes.forEach(n=>{html+=drawNode(n)});svg.innerHTML=html}
+
+// Timeline
+function renderTimeline(key){const s=D[key];let step=0,html='';s.phases.forEach((p,i)=>{step++;const v=VC[p.v]||VC.unk;const sc=p.v==='skip'?' at-skip':'';html+=`<div class="at-item${sc}" id="at-${i}" onclick="selectAt(${i})"><span class="at-dot" style="background:${v.dot}"></span><div class="at-body"><div class="at-name">${step}. ${p.name}</div><span class="at-verdict ${v.cls}">${v.label}</span><div class="at-note">${p.note||''}</div></div></div>`});$s('at-list').innerHTML=html}
+function selectAt(i){document.querySelectorAll('.at-item').forEach(e=>e.classList.toggle('at-active',e.id==='at-'+i))}
+
+// Investigation log (left panel)
+function renderEvLog(key){const s=D[key];const icons={allowed:'✅',detected:'⚠️',blocked:'🛡',unknown:'❓'};const evColors={allowed:{bg:'#003318',c:'#33ee88'},detected:{bg:'#2a1a00',c:'#ffcc44'},blocked:{bg:'#2a0808',c:'#ff8888'},unknown:{bg:'#1e3050',c:'#8899aa'}};const ec=evColors[key];let html='';s.replay.forEach((r,i)=>{html+=`<div class="ev-item" id="ev-${i}" onclick="applyReplayStep(${i})"><span class="ev-num">${i+1}</span><div class="ev-icon" style="background:${ec.bg}"><span style="font-size:14px">${icons[key]}</span></div><div class="ev-body"><div class="ev-title">${r.label}</div></div></div>`});$s('ev-list').innerHTML=html}
+
+// Summary
+function renderSummary(key){const s=D[key];const badge=$s('verdict-badge');badge.style.background=`color-mix(in srgb,${s.color} 8%,var(--s2))`;badge.style.borderColor=`color-mix(in srgb,${s.color} 25%,transparent)`;$s('vb-icon').textContent=s.icon;$s('vb-label').textContent=s.label;$s('vb-label').style.color=s.color;$s('vb-explain').textContent=s.explain;const pct=s.waf.score===null?0:Math.min(100,(s.waf.score/s.waf.threshold)*100);const fc=s.waf.score===null?'#374151':s.waf.score>=s.waf.threshold?'#ff4444':'#00cc66';$s('score-fill').style.width=pct+'%';$s('score-fill').style.background=fc;$s('score-val-txt').textContent=s.waf.score===null?'?/5':`${s.waf.score}/5`;$s('score-val-txt').style.color=fc;const rm=$s('rule-mini');if(s.waf.rules&&s.waf.rules.length){const r=s.waf.rules[0];rm.innerHTML=`<span class="rm-id">${r.id}</span><span class="rm-sev">${r.sev}</span><div class="rm-desc">${r.desc}</div>`}else if(s.waf.rules===null){rm.innerHTML=`<div class="no-rule-mini">Déclenchement des règles inconnu — télémétrie indisponible.</div>`}else{rm.innerHTML=`<div class="no-rule-mini">Aucune règle déclenchée.</div>`}}
+
+// Detail
+function confBadge(c){const m={confirmed:['cc','Confirmé'],inferred:['ci','Inféré'],unknown:['cu','Inconnu']};const[cls,lbl]=m[c]||['cu','Inconnu'];return`<span class="cbadge ${cls}">${lbl}</span>`}
+function irow(l,v,s=''){return`<div class="i-row"><span class="i-lbl">${l}</span><span class="i-val" style="${s}">${v}</span></div>`}
+function renderDetail(key){const s=D[key];$s('dp-req').innerHTML=`<div class="i-sec">En-têtes</div>${irow('Méthode',s.req.method)}${irow('URI',s.req.uri,s.req.uri.includes('%')?'color:#ffaa00':'')}${irow('Host',s.req.host)}<div class="i-sec">Contexte</div>${irow('Campagne',s.req.campaign)}${irow('Scénario',s.req.scenario)}${s.req.uri.includes('%67')?`<div class="i-note">%67 = g (ASCII 103). Encodage partiel — bypass WAF.</div>`:''}`
+$s('dp-waf').innerHTML=`<div class="i-sec">Moteur</div>${irow('Nom','ModSecurity')}${irow('Version','3.0.12')}${irow('Mode',s.waf.mode)}<div class="i-sec">Décision</div>${irow('Verdict',s.waf.decision,`color:${s.color}`)}${irow('Score',s.waf.score===null?'Inconnu':s.waf.score,`color:${s.waf.score===null?'#556677':s.waf.score>=s.waf.threshold?'#ff4444':'#00cc66'}`)}${irow('Seuil',s.waf.threshold)}${s.waf.rules&&s.waf.rules.length?`<div class="i-sec">Règle</div>${irow('ID',s.waf.rules[0].id,'color:#66ccff')}${irow('Sév.',s.waf.rules[0].sev,'color:#bb88ff')}${irow('Pts','+'+s.waf.rules[0].pts)}`:''}`;
+const ev=[];if(s.req.uri.includes('%67'))ev.push({t:'URI encodée',b:'%67 = g. Encodage partiel pour bypass WAF.'});if(s.waf.rules&&s.waf.rules.length)ev.push({t:'Règle 930130',b:'/.git/config correspond aux chemins restreints CRS. CRITICAL +5 pts.'});if(s.waf.score>=s.waf.threshold)ev.push({t:'Seuil atteint',b:`Score ${s.waf.score} ≥ seuil ${s.waf.threshold} → blocage.`});$s('dp-preuv').innerHTML=ev.length?ev.map(e=>`<div class="ev-evidence"><div class="ev-t">${e.t}</div><div class="ev-b">${e.b}</div></div>`).join(''):`<div class="i-note" style="color:#3d5a7a;font-style:italic">${s.waf.rules===null?'Preuves non disponibles.':'Aucune preuve.'}</div>`
+$s('dp-cert').innerHTML=`<div class="i-sec">Niveaux de confiance</div><div class="i-row"><span class="i-lbl">Décision WAF</span>${confBadge('confirmed')}</div><div class="i-row"><span class="i-lbl">Source réponse</span>${confBadge(s.resp.sourceConf)}</div><div class="i-row"><span class="i-lbl">Cible atteinte</span>${confBadge(s.target.conf)}</div><div class="i-sec">Légende</div><div class="i-note"><span class="cbadge cc">Confirmé</span> Signal WAF direct.<br><span class="cbadge ci">Inféré</span> Déduit logiquement.<br><span class="cbadge cu">Inconnu</span> Absent de la télémétrie.</div>`}
+function switchDetail(t){document.querySelectorAll('.insp-tab').forEach(b=>b.classList.toggle('active',b.dataset.dt===t));document.querySelectorAll('.insp-pane').forEach(p=>p.classList.toggle('active',p.id==='dp-'+t))}
+function switchCTab(t){document.querySelectorAll('.c-tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));document.querySelectorAll('.c-pane').forEach(p=>p.classList.toggle('active',p.id==='ctab-'+t))}
+
+// Replay
+let replayIdx=-1,replayTimer=null,replaySpeed=800,currentState='blocked'
+function updateReplayUI(){const n=D[currentState].replay.length;const lbl=replayIdx<0?`0/${n}`:`${replayIdx+1}/${n}`;$s('re-label').textContent=lbl;$s('re-step-label').textContent=`Étape ${replayIdx<0?0:replayIdx+1} / ${n}`;$s('re-slider').max=n-1;$s('re-slider').value=replayIdx;const playing=!!replayTimer;[$s('re-play-hdr'),$s('re-play-bar')].forEach(b=>{if(b){b.textContent=playing?'⏸':'▶';b.classList.toggle('active',playing)}});document.querySelectorAll('.ev-item').forEach((e,i)=>e.classList.toggle('ev-active',i===replayIdx))}
+function applyReplayStep(idx){const steps=D[currentState].replay;if(idx<0||idx>=steps.length)return;replayIdx=idx;const step=steps[idx];document.querySelectorAll('.canvas-node').forEach(n=>n.classList.remove('cn-active'));if(step.node&&step.node.startsWith('cn-')){const e=$s(step.node);if(e)e.classList.add('cn-active')}if(step.node==='barrier'){const b=$s('barrier');if(b){b.style.opacity='1'}}if(step.at!==undefined)selectAt(step.at);updateReplayUI()}
+function replayReset(){replayStop();replayIdx=-1;document.querySelectorAll('.canvas-node').forEach(n=>n.classList.remove('cn-active'));document.querySelectorAll('.at-item').forEach(r=>r.classList.remove('at-active'));document.querySelectorAll('.ev-item').forEach(r=>r.classList.remove('ev-active'));updateReplayUI()}
+function replayPrev(){replayStop();if(replayIdx>0)applyReplayStep(replayIdx-1)}
+function replayNext(){replayStop();const n=D[currentState].replay.length;if(replayIdx<n-1)applyReplayStep(replayIdx+1)}
+function replayToggle(){if(replayTimer){replayStop();return}if(replayIdx>=D[currentState].replay.length-1)replayIdx=-1;replayTimer=setInterval(()=>{const n=D[currentState].replay.length;if(replayIdx>=n-1){replayStop();return}applyReplayStep(replayIdx+1)},replaySpeed);updateReplayUI()}
+function replayStop(){if(replayTimer){clearInterval(replayTimer);replayTimer=null}updateReplayUI()}
+function replaySeek(val){replayStop();if(val>=0)applyReplayStep(val);else{replayIdx=-1;updateReplayUI()}}
+function replaySpeedChange(val){replaySpeed=val;if(replayTimer){replayStop();replayToggle()}}
+
+function setState(key){
+  currentState=key;replayReset()
+  const s=D[key]
+  document.querySelectorAll('.state-btn').forEach(b=>b.classList.toggle('active',b.dataset.s===key))
+  document.documentElement.style.setProperty('--sc',s.color)
+  $s('h-method').textContent=s.req.method;$s('h-uri').textContent=s.req.uri
+  const p=$s('verdict-pill');p.textContent=s.label;p.style.borderColor=s.color;p.style.color=s.color;p.style.background=`color-mix(in srgb,${s.color} 10%,transparent)`
+  updateTopo(key);renderInvest(key);renderTimeline(key);renderSummary(key);renderDetail(key);renderEvLog(key);updateReplayUI()
+}
+setState('blocked')
+</script>
+</body>
+</html>

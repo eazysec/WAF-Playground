@@ -1,0 +1,57 @@
+# docker-compose.lot-04.gvisor.yml — Override LOT-04 : active gVisor Systrap sur target (T-04-L)
+#
+# Utilisation (profil isolé du profil lot-04 principal — réversibilité garantie) :
+#   docker compose -f docker-compose.lot-04.yml -f docker-compose.lot-04.gvisor.yml \
+#     up target target-baseline
+#
+# Périmètre strict (§12.4 WATCHDOG-GUEST-DESIGN.md) :
+#   - target et target-baseline uniquement (composants exposés aux payloads d'attaque)
+#   - WAF : jamais sous gVisor (biaiserait les mesures WAF — contrainte non négociable)
+#   - Watchdog invité : hors gVisor (reste sous systemd, en dehors des conteneurs)
+#   - Pas de fallback silencieux : si runsc est absent, le conteneur ne démarre pas
+#     (Docker retourne une erreur claire — comportement par défaut sans option de fallback)
+#
+# Prérequis :
+#   1. runsc installé dans la VM : https://gvisor.dev/docs/user_guide/install/
+#   2. runtime "runsc" déclaré dans /etc/docker/daemon.json (Systrap) :
+#        {
+#          "runtimes": {
+#            "runsc": {
+#              "path": "/usr/local/bin/runsc",
+#              "runtimeArgs": ["--platform=systrap"]
+#            }
+#          }
+#        }
+#   3. Docker daemon redémarré après ajout du runtime : sudo systemctl restart docker
+#
+# Vérification du runtime avant démarrage :
+#   docker info | grep -i runtime
+#   docker run --rm --runtime=runsc busybox uname -r  # doit afficher un noyau gVisor
+#
+# Compatibilité vérifiée (§12.3 WATCHDOG-GUEST-DESIGN.md) :
+#   - Réseau Docker internal: true : compatible runsc (gVisor Systrap)
+#   - Volumes SQLite (/data/target) : compatible (vfs ou overlay selon config)
+#   - Instrumentation ASGI (FastAPI + uvicorn) : compatible
+#
+# Protections LOT-04 non affaiblies :
+#   - Réseaux waf-lab-backend et waf-lab-observation : inchangés (internal: true)
+#   - Règles iptables appliquées à l'IP des conteneurs : inchangées (runsc respecte netns)
+#   - CA TLS et certificats : inchangés
+
+services:
+
+  target:
+    # runtime: runsc active gVisor Systrap sur ce conteneur uniquement.
+    # Toute autre configuration héritée de docker-compose.lot-04.yml sans modification.
+    runtime: runsc
+    labels:
+      waf-playground.gvisor: "true"
+      waf-playground.gvisor.platform: "systrap"
+
+  target-baseline:
+    # Comparabilité obligatoire (NETWORK-TOPOLOGY-V1.md § Mode de référence) :
+    # les 2 instances doivent utiliser le même runtime pour que les mesures WAF soient comparables.
+    runtime: runsc
+    labels:
+      waf-playground.gvisor: "true"
+      waf-playground.gvisor.platform: "systrap"

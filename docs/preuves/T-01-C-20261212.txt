@@ -1,0 +1,33 @@
+T-01-C — Navigation, écrans, inventaire composants
+Date : 2026-12-12 (vérification documentaire — livrable produit en session 11/12/2026)
+Tâche : T-01-C (LOT-01)
+
+== Livrables ==
+
+docs/design/navigation-v1.md        270 lignes
+docs/design/component-inventory.md  412 lignes
+
+== Routes stubées vérifiées ==
+
+src/frontend/src/routes/ — 15 fichiers :
+  Adapters.tsx, Benchmark.tsx, Campaigns.tsx, Dashboard.tsx, Events.tsx,
+  Investigation.tsx, InvestigationStudio.tsx, Learning.tsx, LiveMonitor.tsx,
+  Reports.tsx, RuleLab.tsx, Scenarios.tsx, Settings.tsx, WafEngines.tsx
+  (InvestigationStudio est la prévisualisation D5 — route ajoutée en LOT-01)
+
+== Playwright — routes V1 → 200, 0 erreur console ==
+
+Résultat mesuré (Chromium, hôte, qualification Codex 12/12/2026) :
+  14 routes avec contenu et HTTP 200 — PASS
+  0 erreur JS/console dans le parcours enregistré — PASS
+Preuve : docs/preuves/reprise-lot-01-d5-20261212/qualification-frontend.txt
+
+Résultat mesuré (Firefox, hôte, recette a11y 12/12/2026) :
+  0 erreur JS/console — PASS
+  0 requête sortante — PASS
+Preuve : docs/preuves/recette-a11y-firefox-20261212/firefox.json
+
+== Validation ==
+
+Statut : livrables présents, routes fonctionnelles mesurées sur hôte.
+Accord utilisateur (T-01-I) sur navigation-v1.md et component-inventory.md : REQUIS.

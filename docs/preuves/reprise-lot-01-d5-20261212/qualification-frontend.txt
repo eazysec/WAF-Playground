@@ -1,0 +1,53 @@
+
+> frontend@0.0.0 build
+> tsc -b && vite build
+
+vite v8.4.2 building client environment for production...
+transforming...
+✓ 2267 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                 0.45 kB │ gzip:   0.29 kB
+dist/assets/index-B96Aji9h.css                 29.69 kB │ gzip:   6.37 kB
+dist/assets/InvestigationStudio-BsCRxFN0.css   29.72 kB │ gzip:   7.64 kB
+dist/assets/InvestigationStudio-C-KEy1R4.js    58.30 kB │ gzip:  17.28 kB
+dist/assets/index-DJMgld-h.js                 572.31 kB │ gzip: 187.72 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use no memo" in "node_modules/react-compiler-runtime/dist/index.js" may not be preserved when bundling.
+    ╭─[ node_modules/react-compiler-runtime/dist/index.js:14:1 ]
+    │
+ 14 │ "use no memo";
+    │ ───────┬──────  
+    │        ╰──────── module level directive may not be preserved
+    │ 
+    │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+────╯
+
+✓ built in 755ms
+
+> frontend@0.0.0 lint
+> oxlint
+
+Found 0 warnings and 0 errors.
+Finished in 55ms on 45 files with 116 rules using 8 threads.
+
+ RUN  v4.1.12 /home/merlin/Bureau/Merlin/demo/WAF-Playground/src/frontend
+
+ ✓ src/test/StudioJourney.test.ts (7 tests) 15ms
+ ✓ src/test/StudioInspector.test.tsx (1 test) 113ms
+ ✓ src/test/RequestJourney.test.tsx (3 tests) 566ms
+ ✓ src/test/SeverityBadge.test.tsx (3 tests) 257ms
+ ✓ src/test/IsolationStatus.test.tsx (3 tests) 284ms
+ ✓ src/test/LegacyInvestigation.test.tsx (2 tests) 611ms
+     ✓ distinguishes unknown detection from permission and avoids backend claims without proof  534ms
+
+ Test Files  6 passed (6)
+      Tests  19 passed (19)
+   Start at  16:21:16
+   Duration  2.99s (transform 668ms, setup 261ms, import 2.72s, tests 1.85s, environment 8.93s)
+

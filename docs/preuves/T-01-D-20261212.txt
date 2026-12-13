@@ -1,0 +1,55 @@
+T-01-D — Wireframes textuels — 13 écrans
+Date : 2026-12-12 (vérification documentaire — livrables produits en session 11/12/2026)
+Tâche : T-01-D (LOT-01)
+
+== Livrables ==
+
+docs/design/wireframes/ — 13 fichiers Markdown :
+  adapters.md
+  benchmark.md
+  campaigns.md
+  dashboard.md
+  events.md
+  investigation.md
+  learning.md
+  live-monitor.md
+  reports.md
+  rule-lab.md
+  scenarios.md
+  settings.md
+  waf-engines.md
+
+== Correspondance écrans V1 ==
+
+Écrans V1 définis dans navigation-v1.md : 13
+Wireframes produits : 13
+Correspondance : COMPLÈTE
+
+== Critères formels (vérification par lecture des fichiers) ==
+
+Critère LOT-01 : chaque wireframe couvre layout, composants nommés, données fictives
+identifiées, états vide/chargement/erreur/bloqué, navigation sortante.
+Vérification par lecture statique : NON_EFFECTUÉE dans cette session.
+(Vérification humaine attendue en T-01-I)
+
+== Divergence terminologique — décision T-01-D option 2 (12/12/2026) ==
+
+7 wireframes (dashboard, campaigns, scenarios, waf-engines, live-monitor, rule-lab, adapters)
+utilisent 4 états IsolationStatus : PASS, WARN, FAIL, UNKNOWN.
+Le code implémente 3 états : pass, fail, indeterminate.
+
+Décision : wireframes conservés en l'état. Mapping documenté dans :
+  docs/design/wireframes/NOTES-ISOLATION.md
+
+Résumé du mapping :
+  PASS    → pass         (implémenté)
+  FAIL    → fail         (implémenté)
+  WARN    → indeterminate (fusionné en V1 — distiniction WARN/FAIL différée)
+  UNKNOWN → indeterminate (fusionné en V1 — distiniction UNKNOWN/indeterminate différée)
+
+États à implémenter dans une version future : agrégation adaptateurs, WARN distinct.
+
+== Validation ==
+
+Statut : 13/13 wireframes présents. Mapping isolation documenté (NOTES-ISOLATION.md).
+Accord utilisateur (T-01-I) sur le contenu : REQUIS avant clôture C-01.

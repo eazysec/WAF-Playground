@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+/* WAF Playground — Design System v1 (D-22 : thème sombre uniquement) */
+
+@theme {
+  /* Fond */
+  --color-bg-primary:    #0f1117;
+  --color-bg-surface:    #1a1f2e;
+  --color-bg-elevated:   #232a3b;
+  --color-border:        #2d3748;
+  --color-border-subtle: #1e2535;
+
+  /* Texte */
+  --color-text-primary:   #e2e8f0;
+  --color-text-secondary: #94a3b8;
+  --color-text-disabled:  #4b5563;
+
+  /* Accent */
+  --color-accent:       #06b6d4;
+  --color-accent-hover: #0891b2;
+  --color-accent-alt:   #818cf8;
+
+  /* Sévérités — jamais couleur seule (toujours texte + pictogramme) */
+  --color-sev-critical: #ef4444;
+  --color-sev-high:     #f97316;
+  --color-sev-medium:   #eab308;
+  --color-sev-low:      #3b82f6;
+  --color-sev-info:     #6b7280;
+  --color-sev-ok:       #22c55e;
+  --color-sev-unknown:  #6b7280;
+  --color-sev-blocked:  #a855f7;
+
+  /* Typographie — polices hébergées localement (aucun CDN, D-21) */
+  --font-sans: 'Inter Variable', 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+}
+
+html, body {
+  background-color: var(--color-bg-primary);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+#root {
+  min-height: 100svh;
+  display: flex;
+}
+
+/* Accessibilité — focus visible clavier */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Réduction de mouvement */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

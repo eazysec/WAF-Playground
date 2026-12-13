@@ -1,0 +1,37 @@
+H-3 — Vérification ruleset kernel nftables (sudo)
+Date : 13/12/2026
+Commande : sudo /usr/sbin/nft list table inet waf_host_isolation
+
+=== SORTIE KERNEL ===
+
+table inet waf_host_isolation {
+    chain forward_vboxnet {
+        type filter hook forward priority filter + 10; policy accept;
+        iifname "vboxnet0" oifname != "vboxnet0" drop comment "WAF-Playground: no relay from host-only outward"
+        iifname != "vboxnet0" oifname "vboxnet0" drop comment "WAF-Playground: no relay into host-only from outside"
+    }
+}
+
+=== COMPARAISON AVEC /etc/nftables-waf-playground.conf ===
+
+Fichier config (lu sans sudo, session précédente) :
+  table inet waf_host_isolation {
+    chain forward_vboxnet {
+      type filter hook forward priority filter + 10;
+      iifname "vboxnet0" oifname != "vboxnet0" drop
+      iifname != "vboxnet0" oifname "vboxnet0" drop
+    }
+  }
+
+Différences :
+- policy accept : valeur par défaut du kernel, non écrite dans le fichier texte. Comportement identique.
+- comments : présents dans le kernel, absents du fichier texte. Aucune incidence.
+- Règles DROP : strictement identiques (mêmes interfaces, même direction, même action).
+
+=== VERDICT H-3 ===
+
+PASS : table inet waf_host_isolation chargée dans le kernel, règles effectives conformes au fichier de configuration.
+
+Les 2 règles couvrent les cas d'isolation requis (D-12) :
+  1. iifname "vboxnet0" oifname != "vboxnet0" drop : bloque tout relais sortant depuis vboxnet0 vers un autre réseau.
+  2. iifname != "vboxnet0" oifname "vboxnet0" drop : bloque tout relais entrant vers vboxnet0 depuis l'extérieur.

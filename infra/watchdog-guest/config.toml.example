@@ -1,0 +1,23 @@
+# /etc/waf-watchdog-guest/config.toml — Configuration Watchdog invité (T-04-J)
+#
+# Copier vers /etc/waf-watchdog-guest/config.toml et adapter.
+# Bornes de sécurité non contournables (§5.2 du design) :
+#   cycle_interval_s   : [5, 300]
+#   heartbeat_interval_s : [2, 60]
+#   degraded_threshold_cycles : [1, 10]
+#   control_timeout_s  : [1, 10]
+# Toute valeur hors borne interdit le démarrage du Watchdog.
+
+# Profil de surveillance : economique | equilibre | renforce | personnalise
+profile = "equilibre"
+
+# Intervalles (ignorés si profile != personnalise, sauf personnalise).
+# En profil personnalisé, ces valeurs remplacent les défauts du profil.
+# cycle_interval_s = 30
+# heartbeat_interval_s = 10
+
+# Nombre de cycles consécutifs non-critiques FAIL avant DEGRADED.
+degraded_threshold_cycles = 2
+
+# Timeout par contrôle individuel (secondes).
+control_timeout_s = 3

@@ -1,0 +1,36 @@
+# .dockerignore — Dockerfile.frontend-nginx (LOT-04 T-04-K)
+#
+# Exclut du contexte de build Docker les répertoires non nécessaires à la construction
+# de l'image frontend-nginx.
+#
+# IMPORTANT : src/frontend/node_modules/ doit être exclu pour éviter que le node_modules
+# de l'hôte ne soit copié dans le stage builder (via COPY src/frontend/ .) et n'écrase
+# ou ne pollue l'installation produite par npm ci --offline.
+
+# Dépendances installées localement — jamais copiées dans l'image
+src/frontend/node_modules/
+src/backend/
+src/.venv/
+
+# Git
+.git/
+.github/
+
+# Documentation et spécifications (non utilisées dans le build)
+WAF-Playground-Specifications/
+docs/
+handoffs/
+
+# Logs et fichiers temporaires
+*.log
+*.tmp
+*.bak
+
+# Tests (non utilisés dans le build frontend)
+tests/
+
+# WAF et scripts infra non liés au frontend
+waf/
+infra/checks/
+infra/scripts/
+infra/watchdog/

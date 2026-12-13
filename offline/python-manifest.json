@@ -1,0 +1,22 @@
+{
+  "generated_at": "2026-12-12T00:00:00Z",
+  "note": "Manifeste partiel généré sur hôte Debian/Python 3.13. Qualification définitive NON_EXÉCUTÉE — requiert VM Ubuntu 24.04/Python 3.12 (F6).",
+  "target": {
+    "os": "Ubuntu 24.04 LTS (Noble)",
+    "architecture": "x86_64",
+    "python": "3.12.x"
+  },
+  "compatibility_note": "Typer 0.15.1 est incompatible avec Click >= 8.2.x (bug make_metavar). Utiliser Click 8.1.8.",
+  "dependencies": [
+    {"name": "fastapi", "version": "0.115.6", "sha256": "PENDING — pip download --platform manylinux_2_17_x86_64 requis"},
+    {"name": "uvicorn", "version": "0.32.1", "sha256": "PENDING"},
+    {"name": "sqlalchemy", "version": "2.0.36", "sha256": "PENDING"},
+    {"name": "alembic", "version": "1.14.0", "sha256": "PENDING"},
+    {"name": "pydantic", "version": "2.10.3", "sha256": "PENDING"},
+    {"name": "pydantic-settings", "version": "2.7.0", "sha256": "PENDING"},
+    {"name": "typer", "version": "0.15.1", "sha256": "PENDING"},
+    {"name": "httpx", "version": "0.28.1", "sha256": "PENDING"},
+    {"name": "click", "version": "8.1.8", "sha256": "PENDING — version épinglée pour compatibilité Typer 0.15.1"}
+  ],
+  "qualification_status": "NON_EXÉCUTÉ"
+}

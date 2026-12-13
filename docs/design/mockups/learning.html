@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Learning — WAF Playground</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0f1117;
+      --surface:   #1a1f2e;
+      --border:    #2d3748;
+      --text:      #e2e8f0;
+      --text-sec:  #94a3b8;
+      --text-dis:  #4b5563;
+      --accent:    #06b6d4;
+
+      --critical:  #ef4444;
+      --high:      #f97316;
+      --medium:    #eab308;
+      --low:       #3b82f6;
+      --ok:        #22c55e;
+      --unknown:   #6b7280;
+      --blocked:   #a855f7;
+
+      --sidebar-w: 240px;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+    }
+
+    /* ── SIDEBAR ── */
+    .sidebar {
+      position: fixed;
+      top: 0; left: 0; bottom: 0;
+      width: var(--sidebar-w);
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      z-index: 100;
+    }
+
+    .sidebar-logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 20px 16px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sidebar-logo-text {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.2;
+    }
+
+    .sidebar-logo-sub {
+      font-size: 11px;
+      color: var(--text-sec);
+      font-weight: 400;
+    }
+
+    nav { flex: 1; padding: 12px 0; overflow-y: auto; }
+
+    .nav-section-label {
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      color: var(--text-dis);
+      padding: 12px 16px 4px;
+    }
+
+    .nav-link {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 16px;
+      font-size: 13.5px;
+      color: var(--text-sec);
+      text-decoration: none;
+      transition: color .15s, background .15s;
+    }
+
+    .nav-link:hover { color: var(--text); background: #232a3b; }
+
+    .nav-link.active {
+      color: var(--accent);
+      background: #232a3b;
+      font-weight: 500;
+    }
+
+    .nav-link svg { flex-shrink: 0; opacity: .8; }
+    .nav-link.active svg { opacity: 1; }
+
+    .sidebar-footer {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-dis);
+    }
+
+    /* ── MAIN ── */
+    .main {
+      margin-left: var(--sidebar-w);
+      flex: 1;
+      padding: 28px 32px;
+      min-width: 0;
+      max-width: 1100px;
+    }
+
+    .page-title { font-size: 22px; font-weight: 700; color: var(--text); }
+    .page-subtitle { font-size: 13px; color: var(--text-sec); margin-top: 4px; }
+
+    /* ── GLOBAL PROGRESS CARD ── */
+    .progress-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px 24px;
+      margin: 24px 0 32px;
+      display: flex;
+      align-items: center;
+      gap: 32px;
+    }
+
+    .progress-card-icon {
+      width: 52px; height: 52px;
+      border-radius: 50%;
+      background: #0a2535;
+      border: 2px solid var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .progress-card-text { flex: 1; }
+
+    .progress-card-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+
+    .progress-card-sub {
+      font-size: 13px;
+      color: var(--text-sec);
+      margin-bottom: 10px;
+    }
+
+    .progress-bar-wrap {
+      position: relative;
+      height: 8px;
+      background: #232a3b;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--accent), #0ea5e9);
+      transition: width .4s;
+    }
+
+    .progress-pct {
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .progress-pct-label {
+      font-size: 11px;
+      color: var(--text-sec);
+      text-align: center;
+      margin-top: 2px;
+    }
+
+    /* ── STATS ROW ── */
+    .stats-row {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 32px;
+    }
+
+    .stat-chip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: 13px;
+    }
+
+    .stat-chip-num {
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    .stat-chip-label { color: var(--text-sec); }
+
+    /* ── SECTION LABEL ── */
+    .section-heading {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .section-heading h2 {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .section-sep {
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .section-count {
+      font-size: 12px;
+      color: var(--text-dis);
+    }
+
+    /* ── MODULE GRID ── */
+    .module-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 14px;
+      margin-bottom: 36px;
+    }
+
+    /* ── MODULE CARD ── */
+    .module-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      position: relative;
+      transition: border-color .15s;
+    }
+
+    .module-card:hover { border-color: #3d4d66; }
+
+    .module-card.completed { border-left: 3px solid var(--ok); }
+    .module-card.in-progress { border-left: 3px solid var(--accent); }
+    .module-card.locked { opacity: .65; }
+
+    .module-card-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .module-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      line-height: 1.35;
+    }
+
+    .module-desc {
+      font-size: 12.5px;
+      color: var(--text-sec);
+      line-height: 1.5;
+    }
+
+    .module-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    .module-duration {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 12px;
+      color: var(--text-dis);
+    }
+
+    .module-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 4px;
+    }
+
+    /* ── BADGES ── */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    /* Status badges */
+    .badge-completed  { background: #0a2e14; color: var(--ok);     border: 1px solid #104720; }
+    .badge-inprogress { background: #0a2535; color: var(--accent); border: 1px solid #0d3a4a; }
+    .badge-notstarted { background: #1e2130; color: var(--text-dis); border: 1px solid var(--border); }
+    .badge-prereq     { background: #2a1040; color: var(--blocked); border: 1px solid #3d1860; }
+
+    /* Level badges (severity-based) */
+    .badge-low      { background: #0a1e3b; color: var(--low);    border: 1px solid #102e5a; }
+    .badge-medium   { background: #3b2f0a; color: var(--medium); border: 1px solid #5a4710; }
+    .badge-high     { background: #3b1e0a; color: var(--high);   border: 1px solid #5a2e10; }
+
+    /* ── BUTTONS ── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-family: inherit;
+      font-weight: 500;
+      cursor: pointer;
+      border: none;
+      transition: opacity .15s;
+    }
+
+    .btn:hover { opacity: .85; }
+    .btn-primary  { background: var(--accent); color: #0f1117; }
+    .btn-continue { background: #0a3545; color: var(--accent); border: 1px solid var(--accent); }
+    .btn-ghost    { background: transparent; color: var(--text-dis); border: 1px solid var(--border); cursor: not-allowed; }
+    .btn-sm { padding: 6px 12px; font-size: 12px; }
+
+    /* ── IN-PROGRESS BAR ── */
+    .module-progress-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .module-progress-bar {
+      flex: 1;
+      height: 5px;
+      background: #232a3b;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .module-progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--accent);
+    }
+
+    .module-progress-pct {
+      font-size: 11px;
+      color: var(--accent);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    /* ── PREREQ NOTICE ── */
+    .prereq-notice {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      background: #1e1130;
+      border: 1px solid #3d1860;
+      border-radius: 6px;
+      font-size: 12px;
+      color: var(--blocked);
+    }
+  </style>
+</head>
+<body>
+
+<!-- ══ SIDEBAR ══ -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M12 2L4 6v5c0 5.25 3.4 10.15 8 11.35C16.6 21.15 20 16.25 20 11V6L12 2z" fill="#06b6d4" opacity=".25"/>
+      <path d="M12 2L4 6v5c0 5.25 3.4 10.15 8 11.35C16.6 21.15 20 16.25 20 11V6L12 2z" stroke="#06b6d4" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M9 12l2 2 4-4" stroke="#06b6d4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <div>
+      <div class="sidebar-logo-text">WAF Playground</div>
+      <div class="sidebar-logo-sub">v0.1 · dev</div>
+    </div>
+  </div>
+
+  <nav>
+    <div class="nav-section-label">Principal</div>
+
+    <a href="#" class="nav-link">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/>
+        <rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>
+      </svg>
+      Dashboard
+    </a>
+
+    <a href="#" class="nav-link">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <polyline points="14 2 14 8 20 8"/>
+        <line x1="16" y1="13" x2="8" y2="13"/>
+        <line x1="16" y1="17" x2="8" y2="17"/>
+      </svg>
+      Events
+    </a>
+
+    <a href="#" class="nav-link">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+      </svg>
+      Investigation
+    </a>
+
+    <a href="#" class="nav-link">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+      </svg>
+      Campagnes
+    </a>
+
+    <a href="#" class="nav-link">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+      </svg>
+      Règles
+    </a>
+
+    <div class="nav-section-label">Apprentissage</div>
+
+    <a href="#" class="nav-link active">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
+        <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
+      </svg>
+      Learning
+    </a>
+
+    <a href="#" class="nav-link">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+      </svg>
+      Progression
+    </a>
+
+    <div class="nav-section-label">Système</div>
+
+    <a href="#" class="nav-link">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14M4.93 4.93a10 10 0 0 0 0 14.14"/>
+      </svg>
+      Moteurs WAF
+    </a>
+
+    <a href="#" class="nav-link">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+      </svg>
+      Paramètres
+    </a>
+  </nav>
+
+  <div class="sidebar-footer">WAF Playground · alpha</div>
+</aside>
+
+<!-- ══ MAIN ══ -->
+<main class="main">
+
+  <h1 class="page-title">
+    <svg style="display:inline;vertical-align:middle;margin-right:6px;margin-bottom:3px" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#06b6d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
+      <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
+    </svg>
+    Learning
+  </h1>
+  <p class="page-subtitle">Parcours pédagogiques pour maîtriser les WAF et la sécurité applicative</p>
+
+  <!-- GLOBAL PROGRESS CARD --><!-- FICTIF -->
+  <div class="progress-card">
+    <div class="progress-card-icon">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#06b6d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+      </svg>
+    </div>
+    <div class="progress-card-text">
+      <div class="progress-card-title">Progression globale</div>
+      <div class="progress-card-sub"><!-- FICTIF --> 3 modules complétés sur 8 &mdash; 1 en cours</div>
+      <div class="progress-bar-wrap">
+        <!-- FICTIF : 3/8 = 37.5% -->
+        <div class="progress-bar-fill" style="width:37.5%"></div>
+      </div>
+    </div>
+    <div>
+      <!-- FICTIF -->
+      <div class="progress-pct">38%</div>
+      <div class="progress-pct-label">complété</div>
+    </div>
+  </div>
+
+  <!-- STATS CHIPS --><!-- FICTIF -->
+  <div class="stats-row">
+    <div class="stat-chip">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z"/></svg>
+      <span class="stat-chip-num" style="color:var(--ok)">3</span>
+      <span class="stat-chip-label">complétés</span>
+    </div>
+    <div class="stat-chip">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#06b6d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      <span class="stat-chip-num" style="color:var(--accent)">1</span>
+      <span class="stat-chip-label">en cours</span>
+    </div>
+    <div class="stat-chip">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4b5563" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      <span class="stat-chip-num" style="color:var(--text-dis)">4</span>
+      <span class="stat-chip-label">non commencés</span>
+    </div>
+    <div class="stat-chip">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      <span class="stat-chip-num" style="color:var(--text-sec)">12h</span>
+      <span class="stat-chip-label">durée totale estimée</span>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════
+       CATÉGORIE 1 : Fondamentaux WAF
+       ══════════════════════════════════ -->
+  <div class="section-heading">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#06b6d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 2L4 6v5c0 5.25 3.4 10.15 8 11.35C16.6 21.15 20 16.25 20 11V6L12 2z"/>
+    </svg>
+    <h2>Fondamentaux WAF</h2>
+    <div class="section-sep"></div>
+    <!-- FICTIF -->
+    <span class="section-count">2/3 complétés</span>
+  </div>
+
+  <div class="module-grid">
+
+    <!-- Module 1 — Complété --><!-- FICTIF -->
+    <div class="module-card completed">
+      <div class="module-card-header">
+        <div class="module-title">Qu'est-ce qu'un WAF ?</div>
+        <span class="badge badge-completed">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z"/></svg>
+          Complété
+        </span>
+      </div>
+      <p class="module-desc">Architecture, positionnement réseau et rôle d'un Web Application Firewall dans la chaîne de défense.</p>
+      <div class="module-meta">
+        <span class="badge badge-low">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/></svg>
+          Débutant
+        </span>
+        <span class="module-duration">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          45 min
+        </span>
+      </div>
+      <div class="module-footer">
+        <span style="font-size:12px;color:var(--ok);">
+          <svg style="display:inline;vertical-align:middle" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z"/></svg>
+          Score : 92%
+        </span>
+        <button class="btn btn-ghost btn-sm" disabled>Revoir</button>
+      </div>
+    </div>
+
+    <!-- Module 2 — Complété --><!-- FICTIF -->
+    <div class="module-card completed">
+      <div class="module-card-header">
+        <div class="module-title">Modes de déploiement WAF</div>
+        <span class="badge badge-completed">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z"/></svg>
+          Complété
+        </span>
+      </div>
+      <p class="module-desc">Reverse proxy, transparent bridge, inline, cloud-based : avantages et contraintes de chaque mode.</p>
+      <div class="module-meta">
+        <span class="badge badge-low">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/></svg>
+          Débutant
+        </span>
+        <span class="module-duration">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          1h
+        </span>
+      </div>
+      <div class="module-footer">
+        <span style="font-size:12px;color:var(--ok);">
+          <svg style="display:inline;vertical-align:middle" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z"/></svg>
+          Score : 85%
+        </span>
+        <button class="btn btn-ghost btn-sm" disabled>Revoir</button>
+      </div>
+    </div>
+
+    <!-- Module 3 — En cours --><!-- FICTIF -->
+    <div class="module-card in-progress">
+      <div class="module-card-header">
+        <div class="module-title">Introduction aux règles ModSecurity</div>
+        <span class="badge badge-inprogress">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          En cours
+        </span>
+      </div>
+      <p class="module-desc">Syntaxe SecRule, variables, opérateurs et actions. Écriture et test de règles personnalisées sur ModSecurity v3.</p>
+      <div class="module-meta">
+        <span class="badge badge-medium">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/></svg>
+          Intermédiaire
+        </span>
+        <span class="module-duration">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          1h30
+        </span>
+      </div>
+      <!-- Barre de progression dans la card -->
+      <div class="module-progress-wrap">
+        <div class="module-progress-bar">
+          <!-- FICTIF : 60% -->
+          <div class="module-progress-fill" style="width:60%"></div>
+        </div>
+        <span class="module-progress-pct">60%</span>
+      </div>
+      <div class="module-footer">
+        <span style="font-size:12px;color:var(--text-dis);">Chapitre 4 / 7</span>
+        <button class="btn btn-continue btn-sm">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          Continuer
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ══════════════════════════════════
+       CATÉGORIE 2 : OWASP Top 10
+       ══════════════════════════════════ -->
+  <div class="section-heading">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f97316" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 2L1 21h22L12 2z"/>
+    </svg>
+    <h2>OWASP Top 10</h2>
+    <div class="section-sep"></div>
+    <!-- FICTIF -->
+    <span class="section-count">1/4 complétés</span>
+  </div>
+
+  <div class="module-grid">
+
+    <!-- Module 4 — Complété --><!-- FICTIF -->
+    <div class="module-card completed">
+      <div class="module-card-header">
+        <div class="module-title">A01 — Broken Access Control</div>
+        <span class="badge badge-completed">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z"/></svg>
+          Complété
+        </span>
+      </div>
+      <p class="module-desc">Identifier et bloquer les tentatives de contournement de contrôle d'accès via le WAF : IDOR, path traversal, escalade de privilèges.</p>
+      <div class="module-meta">
+        <span class="badge badge-medium">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/></svg>
+          Intermédiaire
+        </span>
+        <span class="module-duration">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          1h15
+        </span>
+      </div>
+      <div class="module-footer">
+        <span style="font-size:12px;color:var(--ok);">
+          <svg style="display:inline;vertical-align:middle" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z"/></svg>
+          Score : 78%
+        </span>
+        <button class="btn btn-ghost btn-sm" disabled>Revoir</button>
+      </div>
+    </div>
+
+    <!-- Module 5 — Non commencé --><!-- FICTIF -->
+    <div class="module-card">
+      <div class="module-card-header">
+        <div class="module-title">A03 — Injection (SQLi, Command)</div>
+        <span class="badge badge-notstarted">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/></svg>
+          Non commencé
+        </span>
+      </div>
+      <p class="module-desc">Anatomie des injections SQL et commande, règles CRS correspondantes, contournements courants et comment les patcher.</p>
+      <div class="module-meta">
+        <span class="badge badge-medium">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/></svg>
+          Intermédiaire
+        </span>
+        <span class="module-duration">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          2h
+        </span>
+      </div>
+      <div class="module-footer">
+        <span style="font-size:12px;color:var(--text-dis);">Non démarré</span>
+        <button class="btn btn-primary btn-sm">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          Commencer
+        </button>
+      </div>
+    </div>
+
+    <!-- Module 6 — Non commencé --><!-- FICTIF -->
+    <div class="module-card">
+      <div class="module-card-header">
+        <div class="module-title">A07 — Cross-Site Scripting (XSS)</div>
+        <span class="badge badge-notstarted">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/></svg>
+          Non commencé
+        </span>
+      </div>
+      <p class="module-desc">Reflected, stored et DOM-based XSS : signatures WAF, limitations des règles et techniques d'encodage pour contourner ou protéger.</p>
+      <div class="module-meta">
+        <span class="badge badge-medium">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/></svg>
+          Intermédiaire
+        </span>
+        <span class="module-duration">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          1h45
+        </span>
+      </div>
+      <div class="module-footer">
+        <span style="font-size:12px;color:var(--text-dis);">Non démarré</span>
+        <button class="btn btn-primary btn-sm">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          Commencer
+        </button>
+      </div>
+    </div>
+
+    <!-- Module 7 — Non commencé --><!-- FICTIF -->
+    <div class="module-card">
+      <div class="module-card-header">
+        <div class="module-title">A09 — Security Logging &amp; Monitoring</div>
+        <span class="badge badge-notstarted">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/></svg>
+          Non commencé
+        </span>
+      </div>
+      <p class="module-desc">Configurer les logs d'audit ModSecurity, lire un event log WAF et construire des alertes pertinentes.</p>
+      <div class="module-meta">
+        <span class="badge badge-medium">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/></svg>
+          Intermédiaire
+        </span>
+        <span class="module-duration">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          1h
+        </span>
+      </div>
+      <div class="module-footer">
+        <span style="font-size:12px;color:var(--text-dis);">Non démarré</span>
+        <button class="btn btn-primary btn-sm">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          Commencer
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ══════════════════════════════════
+       CATÉGORIE 3 : Règles avancées
+       ══════════════════════════════════ -->
+  <div class="section-heading">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+    </svg>
+    <h2>Règles avancées</h2>
+    <div class="section-sep"></div>
+    <!-- FICTIF -->
+    <span class="section-count">0/1 complétés</span>
+  </div>
+
+  <div class="module-grid">
+
+    <!-- Module 8 — Verrouillé / prérequis --><!-- FICTIF -->
+    <div class="module-card locked">
+      <div class="module-card-header">
+        <div class="module-title">Tuning et optimisation des règles CRS</div>
+        <span class="badge badge-notstarted">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          Non commencé
+        </span>
+      </div>
+      <p class="module-desc">Réduire les faux positifs sans sacrifier la couverture : scoring, exclusions ciblées, paranoia level et tests de régression.</p>
+      <div class="module-meta">
+        <span class="badge badge-high">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/></svg>
+          Avancé
+        </span>
+        <span class="module-duration">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          2h30
+        </span>
+      </div>
+      <div class="prereq-notice">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <span>Prérequis : compléter <strong>OWASP Top 10</strong> (3 modules restants)</span>
+      </div>
+      <div class="module-footer">
+        <span style="font-size:12px;color:var(--text-dis);">Verrouillé</span>
+        <button class="btn btn-ghost btn-sm" disabled>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          Commencer
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+</main>
+
+</body>
+</html>

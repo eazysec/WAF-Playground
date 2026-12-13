@@ -1,0 +1,133 @@
+{
+  "date": "2026-12-12",
+  "browser": "Firefox 162.0",
+  "checks": [
+    {
+      "label": "Firefox axe WCAG AA — 0 violation",
+      "status": "PASS"
+    },
+    {
+      "label": "skip link premier tabbable",
+      "status": "PASS"
+    },
+    {
+      "label": "skip link mène à #d5-main",
+      "status": "PASS"
+    },
+    {
+      "label": "touche ArrowRight avance d’une étape depuis le pied de page",
+      "status": "PASS"
+    },
+    {
+      "label": "touche Home revient à l’étape 1",
+      "status": "PASS"
+    },
+    {
+      "label": "touche End va à la dernière étape",
+      "status": "PASS"
+    },
+    {
+      "label": "Entrée sur équipement WAF active l’onglet WAF de l’inspecteur",
+      "status": "PASS"
+    },
+    {
+      "label": "reflow à 640 px (équivalent zoom 200 %) — pas de débordement horizontal",
+      "status": "PASS"
+    },
+    {
+      "label": "passage FR→EN dans Firefox : lang et région inspection cohérents",
+      "status": "PASS"
+    },
+    {
+      "label": "aria-prohibited-attr Graphe causal Firefox : absent",
+      "status": "PASS"
+    },
+    {
+      "label": "0 erreur JS/console Firefox",
+      "status": "PASS"
+    },
+    {
+      "label": "0 requête sortante Firefox",
+      "status": "PASS"
+    }
+  ],
+  "violations": [],
+  "incomplete": [
+    {
+      "label": "axe·blocked",
+      "items": [
+        {
+          "id": "color-contrast",
+          "count": 94
+        }
+      ]
+    },
+    {
+      "label": "axe·detected",
+      "items": [
+        {
+          "id": "color-contrast",
+          "count": 100
+        }
+      ]
+    },
+    {
+      "label": "axe·allowed",
+      "items": [
+        {
+          "id": "color-contrast",
+          "count": 90
+        }
+      ]
+    },
+    {
+      "label": "axe·unknown",
+      "items": [
+        {
+          "id": "color-contrast",
+          "count": 69
+        }
+      ]
+    },
+    {
+      "label": "axe·Graphe causal",
+      "items": [
+        {
+          "id": "color-contrast",
+          "count": 46
+        }
+      ]
+    },
+    {
+      "label": "axe·Chronologie",
+      "items": [
+        {
+          "id": "color-contrast",
+          "count": 54
+        }
+      ]
+    },
+    {
+      "label": "axe·Preuves",
+      "items": [
+        {
+          "id": "color-contrast",
+          "count": 35
+        }
+      ]
+    },
+    {
+      "label": "aria-causal-firefox",
+      "items": [
+        {
+          "id": "color-contrast",
+          "count": 79
+        }
+      ]
+    }
+  ],
+  "keyboard": [],
+  "errors": [],
+  "warnings": [],
+  "outbound": []
+}

@@ -1,0 +1,24 @@
+T-00-J — Préparation des ressources hors ligne (phase BUILD D-19)
+Date de préparation : 2026-12-11
+Statut : PASS
+
+Ressources préparées sur hôte connecté (~/offline-bundle/) :
+
+ISO Ubuntu Server :
+  ubuntu-24.04.5-live-server-amd64.iso
+  SHA256 : 97f3d7ffb032c3eb3b23d2c8be9cc76e60c2c1f2c0146ba5ba9fe01cafae0fd8
+  Vérification : sha256sum -c SHA256SUMS --ignore-missing → "Réussi"
+
+Paquets Docker Engine (Ubuntu Noble amd64) :
+  containerd.io_2.4.3-1~ubuntu.24.04~noble_amd64.deb
+  docker-ce-cli_29.10.2-1~ubuntu.24.04~noble_amd64.deb
+  docker-ce_29.10.2-1~ubuntu.24.04~noble_amd64.deb
+  docker-buildx-plugin_0.39.1-1~ubuntu.24.04~noble_amd64.deb
+  docker-compose-plugin_5.8.1-1~ubuntu.24.04~noble_amd64.deb
+  SHA256 : vérifiés (voir manifest.sha256) — tous OK dans la VM
+
+Image Alpine :
+  alpine.tar.gz (3,4 Mo) — SHA256 vérifiée dans la VM : OK
+
+Manifeste : offline/manifest.sha256 (7 entrées)
+Vérification depuis la VM (hors ISO, non transférée) : 6/6 OK — PASS

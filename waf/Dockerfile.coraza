@@ -1,0 +1,109 @@
+# waf/Dockerfile.coraza — WAF LOT-04 T-04-E : Coraza + OWASP CRS
+#
+# Build multi-stage :
+#   Stage 1 (coraza-builder) : compile le module coraza-nginx (Go + C) contre les headers nginx.
+#   Stage 2 (nginx-final)    : nginx:1.27-alpine + module coraza-nginx + CRS 4.9.0.
+#
+# Différences vs ModSecurity (documentées, non masquées) :
+#   - Moteur Go (libcoraza) vs C (libmodsecurity3).
+#   - Score propriétaire : coraza.score (non comparable à TX:anomaly_score).
+#   - SecAuditLog2 absent de Coraza.
+#   - Directive engine Go : rebuild module nécessaire si version nginx change.
+#
+# Versions épinglées :
+#   NGINX_VERSION    1.27.3
+#   CORAZA_VERSION   2.0.1    (libcoraza Go)
+#   CRS_VERSION      4.9.0
+#
+# TLS : 2 sessions séparées (T-04-B).
+#   Session 1 : runner → WAF:443   (nginx termine TLS, cert waf/server.crt)
+#   Session 2 : WAF → target:8001  (proxy_pass https://, validation CA)
+#
+# Conformité : non-root (nginx:nginx), pas de socket Docker.
+
+ARG NGINX_VERSION=1.27.3
+ARG CORAZA_VERSION=2.0.1
+ARG CRS_VERSION=4.9.0
+
+# ── Stage 1 : compiler le module coraza-nginx ────────────────────────────────
+FROM golang:1.22-alpine AS coraza-builder
+
+ARG NGINX_VERSION
+ARG CORAZA_VERSION
+
+RUN apk add --no-cache \
+        gcc \
+        libc-dev \
+        make \
+        pcre2-dev \
+        zlib-dev \
+        openssl-dev \
+        curl \
+        git
+
+WORKDIR /build
+
+# Télécharger nginx sources (pour compiler le module dynamique contre les bons headers).
+RUN curl -fsSL "https://nginx.org/download/nginx-${NGINX_VERSION}.tar.gz" \
+      | tar xz --strip-components=1 -C /build
+
+# Télécharger coraza-nginx.
+RUN git clone --depth 1 --branch "v${CORAZA_VERSION}" \
+      https://github.com/corazawaf/coraza-nginx.git /coraza-nginx
+
+WORKDIR /coraza-nginx
+
+# Compiler le module dynamique.
+RUN go build -v -buildmode=c-shared \
+      -o /usr/local/lib/ngx_http_coraza_module.so \
+      . && \
+    # Compiler la configuration nginx pour obtenir les headers nécessaires.
+    cd /build && \
+    ./configure \
+      --with-compat \
+      --add-dynamic-module=/coraza-nginx \
+      --with-http_ssl_module \
+      --with-http_v2_module && \
+    make modules && \
+    cp objs/ngx_http_coraza_module.so /usr/local/lib/
+
+
+# ── Stage 2 : nginx + module coraza + CRS ───────────────────────────────────
+FROM nginx:1.27-alpine AS nginx-final
+
+ARG CRS_VERSION
+
+# Dépendances runtime.
+RUN apk add --no-cache openssl curl
+
+# Module coraza compilé dans le stage 1.
+COPY --from=coraza-builder /usr/local/lib/ngx_http_coraza_module.so \
+     /etc/nginx/modules/ngx_http_coraza_module.so
+
+# OWASP CRS (règles uniquement, sans ModSecurity core — Coraza embarque son propre moteur).
+RUN curl -fsSL \
+      "https://github.com/corazawaf/coraza-coreruleset/archive/refs/tags/v${CRS_VERSION}.tar.gz" \
+    | tar xz --strip-components=2 \
+      -C /etc/coraza/rules \
+      "coraza-coreruleset-${CRS_VERSION}/rules" && \
+    mkdir -p /etc/coraza/rules && \
+    chown -R nginx:nginx /etc/coraza
+
+# Configuration Coraza (libcoraza).
+COPY coraza.conf /etc/coraza/coraza.conf
+
+# Configuration nginx avec module Coraza chargé.
+COPY nginx-coraza.conf /etc/nginx/nginx.conf
+
+RUN mkdir -p /var/log/waf /run/nginx /etc/waf-tls/waf && \
+    chown -R nginx:nginx /var/log/waf /run/nginx
+
+COPY coraza-entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+EXPOSE 443
+
+HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=3 \
+    CMD wget -qO- --no-check-certificate https://127.0.0.1/health || exit 1
+
+ENTRYPOINT ["/entrypoint.sh"]

@@ -1,0 +1,23 @@
+T-00-I — Scripts automatisés de déploiement et cycle de vie
+Date de livraison : 2026-12-10
+Statut : LIVRÉ — tests sur environnement vierge NON_EXÉCUTÉ (Bloc B Windows : NON_VALIDÉ)
+
+Scripts Debian Linux :
+  infra/scripts/debian/setup.sh      — crée et configure la VM (phase DEPLOY, D-19)
+  infra/scripts/debian/start.sh      — démarre la VM + watchdog
+  infra/scripts/debian/stop.sh       — arrêt propre
+  infra/scripts/debian/uninstall.sh  — suppression VM + ressources
+  infra/scripts/debian/diagnose.sh   — diagnostic hôte Debian
+
+Scripts Windows (NON_VALIDÉ — aucune machine Windows disponible) :
+  infra/scripts/windows/setup.ps1
+  infra/scripts/windows/start.ps1
+  infra/scripts/windows/stop.ps1
+  infra/scripts/windows/uninstall.ps1
+  infra/scripts/windows/diagnose.ps1
+
+Fonctionnalités communes : --dry-run, journalisation horodatée, confirmation avant modification réseau,
+jamais désactivation des protections existantes, codes retour 0/1/2.
+
+Test idempotence sur environnement vierge Debian : NON_EXÉCUTÉ
+Critère C-00 "scripts testés sur environnement vierge" : NON_EXÉCUTÉ

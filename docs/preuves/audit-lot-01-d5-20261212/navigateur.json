@@ -1,0 +1,4844 @@
+{
+  "chrome": "156.0.8078.73",
+  "sizes": {
+    "1280x720": {
+      "react": {
+        "lang": "en",
+        "title": "frontend",
+        "doc": {
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 720,
+          "font": "14px",
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 720,
+          "clientHeight": 720
+        },
+        "body": {
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 720,
+          "font": "14px",
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 720,
+          "clientHeight": 720
+        },
+        "pieces": {
+          "sidebar": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 210,
+              "height": 720,
+              "font": "14px",
+              "scrollWidth": 209,
+              "clientWidth": 209,
+              "scrollHeight": 720,
+              "clientHeight": 720
+            }
+          ],
+          "flow": [
+            {
+              "x": 227,
+              "y": 53.5,
+              "width": 1036,
+              "height": 238,
+              "font": "14px",
+              "scrollWidth": 1677,
+              "clientWidth": 1036,
+              "scrollHeight": 457,
+              "clientHeight": 238
+            }
+          ],
+          "nodes": [
+            {
+              "x": 227,
+              "y": 124.7,
+              "width": 259,
+              "height": 95.5,
+              "font": "14px",
+              "scrollWidth": 163,
+              "clientWidth": 160,
+              "scrollHeight": 62,
+              "clientHeight": 59
+            },
+            {
+              "x": 615.5,
+              "y": 124.7,
+              "width": 259,
+              "height": 95.5,
+              "font": "14px",
+              "scrollWidth": 163,
+              "clientWidth": 160,
+              "scrollHeight": 62,
+              "clientHeight": 59
+            },
+            {
+              "x": 1004,
+              "y": 124.7,
+              "width": 259,
+              "height": 95.5,
+              "font": "14px",
+              "scrollWidth": 163,
+              "clientWidth": 160,
+              "scrollHeight": 62,
+              "clientHeight": 59
+            }
+          ],
+          "cards": [
+            {
+              "x": 227,
+              "y": 124.7,
+              "width": 259,
+              "height": 95.5,
+              "font": "14px",
+              "scrollWidth": 158,
+              "clientWidth": 158,
+              "scrollHeight": 57,
+              "clientHeight": 57
+            },
+            {
+              "x": 615.5,
+              "y": 124.7,
+              "width": 259,
+              "height": 95.5,
+              "font": "14px",
+              "scrollWidth": 158,
+              "clientWidth": 158,
+              "scrollHeight": 57,
+              "clientHeight": 57
+            },
+            {
+              "x": 1004,
+              "y": 124.7,
+              "width": 259,
+              "height": 95.5,
+              "font": "14px",
+              "scrollWidth": 158,
+              "clientWidth": 158,
+              "scrollHeight": 57,
+              "clientHeight": 57
+            }
+          ],
+          "legend": [
+            {
+              "x": 237,
+              "y": 268.5,
+              "width": 263.5,
+              "height": 15,
+              "font": "10px",
+              "scrollWidth": 264,
+              "clientWidth": 264,
+              "scrollHeight": 15,
+              "clientHeight": 15
+            }
+          ],
+          "heading": [
+            {
+              "x": 226,
+              "y": 16.3,
+              "width": 119,
+              "height": 24,
+              "font": "16px",
+              "scrollWidth": 119,
+              "clientWidth": 119,
+              "scrollHeight": 24,
+              "clientHeight": 24
+            }
+          ]
+        },
+        "objectObject": false
+      },
+      "html": {
+        "lang": "fr",
+        "title": "D5 — Cyber Investigation Studio",
+        "doc": {
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 720,
+          "font": "13px",
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 720,
+          "clientHeight": 720
+        },
+        "body": {
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 720,
+          "font": "13px",
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 720,
+          "clientHeight": 720
+        },
+        "pieces": {
+          "context": [
+            {
+              "x": 0,
+              "y": 48,
+              "width": 1280,
+              "height": 40,
+              "font": "13px",
+              "scrollWidth": 1280,
+              "clientWidth": 1280,
+              "scrollHeight": 38,
+              "clientHeight": 38
+            }
+          ],
+          "topology": [
+            {
+              "x": 0,
+              "y": 88,
+              "width": 959,
+              "height": 314.6,
+              "font": "13px",
+              "scrollWidth": 959,
+              "clientWidth": 959,
+              "scrollHeight": 317,
+              "clientHeight": 314
+            }
+          ],
+          "svg": [
+            {
+              "x": 0,
+              "y": 88,
+              "width": 959,
+              "height": 313.6,
+              "font": "13px",
+              "scrollWidth": 959,
+              "clientWidth": 959,
+              "scrollHeight": 314,
+              "clientHeight": 314
+            }
+          ],
+          "timeline": [
+            {
+              "x": 0,
+              "y": 402.6,
+              "width": 959,
+              "height": 257.4,
+              "font": "13px",
+              "scrollWidth": 959,
+              "clientWidth": 959,
+              "scrollHeight": 257,
+              "clientHeight": 257
+            }
+          ],
+          "event": [
+            {
+              "x": 166.5,
+              "y": 471.1,
+              "width": 108,
+              "height": 24.2,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            },
+            {
+              "x": 243.7,
+              "y": 538.3,
+              "width": 108,
+              "height": 24.2,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            },
+            {
+              "x": 364.9,
+              "y": 538.3,
+              "width": 108,
+              "height": 24.2,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            },
+            {
+              "x": 486.1,
+              "y": 538.3,
+              "width": 108,
+              "height": 24.2,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            },
+            {
+              "x": 596.3,
+              "y": 538.3,
+              "width": 108,
+              "height": 24.2,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            },
+            {
+              "x": 673.5,
+              "y": 471.1,
+              "width": 108,
+              "height": 24.2,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            }
+          ],
+          "timelineRulers": [
+            {
+              "x": 166.5,
+              "y": 471.1,
+              "width": 685.5,
+              "height": 170.8,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            }
+          ],
+          "inspector": [],
+          "replay": [
+            {
+              "x": 0,
+              "y": 660,
+              "width": 1280,
+              "height": 60,
+              "font": "13px",
+              "scrollWidth": 1280,
+              "clientWidth": 1280,
+              "scrollHeight": 58,
+              "clientHeight": 58
+            }
+          ],
+          "markers": [
+            {
+              "x": 167,
+              "y": 686,
+              "width": 14,
+              "height": 14,
+              "font": "13px",
+              "scrollWidth": 10,
+              "clientWidth": 10,
+              "scrollHeight": 10,
+              "clientHeight": 10
+            },
+            {
+              "x": 332,
+              "y": 688,
+              "width": 10,
+              "height": 10,
+              "font": "13px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 6,
+              "clientHeight": 6
+            },
+            {
+              "x": 495,
+              "y": 688,
+              "width": 10,
+              "height": 10,
+              "font": "13px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 6,
+              "clientHeight": 6
+            },
+            {
+              "x": 658,
+              "y": 688,
+              "width": 10,
+              "height": 10,
+              "font": "13px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 6,
+              "clientHeight": 6
+            },
+            {
+              "x": 821,
+              "y": 688,
+              "width": 10,
+              "height": 10,
+              "font": "13px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 6,
+              "clientHeight": 6
+            },
+            {
+              "x": 984,
+              "y": 688,
+              "width": 10,
+              "height": 10,
+              "font": "13px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 6,
+              "clientHeight": 6
+            }
+          ],
+          "labels": [
+            {
+              "x": 171.2,
+              "y": 667,
+              "width": 5.6,
+              "height": 9,
+              "font": "8px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 9,
+              "clientHeight": 9
+            },
+            {
+              "x": 334.2,
+              "y": 667,
+              "width": 5.6,
+              "height": 9,
+              "font": "8px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 9,
+              "clientHeight": 9
+            },
+            {
+              "x": 497.2,
+              "y": 667,
+              "width": 5.6,
+              "height": 9,
+              "font": "8px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 9,
+              "clientHeight": 9
+            },
+            {
+              "x": 660.2,
+              "y": 667,
+              "width": 5.6,
+              "height": 9,
+              "font": "8px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 9,
+              "clientHeight": 9
+            },
+            {
+              "x": 823.2,
+              "y": 667,
+              "width": 5.6,
+              "height": 9,
+              "font": "8px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 9,
+              "clientHeight": 9
+            },
+            {
+              "x": 986.2,
+              "y": 667,
+              "width": 5.6,
+              "height": 9,
+              "font": "8px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 9,
+              "clientHeight": 9
+            }
+          ]
+        },
+        "objectObject": false
+      }
+    },
+    "1366x768": {
+      "react": {
+        "lang": "en",
+        "title": "frontend",
+        "doc": {
+          "x": 0,
+          "y": 0,
+          "width": 1366,
+          "height": 768,
+          "font": "14px",
+          "scrollWidth": 1366,
+          "clientWidth": 1366,
+          "scrollHeight": 768,
+          "clientHeight": 768
+        },
+        "body": {
+          "x": 0,
+          "y": 0,
+          "width": 1366,
+          "height": 768,
+          "font": "14px",
+          "scrollWidth": 1366,
+          "clientWidth": 1366,
+          "scrollHeight": 768,
+          "clientHeight": 768
+        },
+        "pieces": {
+          "sidebar": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 210,
+              "height": 768,
+              "font": "14px",
+              "scrollWidth": 209,
+              "clientWidth": 209,
+              "scrollHeight": 768,
+              "clientHeight": 768
+            }
+          ],
+          "flow": [
+            {
+              "x": 227,
+              "y": 53.5,
+              "width": 1122,
+              "height": 238,
+              "font": "14px",
+              "scrollWidth": 1967,
+              "clientWidth": 1122,
+              "scrollHeight": 485,
+              "clientHeight": 238
+            }
+          ],
+          "nodes": [
+            {
+              "x": 227,
+              "y": 120.8,
+              "width": 280.5,
+              "height": 103.4,
+              "font": "14px",
+              "scrollWidth": 163,
+              "clientWidth": 160,
+              "scrollHeight": 62,
+              "clientHeight": 59
+            },
+            {
+              "x": 647.8,
+              "y": 120.8,
+              "width": 280.5,
+              "height": 103.4,
+              "font": "14px",
+              "scrollWidth": 163,
+              "clientWidth": 160,
+              "scrollHeight": 62,
+              "clientHeight": 59
+            },
+            {
+              "x": 1068.5,
+              "y": 120.8,
+              "width": 280.5,
+              "height": 103.4,
+              "font": "14px",
+              "scrollWidth": 163,
+              "clientWidth": 160,
+              "scrollHeight": 62,
+              "clientHeight": 59
+            }
+          ],
+          "cards": [
+            {
+              "x": 227,
+              "y": 120.8,
+              "width": 280.5,
+              "height": 103.4,
+              "font": "14px",
+              "scrollWidth": 158,
+              "clientWidth": 158,
+              "scrollHeight": 57,
+              "clientHeight": 57
+            },
+            {
+              "x": 647.8,
+              "y": 120.8,
+              "width": 280.5,
+              "height": 103.4,
+              "font": "14px",
+              "scrollWidth": 158,
+              "clientWidth": 158,
+              "scrollHeight": 57,
+              "clientHeight": 57
+            },
+            {
+              "x": 1068.5,
+              "y": 120.8,
+              "width": 280.5,
+              "height": 103.4,
+              "font": "14px",
+              "scrollWidth": 158,
+              "clientWidth": 158,
+              "scrollHeight": 57,
+              "clientHeight": 57
+            }
+          ],
+          "legend": [
+            {
+              "x": 237,
+              "y": 268.5,
+              "width": 263.5,
+              "height": 15,
+              "font": "10px",
+              "scrollWidth": 264,
+              "clientWidth": 264,
+              "scrollHeight": 15,
+              "clientHeight": 15
+            }
+          ],
+          "heading": [
+            {
+              "x": 226,
+              "y": 16.3,
+              "width": 119,
+              "height": 24,
+              "font": "16px",
+              "scrollWidth": 119,
+              "clientWidth": 119,
+              "scrollHeight": 24,
+              "clientHeight": 24
+            }
+          ]
+        },
+        "objectObject": false
+      },
+      "html": {
+        "lang": "fr",
+        "title": "D5 — Cyber Investigation Studio",
+        "doc": {
+          "x": 0,
+          "y": 0,
+          "width": 1366,
+          "height": 768,
+          "font": "13px",
+          "scrollWidth": 1366,
+          "clientWidth": 1366,
+          "scrollHeight": 768,
+          "clientHeight": 768
+        },
+        "body": {
+          "x": 0,
+          "y": 0,
+          "width": 1366,
+          "height": 768,
+          "font": "13px",
+          "scrollWidth": 1366,
+          "clientWidth": 1366,
+          "scrollHeight": 768,
+          "clientHeight": 768
+        },
+        "pieces": {
+          "context": [
+            {
+              "x": 0,
+              "y": 48,
+              "width": 1366,
+              "height": 40,
+              "font": "13px",
+              "scrollWidth": 1366,
+              "clientWidth": 1366,
+              "scrollHeight": 38,
+              "clientHeight": 38
+            }
+          ],
+          "topology": [
+            {
+              "x": 0,
+              "y": 88,
+              "width": 1023.5,
+              "height": 341,
+              "font": "13px",
+              "scrollWidth": 1024,
+              "clientWidth": 1024,
+              "scrollHeight": 343,
+              "clientHeight": 340
+            }
+          ],
+          "svg": [
+            {
+              "x": 0,
+              "y": 88,
+              "width": 1023.5,
+              "height": 340,
+              "font": "13px",
+              "scrollWidth": 1024,
+              "clientWidth": 1024,
+              "scrollHeight": 340,
+              "clientHeight": 340
+            }
+          ],
+          "timeline": [
+            {
+              "x": 0,
+              "y": 429,
+              "width": 1023.5,
+              "height": 279,
+              "font": "13px",
+              "scrollWidth": 1024,
+              "clientWidth": 1024,
+              "scrollHeight": 279,
+              "clientHeight": 279
+            }
+          ],
+          "event": [
+            {
+              "x": 168.1,
+              "y": 501.1,
+              "width": 118.6,
+              "height": 26.6,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            },
+            {
+              "x": 252.8,
+              "y": 575,
+              "width": 118.6,
+              "height": 26.6,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            },
+            {
+              "x": 385.9,
+              "y": 575,
+              "width": 118.6,
+              "height": 26.6,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            },
+            {
+              "x": 519,
+              "y": 575,
+              "width": 118.6,
+              "height": 26.6,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            },
+            {
+              "x": 640,
+              "y": 575,
+              "width": 118.6,
+              "height": 26.6,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            },
+            {
+              "x": 724.7,
+              "y": 501.1,
+              "width": 118.6,
+              "height": 26.6,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            }
+          ],
+          "timelineRulers": [
+            {
+              "x": 168.1,
+              "y": 501.1,
+              "width": 752.6,
+              "height": 187.5,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            }
+          ],
+          "inspector": [],
+          "replay": [
+            {
+              "x": 0,
+              "y": 708,
+              "width": 1366,
+              "height": 60,
+              "font": "13px",
+              "scrollWidth": 1366,
+              "clientWidth": 1366,
+              "scrollHeight": 58,
+              "clientHeight": 58
+            }
+          ],
+          "markers": [
+            {
+              "x": 167,
+              "y": 734,
+              "width": 14,
+              "height": 14,
+              "font": "13px",
+              "scrollWidth": 10,
+              "clientWidth": 10,
+              "scrollHeight": 10,
+              "clientHeight": 10
+            },
+            {
+              "x": 346.3,
+              "y": 736,
+              "width": 10,
+              "height": 10,
+              "font": "13px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 6,
+              "clientHeight": 6
+            },
+            {
+              "x": 523.7,
+              "y": 736,
+              "width": 10,
+              "height": 10,
+              "font": "13px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 6,
+              "clientHeight": 6
+            },
+            {
+              "x": 701,
+              "y": 736,
+              "width": 10,
+              "height": 10,
+              "font": "13px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 6,
+              "clientHeight": 6
+            },
+            {
+              "x": 878.3,
+              "y": 736,
+              "width": 10,
+              "height": 10,
+              "font": "13px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 6,
+              "clientHeight": 6
+            },
+            {
+              "x": 1055.7,
+              "y": 736,
+              "width": 10,
+              "height": 10,
+              "font": "13px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 6,
+              "clientHeight": 6
+            }
+          ],
+          "labels": [
+            {
+              "x": 171.2,
+              "y": 715,
+              "width": 5.6,
+              "height": 9,
+              "font": "8px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 9,
+              "clientHeight": 9
+            },
+            {
+              "x": 348.5,
+              "y": 715,
+              "width": 5.6,
+              "height": 9,
+              "font": "8px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 9,
+              "clientHeight": 9
+            },
+            {
+              "x": 525.9,
+              "y": 715,
+              "width": 5.6,
+              "height": 9,
+              "font": "8px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 9,
+              "clientHeight": 9
+            },
+            {
+              "x": 703.2,
+              "y": 715,
+              "width": 5.6,
+              "height": 9,
+              "font": "8px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 9,
+              "clientHeight": 9
+            },
+            {
+              "x": 880.5,
+              "y": 715,
+              "width": 5.6,
+              "height": 9,
+              "font": "8px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 9,
+              "clientHeight": 9
+            },
+            {
+              "x": 1057.9,
+              "y": 715,
+              "width": 5.6,
+              "height": 9,
+              "font": "8px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 9,
+              "clientHeight": 9
+            }
+          ]
+        },
+        "objectObject": false
+      }
+    },
+    "1920x1080": {
+      "react": {
+        "lang": "en",
+        "title": "frontend",
+        "doc": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080,
+          "font": "14px",
+          "scrollWidth": 1920,
+          "clientWidth": 1920,
+          "scrollHeight": 1080,
+          "clientHeight": 1080
+        },
+        "body": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080,
+          "font": "14px",
+          "scrollWidth": 1920,
+          "clientWidth": 1920,
+          "scrollHeight": 1080,
+          "clientHeight": 1080
+        },
+        "pieces": {
+          "sidebar": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 210,
+              "height": 1080,
+              "font": "14px",
+              "scrollWidth": 209,
+              "clientWidth": 209,
+              "scrollHeight": 1080,
+              "clientHeight": 1080
+            }
+          ],
+          "flow": [
+            {
+              "x": 227,
+              "y": 53.5,
+              "width": 1171,
+              "height": 238,
+              "font": "14px",
+              "scrollWidth": 2143,
+              "clientWidth": 1171,
+              "scrollHeight": 501,
+              "clientHeight": 238
+            }
+          ],
+          "nodes": [
+            {
+              "x": 227,
+              "y": 118.5,
+              "width": 292.8,
+              "height": 108,
+              "font": "14px",
+              "scrollWidth": 163,
+              "clientWidth": 160,
+              "scrollHeight": 62,
+              "clientHeight": 59
+            },
+            {
+              "x": 666.1,
+              "y": 118.5,
+              "width": 292.8,
+              "height": 108,
+              "font": "14px",
+              "scrollWidth": 163,
+              "clientWidth": 160,
+              "scrollHeight": 62,
+              "clientHeight": 59
+            },
+            {
+              "x": 1105.3,
+              "y": 118.5,
+              "width": 292.8,
+              "height": 108,
+              "font": "14px",
+              "scrollWidth": 163,
+              "clientWidth": 160,
+              "scrollHeight": 62,
+              "clientHeight": 59
+            }
+          ],
+          "cards": [
+            {
+              "x": 227,
+              "y": 118.5,
+              "width": 292.8,
+              "height": 108,
+              "font": "14px",
+              "scrollWidth": 158,
+              "clientWidth": 158,
+              "scrollHeight": 57,
+              "clientHeight": 57
+            },
+            {
+              "x": 666.1,
+              "y": 118.5,
+              "width": 292.8,
+              "height": 108,
+              "font": "14px",
+              "scrollWidth": 158,
+              "clientWidth": 158,
+              "scrollHeight": 57,
+              "clientHeight": 57
+            },
+            {
+              "x": 1105.3,
+              "y": 118.5,
+              "width": 292.8,
+              "height": 108,
+              "font": "14px",
+              "scrollWidth": 158,
+              "clientWidth": 158,
+              "scrollHeight": 57,
+              "clientHeight": 57
+            }
+          ],
+          "legend": [
+            {
+              "x": 237,
+              "y": 268.5,
+              "width": 263.5,
+              "height": 15,
+              "font": "10px",
+              "scrollWidth": 264,
+              "clientWidth": 264,
+              "scrollHeight": 15,
+              "clientHeight": 15
+            }
+          ],
+          "heading": [
+            {
+              "x": 226,
+              "y": 16.3,
+              "width": 119,
+              "height": 24,
+              "font": "16px",
+              "scrollWidth": 119,
+              "clientWidth": 119,
+              "scrollHeight": 24,
+              "clientHeight": 24
+            }
+          ]
+        },
+        "objectObject": false
+      },
+      "html": {
+        "lang": "fr",
+        "title": "D5 — Cyber Investigation Studio",
+        "doc": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080,
+          "font": "13px",
+          "scrollWidth": 1920,
+          "clientWidth": 1920,
+          "scrollHeight": 1080,
+          "clientHeight": 1080
+        },
+        "body": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080,
+          "font": "13px",
+          "scrollWidth": 1920,
+          "clientWidth": 1920,
+          "scrollHeight": 1080,
+          "clientHeight": 1080
+        },
+        "pieces": {
+          "context": [
+            {
+              "x": 0,
+              "y": 48,
+              "width": 1920,
+              "height": 40,
+              "font": "13px",
+              "scrollWidth": 1920,
+              "clientWidth": 1920,
+              "scrollHeight": 38,
+              "clientHeight": 38
+            }
+          ],
+          "topology": [
+            {
+              "x": 0,
+              "y": 88,
+              "width": 1439,
+              "height": 512.6,
+              "font": "13px",
+              "scrollWidth": 1439,
+              "clientWidth": 1439,
+              "scrollHeight": 515,
+              "clientHeight": 512
+            }
+          ],
+          "svg": [
+            {
+              "x": 0,
+              "y": 88,
+              "width": 1439,
+              "height": 511.6,
+              "font": "13px",
+              "scrollWidth": 1439,
+              "clientWidth": 1439,
+              "scrollHeight": 512,
+              "clientHeight": 512
+            }
+          ],
+          "timeline": [
+            {
+              "x": 0,
+              "y": 600.6,
+              "width": 1439,
+              "height": 419.4,
+              "font": "13px",
+              "scrollWidth": 1439,
+              "clientWidth": 1439,
+              "scrollHeight": 419,
+              "clientHeight": 419
+            }
+          ],
+          "event": [
+            {
+              "x": 176.5,
+              "y": 696.6,
+              "width": 187.4,
+              "height": 42.1,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            },
+            {
+              "x": 310.3,
+              "y": 813.2,
+              "width": 187.4,
+              "height": 42.1,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            },
+            {
+              "x": 520.6,
+              "y": 813.2,
+              "width": 187.4,
+              "height": 42.1,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            },
+            {
+              "x": 731,
+              "y": 813.2,
+              "width": 187.4,
+              "height": 42.1,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            },
+            {
+              "x": 922.2,
+              "y": 813.2,
+              "width": 187.4,
+              "height": 42.1,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            },
+            {
+              "x": 1056,
+              "y": 696.6,
+              "width": 187.4,
+              "height": 42.1,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            }
+          ],
+          "timelineRulers": [
+            {
+              "x": 176.5,
+              "y": 696.6,
+              "width": 1189.3,
+              "height": 296.4,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            }
+          ],
+          "inspector": [],
+          "replay": [
+            {
+              "x": 0,
+              "y": 1020,
+              "width": 1920,
+              "height": 60,
+              "font": "13px",
+              "scrollWidth": 1920,
+              "clientWidth": 1920,
+              "scrollHeight": 58,
+              "clientHeight": 58
+            }
+          ],
+          "markers": [
+            {
+              "x": 167,
+              "y": 1046,
+              "width": 14,
+              "height": 14,
+              "font": "13px",
+              "scrollWidth": 10,
+              "clientWidth": 10,
+              "scrollHeight": 10,
+              "clientHeight": 10
+            },
+            {
+              "x": 438.7,
+              "y": 1048,
+              "width": 10,
+              "height": 10,
+              "font": "13px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 6,
+              "clientHeight": 6
+            },
+            {
+              "x": 708.3,
+              "y": 1048,
+              "width": 10,
+              "height": 10,
+              "font": "13px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 6,
+              "clientHeight": 6
+            },
+            {
+              "x": 978,
+              "y": 1048,
+              "width": 10,
+              "height": 10,
+              "font": "13px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 6,
+              "clientHeight": 6
+            },
+            {
+              "x": 1247.7,
+              "y": 1048,
+              "width": 10,
+              "height": 10,
+              "font": "13px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 6,
+              "clientHeight": 6
+            },
+            {
+              "x": 1517.3,
+              "y": 1048,
+              "width": 10,
+              "height": 10,
+              "font": "13px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 6,
+              "clientHeight": 6
+            }
+          ],
+          "labels": [
+            {
+              "x": 171.2,
+              "y": 1027,
+              "width": 5.6,
+              "height": 9,
+              "font": "8px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 9,
+              "clientHeight": 9
+            },
+            {
+              "x": 440.9,
+              "y": 1027,
+              "width": 5.6,
+              "height": 9,
+              "font": "8px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 9,
+              "clientHeight": 9
+            },
+            {
+              "x": 710.5,
+              "y": 1027,
+              "width": 5.6,
+              "height": 9,
+              "font": "8px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 9,
+              "clientHeight": 9
+            },
+            {
+              "x": 980.2,
+              "y": 1027,
+              "width": 5.6,
+              "height": 9,
+              "font": "8px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 9,
+              "clientHeight": 9
+            },
+            {
+              "x": 1249.9,
+              "y": 1027,
+              "width": 5.6,
+              "height": 9,
+              "font": "8px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 9,
+              "clientHeight": 9
+            },
+            {
+              "x": 1519.5,
+              "y": 1027,
+              "width": 5.6,
+              "height": 9,
+              "font": "8px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 9,
+              "clientHeight": 9
+            }
+          ]
+        },
+        "objectObject": false
+      }
+    },
+    "2560x1440": {
+      "react": {
+        "lang": "en",
+        "title": "frontend",
+        "doc": {
+          "x": 0,
+          "y": 0,
+          "width": 2560,
+          "height": 1440,
+          "font": "14px",
+          "scrollWidth": 2560,
+          "clientWidth": 2560,
+          "scrollHeight": 1440,
+          "clientHeight": 1440
+        },
+        "body": {
+          "x": 0,
+          "y": 0,
+          "width": 2560,
+          "height": 1440,
+          "font": "14px",
+          "scrollWidth": 2560,
+          "clientWidth": 2560,
+          "scrollHeight": 1440,
+          "clientHeight": 1440
+        },
+        "pieces": {
+          "sidebar": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 210,
+              "height": 1440,
+              "font": "14px",
+              "scrollWidth": 209,
+              "clientWidth": 209,
+              "scrollHeight": 1440,
+              "clientHeight": 1440
+            }
+          ],
+          "flow": [
+            {
+              "x": 227,
+              "y": 53.5,
+              "width": 1171,
+              "height": 238,
+              "font": "14px",
+              "scrollWidth": 2143,
+              "clientWidth": 1171,
+              "scrollHeight": 501,
+              "clientHeight": 238
+            }
+          ],
+          "nodes": [
+            {
+              "x": 227,
+              "y": 118.5,
+              "width": 292.8,
+              "height": 108,
+              "font": "14px",
+              "scrollWidth": 163,
+              "clientWidth": 160,
+              "scrollHeight": 62,
+              "clientHeight": 59
+            },
+            {
+              "x": 666.1,
+              "y": 118.5,
+              "width": 292.8,
+              "height": 108,
+              "font": "14px",
+              "scrollWidth": 163,
+              "clientWidth": 160,
+              "scrollHeight": 62,
+              "clientHeight": 59
+            },
+            {
+              "x": 1105.3,
+              "y": 118.5,
+              "width": 292.8,
+              "height": 108,
+              "font": "14px",
+              "scrollWidth": 163,
+              "clientWidth": 160,
+              "scrollHeight": 62,
+              "clientHeight": 59
+            }
+          ],
+          "cards": [
+            {
+              "x": 227,
+              "y": 118.5,
+              "width": 292.8,
+              "height": 108,
+              "font": "14px",
+              "scrollWidth": 158,
+              "clientWidth": 158,
+              "scrollHeight": 57,
+              "clientHeight": 57
+            },
+            {
+              "x": 666.1,
+              "y": 118.5,
+              "width": 292.8,
+              "height": 108,
+              "font": "14px",
+              "scrollWidth": 158,
+              "clientWidth": 158,
+              "scrollHeight": 57,
+              "clientHeight": 57
+            },
+            {
+              "x": 1105.3,
+              "y": 118.5,
+              "width": 292.8,
+              "height": 108,
+              "font": "14px",
+              "scrollWidth": 158,
+              "clientWidth": 158,
+              "scrollHeight": 57,
+              "clientHeight": 57
+            }
+          ],
+          "legend": [
+            {
+              "x": 237,
+              "y": 268.5,
+              "width": 263.5,
+              "height": 15,
+              "font": "10px",
+              "scrollWidth": 264,
+              "clientWidth": 264,
+              "scrollHeight": 15,
+              "clientHeight": 15
+            }
+          ],
+          "heading": [
+            {
+              "x": 226,
+              "y": 16.3,
+              "width": 119,
+              "height": 24,
+              "font": "16px",
+              "scrollWidth": 119,
+              "clientWidth": 119,
+              "scrollHeight": 24,
+              "clientHeight": 24
+            }
+          ]
+        },
+        "objectObject": false
+      },
+      "html": {
+        "lang": "fr",
+        "title": "D5 — Cyber Investigation Studio",
+        "doc": {
+          "x": 0,
+          "y": 0,
+          "width": 2560,
+          "height": 1440,
+          "font": "13px",
+          "scrollWidth": 2560,
+          "clientWidth": 2560,
+          "scrollHeight": 1440,
+          "clientHeight": 1440
+        },
+        "body": {
+          "x": 0,
+          "y": 0,
+          "width": 2560,
+          "height": 1440,
+          "font": "13px",
+          "scrollWidth": 2560,
+          "clientWidth": 2560,
+          "scrollHeight": 1440,
+          "clientHeight": 1440
+        },
+        "pieces": {
+          "context": [
+            {
+              "x": 0,
+              "y": 48,
+              "width": 2560,
+              "height": 40,
+              "font": "13px",
+              "scrollWidth": 2560,
+              "clientWidth": 2560,
+              "scrollHeight": 38,
+              "clientHeight": 38
+            }
+          ],
+          "topology": [
+            {
+              "x": 0,
+              "y": 88,
+              "width": 1919,
+              "height": 710.6,
+              "font": "13px",
+              "scrollWidth": 1919,
+              "clientWidth": 1919,
+              "scrollHeight": 713,
+              "clientHeight": 710
+            }
+          ],
+          "svg": [
+            {
+              "x": 0,
+              "y": 88,
+              "width": 1919,
+              "height": 709.6,
+              "font": "13px",
+              "scrollWidth": 1919,
+              "clientWidth": 1919,
+              "scrollHeight": 710,
+              "clientHeight": 710
+            }
+          ],
+          "timeline": [
+            {
+              "x": 0,
+              "y": 798.6,
+              "width": 1919,
+              "height": 581.4,
+              "font": "13px",
+              "scrollWidth": 1919,
+              "clientWidth": 1919,
+              "scrollHeight": 581,
+              "clientHeight": 581
+            }
+          ],
+          "event": [
+            {
+              "x": 189,
+              "y": 922.7,
+              "width": 265.9,
+              "height": 59.7,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            },
+            {
+              "x": 378.9,
+              "y": 1088.2,
+              "width": 265.9,
+              "height": 59.7,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            },
+            {
+              "x": 677.4,
+              "y": 1088.2,
+              "width": 265.9,
+              "height": 59.7,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            },
+            {
+              "x": 975.8,
+              "y": 1088.2,
+              "width": 265.9,
+              "height": 59.7,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            },
+            {
+              "x": 1247.1,
+              "y": 1088.2,
+              "width": 265.9,
+              "height": 59.7,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            },
+            {
+              "x": 1437,
+              "y": 922.7,
+              "width": 265.9,
+              "height": 59.7,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            }
+          ],
+          "timelineRulers": [
+            {
+              "x": 189,
+              "y": 922.7,
+              "width": 1687.4,
+              "height": 420.5,
+              "font": "13px",
+              "scrollWidth": 0,
+              "clientWidth": 0,
+              "scrollHeight": 0,
+              "clientHeight": 0
+            }
+          ],
+          "inspector": [],
+          "replay": [
+            {
+              "x": 0,
+              "y": 1380,
+              "width": 2560,
+              "height": 60,
+              "font": "13px",
+              "scrollWidth": 2560,
+              "clientWidth": 2560,
+              "scrollHeight": 58,
+              "clientHeight": 58
+            }
+          ],
+          "markers": [
+            {
+              "x": 167,
+              "y": 1406,
+              "width": 14,
+              "height": 14,
+              "font": "13px",
+              "scrollWidth": 10,
+              "clientWidth": 10,
+              "scrollHeight": 10,
+              "clientHeight": 10
+            },
+            {
+              "x": 545.3,
+              "y": 1408,
+              "width": 10,
+              "height": 10,
+              "font": "13px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 6,
+              "clientHeight": 6
+            },
+            {
+              "x": 921.7,
+              "y": 1408,
+              "width": 10,
+              "height": 10,
+              "font": "13px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 6,
+              "clientHeight": 6
+            },
+            {
+              "x": 1298,
+              "y": 1408,
+              "width": 10,
+              "height": 10,
+              "font": "13px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 6,
+              "clientHeight": 6
+            },
+            {
+              "x": 1674.3,
+              "y": 1408,
+              "width": 10,
+              "height": 10,
+              "font": "13px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 6,
+              "clientHeight": 6
+            },
+            {
+              "x": 2050.7,
+              "y": 1408,
+              "width": 10,
+              "height": 10,
+              "font": "13px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 6,
+              "clientHeight": 6
+            }
+          ],
+          "labels": [
+            {
+              "x": 171.2,
+              "y": 1387,
+              "width": 5.6,
+              "height": 9,
+              "font": "8px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 9,
+              "clientHeight": 9
+            },
+            {
+              "x": 547.5,
+              "y": 1387,
+              "width": 5.6,
+              "height": 9,
+              "font": "8px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 9,
+              "clientHeight": 9
+            },
+            {
+              "x": 923.9,
+              "y": 1387,
+              "width": 5.6,
+              "height": 9,
+              "font": "8px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 9,
+              "clientHeight": 9
+            },
+            {
+              "x": 1300.2,
+              "y": 1387,
+              "width": 5.6,
+              "height": 9,
+              "font": "8px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 9,
+              "clientHeight": 9
+            },
+            {
+              "x": 1676.5,
+              "y": 1387,
+              "width": 5.6,
+              "height": 9,
+              "font": "8px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 9,
+              "clientHeight": 9
+            },
+            {
+              "x": 2052.9,
+              "y": 1387,
+              "width": 5.6,
+              "height": 9,
+              "font": "8px",
+              "scrollWidth": 6,
+              "clientWidth": 6,
+              "scrollHeight": 9,
+              "clientHeight": 9
+            }
+          ]
+        },
+        "objectObject": false
+      }
+    }
+  },
+  "states": {
+    "blocked": {
+      "react": {
+        "arc": "← HTTP 403 (WAF)",
+        "scoreContributions": 2,
+        "lang": "en",
+        "objectObject": false,
+        "animatedEdgeCount": 1,
+        "edges": [
+          {
+            "id": "rf__edge-e-req",
+            "class": "react-flow__edge react-flow__edge-default nopan animated inactive",
+            "path": "M162.5,29.5 C200,29.5 200,29.5 237.5,29.5"
+          },
+          {
+            "id": "rf__edge-e-waf-target",
+            "class": "react-flow__edge react-flow__edge-default nopan inactive",
+            "path": "M402.5,29.5 C440,29.5 440,29.5 477.5,29.5"
+          },
+          {
+            "id": "rf__edge-e-return",
+            "class": "react-flow__edge react-flow__edge-returnArc nopan inactive",
+            "path": "M 320 61.5 V 107.5 H 80 V 61.5"
+          }
+        ],
+        "showsAllowedWithoutLogMessage": false
+      },
+      "html": {
+        "initial": {
+          "step": "1 / 7",
+          "desc": "Requête émise par le Runner",
+          "status": "403",
+          "target": "✕ Non atteinte (inféré)",
+          "packets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "barrier": 1,
+          "futurePacketTransform": "translate(595px, 127px)",
+          "timelineActive": [
+            [
+              "0",
+              "1"
+            ],
+            [
+              "1",
+              "1"
+            ],
+            [
+              "2",
+              "1"
+            ],
+            [
+              "3",
+              "1"
+            ],
+            [
+              "3",
+              "2"
+            ],
+            [
+              "5",
+              "1"
+            ]
+          ],
+          "inspector": "Requête",
+          "objectObject": false
+        },
+        "steps": [
+          {
+            "step": "1 / 7",
+            "desc": "Requête émise par le Runner",
+            "status": "403",
+            "target": "✕ Non atteinte (inféré)",
+            "packets": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "barrier": 0,
+            "futurePacketTransform": "translate(595px, 127px)",
+            "timelineActive": [
+              [
+                "0",
+                "2.5"
+              ],
+              [
+                "1",
+                "1"
+              ],
+              [
+                "2",
+                "1"
+              ],
+              [
+                "3",
+                "1"
+              ],
+              [
+                "3",
+                "2"
+              ],
+              [
+                "5",
+                "1"
+              ]
+            ],
+            "inspector": "Requête",
+            "objectObject": false
+          },
+          {
+            "step": "2 / 7",
+            "desc": "Requête en transit vers le WAF",
+            "status": "403",
+            "target": "✕ Non atteinte (inféré)",
+            "packets": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "barrier": 0,
+            "futurePacketTransform": "translate(595px, 127px)",
+            "timelineActive": [
+              [
+                "0",
+                "1"
+              ],
+              [
+                "1",
+                "2.5"
+              ],
+              [
+                "2",
+                "1"
+              ],
+              [
+                "3",
+                "1"
+              ],
+              [
+                "3",
+                "2"
+              ],
+              [
+                "5",
+                "1"
+              ]
+            ],
+            "inspector": "Requête",
+            "objectObject": false
+          },
+          {
+            "step": "3 / 7",
+            "desc": "WAF inspecte la requête",
+            "status": "403",
+            "target": "✕ Non atteinte (inféré)",
+            "packets": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "barrier": 0,
+            "futurePacketTransform": "translate(595px, 127px)",
+            "timelineActive": [
+              [
+                "0",
+                "1"
+              ],
+              [
+                "1",
+                "1"
+              ],
+              [
+                "2",
+                "2.5"
+              ],
+              [
+                "3",
+                "1"
+              ],
+              [
+                "3",
+                "2"
+              ],
+              [
+                "5",
+                "1"
+              ]
+            ],
+            "inspector": "Requête",
+            "objectObject": false
+          },
+          {
+            "step": "4 / 7",
+            "desc": "Règle 930130 déclenchée — score 5/5",
+            "status": "403",
+            "target": "✕ Non atteinte (inféré)",
+            "packets": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "barrier": 0,
+            "futurePacketTransform": "translate(595px, 127px)",
+            "timelineActive": [
+              [
+                "0",
+                "1"
+              ],
+              [
+                "1",
+                "1"
+              ],
+              [
+                "2",
+                "1"
+              ],
+              [
+                "3",
+                "2.5"
+              ],
+              [
+                "3",
+                "2.5"
+              ],
+              [
+                "5",
+                "1"
+              ]
+            ],
+            "inspector": "Requête",
+            "objectObject": false
+          },
+          {
+            "step": "5 / 7",
+            "desc": "Blocage — 403 émis par le WAF",
+            "status": "403",
+            "target": "✕ Non atteinte (inféré)",
+            "packets": [
+              0.3,
+              1,
+              0,
+              0
+            ],
+            "barrier": 1,
+            "futurePacketTransform": "translate(595px, 127px)",
+            "timelineActive": [
+              [
+                "0",
+                "1"
+              ],
+              [
+                "1",
+                "1"
+              ],
+              [
+                "2",
+                "1"
+              ],
+              [
+                "3",
+                "1"
+              ],
+              [
+                "3",
+                "2"
+              ],
+              [
+                "5",
+                "1"
+              ]
+            ],
+            "inspector": "Requête",
+            "objectObject": false
+          },
+          {
+            "step": "6 / 7",
+            "desc": "403 Forbidden en retour vers le Runner",
+            "status": "403",
+            "target": "✕ Non atteinte (inféré)",
+            "packets": [
+              0.1,
+              1,
+              0,
+              0
+            ],
+            "barrier": 1,
+            "futurePacketTransform": "translate(595px, 127px)",
+            "timelineActive": [
+              [
+                "0",
+                "1"
+              ],
+              [
+                "1",
+                "1"
+              ],
+              [
+                "2",
+                "1"
+              ],
+              [
+                "3",
+                "1"
+              ],
+              [
+                "3",
+                "2"
+              ],
+              [
+                "5",
+                "2.5"
+              ]
+            ],
+            "inspector": "Requête",
+            "objectObject": false
+          },
+          {
+            "step": "7 / 7",
+            "desc": "Runner reçoit 403 Forbidden",
+            "status": "403",
+            "target": "✕ Non atteinte (inféré)",
+            "packets": [
+              0,
+              1,
+              0,
+              0
+            ],
+            "barrier": 1,
+            "futurePacketTransform": "translate(595px, 127px)",
+            "timelineActive": [
+              [
+                "0",
+                "1"
+              ],
+              [
+                "1",
+                "1"
+              ],
+              [
+                "2",
+                "1"
+              ],
+              [
+                "3",
+                "1"
+              ],
+              [
+                "3",
+                "2"
+              ],
+              [
+                "5",
+                "1"
+              ]
+            ],
+            "inspector": "Requête",
+            "objectObject": false
+          }
+        ]
+      }
+    },
+    "allowed": {
+      "react": {
+        "arc": "← HTTP 200",
+        "scoreContributions": 0,
+        "lang": "en",
+        "objectObject": false,
+        "animatedEdgeCount": 2,
+        "edges": [
+          {
+            "id": "rf__edge-e-req",
+            "class": "react-flow__edge react-flow__edge-default nopan animated inactive",
+            "path": "M162.5004491991421,29.500076135188174 C200.0002210344985,29.500076135188174 200.0002210344985,29.500076135188174 237.49999286985488,29.500076135188174"
+          },
+          {
+            "id": "rf__edge-e-waf-target",
+            "class": "react-flow__edge react-flow__edge-default nopan animated inactive",
+            "path": "M402.5004491991421,29.500076135188174 C440.0002210344985,29.500076135188174 440.0002210344985,29.500076135188174 477.4999928698549,29.500076135188174"
+          },
+          {
+            "id": "rf__edge-e-return",
+            "class": "react-flow__edge react-flow__edge-returnArc nopan inactive",
+            "path": "M 560.0002210344985 61.500163752416675 V 107.50016375241668 H 80.0002210344985 V 61.500163752416675"
+          }
+        ],
+        "showsAllowedWithoutLogMessage": true
+      },
+      "html": {
+        "initial": {
+          "step": "1 / 7",
+          "desc": "Requête émise par le Runner",
+          "status": "200",
+          "target": "✓ Atteinte (inféré)",
+          "packets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "barrier": 0,
+          "futurePacketTransform": "translate(595px, 127px)",
+          "timelineActive": [
+            [
+              "0",
+              "1"
+            ],
+            [
+              "1",
+              "1"
+            ],
+            [
+              "2",
+              "2"
+            ],
+            [
+              "3",
+              "1"
+            ],
+            [
+              "5",
+              "1"
+            ]
+          ],
+          "inspector": "Requête",
+          "objectObject": false
+        },
+        "steps": [
+          {
+            "step": "1 / 7",
+            "desc": "Requête émise par le Runner",
+            "status": "200",
+            "target": "✓ Atteinte (inféré)",
+            "packets": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "barrier": 0,
+            "futurePacketTransform": "translate(595px, 127px)",
+            "timelineActive": [
+              [
+                "0",
+                "2.5"
+              ],
+              [
+                "1",
+                "1"
+              ],
+              [
+                "2",
+                "2"
+              ],
+              [
+                "3",
+                "1"
+              ],
+              [
+                "5",
+                "1"
+              ]
+            ],
+            "inspector": "Requête",
+            "objectObject": false
+          },
+          {
+            "step": "2 / 7",
+            "desc": "Requête en transit vers le WAF",
+            "status": "200",
+            "target": "✓ Atteinte (inféré)",
+            "packets": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "barrier": 0,
+            "futurePacketTransform": "translate(595px, 127px)",
+            "timelineActive": [
+              [
+                "0",
+                "1"
+              ],
+              [
+                "1",
+                "2.5"
+              ],
+              [
+                "2",
+                "2"
+              ],
+              [
+                "3",
+                "1"
+              ],
+              [
+                "5",
+                "1"
+              ]
+            ],
+            "inspector": "Requête",
+            "objectObject": false
+          },
+          {
+            "step": "3 / 7",
+            "desc": "WAF évalue — aucune règle déclenchée",
+            "status": "200",
+            "target": "✓ Atteinte (inféré)",
+            "packets": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "barrier": 0,
+            "futurePacketTransform": "translate(595px, 127px)",
+            "timelineActive": [
+              [
+                "0",
+                "1"
+              ],
+              [
+                "1",
+                "1"
+              ],
+              [
+                "2",
+                "2.5"
+              ],
+              [
+                "3",
+                "1"
+              ],
+              [
+                "5",
+                "1"
+              ]
+            ],
+            "inspector": "Requête",
+            "objectObject": false
+          },
+          {
+            "step": "4 / 7",
+            "desc": "Autorisé — transmission vers la cible",
+            "status": "200",
+            "target": "✓ Atteinte (inféré)",
+            "packets": [
+              0.4,
+              0,
+              1,
+              0
+            ],
+            "barrier": 0,
+            "futurePacketTransform": "translate(595px, 127px)",
+            "timelineActive": [
+              [
+                "0",
+                "1"
+              ],
+              [
+                "1",
+                "1"
+              ],
+              [
+                "2",
+                "2"
+              ],
+              [
+                "3",
+                "2.5"
+              ],
+              [
+                "5",
+                "1"
+              ]
+            ],
+            "inspector": "Requête",
+            "objectObject": false
+          },
+          {
+            "step": "5 / 7",
+            "desc": "Requête en transit vers la cible",
+            "status": "200",
+            "target": "✓ Atteinte (inféré)",
+            "packets": [
+              0.1,
+              0,
+              1,
+              0
+            ],
+            "barrier": 0,
+            "futurePacketTransform": "translate(710px, 127px)",
+            "timelineActive": [
+              [
+                "0",
+                "1"
+              ],
+              [
+                "1",
+                "1"
+              ],
+              [
+                "2",
+                "2"
+              ],
+              [
+                "3",
+                "1"
+              ],
+              [
+                "5",
+                "1"
+              ]
+            ],
+            "inspector": "Requête",
+            "objectObject": false
+          },
+          {
+            "step": "6 / 7",
+            "desc": "Cible répond 200 OK",
+            "status": "200",
+            "target": "✓ Atteinte (inféré)",
+            "packets": [
+              0,
+              0,
+              0.4,
+              1
+            ],
+            "barrier": 0,
+            "futurePacketTransform": "translate(720px, 127px)",
+            "timelineActive": [
+              [
+                "0",
+                "1"
+              ],
+              [
+                "1",
+                "1"
+              ],
+              [
+                "2",
+                "2"
+              ],
+              [
+                "3",
+                "1"
+              ],
+              [
+                "5",
+                "2.5"
+              ]
+            ],
+            "inspector": "Requête",
+            "objectObject": false
+          },
+          {
+            "step": "7 / 7",
+            "desc": "Runner reçoit 200 OK",
+            "status": "200",
+            "target": "✓ Atteinte (inféré)",
+            "packets": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "barrier": 0,
+            "futurePacketTransform": "translate(720px, 127px)",
+            "timelineActive": [
+              [
+                "0",
+                "1"
+              ],
+              [
+                "1",
+                "1"
+              ],
+              [
+                "2",
+                "2"
+              ],
+              [
+                "3",
+                "1"
+              ],
+              [
+                "5",
+                "1"
+              ]
+            ],
+            "inspector": "Requête",
+            "objectObject": false
+          }
+        ]
+      }
+    },
+    "detected": {
+      "react": {
+        "arc": "← HTTP 403",
+        "scoreContributions": 0,
+        "lang": "en",
+        "objectObject": false,
+        "animatedEdgeCount": 2,
+        "edges": [
+          {
+            "id": "rf__edge-e-req",
+            "class": "react-flow__edge react-flow__edge-default nopan animated inactive",
+            "path": "M162.5004491991421,29.500076135188174 C200.0002210344985,29.500076135188174 200.0002210344985,29.500076135188174 237.49999286985488,29.500076135188174"
+          },
+          {
+            "id": "rf__edge-e-waf-target",
+            "class": "react-flow__edge react-flow__edge-default nopan animated inactive",
+            "path": "M402.5004491991421,29.500076135188174 C440.0002210344985,29.500076135188174 440.0002210344985,29.500076135188174 477.4999928698549,29.500076135188174"
+          },
+          {
+            "id": "rf__edge-e-return",
+            "class": "react-flow__edge react-flow__edge-returnArc nopan inactive",
+            "path": "M 560.0002210344985 61.500163752416675 V 107.50016375241668 H 80.0002210344985 V 61.500163752416675"
+          }
+        ],
+        "showsAllowedWithoutLogMessage": false
+      },
+      "html": {
+        "initial": {
+          "step": "1 / 7",
+          "desc": "Requête émise par le Runner",
+          "status": "200",
+          "target": "✓ Atteinte (inféré)",
+          "packets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "barrier": 0,
+          "futurePacketTransform": "translate(720px, 127px)",
+          "timelineActive": [
+            [
+              "0",
+              "1"
+            ],
+            [
+              "1",
+              "1"
+            ],
+            [
+              "2",
+              "1"
+            ],
+            [
+              "3",
+              "2"
+            ],
+            [
+              "4",
+              "1"
+            ],
+            [
+              "5",
+              "1"
+            ]
+          ],
+          "inspector": "Requête",
+          "objectObject": false
+        },
+        "steps": [
+          {
+            "step": "1 / 7",
+            "desc": "Requête émise par le Runner",
+            "status": "200",
+            "target": "✓ Atteinte (inféré)",
+            "packets": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "barrier": 0,
+            "futurePacketTransform": "translate(720px, 127px)",
+            "timelineActive": [
+              [
+                "0",
+                "2.5"
+              ],
+              [
+                "1",
+                "1"
+              ],
+              [
+                "2",
+                "1"
+              ],
+              [
+                "3",
+                "2"
+              ],
+              [
+                "4",
+                "1"
+              ],
+              [
+                "5",
+                "1"
+              ]
+            ],
+            "inspector": "Requête",
+            "objectObject": false
+          },
+          {
+            "step": "2 / 7",
+            "desc": "WAF normalise — anomalie SQL détectée",
+            "status": "200",
+            "target": "✓ Atteinte (inféré)",
+            "packets": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "barrier": 0,
+            "futurePacketTransform": "translate(720px, 127px)",
+            "timelineActive": [
+              [
+                "0",
+                "1"
+              ],
+              [
+                "1",
+                "2.5"
+              ],
+              [
+                "2",
+                "1"
+              ],
+              [
+                "3",
+                "2"
+              ],
+              [
+                "4",
+                "1"
+              ],
+              [
+                "5",
+                "1"
+              ]
+            ],
+            "inspector": "Requête",
+            "objectObject": false
+          },
+          {
+            "step": "3 / 7",
+            "desc": "Règle 942100 déclenchée (seuil non atteint)",
+            "status": "200",
+            "target": "✓ Atteinte (inféré)",
+            "packets": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "barrier": 0,
+            "futurePacketTransform": "translate(720px, 127px)",
+            "timelineActive": [
+              [
+                "0",
+                "1"
+              ],
+              [
+                "1",
+                "1"
+              ],
+              [
+                "2",
+                "2.5"
+              ],
+              [
+                "3",
+                "2"
+              ],
+              [
+                "4",
+                "1"
+              ],
+              [
+                "5",
+                "1"
+              ]
+            ],
+            "inspector": "Requête",
+            "objectObject": false
+          },
+          {
+            "step": "4 / 7",
+            "desc": "DetectionOnly — requête transmise",
+            "status": "200",
+            "target": "✓ Atteinte (inféré)",
+            "packets": [
+              0.5,
+              0,
+              1,
+              0
+            ],
+            "barrier": 0,
+            "futurePacketTransform": "translate(595px, 127px)",
+            "timelineActive": [
+              [
+                "0",
+                "1"
+              ],
+              [
+                "1",
+                "1"
+              ],
+              [
+                "2",
+                "1"
+              ],
+              [
+                "3",
+                "2.5"
+              ],
+              [
+                "4",
+                "1"
+              ],
+              [
+                "5",
+                "1"
+              ]
+            ],
+            "inspector": "Requête",
+            "objectObject": false
+          },
+          {
+            "step": "5 / 7",
+            "desc": "Requête transmise à la cible",
+            "status": "200",
+            "target": "✓ Atteinte (inféré)",
+            "packets": [
+              0.1,
+              0,
+              1,
+              0
+            ],
+            "barrier": 0,
+            "futurePacketTransform": "translate(710px, 127px)",
+            "timelineActive": [
+              [
+                "0",
+                "1"
+              ],
+              [
+                "1",
+                "1"
+              ],
+              [
+                "2",
+                "1"
+              ],
+              [
+                "3",
+                "2"
+              ],
+              [
+                "4",
+                "2.5"
+              ],
+              [
+                "5",
+                "1"
+              ]
+            ],
+            "inspector": "Requête",
+            "objectObject": false
+          },
+          {
+            "step": "6 / 7",
+            "desc": "Cible répond 200 OK (loggué par WAF)",
+            "status": "200",
+            "target": "✓ Atteinte (inféré)",
+            "packets": [
+              0,
+              0,
+              0.4,
+              1
+            ],
+            "barrier": 0,
+            "futurePacketTransform": "translate(720px, 127px)",
+            "timelineActive": [
+              [
+                "0",
+                "1"
+              ],
+              [
+                "1",
+                "1"
+              ],
+              [
+                "2",
+                "1"
+              ],
+              [
+                "3",
+                "2"
+              ],
+              [
+                "4",
+                "1"
+              ],
+              [
+                "5",
+                "2.5"
+              ]
+            ],
+            "inspector": "Requête",
+            "objectObject": false
+          },
+          {
+            "step": "7 / 7",
+            "desc": "Runner reçoit 200 OK (anomalie loggée)",
+            "status": "200",
+            "target": "✓ Atteinte (inféré)",
+            "packets": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "barrier": 0,
+            "futurePacketTransform": "translate(720px, 127px)",
+            "timelineActive": [
+              [
+                "0",
+                "1"
+              ],
+              [
+                "1",
+                "1"
+              ],
+              [
+                "2",
+                "1"
+              ],
+              [
+                "3",
+                "2"
+              ],
+              [
+                "4",
+                "1"
+              ],
+              [
+                "5",
+                "1"
+              ]
+            ],
+            "inspector": "Requête",
+            "objectObject": false
+          }
+        ]
+      }
+    },
+    "unknown": {
+      "react": {
+        "arc": "← HTTP 403 (source ?)",
+        "scoreContributions": 0,
+        "lang": "en",
+        "objectObject": false,
+        "animatedEdgeCount": 0,
+        "edges": [
+          {
+            "id": "rf__edge-e-req",
+            "class": "react-flow__edge react-flow__edge-default nopan inactive",
+            "path": "M162.5004491991421,29.500076135188174 C200.0002210344985,29.500076135188174 200.0002210344985,29.500076135188174 237.49999286985488,29.500076135188174"
+          },
+          {
+            "id": "rf__edge-e-waf-target",
+            "class": "react-flow__edge react-flow__edge-default nopan inactive",
+            "path": "M402.5004491991421,29.500076135188174 C440.0002210344985,29.500076135188174 440.0002210344985,29.500076135188174 477.4999928698549,29.500076135188174"
+          },
+          {
+            "id": "rf__edge-e-return",
+            "class": "react-flow__edge react-flow__edge-returnArc nopan inactive",
+            "path": "M 560.0002210344985 61.500163752416675 V 107.50016375241668 H 80.0002210344985 V 61.500163752416675"
+          }
+        ],
+        "showsAllowedWithoutLogMessage": true
+      },
+      "html": {
+        "initial": {
+          "step": "1 / 3",
+          "desc": "Requête émise par le Runner",
+          "status": "?",
+          "target": "? statut inconnu",
+          "packets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "barrier": 0,
+          "futurePacketTransform": "translate(720px, 127px)",
+          "timelineActive": [
+            [
+              "0",
+              "1"
+            ],
+            [
+              "1",
+              "1"
+            ],
+            [
+              "2",
+              "1"
+            ]
+          ],
+          "inspector": "Requête",
+          "objectObject": false
+        },
+        "steps": [
+          {
+            "step": "1 / 3",
+            "desc": "Requête émise par le Runner",
+            "status": "?",
+            "target": "? statut inconnu",
+            "packets": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "barrier": 0,
+            "futurePacketTransform": "translate(720px, 127px)",
+            "timelineActive": [
+              [
+                "0",
+                "2.5"
+              ],
+              [
+                "1",
+                "1"
+              ],
+              [
+                "2",
+                "1"
+              ]
+            ],
+            "inspector": "Requête",
+            "objectObject": false
+          },
+          {
+            "step": "2 / 3",
+            "desc": "Inspection WAF — aucun signal disponible",
+            "status": "?",
+            "target": "? statut inconnu",
+            "packets": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "barrier": 0,
+            "futurePacketTransform": "translate(720px, 127px)",
+            "timelineActive": [
+              [
+                "0",
+                "1"
+              ],
+              [
+                "1",
+                "2.5"
+              ],
+              [
+                "2",
+                "1"
+              ]
+            ],
+            "inspector": "Requête",
+            "objectObject": false
+          },
+          {
+            "step": "3 / 3",
+            "desc": "Réponse reçue — source indéterminée",
+            "status": "?",
+            "target": "? statut inconnu",
+            "packets": [
+              0.3,
+              0.6,
+              0,
+              0
+            ],
+            "barrier": 0,
+            "futurePacketTransform": "translate(720px, 127px)",
+            "timelineActive": [
+              [
+                "0",
+                "1"
+              ],
+              [
+                "1",
+                "1"
+              ],
+              [
+                "2",
+                "2.5"
+              ]
+            ],
+            "inspector": "Requête",
+            "objectObject": false
+          }
+        ]
+      }
+    }
+  },
+  "routes": {
+    "/": {
+      "status": 200,
+      "appHasContent": true,
+      "headings": [
+        "Dashboard"
+      ]
+    },
+    "/engines": {
+      "status": 200,
+      "appHasContent": true,
+      "headings": [
+        "WafEngines"
+      ]
+    },
+    "/scenarios": {
+      "status": 200,
+      "appHasContent": true,
+      "headings": [
+        "Scenarios"
+      ]
+    },
+    "/campaigns": {
+      "status": 200,
+      "appHasContent": true,
+      "headings": [
+        "Campaigns"
+      ]
+    },
+    "/monitor": {
+      "status": 200,
+      "appHasContent": true,
+      "headings": [
+        "LiveMonitor"
+      ]
+    },
+    "/events": {
+      "status": 200,
+      "appHasContent": true,
+      "headings": [
+        "Events"
+      ]
+    },
+    "/investigation": {
+      "status": 200,
+      "appHasContent": true,
+      "headings": [
+        "Investigation"
+      ]
+    },
+    "/benchmark": {
+      "status": 200,
+      "appHasContent": true,
+      "headings": [
+        "Benchmark"
+      ]
+    },
+    "/rule-lab": {
+      "status": 200,
+      "appHasContent": true,
+      "headings": [
+        "RuleLab"
+      ]
+    },
+    "/learning": {
+      "status": 200,
+      "appHasContent": true,
+      "headings": [
+        "Learning"
+      ]
+    },
+    "/reports": {
+      "status": 200,
+      "appHasContent": true,
+      "headings": [
+        "Reports"
+      ]
+    },
+    "/adapters": {
+      "status": 200,
+      "appHasContent": true,
+      "headings": [
+        "Adapters"
+      ]
+    },
+    "/settings": {
+      "status": 200,
+      "appHasContent": true,
+      "headings": [
+        "Settings"
+      ]
+    }
+  },
+  "accessibility": {
+    "react": {
+      "reduced": {
+        "prefers": true,
+        "cssAnimations": 0,
+        "transition": "1e-05s"
+      },
+      "violations": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "nodes": [
+            {
+              "target": [
+                ".motion-safe\\:transition-\\[padding\\] > div > div:nth-child(1) > span"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 2.49 (foreground color: #4b5563, background color: #0f1117, font size: 7.5pt (10px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                ".motion-safe\\:transition-\\[padding\\] > div > div:nth-child(3) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 3.53 (foreground color: #6b7280, background color: #151c27, font size: 6.8pt (9px), font weight: bold). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "div:nth-child(7) > div:nth-child(1)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 3.53 (foreground color: #6b7280, background color: #151c27, font size: 6.8pt (9px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "div:nth-child(3) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 3.53 (foreground color: #6b7280, background color: #151c27, font size: 6.8pt (9px), font weight: bold). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "div:nth-child(5) > div:nth-child(1)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 3.53 (foreground color: #6b7280, background color: #151c27, font size: 6.8pt (9px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "div:nth-child(6) > div:nth-child(1)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 3.53 (foreground color: #6b7280, background color: #151c27, font size: 6.8pt (9px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                ".motion-safe\\:transition-\\[padding\\] > div > div:nth-child(3) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 3.53 (foreground color: #6b7280, background color: #151c27, font size: 6.8pt (9px), font weight: bold). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "div:nth-child(4) > span:nth-child(2) > span > span"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 3.53 (foreground color: #6b7280, background color: #151c27, font size: 7.5pt (10px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 3.53 (foreground color: #6b7280, background color: #151c27, font size: 6.8pt (9px), font weight: bold). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "div:nth-child(2) > div:nth-child(2) > div:nth-child(4) > span:nth-child(1)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 3.9 (foreground color: #6b7280, background color: #0f1117, font size: 6.0pt (8px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "div:nth-child(2) > div:nth-child(2) > div:nth-child(4) > span:nth-child(2)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 3.9 (foreground color: #6b7280, background color: #0f1117, font size: 6.0pt (8px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "div:nth-child(3) > div:nth-child(2) > div:nth-child(3) > div:nth-child(1)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 3.53 (foreground color: #6b7280, background color: #151c27, font size: 6.8pt (9px), font weight: bold). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "div:nth-child(4) > div:nth-child(1)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 3.53 (foreground color: #6b7280, background color: #151c27, font size: 6.8pt (9px), font weight: bold). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "div:nth-child(4) > div:nth-child(4)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 3.53 (foreground color: #6b7280, background color: #151c27, font size: 6.8pt (9px), font weight: normal). Expected contrast ratio of 4.5:1"
+            }
+          ]
+        },
+        {
+          "id": "scrollable-region-focusable",
+          "impact": "serious",
+          "nodes": [
+            {
+              "target": [
+                ".motion-safe\\:transition-\\[padding\\] > div > div:nth-child(3) > div:nth-child(1)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element should have focusable content\n  Element should be focusable"
+            },
+            {
+              "target": [
+                ".motion-safe\\:transition-\\[padding\\] > div > div:nth-child(3) > div:nth-child(2)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element should have focusable content\n  Element should be focusable"
+            }
+          ]
+        }
+      ],
+      "manualReview": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "nodes": [
+            {
+              "target": [
+                "text[y=\"5\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "text[y=\"8\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+            },
+            {
+              "target": [
+                "div[aria-label=\"Runner\"] > div:nth-child(5) > span"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "div[aria-label=\"Runner\"] > div:nth-child(6)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "div[aria-label=\"ModSecurity — Bloqué\"] > div:nth-child(5) > span"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "div[aria-label=\"ModSecurity — Bloqué\"] > div:nth-child(6)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "div[aria-label=\"Cible — Bloqué\"] > div:nth-child(5) > span"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "div[aria-label=\"Cible — Bloqué\"] > div:nth-child(6)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "button[aria-label=\"Recentrer\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+            },
+            {
+              "target": [
+                ".motion-safe\\:transition-\\[padding\\] > div > div:nth-child(2) > div > div:nth-child(2) > span:nth-child(1)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                ".motion-safe\\:transition-\\[padding\\] > div > div:nth-child(2) > div > div:nth-child(2) > span:nth-child(2)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "div:nth-child(2) > span:nth-child(3)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "span:nth-child(4)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            }
+          ]
+        }
+      ]
+    },
+    "d5": {
+      "reduced": {
+        "prefers": true,
+        "cssAnimations": 0,
+        "transition": "0s"
+      },
+      "violations": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "nodes": [
+            {
+              "target": [
+                ".t-sub"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 4.36 (foreground color: #6a7a9b, background color: #0c1120, font size: 6.8pt (9px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "button[onclick=\"switchTab('topo')\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 4.36 (foreground color: #6a7a9b, background color: #0c1120, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "button[onclick=\"switchTab('graph')\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 4.36 (foreground color: #6a7a9b, background color: #0c1120, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "button[onclick=\"switchTab('chrono')\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 4.36 (foreground color: #6a7a9b, background color: #0c1120, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "button[onclick=\"switchTab('preuves')\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 4.36 (foreground color: #6a7a9b, background color: #0c1120, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "button[data-s=\"allowed\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 2.27 (foreground color: #3d4f6e, background color: #0c1120, font size: 8.3pt (11px), font weight: bold). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "button[data-s=\"detected\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 2.27 (foreground color: #3d4f6e, background color: #0c1120, font size: 8.3pt (11px), font weight: bold). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "button[data-s=\"unknown\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 2.27 (foreground color: #3d4f6e, background color: #0c1120, font size: 8.3pt (11px), font weight: bold). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "#ctx-uri"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 4.36 (foreground color: #6a7a9b, background color: #0c1120, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                ".ctx-kpi:nth-child(3) > .ctx-kpi-label"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 2.27 (foreground color: #3d4f6e, background color: #0c1120, font size: 6.0pt (8px), font weight: bold). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                ".ctx-kpi:nth-child(4) > .ctx-kpi-label"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 2.27 (foreground color: #3d4f6e, background color: #0c1120, font size: 6.0pt (8px), font weight: bold). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                ".ctx-kpi:nth-child(5) > .ctx-kpi-label"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 2.27 (foreground color: #3d4f6e, background color: #0c1120, font size: 6.0pt (8px), font weight: bold). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                ".ctx-kpi:nth-child(6) > .ctx-kpi-label"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 2.27 (foreground color: #3d4f6e, background color: #0c1120, font size: 6.0pt (8px), font weight: bold). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "#ctx-target"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 4.36 (foreground color: #6a7a9b, background color: #0c1120, font size: 9.0pt (12px), font weight: bold). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                ".ctx-step"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 4.36 (foreground color: #6a7a9b, background color: #0c1120, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "#tl-section > .panel-hdr > .panel-hdr-label"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 2.27 (foreground color: #3d4f6e, background color: #0c1120, font size: 6.8pt (9px), font weight: bold). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "#right-panel > .panel-hdr > .panel-hdr-label"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 2.27 (foreground color: #3d4f6e, background color: #0c1120, font size: 6.8pt (9px), font weight: bold). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "#vb-label"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 4.31 (foreground color: #ef4444, background color: #241d30, font size: 12.0pt (16px), font weight: bold). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "#vb-rule"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 4.31 (foreground color: #ef4444, background color: #241d30, font size: 7.5pt (10px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "#vb-explain"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 4.36 (foreground color: #6a7a9b, background color: #0c1120, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                ".sc-lbl"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 4.36 (foreground color: #6a7a9b, background color: #0c1120, font size: 7.5pt (10px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "#sc-threshold"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 2.27 (foreground color: #3d4f6e, background color: #0c1120, font size: 6.8pt (9px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                ".rc-sev"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 3.77 (foreground color: #ef4444, background color: #3e2232, font size: 6.8pt (9px), font weight: bold). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "button[data-dt=\"waf\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 4.36 (foreground color: #6a7a9b, background color: #0c1120, font size: 7.5pt (10px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "button[data-dt=\"preuv\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 4.36 (foreground color: #6a7a9b, background color: #0c1120, font size: 7.5pt (10px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "button[data-dt=\"resp\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 4.36 (foreground color: #6a7a9b, background color: #0c1120, font size: 7.5pt (10px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "button[data-dt=\"cert\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 4.36 (foreground color: #6a7a9b, background color: #0c1120, font size: 7.5pt (10px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "#dp-req > .ds:nth-child(1)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 2.27 (foreground color: #3d4f6e, background color: #0c1120, font size: 6.8pt (9px), font weight: bold). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "#dp-req > .dr:nth-child(2) > .dl"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 4.36 (foreground color: #6a7a9b, background color: #0c1120, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "#dp-req > .dr:nth-child(3) > .dl"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 4.36 (foreground color: #6a7a9b, background color: #0c1120, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "#dp-req > .dr:nth-child(4) > .dl"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 4.36 (foreground color: #6a7a9b, background color: #0c1120, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "#dp-req > .ds:nth-child(5)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 2.27 (foreground color: #3d4f6e, background color: #0c1120, font size: 6.8pt (9px), font weight: bold). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "#dp-req > .dr:nth-child(6) > .dl"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 4.36 (foreground color: #6a7a9b, background color: #0c1120, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "#dp-req > .dr:nth-child(7) > .dl"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 4.36 (foreground color: #6a7a9b, background color: #0c1120, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "target": [
+                "#rb-step-desc"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 4.36 (foreground color: #6a7a9b, background color: #0c1120, font size: 6.8pt (9px), font weight: normal). Expected contrast ratio of 4.5:1"
+            }
+          ]
+        },
+        {
+          "id": "select-name",
+          "impact": "critical",
+          "nodes": [
+            {
+              "target": [
+                "#rb-speed"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element does not have an implicit (wrapped) <label>\n  Element does not have an explicit <label>\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute\n  Element's default semantics were not overridden with role=\"none\" or role=\"presentation\""
+            }
+          ]
+        }
+      ],
+      "manualReview": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "nodes": [
+            {
+              "target": [
+                "#hdr-logo"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+            },
+            {
+              "target": [
+                "text[y=\"42\"][letter-spacing=\".1em\"][x=\"130\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "#zone-waf-label"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "text[x=\"870\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "#cl-meth"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "#cl-uri"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "text[y=\"131\"][font-size=\"6.5\"][fill=\"#4a608a\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "#cl-code"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "#cl-rlabel"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "text[y=\"198\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "text[x=\"695\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+            },
+            {
+              "target": [
+                "text[y=\"159\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "#r-screen"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "text[y=\"246\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "text[y=\"258\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "#r-method-badge"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "text[y=\"113\"][x=\"516\"][font-size=\"6\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "text[y=\"122\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "#waf-led-lbl"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "#waf-shield-icon"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+            },
+            {
+              "target": [
+                "text[y=\"162\"][x=\"480\"][fill=\"#fca5a5\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "#waf-dec-txt"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "text[y=\"58\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "text[y=\"308\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "#waf-score-txt"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "text[x=\"567\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+            },
+            {
+              "target": [
+                "text[y=\"135\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "text[y=\"161\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "text[y=\"187\"][x=\"814\"][font-size=\"5.5\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "text[y=\"213\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "#target-lbl"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "text[y=\"285\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "#target-state-txt"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "#target-badge-txt"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "text[y=\"52\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "#tl-waf-lbl"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "text[y=\"175\"][letter-spacing=\".06em\"][fill=\"#22c55e\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "text[x=\"76\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+            },
+            {
+              "target": [
+                "text[x=\"86\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "text[x=\"156\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "text[x=\"266\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "text[x=\"376\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "text[x=\"466\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+            },
+            {
+              "target": [
+                "text[x=\"476\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "text[x=\"546\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+            },
+            {
+              "target": [
+                "text[x=\"358\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+            },
+            {
+              "target": [
+                "button[onclick=\"replayReset()\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+            },
+            {
+              "target": [
+                "#rb-lbl-1"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+            },
+            {
+              "target": [
+                "#rb-lbl-2"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+            },
+            {
+              "target": [
+                "#rb-lbl-3"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+            },
+            {
+              "target": [
+                "#rb-lbl-4"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+            },
+            {
+              "target": [
+                "#rb-lbl-5"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+            },
+            {
+              "target": [
+                "#rb-lbl-6"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "responsive": {
+    "react": {
+      "lang": "en",
+      "title": "frontend",
+      "doc": {
+        "x": 0,
+        "y": 0,
+        "width": 320,
+        "height": 720,
+        "font": "14px",
+        "scrollWidth": 557,
+        "clientWidth": 320,
+        "scrollHeight": 720,
+        "clientHeight": 720
+      },
+      "body": {
+        "x": 0,
+        "y": 0,
+        "width": 320,
+        "height": 720,
+        "font": "14px",
+        "scrollWidth": 557,
+        "clientWidth": 320,
+        "scrollHeight": 720,
+        "clientHeight": 720
+      },
+      "pieces": {
+        "sidebar": [
+          {
+            "x": 0,
+            "y": 0,
+            "width": 210,
+            "height": 720,
+            "font": "14px",
+            "scrollWidth": 209,
+            "clientWidth": 209,
+            "scrollHeight": 720,
+            "clientHeight": 720
+          }
+        ],
+        "flow": [
+          {
+            "x": 227,
+            "y": 124.5,
+            "width": 313.3,
+            "height": 238,
+            "font": "14px",
+            "scrollWidth": 314,
+            "clientWidth": 313,
+            "scrollHeight": 238,
+            "clientHeight": 238
+          }
+        ],
+        "nodes": [
+          {
+            "x": 227,
+            "y": 229.1,
+            "width": 78.3,
+            "height": 28.9,
+            "font": "14px",
+            "scrollWidth": 163,
+            "clientWidth": 160,
+            "scrollHeight": 62,
+            "clientHeight": 59
+          },
+          {
+            "x": 344.4,
+            "y": 229.1,
+            "width": 78.3,
+            "height": 28.9,
+            "font": "14px",
+            "scrollWidth": 163,
+            "clientWidth": 160,
+            "scrollHeight": 62,
+            "clientHeight": 59
+          },
+          {
+            "x": 461.8,
+            "y": 229.1,
+            "width": 78.3,
+            "height": 28.9,
+            "font": "14px",
+            "scrollWidth": 163,
+            "clientWidth": 160,
+            "scrollHeight": 62,
+            "clientHeight": 59
+          }
+        ],
+        "cards": [
+          {
+            "x": 227,
+            "y": 229.1,
+            "width": 78.3,
+            "height": 28.9,
+            "font": "14px",
+            "scrollWidth": 158,
+            "clientWidth": 158,
+            "scrollHeight": 57,
+            "clientHeight": 57
+          },
+          {
+            "x": 344.4,
+            "y": 229.1,
+            "width": 78.3,
+            "height": 28.9,
+            "font": "14px",
+            "scrollWidth": 158,
+            "clientWidth": 158,
+            "scrollHeight": 57,
+            "clientHeight": 57
+          },
+          {
+            "x": 461.8,
+            "y": 229.1,
+            "width": 78.3,
+            "height": 28.9,
+            "font": "14px",
+            "scrollWidth": 158,
+            "clientWidth": 158,
+            "scrollHeight": 57,
+            "clientHeight": 57
+          }
+        ],
+        "legend": [
+          {
+            "x": 237,
+            "y": 339.5,
+            "width": 263.5,
+            "height": 15,
+            "font": "10px",
+            "scrollWidth": 264,
+            "clientWidth": 264,
+            "scrollHeight": 15,
+            "clientHeight": 15
+          }
+        ],
+        "heading": [
+          {
+            "x": 226,
+            "y": 14,
+            "width": 119,
+            "height": 24,
+            "font": "16px",
+            "scrollWidth": 119,
+            "clientWidth": 119,
+            "scrollHeight": 24,
+            "clientHeight": 24
+          }
+        ]
+      },
+      "objectObject": false
+    },
+    "d5": {
+      "lang": "fr",
+      "title": "D5 — Cyber Investigation Studio",
+      "doc": {
+        "x": 0,
+        "y": 0,
+        "width": 320,
+        "height": 720,
+        "font": "13px",
+        "scrollWidth": 320,
+        "clientWidth": 320,
+        "scrollHeight": 720,
+        "clientHeight": 720
+      },
+      "body": {
+        "x": 0,
+        "y": 0,
+        "width": 320,
+        "height": 720,
+        "font": "13px",
+        "scrollWidth": 716,
+        "clientWidth": 320,
+        "scrollHeight": 720,
+        "clientHeight": 720
+      },
+      "pieces": {
+        "context": [
+          {
+            "x": 0,
+            "y": 48,
+            "width": 320,
+            "height": 40,
+            "font": "13px",
+            "scrollWidth": 857,
+            "clientWidth": 320,
+            "scrollHeight": 46,
+            "clientHeight": 38
+          }
+        ],
+        "topology": [
+          {
+            "x": 0,
+            "y": 88,
+            "width": 239,
+            "height": 314.6,
+            "font": "13px",
+            "scrollWidth": 239,
+            "clientWidth": 239,
+            "scrollHeight": 317,
+            "clientHeight": 314
+          }
+        ],
+        "svg": [
+          {
+            "x": 0,
+            "y": 88,
+            "width": 239,
+            "height": 313.6,
+            "font": "13px",
+            "scrollWidth": 239,
+            "clientWidth": 239,
+            "scrollHeight": 314,
+            "clientHeight": 314
+          }
+        ],
+        "timeline": [
+          {
+            "x": 0,
+            "y": 402.6,
+            "width": 239,
+            "height": 257.4,
+            "font": "13px",
+            "scrollWidth": 239,
+            "clientWidth": 239,
+            "scrollHeight": 257,
+            "clientHeight": 257
+          }
+        ],
+        "event": [
+          {
+            "x": 30.6,
+            "y": 523.1,
+            "width": 30.7,
+            "height": 6.9,
+            "font": "13px",
+            "scrollWidth": 0,
+            "clientWidth": 0,
+            "scrollHeight": 0,
+            "clientHeight": 0
+          },
+          {
+            "x": 52.5,
+            "y": 542.2,
+            "width": 30.7,
+            "height": 6.9,
+            "font": "13px",
+            "scrollWidth": 0,
+            "clientWidth": 0,
+            "scrollHeight": 0,
+            "clientHeight": 0
+          },
+          {
+            "x": 87,
+            "y": 542,
+            "width": 30.7,
+            "height": 7.1,
+            "font": "13px",
+            "scrollWidth": 0,
+            "clientWidth": 0,
+            "scrollHeight": 0,
+            "clientHeight": 0
+          },
+          {
+            "x": 121.4,
+            "y": 542,
+            "width": 30.7,
+            "height": 7.1,
+            "font": "13px",
+            "scrollWidth": 0,
+            "clientWidth": 0,
+            "scrollHeight": 0,
+            "clientHeight": 0
+          },
+          {
+            "x": 152.7,
+            "y": 542.2,
+            "width": 30.7,
+            "height": 6.9,
+            "font": "13px",
+            "scrollWidth": 0,
+            "clientWidth": 0,
+            "scrollHeight": 0,
+            "clientHeight": 0
+          },
+          {
+            "x": 174.6,
+            "y": 523.1,
+            "width": 30.7,
+            "height": 6.9,
+            "font": "13px",
+            "scrollWidth": 0,
+            "clientWidth": 0,
+            "scrollHeight": 0,
+            "clientHeight": 0
+          }
+        ],
+        "timelineRulers": [
+          {
+            "x": 30.6,
+            "y": 523.1,
+            "width": 194.6,
+            "height": 48.5,
+            "font": "13px",
+            "scrollWidth": 0,
+            "clientWidth": 0,
+            "scrollHeight": 0,
+            "clientHeight": 0
+          }
+        ],
+        "inspector": [],
+        "replay": [
+          {
+            "x": 0,
+            "y": 660,
+            "width": 320,
+            "height": 60,
+            "font": "13px",
+            "scrollWidth": 320,
+            "clientWidth": 320,
+            "scrollHeight": 58,
+            "clientHeight": 58
+          }
+        ],
+        "markers": [
+          {
+            "x": 167,
+            "y": 686,
+            "width": 14,
+            "height": 14,
+            "font": "13px",
+            "scrollWidth": 10,
+            "clientWidth": 10,
+            "scrollHeight": 10,
+            "clientHeight": 10
+          },
+          {
+            "x": 172,
+            "y": 688,
+            "width": 10,
+            "height": 10,
+            "font": "13px",
+            "scrollWidth": 6,
+            "clientWidth": 6,
+            "scrollHeight": 6,
+            "clientHeight": 6
+          },
+          {
+            "x": 175,
+            "y": 688,
+            "width": 10,
+            "height": 10,
+            "font": "13px",
+            "scrollWidth": 6,
+            "clientWidth": 6,
+            "scrollHeight": 6,
+            "clientHeight": 6
+          },
+          {
+            "x": 178,
+            "y": 688,
+            "width": 10,
+            "height": 10,
+            "font": "13px",
+            "scrollWidth": 6,
+            "clientWidth": 6,
+            "scrollHeight": 6,
+            "clientHeight": 6
+          },
+          {
+            "x": 181,
+            "y": 688,
+            "width": 10,
+            "height": 10,
+            "font": "13px",
+            "scrollWidth": 6,
+            "clientWidth": 6,
+            "scrollHeight": 6,
+            "clientHeight": 6
+          },
+          {
+            "x": 184,
+            "y": 688,
+            "width": 10,
+            "height": 10,
+            "font": "13px",
+            "scrollWidth": 6,
+            "clientWidth": 6,
+            "scrollHeight": 6,
+            "clientHeight": 6
+          }
+        ],
+        "labels": [
+          {
+            "x": 171.2,
+            "y": 667,
+            "width": 5.6,
+            "height": 9,
+            "font": "8px",
+            "scrollWidth": 6,
+            "clientWidth": 6,
+            "scrollHeight": 9,
+            "clientHeight": 9
+          },
+          {
+            "x": 174.2,
+            "y": 667,
+            "width": 5.6,
+            "height": 9,
+            "font": "8px",
+            "scrollWidth": 6,
+            "clientWidth": 6,
+            "scrollHeight": 9,
+            "clientHeight": 9
+          },
+          {
+            "x": 177.2,
+            "y": 667,
+            "width": 5.6,
+            "height": 9,
+            "font": "8px",
+            "scrollWidth": 6,
+            "clientWidth": 6,
+            "scrollHeight": 9,
+            "clientHeight": 9
+          },
+          {
+            "x": 180.2,
+            "y": 667,
+            "width": 5.6,
+            "height": 9,
+            "font": "8px",
+            "scrollWidth": 6,
+            "clientWidth": 6,
+            "scrollHeight": 9,
+            "clientHeight": 9
+          },
+          {
+            "x": 183.2,
+            "y": 667,
+            "width": 5.6,
+            "height": 9,
+            "font": "8px",
+            "scrollWidth": 6,
+            "clientWidth": 6,
+            "scrollHeight": 9,
+            "clientHeight": 9
+          },
+          {
+            "x": 186.2,
+            "y": 667,
+            "width": 5.6,
+            "height": 9,
+            "font": "8px",
+            "scrollWidth": 6,
+            "clientWidth": 6,
+            "scrollHeight": 9,
+            "clientHeight": 9
+          }
+        ]
+      },
+      "objectObject": false
+    }
+  },
+  "performance": {
+    "react": [
+      {
+        "elapsedMs": 2123.43,
+        "rendererCpuMs": 440,
+        "mainThreadTaskMs": 202.46,
+        "jsHeapUsedMiB": 5.8,
+        "frameCount": 126,
+        "p95RafMs": 16.7,
+        "over34Ms": 0,
+        "firstActionMs": 82.57
+      },
+      {
+        "elapsedMs": 2142.64,
+        "rendererCpuMs": 470,
+        "mainThreadTaskMs": 202.8,
+        "jsHeapUsedMiB": 6.63,
+        "frameCount": 127,
+        "p95RafMs": 16.7,
+        "over34Ms": 0,
+        "firstActionMs": 85.84
+      },
+      {
+        "elapsedMs": 2142.49,
+        "rendererCpuMs": 560,
+        "mainThreadTaskMs": 259.84,
+        "jsHeapUsedMiB": 6.14,
+        "frameCount": 127,
+        "p95RafMs": 16.8,
+        "over34Ms": 0,
+        "firstActionMs": 72.06
+      }
+    ],
+    "d5": [
+      {
+        "elapsedMs": 2143.03,
+        "rendererCpuMs": 850,
+        "mainThreadTaskMs": 317.13,
+        "jsHeapUsedMiB": 3.25,
+        "frameCount": 127,
+        "p95RafMs": 16.8,
+        "over34Ms": 0,
+        "firstActionMs": 72.49
+      },
+      {
+        "elapsedMs": 2119.38,
+        "rendererCpuMs": 790,
+        "mainThreadTaskMs": 344.73,
+        "jsHeapUsedMiB": 3.05,
+        "frameCount": 127,
+        "p95RafMs": 16.7,
+        "over34Ms": 0,
+        "firstActionMs": 42.81
+      },
+      {
+        "elapsedMs": 2130.16,
+        "rendererCpuMs": 670,
+        "mainThreadTaskMs": 237.1,
+        "jsHeapUsedMiB": 3.26,
+        "frameCount": 127,
+        "p95RafMs": 16.7,
+        "over34Ms": 0,
+        "firstActionMs": 43.18
+      }
+    ]
+  },
+  "placeholders": {
+    "react": {
+      "keyboardSelected": "false",
+      "clickSelected": "true",
+      "replay": 0,
+      "networkDuringStatesAndSelection": 0
+    },
+    "html": {
+      "navClass": "nav-tab active",
+      "lang": "fr",
+      "langLabel": "FR",
+      "enterInspector": "Requête",
+      "clickInspector": "WAF",
+      "next": "2 / 7",
+      "prev": "1 / 7",
+      "pause": "2 / 7",
+      "stable": true,
+      "restart": "1 / 7",
+      "timeline": "6 / 7",
+      "timelineFocusable": 0,
+      "fullscreen": 0
+    }
+  },
+  "runtimeErrors": [],
+  "consoleErrors": [],
+  "outboundAttempts": [],
+  "localRequests": [
+    {
+      "label": "react-1280x720",
+      "url": "/investigation"
+    },
+    {
+      "label": "react-1280x720",
+      "url": "/assets/index-Dcsu3RcR.js"
+    },
+    {
+      "label": "react-1280x720",
+      "url": "/assets/index-B1CO67a4.css"
+    },
+    {
+      "label": "react-1280x720",
+      "url": "/favicon.svg"
+    },
+    {
+      "label": "react-1366x768",
+      "url": "/investigation"
+    },
+    {
+      "label": "react-1366x768",
+      "url": "/assets/index-Dcsu3RcR.js"
+    },
+    {
+      "label": "react-1366x768",
+      "url": "/assets/index-B1CO67a4.css"
+    },
+    {
+      "label": "react-1366x768",
+      "url": "/favicon.svg"
+    },
+    {
+      "label": "react-1920x1080",
+      "url": "/investigation"
+    },
+    {
+      "label": "react-1920x1080",
+      "url": "/assets/index-Dcsu3RcR.js"
+    },
+    {
+      "label": "react-1920x1080",
+      "url": "/assets/index-B1CO67a4.css"
+    },
+    {
+      "label": "react-1920x1080",
+      "url": "/favicon.svg"
+    },
+    {
+      "label": "react-2560x1440",
+      "url": "/investigation"
+    },
+    {
+      "label": "react-2560x1440",
+      "url": "/assets/index-Dcsu3RcR.js"
+    },
+    {
+      "label": "react-2560x1440",
+      "url": "/assets/index-B1CO67a4.css"
+    },
+    {
+      "label": "react-2560x1440",
+      "url": "/favicon.svg"
+    },
+    {
+      "label": "react-interactions",
+      "url": "/investigation"
+    },
+    {
+      "label": "react-interactions",
+      "url": "/assets/index-Dcsu3RcR.js"
+    },
+    {
+      "label": "react-interactions",
+      "url": "/assets/index-B1CO67a4.css"
+    },
+    {
+      "label": "react-interactions",
+      "url": "/favicon.svg"
+    },
+    {
+      "label": "13-routes",
+      "url": "/"
+    },
+    {
+      "label": "13-routes",
+      "url": "/assets/index-Dcsu3RcR.js"
+    },
+    {
+      "label": "13-routes",
+      "url": "/assets/index-B1CO67a4.css"
+    },
+    {
+      "label": "13-routes",
+      "url": "/favicon.svg"
+    },
+    {
+      "label": "13-routes",
+      "url": "/engines"
+    },
+    {
+      "label": "13-routes",
+      "url": "/assets/index-Dcsu3RcR.js"
+    },
+    {
+      "label": "13-routes",
+      "url": "/assets/index-B1CO67a4.css"
+    },
+    {
+      "label": "13-routes",
+      "url": "/favicon.svg"
+    },
+    {
+      "label": "13-routes",
+      "url": "/scenarios"
+    },
+    {
+      "label": "13-routes",
+      "url": "/assets/index-Dcsu3RcR.js"
+    },
+    {
+      "label": "13-routes",
+      "url": "/assets/index-B1CO67a4.css"
+    },
+    {
+      "label": "13-routes",
+      "url": "/favicon.svg"
+    },
+    {
+      "label": "13-routes",
+      "url": "/campaigns"
+    },
+    {
+      "label": "13-routes",
+      "url": "/assets/index-Dcsu3RcR.js"
+    },
+    {
+      "label": "13-routes",
+      "url": "/assets/index-B1CO67a4.css"
+    },
+    {
+      "label": "13-routes",
+      "url": "/favicon.svg"
+    },
+    {
+      "label": "13-routes",
+      "url": "/monitor"
+    },
+    {
+      "label": "13-routes",
+      "url": "/assets/index-Dcsu3RcR.js"
+    },
+    {
+      "label": "13-routes",
+      "url": "/assets/index-B1CO67a4.css"
+    },
+    {
+      "label": "13-routes",
+      "url": "/favicon.svg"
+    },
+    {
+      "label": "13-routes",
+      "url": "/events"
+    },
+    {
+      "label": "13-routes",
+      "url": "/assets/index-Dcsu3RcR.js"
+    },
+    {
+      "label": "13-routes",
+      "url": "/assets/index-B1CO67a4.css"
+    },
+    {
+      "label": "13-routes",
+      "url": "/favicon.svg"
+    },
+    {
+      "label": "13-routes",
+      "url": "/investigation"
+    },
+    {
+      "label": "13-routes",
+      "url": "/assets/index-Dcsu3RcR.js"
+    },
+    {
+      "label": "13-routes",
+      "url": "/assets/index-B1CO67a4.css"
+    },
+    {
+      "label": "13-routes",
+      "url": "/favicon.svg"
+    },
+    {
+      "label": "13-routes",
+      "url": "/benchmark"
+    },
+    {
+      "label": "13-routes",
+      "url": "/assets/index-Dcsu3RcR.js"
+    },
+    {
+      "label": "13-routes",
+      "url": "/assets/index-B1CO67a4.css"
+    },
+    {
+      "label": "13-routes",
+      "url": "/favicon.svg"
+    },
+    {
+      "label": "13-routes",
+      "url": "/rule-lab"
+    },
+    {
+      "label": "13-routes",
+      "url": "/assets/index-Dcsu3RcR.js"
+    },
+    {
+      "label": "13-routes",
+      "url": "/assets/index-B1CO67a4.css"
+    },
+    {
+      "label": "13-routes",
+      "url": "/favicon.svg"
+    },
+    {
+      "label": "13-routes",
+      "url": "/learning"
+    },
+    {
+      "label": "13-routes",
+      "url": "/assets/index-Dcsu3RcR.js"
+    },
+    {
+      "label": "13-routes",
+      "url": "/assets/index-B1CO67a4.css"
+    },
+    {
+      "label": "13-routes",
+      "url": "/favicon.svg"
+    },
+    {
+      "label": "13-routes",
+      "url": "/reports"
+    },
+    {
+      "label": "13-routes",
+      "url": "/assets/index-Dcsu3RcR.js"
+    },
+    {
+      "label": "13-routes",
+      "url": "/assets/index-B1CO67a4.css"
+    },
+    {
+      "label": "13-routes",
+      "url": "/favicon.svg"
+    },
+    {
+      "label": "13-routes",
+      "url": "/adapters"
+    },
+    {
+      "label": "13-routes",
+      "url": "/assets/index-Dcsu3RcR.js"
+    },
+    {
+      "label": "13-routes",
+      "url": "/assets/index-B1CO67a4.css"
+    },
+    {
+      "label": "13-routes",
+      "url": "/favicon.svg"
+    },
+    {
+      "label": "13-routes",
+      "url": "/settings"
+    },
+    {
+      "label": "13-routes",
+      "url": "/assets/index-Dcsu3RcR.js"
+    },
+    {
+      "label": "13-routes",
+      "url": "/assets/index-B1CO67a4.css"
+    },
+    {
+      "label": "13-routes",
+      "url": "/favicon.svg"
+    },
+    {
+      "label": "react-accessibility",
+      "url": "/investigation"
+    },
+    {
+      "label": "react-accessibility",
+      "url": "/assets/index-Dcsu3RcR.js"
+    },
+    {
+      "label": "react-accessibility",
+      "url": "/assets/index-B1CO67a4.css"
+    },
+    {
+      "label": "react-accessibility",
+      "url": "/favicon.svg"
+    },
+    {
+      "label": "react-reflow",
+      "url": "/investigation"
+    },
+    {
+      "label": "react-reflow",
+      "url": "/assets/index-Dcsu3RcR.js"
+    },
+    {
+      "label": "react-reflow",
+      "url": "/assets/index-B1CO67a4.css"
+    },
+    {
+      "label": "react-reflow",
+      "url": "/favicon.svg"
+    },
+    {
+      "label": "react-performance",
+      "url": "/investigation"
+    },
+    {
+      "label": "react-performance",
+      "url": "/assets/index-Dcsu3RcR.js"
+    },
+    {
+      "label": "react-performance",
+      "url": "/assets/index-B1CO67a4.css"
+    },
+    {
+      "label": "react-performance",
+      "url": "/favicon.svg"
+    }
+  ],
+  "requestFailures": []
+}
