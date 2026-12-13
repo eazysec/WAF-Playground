@@ -115,7 +115,7 @@ def reset_observations() -> str:
         return ""
     archive_dir = db.parent / "archives"
     archive_dir.mkdir(parents=True, exist_ok=True)
-    ts = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
+    ts = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f")
     archive_path = archive_dir / f"observations_{ts}.db"
     # Copier d'abord, effacer ensuite (aucune perte si l'effacement échoue)
     shutil.copy2(str(db), str(archive_path))

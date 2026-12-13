@@ -31,7 +31,7 @@ async def test_stub_has_capabilities(path, app_simulate):
     async with AsyncClient(transport=ASGITransport(app=app_simulate), base_url="http://test") as c:
         r = await c.get(path)
     body = r.json()
-    assert body["status"] == "not_implemented"
+    assert body["status"] == 501
     assert isinstance(body["capabilities"], list)
     assert len(body["capabilities"]) > 0
 

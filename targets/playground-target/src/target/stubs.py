@@ -24,7 +24,7 @@ def _make_handler(endpoint_name: str, capabilities: list[str]):
         return JSONResponse(
             status_code=501,
             content={
-                "status": "not_implemented",
+                "status": 501,
                 "endpoint": endpoint_name,
                 "capabilities": capabilities,
             },
