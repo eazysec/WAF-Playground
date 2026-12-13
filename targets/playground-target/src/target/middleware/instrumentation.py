@@ -57,6 +57,20 @@ class InstrumentationMiddleware:
         full_body = b"".join(full_body_chunks)
         captured_body = full_body[:MAX_CAPTURE_BYTES]
 
+        # --- Rejet si corps trop volumineux (body déjà drainé) ---
+        if read_bytes > MAX_READ_BYTES:
+            _body_413 = b'{"type":"about:blank","title":"Request Entity Too Large","status":413}'
+            await send({
+                "type": "http.response.start",
+                "status": 413,
+                "headers": [
+                    (b"content-type", b"application/problem+json"),
+                    (b"content-length", str(len(_body_413)).encode()),
+                ],
+            })
+            await send({"type": "http.response.body", "body": _body_413, "more_body": False})
+            return
+
         # --- Replay receive pour l'application ---
         consumed = False
 
