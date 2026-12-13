@@ -133,10 +133,12 @@ Les itérations restent sur la même issue et la même branche de lot, dans le w
 <!-- Liste explicite avec la raison. -->
 ```
 
+**Règle d'autorisation GitHub.** L'avis consigné localement sur le SHA est suffisant pour poursuivre le relais. Les actions GitHub ci-dessous (commentaire, changement de statut, fermeture) sont conditionnées à l'autorisation applicable pour le lot en cours. Sans autorisation, l'agent consigne son avis dans le fichier handoff.
+
 **Actions du relecteur selon le verdict :**
-- **DONE** : atteste sur le SHA vérifié, met l'issue à Done. La fermeture GitHub est distincte du verdict : pour une issue ordinaire, le relecteur peut la fermer si l'utilisateur a délégué cette action pour le lot en cours. L'issue #8 (adoption du contrat) n'est fermée qu'après l'accord explicite prévu en CI-08.
-- **Révision requise** : pose l'avis en commentaire sur l'issue. L'auteur remet l'issue à In Progress quand il reprend, puis itère sur la même issue et la même branche.
-- **Contradiction bloquante** : met l'issue à Blocked, escalade à l'utilisateur.
+- **DONE** : atteste sur le SHA vérifié. Si autorisé : met l'issue à Done. La fermeture GitHub est distincte du verdict : pour une issue ordinaire, possible par délégation ; l'issue #8 suit CI-08.
+- **Révision requise** : l'auteur remet l'issue à In Progress quand il reprend, puis itère sur la même issue et la même branche. Si autorisé : pose l'avis en commentaire sur l'issue.
+- **Contradiction bloquante** : escalade à l'utilisateur. Si autorisé : met l'issue à Blocked et documente sa position en commentaire.
 
 ---
 
@@ -147,7 +149,7 @@ Les itérations restent sur la même issue et la même branche de lot, dans le w
 **Désaccord bloquant** :
 1. Le relecteur signale via CI-04 (verdict : Contradiction bloquante).
 2. L'auteur répond en 1 échange : maintien ou révision argumentée.
-3. Si pas de consensus : chaque agent documente sa position (constat · argument · risque) en commentaire sur l'issue. L'utilisateur arbitre. Sa décision est définitive.
+3. Si pas de consensus : chaque agent documente sa position (constat · argument · risque) dans le handoff, et en commentaire sur l'issue si autorisé (voir CI-04). L'utilisateur arbitre. Sa décision est définitive.
 
 **Accord humain préalable obligatoire** — même en cours de lot, interrompre et demander avant de poursuivre :
 - Changement de contrat d'interface ou de périmètre approuvé
@@ -240,8 +242,8 @@ Vérifier que la branche et le SHA correspondent au brief CI-03. Si l'état est 
 **L'auteur fournit** : brief CI-03 complet (SHA de base, SHA livré, mission, contraintes, critères), implémentation, tests et preuves.
 
 **Le relecteur** vérifie sur le même SHA, rend l'avis CI-04 et :
-- si DONE : atteste sur le SHA vérifié, met l'issue à Done. Pour la fermeture GitHub, voir CI-04.
-- si Révision requise : pose l'avis en commentaire. L'auteur remet l'issue à In Progress quand il reprend, puis itère sur la même issue, la même branche.
+- si DONE : atteste sur le SHA vérifié. Pour les actions GitHub (statut, fermeture), voir CI-04.
+- si Révision requise : pour les actions GitHub, voir CI-04. L'auteur remet l'issue à In Progress quand il reprend, puis itère sur la même issue, la même branche.
 - si Contradiction bloquante : escalade selon CI-05.
 
 Dès qu'une issue est DONE, l'auteur peut reprendre une autre tâche du périmètre approuvé sans attendre.
