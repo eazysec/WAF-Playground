@@ -1,0 +1,655 @@
+"""
+tests/lot05/test_checkpoints.py — TDD T-05-I : LabCheckpoint + LabResetService.
+
+Périmètre :
+- Création / suppression checkpoints
+- Restauration avec pré-validation
+- reset_lab (token de confirmation)
+- reset applicatif idempotent
+- verify_integrity PV-1 à PV-12
+- Reset WAF : même adaptateur (reload_config) vs adaptateur différent (docker compose up)
+- Fail-closed : healthcheck KO → needs-verification
+- Résolution manuelle + re-run verify_integrity
+"""
+from __future__ import annotations
+
+import json
+import os
+import uuid
+import pytest
+from sqlalchemy import create_engine, event as sa_event
+from sqlalchemy.orm import sessionmaker, Session
+from alembic.config import Config
+from alembic import command
+from httpx import AsyncClient, ASGITransport
+
+
+# ── Helpers Alembic ──────────────────────────────────────────────────────────
+
+def _make_alembic_cfg(db_url: str) -> Config:
+    cfg = Config()
+    cfg.set_main_option("script_location", "src/backend/infrastructure/db/migrations")
+    cfg.set_main_option("sqlalchemy.url", db_url)
+    return cfg
+
+
+def _build_session(tmp_path) -> tuple:
+    db_file = tmp_path / f"test_{uuid.uuid4().hex}.db"
+    db_url = f"sqlite:///{db_file}"
+    cfg = _make_alembic_cfg(db_url)
+    command.upgrade(cfg, "head")
+    engine = create_engine(db_url, connect_args={"check_same_thread": False})
+
+    @sa_event.listens_for(engine, "connect")
+    def set_sqlite_pragma(dbapi_connection, connection_record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+    SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
+    return engine, SessionLocal
+
+
+# ── Helpers App ──────────────────────────────────────────────────────────────
+
+def _make_app(engine, session_factory):
+    """Crée une mini-app FastAPI câblée sur session_factory (DB de test).
+    Patche db_session_module pour que get_db() utilise la DB de test.
+    """
+    from fastapi import FastAPI
+    from fastapi.middleware.cors import CORSMiddleware
+    import backend.infrastructure.db.session as db_session_module
+    from backend.api.middleware.audit import AuditMiddleware
+    from backend.api.middleware.size_limit import ContentSizeLimitMiddleware
+    from backend.api.routers import checkpoints
+
+    # Patch global pour que get_db() (Depends) utilise la DB de test
+    db_session_module.engine = engine
+    db_session_module.SessionLocal = session_factory
+
+    test_app = FastAPI()
+    test_app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+    test_app.add_middleware(ContentSizeLimitMiddleware, max_bytes=1 * 1024 * 1024)
+    test_app.add_middleware(AuditMiddleware, session_factory=session_factory)
+    test_app.include_router(checkpoints.router, prefix="/api")
+    return test_app
+
+
+def _make_checkpoint_payload(**kwargs) -> dict:
+    defaults = {
+        "name": f"cp-{uuid.uuid4().hex[:8]}",
+        "role": "user",
+        "target_mode": "observe",
+        "target_config_snapshot": json.dumps({"adapter_type": "modsecurity-crs", "snapshot_hash": "hash-abc"}),
+        "target_image_digest": "sha256:abc123",
+        "scenario_corpus_hash": "corpus-hash-001",
+    }
+    defaults.update(kwargs)
+    return defaults
+
+
+# ── Fixtures ─────────────────────────────────────────────────────────────────
+
+@pytest.fixture()
+def db_session(tmp_path):
+    engine, SessionLocal = _build_session(tmp_path)
+    db = SessionLocal()
+    yield db
+    db.close()
+    engine.dispose()
+
+
+@pytest.fixture()
+def app_client(tmp_path):
+    """Retourne (app, SessionLocal) pour construction du client dans les tests."""
+    engine, SessionLocal = _build_session(tmp_path)
+    app = _make_app(engine, SessionLocal)
+    yield app, SessionLocal
+    engine.dispose()
+
+
+# ── Helpers repo direct ───────────────────────────────────────────────────────
+
+def _create_checkpoint_direct(db: Session, **kwargs) -> str:
+    from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
+    repo = CheckpointRepository(db)
+    defaults = dict(
+        name=f"cp-{uuid.uuid4().hex[:8]}",
+        role="user",
+        target_mode="observe",
+        target_config_snapshot=json.dumps({"adapter_type": "modsecurity-crs", "snapshot_hash": "hash-abc"}),
+        target_image_digest="sha256:abc123",
+        scenario_corpus_hash="corpus-hash-001",
+    )
+    defaults.update(kwargs)
+    cp = repo.create(**defaults)
+    db.commit()
+    return cp.id
+
+
+def _create_factory_checkpoint(db: Session) -> str:
+    from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
+    repo = CheckpointRepository(db)
+    cp = repo.create(
+        name="factory-default",
+        role="factory",
+        target_mode="observe",
+        target_config_snapshot=json.dumps({"adapter_type": "modsecurity-crs", "snapshot_hash": "hash-factory"}),
+        target_image_digest="sha256:factory",
+        scenario_corpus_hash="corpus-factory",
+    )
+    db.commit()
+    return cp.id
+
+
+# ── Tests création / suppression ─────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_create_checkpoint_user_ok(app_client):
+    app, _ = app_client
+    payload = _make_checkpoint_payload()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.post("/api/checkpoints", json=payload)
+    assert resp.status_code == 201
+    data = resp.json()
+    assert data["role"] == "user"
+    assert data["protected"] is False
+
+
+@pytest.mark.asyncio
+async def test_create_checkpoint_blocked_if_running(app_client):
+    """Création bloquée si run en status RUNNING → 409."""
+    app, SessionLocal = app_client
+    # Crée un run en RUNNING directement en DB
+    db = SessionLocal()
+    from backend.infrastructure.db.models import Campaign, Run
+    camp = Campaign(name=f"c-{uuid.uuid4().hex[:6]}", status="RUNNING")
+    db.add(camp)
+    db.flush()
+    run = Run(
+        campaign_id=camp.id,
+        adapter_type="modsecurity-crs",
+        status="RUNNING",
+        execution_id=str(uuid.uuid4()),
+    )
+    db.add(run)
+    db.commit()
+    db.close()
+
+    payload = _make_checkpoint_payload()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.post("/api/checkpoints", json=payload)
+    assert resp.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_delete_checkpoint_factory_forbidden(app_client):
+    """Suppression checkpoint factory → 403."""
+    app, SessionLocal = app_client
+    db = SessionLocal()
+    cp_id = _create_factory_checkpoint(db)
+    db.close()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.delete(f"/api/checkpoints/{cp_id}")
+    assert resp.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_delete_checkpoint_instructor_forbidden(app_client):
+    """Suppression checkpoint instructor → 403."""
+    app, SessionLocal = app_client
+    db = SessionLocal()
+    from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
+    repo = CheckpointRepository(db)
+    cp = repo.create(
+        name="instructor-cp",
+        role="instructor",
+        target_mode="simulate",
+        target_config_snapshot=json.dumps({"adapter_type": "coraza-crs"}),
+        target_image_digest="sha256:inst",
+        scenario_corpus_hash="corpus-inst",
+    )
+    db.commit()
+    cp_id = cp.id
+    db.close()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.delete(f"/api/checkpoints/{cp_id}")
+    assert resp.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_delete_checkpoint_user_ok(app_client):
+    """Suppression checkpoint user → 200."""
+    app, SessionLocal = app_client
+    db = SessionLocal()
+    cp_id = _create_checkpoint_direct(db)
+    db.close()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.delete(f"/api/checkpoints/{cp_id}")
+    assert resp.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_list_checkpoints_filter_by_role(app_client):
+    """GET /api/checkpoints?role=factory → retourne uniquement les checkpoints factory."""
+    app, SessionLocal = app_client
+    db = SessionLocal()
+    _create_factory_checkpoint(db)
+    _create_checkpoint_direct(db)  # user
+    db.close()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.get("/api/checkpoints?role=factory")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert all(cp["role"] == "factory" for cp in data)
+    assert len(data) == 1
+
+
+# ── Tests restauration ───────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_restore_blocked_if_running(app_client):
+    """restore_checkpoint bloqué si run RUNNING → 409."""
+    app, SessionLocal = app_client
+    db = SessionLocal()
+    cp_id = _create_checkpoint_direct(db)
+    # Crée run RUNNING
+    from backend.infrastructure.db.models import Campaign, Run
+    camp = Campaign(name=f"c-{uuid.uuid4().hex[:6]}", status="RUNNING")
+    db.add(camp)
+    db.flush()
+    run = Run(
+        campaign_id=camp.id,
+        adapter_type="modsecurity-crs",
+        status="RUNNING",
+        execution_id=str(uuid.uuid4()),
+    )
+    db.add(run)
+    db.commit()
+    db.close()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.post(f"/api/checkpoints/{cp_id}/restore")
+    assert resp.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_restore_blocked_if_corpus_hash_mismatch(app_client):
+    """Corpus hash incohérent → restauration bloquée."""
+    app, SessionLocal = app_client
+    db = SessionLocal()
+    cp_id = _create_checkpoint_direct(db, scenario_corpus_hash="")  # hash vide = invalide
+    db.close()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.post(f"/api/checkpoints/{cp_id}/restore")
+    assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_restore_blocked_if_target_image_digest_mismatch(app_client):
+    """target_image_digest incohérent → restauration bloquée."""
+    app, SessionLocal = app_client
+    db = SessionLocal()
+    cp_id = _create_checkpoint_direct(db, target_image_digest="")  # vide = invalide
+    db.close()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.post(f"/api/checkpoints/{cp_id}/restore")
+    assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_restore_checkpoint_corrupt_json(app_client):
+    """Checkpoint corrompu (target_config_snapshot invalid JSON) → rejet avant toute action."""
+    app, SessionLocal = app_client
+    db = SessionLocal()
+    from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
+    repo = CheckpointRepository(db)
+    cp = repo.create(
+        name=f"corrupt-{uuid.uuid4().hex[:6]}",
+        role="user",
+        target_mode="observe",
+        target_config_snapshot="NOT VALID JSON {{{",
+        target_image_digest="sha256:abc",
+        scenario_corpus_hash="corpus-001",
+    )
+    db.commit()
+    cp_id = cp.id
+    db.close()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.post(f"/api/checkpoints/{cp_id}/restore")
+    assert resp.status_code == 422
+    assert "corrompu" in resp.json()["detail"].lower() or "json" in resp.json()["detail"].lower()
+
+
+@pytest.mark.asyncio
+async def test_restore_checkpoint_ok(app_client, monkeypatch):
+    """Restauration OK sur environnement sain."""
+    monkeypatch.setenv("LAB_RESET_DRY_RUN", "1")
+    app, SessionLocal = app_client
+    db = SessionLocal()
+    cp_id = _create_checkpoint_direct(db)
+    db.close()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.post(f"/api/checkpoints/{cp_id}/restore")
+    assert resp.status_code == 200
+    assert resp.json()["ok"] is True
+
+
+# ── Tests reset applicatif idempotent ────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_reset_target_idempotent(app_client, monkeypatch):
+    """2 appels successifs reset_target → même état → 200."""
+    monkeypatch.setenv("LAB_RESET_DRY_RUN", "1")
+    app, _ = app_client
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp1 = await client.post("/api/resets/target")
+        resp2 = await client.post("/api/resets/target")
+    assert resp1.status_code == 200
+    assert resp2.status_code == 200
+    assert resp1.json()["ok"] == resp2.json()["ok"]
+
+
+# ── Tests reset_lab ──────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_reset_lab_missing_token(app_client, monkeypatch):
+    """reset_lab refusé sans token de confirmation → 422."""
+    monkeypatch.setenv("LAB_RESET_DRY_RUN", "1")
+    monkeypatch.setenv("LAB_RESET_TOKEN", "confirm-reset")
+    app, SessionLocal = app_client
+    db = SessionLocal()
+    cp_id = _create_factory_checkpoint(db)
+    db.close()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.post("/api/resets/lab", json={"confirmationToken": "mauvais-token", "checkpointId": cp_id})
+    assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_reset_lab_correct_token(app_client, monkeypatch):
+    """POST /api/resets/lab avec token correct → 200."""
+    monkeypatch.setenv("LAB_RESET_DRY_RUN", "1")
+    monkeypatch.setenv("LAB_RESET_TOKEN", "confirm-reset")
+    app, SessionLocal = app_client
+    db = SessionLocal()
+    cp_id = _create_factory_checkpoint(db)
+    db.close()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.post("/api/resets/lab", json={"confirmationToken": "confirm-reset", "checkpointId": cp_id})
+    assert resp.status_code == 200
+    assert resp.json()["ok"] is True
+
+
+@pytest.mark.asyncio
+async def test_reset_lab_wrong_token(app_client, monkeypatch):
+    """POST /api/resets/lab avec token incorrect → 422."""
+    monkeypatch.setenv("LAB_RESET_DRY_RUN", "1")
+    monkeypatch.setenv("LAB_RESET_TOKEN", "confirm-reset")
+    app, SessionLocal = app_client
+    db = SessionLocal()
+    cp_id = _create_factory_checkpoint(db)
+    db.close()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.post("/api/resets/lab", json={"confirmationToken": "wrong", "checkpointId": cp_id})
+    assert resp.status_code == 422
+
+
+# ── Tests verify_integrity PV-* ──────────────────────────────────────────────
+
+def test_verify_integrity_pass_on_healthy_env(db_session, monkeypatch):
+    """verify_integrity PASS sur environnement sain."""
+    monkeypatch.setenv("LAB_RESET_DRY_RUN", "1")
+    monkeypatch.setenv("WATCHDOG_STATUS", "HEALTHY")
+
+    from backend.domain.lab_reset_service import LabResetService
+    svc = LabResetService()
+
+    cp_id = _create_checkpoint_direct(
+        db_session,
+        target_config_snapshot=json.dumps({"adapter_type": "modsecurity-crs", "snapshot_hash": "hash-abc"}),
+        target_image_digest="sha256:abc",
+        scenario_corpus_hash="corpus-001",
+        target_mode="observe",
+    )
+    monkeypatch.setenv("WAF_ADAPTER_TYPE", "modsecurity-crs")
+    monkeypatch.setenv("WAF_SNAPSHOT_HASH", "hash-abc")
+    monkeypatch.setenv("TARGET_MODE", "observe")
+    monkeypatch.setenv("WAF_IMAGE_DIGEST", "sha256:abc")
+    monkeypatch.setenv("SCENARIO_CORPUS_HASH", "corpus-001")
+
+    result = svc.verify_integrity(cp_id, db_session)
+    assert result["ok"] is True
+    assert result["env_status"] == "healthy"
+    assert len(result["checks"]) == 12
+
+
+def test_verify_integrity_pv4_adapter_mismatch(db_session, monkeypatch):
+    """PV-4 : adaptateur actif != snapshot → FAIL."""
+    monkeypatch.setenv("LAB_RESET_DRY_RUN", "1")
+    monkeypatch.setenv("WATCHDOG_STATUS", "HEALTHY")
+
+    from backend.domain.lab_reset_service import LabResetService
+    svc = LabResetService()
+
+    cp_id = _create_checkpoint_direct(
+        db_session,
+        target_config_snapshot=json.dumps({"adapter_type": "modsecurity-crs", "snapshot_hash": "hash-abc"}),
+    )
+    monkeypatch.setenv("WAF_ADAPTER_TYPE", "coraza-crs")  # différent du snapshot
+
+    result = svc.verify_integrity(cp_id, db_session)
+    pv4 = next(c for c in result["checks"] if c["id"] == "PV-4")
+    assert pv4["result"] == "FAIL"
+    assert result["ok"] is False
+    assert result["env_status"] == "needs-verification"
+
+
+def test_verify_integrity_pv5_snapshot_hash_mismatch(db_session, monkeypatch):
+    """PV-5 : config WAF hash incohérent → FAIL."""
+    monkeypatch.setenv("LAB_RESET_DRY_RUN", "1")
+    monkeypatch.setenv("WATCHDOG_STATUS", "HEALTHY")
+
+    from backend.domain.lab_reset_service import LabResetService
+    svc = LabResetService()
+
+    cp_id = _create_checkpoint_direct(
+        db_session,
+        target_config_snapshot=json.dumps({"adapter_type": "modsecurity-crs", "snapshot_hash": "hash-expected"}),
+    )
+    monkeypatch.setenv("WAF_ADAPTER_TYPE", "modsecurity-crs")
+    monkeypatch.setenv("WAF_SNAPSHOT_HASH", "hash-different")
+
+    result = svc.verify_integrity(cp_id, db_session)
+    pv5 = next(c for c in result["checks"] if c["id"] == "PV-5")
+    assert pv5["result"] == "FAIL"
+    assert result["ok"] is False
+
+
+def test_verify_integrity_pv6_target_mode_mismatch(db_session, monkeypatch):
+    """PV-6 : mode cible actif != target_mode du checkpoint → FAIL."""
+    monkeypatch.setenv("LAB_RESET_DRY_RUN", "1")
+    monkeypatch.setenv("WATCHDOG_STATUS", "HEALTHY")
+
+    from backend.domain.lab_reset_service import LabResetService
+    svc = LabResetService()
+
+    cp_id = _create_checkpoint_direct(
+        db_session,
+        target_mode="secure",
+        target_config_snapshot=json.dumps({"adapter_type": "modsecurity-crs", "snapshot_hash": "hash-abc"}),
+    )
+    monkeypatch.setenv("TARGET_MODE", "observe")  # différent de secure
+
+    result = svc.verify_integrity(cp_id, db_session)
+    pv6 = next(c for c in result["checks"] if c["id"] == "PV-6")
+    assert pv6["result"] == "FAIL"
+    assert result["ok"] is False
+
+
+def test_verify_integrity_pv10_corpus_hash_mismatch(db_session, monkeypatch):
+    """PV-10 : hash corpus incohérent → FAIL."""
+    monkeypatch.setenv("LAB_RESET_DRY_RUN", "1")
+    monkeypatch.setenv("WATCHDOG_STATUS", "HEALTHY")
+
+    from backend.domain.lab_reset_service import LabResetService
+    svc = LabResetService()
+
+    cp_id = _create_checkpoint_direct(
+        db_session,
+        scenario_corpus_hash="corpus-expected",
+        target_config_snapshot=json.dumps({"adapter_type": "modsecurity-crs", "snapshot_hash": "hash-abc"}),
+    )
+    monkeypatch.setenv("SCENARIO_CORPUS_HASH", "corpus-different")
+
+    result = svc.verify_integrity(cp_id, db_session)
+    pv10 = next(c for c in result["checks"] if c["id"] == "PV-10")
+    assert pv10["result"] == "FAIL"
+    assert result["ok"] is False
+
+
+def test_verify_integrity_resolution_liberates(db_session, monkeypatch):
+    """Résolution manuelle + re-run verify_integrity → libère si PASS."""
+    monkeypatch.setenv("LAB_RESET_DRY_RUN", "1")
+    monkeypatch.setenv("WATCHDOG_STATUS", "HEALTHY")
+
+    from backend.domain.lab_reset_service import LabResetService
+    from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
+    svc = LabResetService()
+
+    cp_id = _create_checkpoint_direct(
+        db_session,
+        target_config_snapshot=json.dumps({"adapter_type": "modsecurity-crs", "snapshot_hash": "hash-abc"}),
+        target_image_digest="sha256:abc",
+        scenario_corpus_hash="corpus-001",
+        target_mode="observe",
+    )
+
+    # Premier run avec adaptateur incohérent → needs-verification
+    monkeypatch.setenv("WAF_ADAPTER_TYPE", "coraza-crs")
+    result1 = svc.verify_integrity(cp_id, db_session)
+    assert result1["ok"] is False
+
+    repo = CheckpointRepository(db_session)
+    assert repo.get_env_status() == "needs-verification"
+
+    # "Résolution" : on corrige l'env
+    monkeypatch.setenv("WAF_ADAPTER_TYPE", "modsecurity-crs")
+    monkeypatch.setenv("WAF_SNAPSHOT_HASH", "hash-abc")
+    monkeypatch.setenv("TARGET_MODE", "observe")
+    monkeypatch.setenv("WAF_IMAGE_DIGEST", "sha256:abc")
+    monkeypatch.setenv("SCENARIO_CORPUS_HASH", "corpus-001")
+
+    result2 = svc.verify_integrity(cp_id, db_session)
+    assert result2["ok"] is True
+    assert repo.get_env_status() == "healthy"
+
+
+# ── Tests reset WAF mécanisme ────────────────────────────────────────────────
+
+def test_reset_waf_same_adapter_uses_reload_config(db_session, monkeypatch):
+    """Reset WAF même adaptateur → reload_config() sans recréation Docker."""
+    monkeypatch.setenv("LAB_RESET_DRY_RUN", "1")
+    monkeypatch.setenv("WAF_ADAPTER_TYPE", "modsecurity-crs")
+    monkeypatch.setenv("WAF_IMAGE_DIGEST", "sha256:abc")
+
+    from backend.domain.lab_reset_service import LabResetService
+    svc = LabResetService()
+
+    cp_id = _create_checkpoint_direct(
+        db_session,
+        target_config_snapshot=json.dumps({"adapter_type": "modsecurity-crs"}),
+        target_image_digest="sha256:abc",
+    )
+    result = svc.reset_waf(cp_id, db_session)
+    assert result["action"] == "reload_config"
+
+
+def test_reset_waf_different_adapter_uses_docker_compose(db_session, monkeypatch):
+    """Reset WAF adaptateur différent → docker compose up (recréation, pas restart)."""
+    monkeypatch.setenv("LAB_RESET_DRY_RUN", "1")
+    monkeypatch.setenv("WAF_ADAPTER_TYPE", "coraza-crs")  # différent du checkpoint
+    monkeypatch.setenv("WAF_IMAGE_DIGEST", "sha256:abc")
+
+    from backend.domain.lab_reset_service import LabResetService
+    svc = LabResetService()
+
+    cp_id = _create_checkpoint_direct(
+        db_session,
+        target_config_snapshot=json.dumps({"adapter_type": "modsecurity-crs"}),
+        target_image_digest="sha256:abc",
+    )
+    result = svc.reset_waf(cp_id, db_session)
+    assert result["action"] == "docker_compose_up"
+
+
+def test_reset_waf_image_digest_mismatch_blocked(db_session, monkeypatch):
+    """Image Docker WAF différente du checkpoint → restauration bloquée."""
+    monkeypatch.setenv("LAB_RESET_DRY_RUN", "1")
+    monkeypatch.setenv("WAF_IMAGE_DIGEST", "sha256:different-image")
+
+    from backend.domain.lab_reset_service import LabResetService, LabResetError
+    svc = LabResetService()
+
+    cp_id = _create_checkpoint_direct(
+        db_session,
+        target_config_snapshot=json.dumps({"adapter_type": "modsecurity-crs"}),
+        target_image_digest="sha256:abc",
+    )
+    with pytest.raises(LabResetError, match="bloquée"):
+        svc.reset_waf(cp_id, db_session)
+
+
+# ── Test fail-closed ─────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_fail_closed_healthcheck_ko_post_restore(app_client, monkeypatch):
+    """Fail-closed : healthcheck WAF KO post-restore → environnement needs-verification."""
+    monkeypatch.setenv("LAB_RESET_DRY_RUN", "1")
+    monkeypatch.setenv("WATCHDOG_STATUS", "UNHEALTHY")
+
+    app, SessionLocal = app_client
+    db = SessionLocal()
+    cp_id = _create_checkpoint_direct(
+        db,
+        target_config_snapshot=json.dumps({"adapter_type": "modsecurity-crs", "snapshot_hash": "h"}),
+        target_image_digest="sha256:abc",
+        scenario_corpus_hash="c-001",
+    )
+    db.close()
+
+    # La restauration en soi ne teste pas le watchdog (c'est en pré-validation),
+    # donc on vérifie l'intégrité manuellement
+    db2 = SessionLocal()
+    from backend.domain.lab_reset_service import LabResetService
+    from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
+    svc = LabResetService()
+    result = svc.verify_integrity(cp_id, db2)
+    pv3 = next(c for c in result["checks"] if c["id"] == "PV-3")
+    assert pv3["result"] == "FAIL"
+    repo = CheckpointRepository(db2)
+    assert repo.get_env_status() == "needs-verification"
+    db2.close()
+
+
+# ── Tests GET /api/resets/status ─────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_get_reset_status_default_healthy(app_client):
+    app, _ = app_client
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.get("/api/resets/status")
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "healthy"

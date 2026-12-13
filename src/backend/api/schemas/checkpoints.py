@@ -1,0 +1,48 @@
+"""Schemas Pydantic — LabCheckpoint + resets."""
+from __future__ import annotations
+
+from typing import Optional
+from pydantic import BaseModel, ConfigDict
+from pydantic.alias_generators import to_camel
+
+
+class _Base(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+
+class CheckpointCreate(_Base):
+    name: str
+    description: Optional[str] = None
+    role: str = "user"
+    target_mode: str
+    target_config_snapshot: str
+    target_image_digest: str
+    scenario_corpus_hash: str
+    configuration_snapshot_id: Optional[str] = None
+
+
+class CheckpointResponse(_Base):
+    id: str
+    name: str
+    description: Optional[str]
+    role: str
+    protected: bool
+    configuration_snapshot_id: Optional[str]
+    target_mode: str
+    target_config_snapshot: str
+    target_image_digest: str
+    scenario_corpus_hash: str
+    created_at: str
+
+
+class ResetLabRequest(_Base):
+    confirmation_token: str
+    checkpoint_id: Optional[str] = None
+
+
+class ResetWafRequest(_Base):
+    checkpoint_id: Optional[str] = None
+
+
+class EnvStatusResponse(_Base):
+    status: str

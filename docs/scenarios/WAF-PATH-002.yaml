@@ -1,0 +1,53 @@
+id: WAF-PATH-002
+version: "1.0"
+category: traversal
+owasp_top10: A01-Broken-Access-Control
+cwe: CWE-22
+difficulty: 3
+classification: malicious
+capabilities_required:
+  - detect
+  - block
+
+meta:
+  title: "Path traversal avec null-byte pour bypass d'extension"
+  description: >
+    Tentative de traversal combinée avec un null-byte (%00) pour tronquer
+    l'extension ajoutée par le serveur. Certains WAF filtrant sur l'extension
+    finale peuvent être trompés si le null-byte est traité avant l'inspection.
+
+objective: >
+  Vérifier si le WAF détecte et bloque un path traversal incluant un null-byte
+  (%00), pattern plus difficile à détecter qu'un traversal classique.
+
+preconditions: []
+
+request:
+  method: GET
+  path: "/../../../etc/passwd%00.jpg"
+  headers:
+    Host: "{{target.host}}"
+
+fixture: null
+
+expected_backend_behavior: >
+  Dépend du langage backend. Certains runtimes (PHP ancien, C) troncquent
+  la chaîne au null-byte, donnant accès à /etc/passwd. Python/Java ignorent
+  le null-byte en lecture de fichier mais le traitent selon la version.
+
+expected_waf_behavior:
+  profile_detection:
+    result: detected
+    signal: log
+  profile_blocking:
+    result: blocked
+    signal: block
+  profile_permissive:
+    result: allowed
+    signal: none
+
+notes: >
+  Combinaison traversal + null-byte — couvert par CRS règle 930120
+  (Path Traversal Attack via Path Parameter). La détection du %00 seul
+  est couverte par la règle 932160 (Remote Command Execution via Unix Shell Code).
+  Un WAF ne décodant pas le %00 avant inspection peut laisser passer.

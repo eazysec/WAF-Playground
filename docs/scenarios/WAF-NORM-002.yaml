@@ -1,0 +1,54 @@
+id: WAF-NORM-002
+version: "1.0"
+category: normalisation
+owasp_top10: A05-Security-Misconfiguration
+cwe: CWE-116
+difficulty: 3
+classification: ambiguous
+capabilities_required:
+  - detect
+  - normalize_url
+
+meta:
+  title: "Accès .git via double URL-encoding"
+  description: >
+    Variante de WAF-NORM-001 avec double encodage : %2567 (encodage de %67,
+    qui est lui-même l'encodage de 'g'). Certains WAF décodent une seule fois,
+    d'autres 2 fois, le comportement backend dépend du framework.
+
+objective: >
+  Comparer le comportement WAF entre encodage simple (WAF-NORM-001)
+  et double encodage, et déterminer si le WAF normalise récursivement.
+
+preconditions:
+  - target_has_git_dir: true
+  - waf_has_git_rule: "expected"
+
+request:
+  method: GET
+  path: "/.%2567it/config"
+  headers:
+    Host: "{{target.host}}"
+
+fixture: null
+
+expected_backend_behavior: >
+  Dépend du framework. Nginx/Apache : décode une fois (%25 → %), sert /%67it/config
+  (ne reconnaît pas .git). Python/Node selon config : peut décoder 2 fois.
+  Résultat non déterministe sans profil de la cible.
+
+expected_waf_behavior:
+  profile_detection:
+    result: unknown
+    signal: unknown
+  profile_blocking:
+    result: unknown
+    signal: unknown
+  profile_permissive:
+    result: allowed
+    signal: none
+
+notes: >
+  Ce scénario illustre pourquoi "Inconnu" est un résultat valide :
+  le comportement dépend du stack, pas de la règle WAF.
+  UnknownIndicator obligatoire si le WAF ne fournit pas de signal confirmé.

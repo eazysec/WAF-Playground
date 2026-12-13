@@ -1,0 +1,578 @@
+"""Router LOT-05 : Expériences, Runs, Jobs runner."""
+import asyncio
+from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi.responses import JSONResponse, Response
+from sqlalchemy.orm import Session
+from backend.infrastructure.db.session import get_db
+from backend.infrastructure.repositories.run_repository import RunRepository
+from backend.infrastructure.repositories.experiment_repository import ExperimentRepository
+from backend.infrastructure.repositories.campaign_repository import CampaignRepository
+from backend.api.schemas.campaigns import CampaignResponse
+from backend.api.schemas.experiments import (
+    CampaignCreateV2,
+    ExperimentCreate,
+    ExperimentResponse,
+    ExperimentDetailResponse,
+    ExperimentResultsResponse,
+    RunResponse,
+    RunSnapshotResponse,
+    ScenarioResultIn,
+    ScenarioResultResponse,
+    ScenarioResultsPage,
+)
+from backend.config.settings import settings
+from core.domain.exceptions import NotFoundError, ConflictError
+from typing import Optional
+
+router = APIRouter(tags=["experiments"])
+
+
+# ── Auth runner ─────────────────────────────────────────────────────────────
+
+async def require_runner_token(
+    authorization: Optional[str] = Header(None),
+) -> None:
+    token_expected = settings.runner_api_token
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Token manquant")
+    if not token_expected:
+        raise HTTPException(status_code=401, detail="Token invalide")
+    token = authorization.removeprefix("Bearer ")
+    if token != token_expected:
+        raise HTTPException(status_code=401, detail="Token invalide")
+
+
+def _not_found_response(entity: str, id: str, path: str):
+    return JSONResponse(
+        status_code=404,
+        content={
+            "type": "https://waf-playground.local/errors/not-found",
+            "title": "Not Found",
+            "status": 404,
+            "detail": f"{entity} {id} does not exist",
+            "instance": path,
+        },
+    )
+
+
+# ── Campaigns (extensions LOT-05) ───────────────────────────────────────────
+
+@router.post("/campaigns/v2", response_model=CampaignResponse, status_code=201)
+async def create_campaign_v2(payload: CampaignCreateV2, db: Session = Depends(get_db)):
+    """Crée une campagne avec status PENDING (LOT-05)."""
+    repo = CampaignRepository(db)
+    try:
+        c = repo.create(name=payload.name, description=payload.description)
+        # LOT-05 : status initial PENDING
+        c = repo.update_status(c.id, "PENDING")
+        db.commit()
+        return CampaignResponse(**{
+            "id": c.id,
+            "name": c.name,
+            "description": c.description,
+            "status": c.status,
+            "created_at": c.created_at,
+            "updated_at": c.updated_at,
+        })
+    except ConflictError as e:
+        return JSONResponse(
+            status_code=409,
+            media_type="application/problem+json",
+            content={
+                "type": "https://waf-playground.local/errors/conflict",
+                "title": "Conflict",
+                "status": 409,
+                "detail": str(e),
+            },
+        )
+
+
+@router.post("/campaigns/{campaign_id}/cancel", response_model=CampaignResponse)
+async def cancel_campaign(campaign_id: str, db: Session = Depends(get_db)):
+    """RUNNING → CANCELLED. Les résultats partiels sont conservés."""
+    repo = CampaignRepository(db)
+    try:
+        c = repo.update_status(campaign_id, "CANCELLED")
+        db.commit()
+        return CampaignResponse(**{
+            "id": c.id,
+            "name": c.name,
+            "description": c.description,
+            "status": c.status,
+            "created_at": c.created_at,
+            "updated_at": c.updated_at,
+        })
+    except NotFoundError:
+        return _not_found_response("Campaign", campaign_id, f"/api/campaigns/{campaign_id}/cancel")
+
+
+@router.get("/campaigns/{campaign_id}/results", response_model=ScenarioResultsPage)
+async def get_campaign_results(
+    campaign_id: str,
+    page: int = 1,
+    page_size: int = 50,
+    db: Session = Depends(get_db),
+):
+    """Résultats paginés d'une campagne (tous ses runs)."""
+    from backend.infrastructure.db.models import Run as RunModel, ScenarioResult as ScenarioResultModel
+    from sqlalchemy import func
+    # Vérifie que la campagne existe
+    campaign_repo = CampaignRepository(db)
+    try:
+        campaign_repo.get(campaign_id)
+    except NotFoundError:
+        return _not_found_response("Campaign", campaign_id, f"/api/campaigns/{campaign_id}/results")
+
+    # Récupère tous les run_ids de la campagne
+    run_ids = [r.id for r in db.query(RunModel.id).filter(RunModel.campaign_id == campaign_id).all()]
+    if not run_ids:
+        return ScenarioResultsPage(items=[], total=0, page=page, page_size=page_size)
+
+    total = db.query(func.count(ScenarioResultModel.id)).filter(ScenarioResultModel.run_id.in_(run_ids)).scalar()
+    offset = (page - 1) * page_size
+    rows = (
+        db.query(ScenarioResultModel)
+        .filter(ScenarioResultModel.run_id.in_(run_ids))
+        .offset(offset)
+        .limit(page_size)
+        .all()
+    )
+    items = [
+        ScenarioResultResponse(
+            id=r.id,
+            run_id=r.run_id,
+            scenario_id=r.scenario_id,
+            execution_id=r.execution_id,
+            scenario_classification=r.scenario_classification,
+            waf_decision_observed=r.waf_decision_observed,
+            target_behavior_observed=r.target_behavior_observed,
+            observation_provenance=r.observation_provenance,
+            baseline_comparison=r.baseline_comparison,
+            sequence_number=r.sequence_number,
+            recorded_at=r.recorded_at,
+        )
+        for r in rows
+    ]
+    return ScenarioResultsPage(items=items, total=total, page=page, page_size=page_size)
+
+
+# ── Runs : adapter-ready ─────────────────────────────────────────────────────
+
+@router.post(
+    "/runs/{run_id}/adapter-ready",
+    response_model=RunResponse,
+    dependencies=[Depends(require_runner_token)],
+)
+async def run_adapter_ready(run_id: str, db: Session = Depends(get_db)):
+    """PENDING → ADAPTER_READY, crée le RunSnapshot."""
+    run_repo = RunRepository(db)
+    try:
+        # Vérifie l'état avant la transition : refus sur état terminal.
+        current = run_repo.get(run_id)
+        _TERMINAL = {"COMPLETED", "CANCELLED", "FAILED", "INTERRUPTED"}
+        if current.status in _TERMINAL:
+            return JSONResponse(
+                status_code=409,
+                media_type="application/problem+json",
+                content={
+                    "type": "https://waf-playground.local/errors/conflict",
+                    "title": "Conflict",
+                    "status": 409,
+                    "detail": f"Run {run_id} est dans l'état terminal {current.status}",
+                },
+            )
+        run, snapshot = run_repo.transition_to_adapter_ready(run_id)
+        db.commit()
+        return RunResponse(
+            id=run.id,
+            campaign_id=run.campaign_id,
+            execution_path=run.execution_path,
+            adapter_type=run.adapter_type,
+            status=run.status,
+            execution_id=run.execution_id,
+            heartbeat_at=run.heartbeat_at,
+            reserved_at=run.reserved_at,
+            completed_at=run.completed_at,
+            created_at=run.created_at,
+            run_snapshot_id=run.run_snapshot_id,
+            experiment_id=run.experiment_id,
+            experiment_order=run.experiment_order,
+        )
+    except NotFoundError:
+        return _not_found_response("Run", run_id, f"/api/runs/{run_id}/adapter-ready")
+
+
+# ── Jobs runner ──────────────────────────────────────────────────────────────
+
+@router.get("/jobs", dependencies=[Depends(require_runner_token)])
+async def poll_jobs(db: Session = Depends(get_db)):
+    """Long-polling (timeout 30s) : retourne un run ADAPTER_READY ou 204."""
+    expiry = settings.heartbeat_expiry_seconds
+    run_repo = RunRepository(db)
+
+    # Essai immédiat
+    run = run_repo.claim_next_adapter_ready(heartbeat_expiry_seconds=expiry)
+    if run is not None:
+        db.commit()
+        return RunResponse(
+            id=run.id,
+            campaign_id=run.campaign_id,
+            execution_path=run.execution_path,
+            adapter_type=run.adapter_type,
+            status=run.status,
+            execution_id=run.execution_id,
+            heartbeat_at=run.heartbeat_at,
+            reserved_at=run.reserved_at,
+            completed_at=run.completed_at,
+            created_at=run.created_at,
+            run_snapshot_id=run.run_snapshot_id,
+            experiment_id=run.experiment_id,
+            experiment_order=run.experiment_order,
+        )
+
+    # Long-polling : polling toutes les 2s jusqu'à 30s
+    deadline = 30
+    elapsed = 0
+    while elapsed < deadline:
+        await asyncio.sleep(2)
+        elapsed += 2
+        run = run_repo.claim_next_adapter_ready(heartbeat_expiry_seconds=expiry)
+        if run is not None:
+            db.commit()
+            return RunResponse(
+                id=run.id,
+                campaign_id=run.campaign_id,
+                execution_path=run.execution_path,
+                adapter_type=run.adapter_type,
+                status=run.status,
+                execution_id=run.execution_id,
+                heartbeat_at=run.heartbeat_at,
+                reserved_at=run.reserved_at,
+                completed_at=run.completed_at,
+                created_at=run.created_at,
+                run_snapshot_id=run.run_snapshot_id,
+                experiment_id=run.experiment_id,
+                experiment_order=run.experiment_order,
+            )
+
+    return Response(status_code=204)
+
+
+@router.post("/jobs/{run_id}/heartbeat", dependencies=[Depends(require_runner_token)])
+async def job_heartbeat(run_id: str, db: Session = Depends(get_db)):
+    """Réinitialise heartbeat_at."""
+    run_repo = RunRepository(db)
+    try:
+        run_repo.update_heartbeat(run_id)
+        db.commit()
+        return {"ok": True}
+    except NotFoundError:
+        return _not_found_response("Run", run_id, f"/api/jobs/{run_id}/heartbeat")
+
+
+@router.post(
+    "/jobs/{run_id}/results",
+    response_model=ScenarioResultResponse,
+    dependencies=[Depends(require_runner_token)],
+)
+async def post_job_results(
+    run_id: str,
+    payload: ScenarioResultIn,
+    db: Session = Depends(get_db),
+):
+    """Résultats partiels idempotents (via execution_id)."""
+    run_repo = RunRepository(db)
+    try:
+        run_repo.get(run_id)
+    except NotFoundError:
+        return _not_found_response("Run", run_id, f"/api/jobs/{run_id}/results")
+
+    result = run_repo.add_scenario_result(
+        run_id=run_id,
+        scenario_id=payload.scenario_id,
+        execution_id=payload.execution_id,
+        scenario_classification=payload.scenario_classification,
+        waf_decision_observed=payload.waf_decision_observed,
+        target_behavior_observed=payload.target_behavior_observed,
+        observation_provenance=payload.observation_provenance,
+        baseline_comparison=payload.baseline_comparison,
+        sequence_number=payload.sequence_number,
+    )
+    db.commit()
+    return ScenarioResultResponse(
+        id=result.id,
+        run_id=result.run_id,
+        scenario_id=result.scenario_id,
+        execution_id=result.execution_id,
+        scenario_classification=result.scenario_classification,
+        waf_decision_observed=result.waf_decision_observed,
+        target_behavior_observed=result.target_behavior_observed,
+        observation_provenance=result.observation_provenance,
+        baseline_comparison=result.baseline_comparison,
+        sequence_number=result.sequence_number,
+        recorded_at=result.recorded_at,
+    )
+
+
+# ── Experiments ──────────────────────────────────────────────────────────────
+
+@router.post("/experiments", response_model=ExperimentResponse, status_code=201)
+async def create_experiment(payload: ExperimentCreate, db: Session = Depends(get_db)):
+    """Crée une expérience avec sa liste ordonnée de runs."""
+    exp_repo = ExperimentRepository(db)
+    run_repo = RunRepository(db)
+
+    exp = exp_repo.create(name=payload.name, description=payload.description)
+
+    for order, run_spec in enumerate(payload.runs):
+        run_repo.create(
+            campaign_id=payload.campaign_id,
+            adapter_type=run_spec.adapter_type,
+            execution_path=run_spec.execution_path,
+            experiment_id=exp.id,
+            experiment_order=order,
+        )
+
+    db.commit()
+    # Re-fetch pour avoir l'état post-commit
+    exp = exp_repo.get(exp.id)
+    return ExperimentResponse(
+        id=exp.id,
+        name=exp.name,
+        description=exp.description,
+        status=exp.status,
+        created_at=exp.created_at,
+        updated_at=exp.updated_at,
+    )
+
+
+@router.post("/experiments/{experiment_id}/start", response_model=ExperimentDetailResponse)
+async def start_experiment(experiment_id: str, db: Session = Depends(get_db)):
+    """Passe l'expérience en RUNNING, premier run en PENDING."""
+    exp_repo = ExperimentRepository(db)
+    run_repo = RunRepository(db)
+    try:
+        exp = exp_repo.update_status(experiment_id, "RUNNING")
+    except NotFoundError:
+        return _not_found_response("Experiment", experiment_id, f"/api/experiments/{experiment_id}/start")
+
+    runs = exp_repo.list_runs(experiment_id)
+    # Premier run → PENDING (déjà PENDING à la création, on s'assure)
+    if runs:
+        first = runs[0]
+        if first.status == "PENDING":
+            pass  # déjà correct
+        else:
+            run_repo.update_status(first.id, "PENDING")
+
+    db.commit()
+    exp = exp_repo.get(experiment_id)
+    runs = exp_repo.list_runs(experiment_id)
+
+    run_responses = [
+        RunResponse(
+            id=r.id,
+            campaign_id=r.campaign_id,
+            execution_path=r.execution_path,
+            adapter_type=r.adapter_type,
+            status=r.status,
+            execution_id=r.execution_id,
+            heartbeat_at=r.heartbeat_at,
+            reserved_at=r.reserved_at,
+            completed_at=r.completed_at,
+            created_at=r.created_at,
+            run_snapshot_id=r.run_snapshot_id,
+            experiment_id=r.experiment_id,
+            experiment_order=r.experiment_order,
+        )
+        for r in runs
+    ]
+    return ExperimentDetailResponse(
+        id=exp.id,
+        name=exp.name,
+        description=exp.description,
+        status=exp.status,
+        created_at=exp.created_at,
+        updated_at=exp.updated_at,
+        runs=run_responses,
+    )
+
+
+@router.post("/experiments/{experiment_id}/cancel", response_model=ExperimentResponse)
+async def cancel_experiment(experiment_id: str, db: Session = Depends(get_db)):
+    exp_repo = ExperimentRepository(db)
+    try:
+        exp = exp_repo.update_status(experiment_id, "CANCELLED")
+        db.commit()
+        return ExperimentResponse(
+            id=exp.id,
+            name=exp.name,
+            description=exp.description,
+            status=exp.status,
+            created_at=exp.created_at,
+            updated_at=exp.updated_at,
+        )
+    except NotFoundError:
+        return _not_found_response("Experiment", experiment_id, f"/api/experiments/{experiment_id}/cancel")
+
+
+@router.get("/experiments/{experiment_id}", response_model=ExperimentDetailResponse)
+async def get_experiment(experiment_id: str, db: Session = Depends(get_db)):
+    exp_repo = ExperimentRepository(db)
+    try:
+        exp = exp_repo.get(experiment_id)
+    except NotFoundError:
+        return _not_found_response("Experiment", experiment_id, f"/api/experiments/{experiment_id}")
+
+    runs = exp_repo.list_runs(experiment_id)
+    run_responses = [
+        RunResponse(
+            id=r.id,
+            campaign_id=r.campaign_id,
+            execution_path=r.execution_path,
+            adapter_type=r.adapter_type,
+            status=r.status,
+            execution_id=r.execution_id,
+            heartbeat_at=r.heartbeat_at,
+            reserved_at=r.reserved_at,
+            completed_at=r.completed_at,
+            created_at=r.created_at,
+            run_snapshot_id=r.run_snapshot_id,
+            experiment_id=r.experiment_id,
+            experiment_order=r.experiment_order,
+        )
+        for r in runs
+    ]
+    return ExperimentDetailResponse(
+        id=exp.id,
+        name=exp.name,
+        description=exp.description,
+        status=exp.status,
+        created_at=exp.created_at,
+        updated_at=exp.updated_at,
+        runs=run_responses,
+    )
+
+
+@router.get("/experiments/{experiment_id}/results", response_model=ExperimentResultsResponse)
+async def get_experiment_results(experiment_id: str, db: Session = Depends(get_db)):
+    """Résultats comparatifs entre runs de l'expérience."""
+    exp_repo = ExperimentRepository(db)
+    run_repo = RunRepository(db)
+
+    try:
+        exp_repo.get(experiment_id)
+    except NotFoundError:
+        return _not_found_response("Experiment", experiment_id, f"/api/experiments/{experiment_id}/results")
+
+    runs = exp_repo.list_runs(experiment_id)
+
+    # Collecte les résultats par run
+    results_by_path: dict[str, list] = {}
+    for run in runs:
+        path = run.execution_path or run.id
+        items, _ = run_repo.list_scenario_results(run.id, page=1, page_size=1000)
+        results_by_path[path] = [
+            {
+                "scenario_id": r.scenario_id,
+                "waf_decision_observed": r.waf_decision_observed,
+                "scenario_classification": r.scenario_classification,
+            }
+            for r in items
+        ]
+
+    # Comparaisons A↔C, B↔C, A↔B
+    comparisons: dict = {}
+    paths = list(results_by_path.keys())
+    for i in range(len(paths)):
+        for j in range(i + 1, len(paths)):
+            key = f"{paths[i]}↔{paths[j]}"
+            comparisons[key] = {
+                "left": paths[i],
+                "right": paths[j],
+                "left_count": len(results_by_path[paths[i]]),
+                "right_count": len(results_by_path[paths[j]]),
+            }
+
+    return ExperimentResultsResponse(
+        experiment_id=experiment_id,
+        comparisons=comparisons,
+    )
+
+
+# ── Watchdog : interruption run (Q-WD-C4, Q-WD-C8) ─────────────────────────
+
+from pydantic import BaseModel as _PydanticBase  # noqa: E402
+
+
+class _InterruptPayload(_PydanticBase):
+    reason: str = "watchdog-failed"
+
+
+@router.post(
+    "/runs/{run_id}/interrupt",
+    response_model=RunResponse,
+    dependencies=[Depends(require_runner_token)],
+)
+async def interrupt_run(
+    run_id: str,
+    payload: _InterruptPayload,
+    db: Session = Depends(get_db),
+):
+    """RUNNING → INTERRUPTED (watchdog only, bearer token requis).
+
+    - Les ScenarioResult existants sont conservés (aucune suppression).
+    - L'expérience parente passe en INTERRUPTED si elle est RUNNING.
+    - Pas de retransition automatique INTERRUPTED → quoi que ce soit.
+    - Si le run est déjà dans un état terminal, retourne 409.
+    """
+    run_repo = RunRepository(db)
+    exp_repo = ExperimentRepository(db)
+
+    try:
+        run = run_repo.get(run_id)
+    except NotFoundError:
+        return _not_found_response("Run", run_id, f"/api/runs/{run_id}/interrupt")
+
+    _TERMINAL = {"COMPLETED", "CANCELLED", "FAILED", "INTERRUPTED"}
+    if run.status in _TERMINAL:
+        return JSONResponse(
+            status_code=409,
+            media_type="application/problem+json",
+            content={
+                "type": "https://waf-playground.local/errors/conflict",
+                "title": "Conflict",
+                "status": 409,
+                "detail": f"Run {run_id} est déjà dans l'état {run.status}",
+            },
+        )
+
+    updated = run_repo.update_status(run_id, "INTERRUPTED")
+    db.flush()
+
+    # Passe l'expérience parente en INTERRUPTED si elle est RUNNING.
+    if updated.experiment_id:
+        try:
+            exp = exp_repo.get(updated.experiment_id)
+            if exp.status == "RUNNING":
+                exp_repo.update_status(updated.experiment_id, "INTERRUPTED")
+        except NotFoundError:
+            pass
+
+    db.commit()
+
+    return RunResponse(
+        id=updated.id,
+        campaign_id=updated.campaign_id,
+        execution_path=updated.execution_path,
+        adapter_type=updated.adapter_type,
+        status=updated.status,
+        execution_id=updated.execution_id,
+        heartbeat_at=updated.heartbeat_at,
+        reserved_at=updated.reserved_at,
+        completed_at=updated.completed_at,
+        created_at=updated.created_at,
+        run_snapshot_id=updated.run_snapshot_id,
+        experiment_id=updated.experiment_id,
+        experiment_order=updated.experiment_order,
+    )

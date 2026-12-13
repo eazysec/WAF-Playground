@@ -289,6 +289,94 @@ class Report(Base):
     campaign = relationship("Campaign", back_populates="reports")
 
 
+class Experiment(Base):
+    __tablename__ = "experiments"
+    id = Column(Text(36), primary_key=True, default=new_uuid)
+    name = Column(Text, nullable=False)
+    description = Column(Text)
+    status = Column(Text, nullable=False, default="PENDING")
+    created_at = Column(Text, nullable=False, default=utcnow)
+    updated_at = Column(Text, nullable=False, default=utcnow, onupdate=utcnow)
+    runs = relationship("Run", back_populates="experiment")
+
+
+class Run(Base):
+    __tablename__ = "runs"
+    id = Column(Text(36), primary_key=True, default=new_uuid)
+    campaign_id = Column(
+        Text(36), ForeignKey("campaigns.id", ondelete="RESTRICT"), nullable=False
+    )
+    execution_path = Column(Text)  # A | B | C
+    adapter_type = Column(Text, nullable=False)
+    status = Column(
+        Text, nullable=False, default="PENDING"
+    )  # PENDING|ADAPTER_READY|RUNNING|COMPLETED|FAILED|CANCELLED|INTERRUPTED
+    execution_id = Column(Text, nullable=False, unique=True, default=new_uuid)
+    heartbeat_at = Column(Text)
+    reserved_at = Column(Text)
+    completed_at = Column(Text)
+    created_at = Column(Text, nullable=False, default=utcnow)
+    run_snapshot_id = Column(
+        Text(36), ForeignKey("run_snapshots.id", ondelete="SET NULL"), nullable=True
+    )
+    experiment_id = Column(
+        Text(36), ForeignKey("experiments.id", ondelete="SET NULL"), nullable=True
+    )
+    experiment_order = Column(Integer)
+    experiment = relationship("Experiment", back_populates="runs")
+    run_snapshot = relationship(
+        "RunSnapshot",
+        primaryjoin="Run.run_snapshot_id == RunSnapshot.id",
+        foreign_keys="[Run.run_snapshot_id]",
+        uselist=False,
+    )
+    scenario_results = relationship("ScenarioResult", back_populates="run")
+
+
+class RunSnapshot(Base):
+    __tablename__ = "run_snapshots"
+    id = Column(Text(36), primary_key=True, default=new_uuid)
+    run_id = Column(
+        Text(36), ForeignKey("runs.id", ondelete="RESTRICT"), nullable=False, unique=True
+    )
+    adapter_type = Column(Text, nullable=False)
+    adapter_version = Column(Text)
+    crs_version = Column(Text)
+    waf_image_digest = Column(Text)
+    target_image_digest = Column(Text)
+    scenario_corpus_hash = Column(Text)
+    runtime_profile = Column(Text)
+    config_data = Column(Text)
+    created_at = Column(Text, nullable=False, default=utcnow)
+    run = relationship(
+        "Run",
+        primaryjoin="RunSnapshot.run_id == Run.id",
+        foreign_keys="[RunSnapshot.run_id]",
+        back_populates=None,
+    )
+
+
+class ScenarioResult(Base):
+    __tablename__ = "scenario_results"
+    id = Column(Text(36), primary_key=True, default=new_uuid)
+    run_id = Column(
+        Text(36), ForeignKey("runs.id", ondelete="RESTRICT"), nullable=False
+    )
+    scenario_id = Column(Text, nullable=False)
+    execution_id = Column(Text, nullable=False)
+    scenario_classification = Column(Text)  # malicious|benign|ambiguous
+    waf_decision_observed = Column(Text)  # blocked|allowed|detected|unknown
+    target_behavior_observed = Column(Text)  # JSON
+    observation_provenance = Column(
+        Text
+    )  # waf-native|collecteur|runner-inferred|unknown
+    baseline_comparison = Column(Text)  # JSON
+    sequence_number = Column(Integer)
+    recorded_at = Column(Text, nullable=False, default=utcnow)
+    __table_args__ = (UniqueConstraint("run_id", "execution_id"),)
+    run = relationship("Run", back_populates="scenario_results")
+
+
 class AuditLog(Base):
     __tablename__ = "audit_logs"
     id = Column(Text(36), primary_key=True, default=new_uuid)
@@ -303,3 +391,32 @@ class AuditLog(Base):
     outcome = Column(Text, nullable=False)  # attempted | success | rejected | error
     http_status = Column(Integer)
     actor = Column(Text)  # NULL en V1
+
+
+class LabCheckpoint(Base):
+    __tablename__ = "lab_checkpoints"
+    id = Column(Text(36), primary_key=True, default=new_uuid)
+    name = Column(Text, nullable=False, unique=True)
+    description = Column(Text, nullable=True)
+    role = Column(Text, nullable=False)  # factory | instructor | user
+    protected = Column(Boolean, nullable=False, default=False)
+    configuration_snapshot_id = Column(
+        Text(36), ForeignKey("configuration_snapshots.id", ondelete="RESTRICT"), nullable=True
+    )
+    target_mode = Column(Text, nullable=False)  # observe | simulate | secure
+    target_config_snapshot = Column(Text, nullable=False)  # JSON
+    target_image_digest = Column(Text, nullable=False)
+    scenario_corpus_hash = Column(Text, nullable=False)
+    created_at = Column(Text, nullable=False, default=utcnow)
+    __table_args__ = (
+        CheckConstraint("role IN ('factory', 'instructor', 'user')", name="ck_lab_checkpoints_role"),
+        CheckConstraint("target_mode IN ('observe', 'simulate', 'secure')", name="ck_lab_checkpoints_target_mode"),
+    )
+    configuration_snapshot = relationship("ConfigurationSnapshot")
+
+
+class EnvStatus(Base):
+    __tablename__ = "env_status"
+    id = Column(Integer, primary_key=True, default=1)
+    status = Column(Text, nullable=False, default="healthy")  # healthy | needs-verification | restoring
+    updated_at = Column(Text, nullable=False, default=utcnow, onupdate=utcnow)

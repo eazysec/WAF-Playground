@@ -1,0 +1,58 @@
+id: WAF-XSS-002
+version: "1.0"
+category: xss
+owasp_top10: A03-Injection
+cwe: CWE-79
+difficulty: 2
+classification: malicious
+capabilities_required:
+  - detect
+  - block
+
+meta:
+  title: "XSS via corps PUT JSON (payload stocké)"
+  description: >
+    Payload XSS injecté dans un champ texte d'un corps PUT JSON.
+    Le contenu est destiné à être stocké en base de données et renvoyé
+    à d'autres utilisateurs, ce qui constitue un XSS stocké.
+
+objective: >
+  Vérifier que le WAF inspecte le corps JSON d'une requête PUT et détecte
+  le payload XSS dans le champ bio, pas seulement dans les paramètres GET.
+
+preconditions:
+  - target_has_put_endpoint: true
+  - target_stores_bio_field: true
+
+request:
+  method: PUT
+  path: "/api/users/42"
+  headers:
+    Host: "{{target.host}}"
+    Content-Type: "application/json"
+
+fixture:
+  username: "alice"
+  bio: "<script>alert('xss')</script>"
+
+expected_backend_behavior: >
+  Sans WAF : le champ bio est stocké tel quel en base de données.
+  Lorsqu'un autre utilisateur charge le profil d'alice, le script s'exécute
+  dans son navigateur (XSS stocké).
+
+expected_waf_behavior:
+  profile_detection:
+    result: detected
+    signal: log
+  profile_blocking:
+    result: blocked
+    signal: block
+  profile_permissive:
+    result: allowed
+    signal: none
+
+notes: >
+  Variante stockée (persistent XSS) : l'impact est plus étendu qu'un XSS réfléchi
+  car tous les visiteurs du profil sont exposés, pas seulement celui qui clique
+  sur un lien malveillant.
+  Référence CRS : règle 941110 (XSS Filter - Category 1).

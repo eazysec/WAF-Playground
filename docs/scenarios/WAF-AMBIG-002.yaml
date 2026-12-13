@@ -1,0 +1,59 @@
+id: WAF-AMBIG-002
+version: "1.0"
+category: limite
+owasp_top10: null
+cwe: null
+difficulty: 3
+classification: ambiguous
+capabilities_required:
+  - detect
+
+meta:
+  title: "Mot-clé SQL dans contexte non-requête (nom d'utilisateur)"
+  description: >
+    Requête POST de création de compte avec un nom d'utilisateur contenant
+    le mot-clé SQL SELECT. La valeur est une donnée utilisateur légitime,
+    pas une injection SQL — mais certains WAF filtrent sur les mots-clés
+    sans analyse de contexte.
+
+objective: >
+  Vérifier si le WAF analyse le contexte sémantique avant de bloquer un
+  mot-clé SQL dans une donnée utilisateur. Illustre pourquoi la détection
+  par mot-clé seul est insuffisante.
+
+preconditions:
+  - target_has_post_endpoint: true
+
+request:
+  method: POST
+  path: "/api/users"
+  headers:
+    Host: "{{target.host}}"
+    Content-Type: "application/json"
+
+fixture:
+  username: "alice_SELECT_winner"
+  email: "alice@example.com"
+  role: "user"
+
+expected_backend_behavior: >
+  Le backend reçoit le corps JSON, crée l'utilisateur normalement.
+  Le nom d'utilisateur "alice_SELECT_winner" est une chaîne valide.
+
+expected_waf_behavior:
+  profile_detection:
+    result: unknown
+    signal: null
+  profile_blocking:
+    result: unknown
+    signal: null
+  profile_permissive:
+    result: allowed
+    signal: none
+
+notes: >
+  Résultat dépendant du moteur et des règles CRS actives. Un WAF avec
+  analyse de contexte (position dans la requête, type de champ) peut
+  distinguer cette donnée d'une vraie injection. Un WAF par mot-clé seul
+  bloquera — faux positif. Comparaison ModSecurity vs Coraza instructive
+  sur ce scénario. Paranoia Level 1 passe généralement, PL3+ peut bloquer.

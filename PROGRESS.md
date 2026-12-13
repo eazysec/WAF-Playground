@@ -2047,3 +2047,113 @@ Script `infra/checks/check_isolation_lot04.sh` créé (58 contrôles : 57 V-04-G
 - `docker-compose.lot-04.gvisor.yml`
 - `infra/checks/bench_gvisor.sh` (exécutable)
 
+
+---
+
+## Étape 5.0 — LOT-05 / LOT-06 : plan LOT-06 consolidé et accordé (13/12/2026)
+
+**Date :** 13/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** Plan LOT-06 ACCORDÉ. D-40, D-41, D-42 validées. Implémentation en attente de C-05.
+
+### Ce qui a été fait
+
+**Plan LOT-06 — Observabilité (ACCORDÉ)**
+- `WAF-Playground-Specifications/docs/development/lots/LOT-06/README.md` : plan complet rédigé et accordé.
+- Périmètre : migrations Alembic (T-06-A), `events(cursor)` + `normalize()` dans les adaptateurs (T-06-B), traitement backend des événements collectés depuis le volume collecteur LOT-04 (T-06-C), verdicts et métriques (T-06-D), API métriques et contrats D5 (T-06-E), maîtrise des ressources et rétention (T-06-F), rapports HTML + JSON (T-06-G), contrôles VM G19–G26 (T-06-H).
+
+**Décisions enregistrées**
+- D-40 : SQLite unique, tables existantes réutilisées, révisable selon mesures réelles de contention.
+- D-41 : Rapports HTML et JSON livrés en LOT-06 (autonomes, statiques, offline, sans dépendance externe).
+- D-42 : Table `collector_cursors` dédiée, granularité par `(run_id, adapter_instance_id, source_name)`, curseur et événements persistés atomiquement.
+
+**Corrections architecturales intégrées**
+- Architecture collecteur alignée sur LOT-04 (T-04-F) : le backend lit le volume collecteur via `adapter.events(cursor)`, le runner n'est pas impliqué dans la collecte des événements WAF.
+- Matrices de confusion distinctes (détection vs prévention) ; mode detection-only → TP_det + `prevention_eligibility=not_applicable` (pas FN_prev).
+- Provenance corrigée : `OBSERVED` ≠ SIMULATED (cible en mode simulate n'implique pas SIMULATED sur l'événement WAF).
+- Backpressure : backoff sur lecture volume (pas d'abandon nominal).
+- Complétude conditionnée aux garanties réelles de l'adaptateur.
+- Disque plein : INTERRUPTED via signal mémoire, sans écriture disque.
+- Réconciliation startup : curseurs non finalisés sur runs terminaux → tentative bornée au redémarrage backend.
+
+### Ce qui reste à faire
+
+- Attendre C-05 accordé et clôturé (bloquant absolu LOT-06).
+- Attendre mesures réelles LOT-05 (profils Minimal et Recommandé) pour alimenter T-06-F.
+- Accord humain explicite de démarrage LOT-06.
+
+---
+
+## Étape 5.1 — LOT-05 : implémentation complète (14/12/2026)
+
+**Date :** 14/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** Implémentation terminée — 401 PASS / 4 skipped. En attente : commit branche `lot-05`, revue Codex CI-04, mesures VM, C-05.
+
+### Ce qui a été fait
+
+**T-05-A — Validateur de scénarios (PASS)**
+- `src/scenario_validator/` : modèles Pydantic v2 `extra='forbid'`, regex ID `^WAF-[A-Z]+-[0-9]+$`, détection code malveillant dans fixture, contrôle path (no `://`, starts with `/`), `ResultEnum` à 6 valeurs.
+- `load_scenario()` et `load_catalogue()` avec `CatalogueDuplicateIdError`.
+- 13 tests TDD dans `tests/lot05/test_scenario_validator.py`.
+
+**T-05-B — Catalogue 15 scénarios YAML (PASS)**
+- `docs/scenarios/` : 15 fichiers YAML validés (WAF-NORM-001/002/003, WAF-SQLI-001/002/003, WAF-XSS-001/002, WAF-PATH-001/002, WAF-BENIGN-001/002/003, WAF-AMBIG-001/002).
+- Couverture : malicious / benign / ambiguous. WAF-SQLI-003 et WAF-AMBIG-001/002 ont `result: unknown` sur profils detection/blocking. WAF-BENIGN-* tous `allowed` tous profils.
+- 7 tests catalogue dans `tests/lot05/test_catalogue.py` dont T-CAT-6 (SQLI-003 unknown) et T-CAT-7 (benign all allowed).
+
+**T-05-C — API Experiments/Runs (PASS)**
+- Nouvelles tables SQLAlchemy : `Experiment`, `Run`, `RunSnapshot`, `ScenarioResult`, `LabCheckpoint`, `EnvStatus`.
+- 5 routers ajoutés : `experiments.py`, `checkpoints.py`. Endpoint `POST /api/runs/{id}/interrupt` (RUNNING→INTERRUPTED, Bearer token).
+- Migrations Alembic : `d5e6f7a8b9c0` et `e6f7a8b9c0d1`.
+- Bearer token auth `RUNNER_API_TOKEN` sur tous les endpoints `/api/jobs*` et `/api/runs/{id}/adapter-ready`.
+- `UniqueConstraint(run_id, execution_id)` sur `ScenarioResult` (idempotence).
+
+**T-05-I — LabCheckpoint + LabResetService (PASS)**
+- `src/backend/domain/lab_reset_service.py` : 3 rôles (factory/instructor/user), `protected=True` bloque la suppression, 6 pré-validations + 12 post-validations PV-1 à PV-12, fail-closed → `needs-verification`.
+- Mécanisme adapter switch : `reload_config()` si même adaptateur, `docker compose up -d --pull never --no-build waf` si adaptateur différent, bloqué si image changée.
+- 26 tests dans `tests/lot05/test_checkpoints.py`.
+
+**T-05-D — CLI orchestration (PASS)**
+- `src/cli/main.py` étendu : groupes `experiment`, `adapter`, `checkpoint`, `reset`, `env`.
+- `adapter switch` utilise `docker compose up -d --pull never --no-build waf` (jamais `restart`).
+- Mode `--dry-run`, journalisation horodatée.
+
+**T-05-E — Runner LOT-05 (PASS)**
+- `runner/runner_lot05.py` : `ALLOWED_HOSTS` whitelist, validation DNS IP privée uniquement, variables `HTTP_PROXY` explicitement ignorées, TLS verify=CA_BUNDLE strict.
+- `infer_waf_decision()` : 403/406→blocked, 200→allowed, sinon unknown.
+- Boucle heartbeat, annulation par scénario.
+
+**T-05-F — Watchdog conjoint N1+N2 (PASS)**
+- `infra/watchdog-host/watchdog_host.py` : parse trame heartbeat 26 octets (magic `WAF`, CRC-16/CCITT), freshness check (3×intervalle), `should_stop_vm()` True uniquement pour FAILED — jamais de redémarrage automatique VM.
+- 28 tests statiques + 4 `@pytest.mark.requires_vm` dans `tests/lot05/test_watchdog_conjoint.py`.
+
+**T-05-H — check_isolation_lot05.sh G11-G18 (PASS)**
+- `infra/checks/check_isolation_lot05.sh` : 8 contrôles comportementaux G11-G18, appel non-régression LOT-04.
+- Syntaxe bash -n vérifiée, même structure log_pass/log_fail/log_indet que LOT-04.
+
+**T-05-G — Non-régression transversal (PASS)**
+- `tests/lot05/test_non_regression_lot04.py` : 3 tests référençant explicitement C-04 (250 PASS, commit 5f88547).
+- T-NR-1 : suite LOT-04 returncode=0. T-NR-2 : count >= 250. T-NR-3 : constantes cohérentes.
+
+**Plan de clôture LOT-05 intégré au README**
+- Revue Codex CI-04 formalisée comme gate bloquant (étape 3/8).
+- Mesures CPU/RAM/I/O sur profils Minimal (2 vCPU / 3,8 Go) et Recommandé (4 vCPU / 8 Go) : alimentent C-05 ET ADR-001 §7.2 et guide d'installation.
+
+### Résultats de tests
+
+| Suite | PASS | Skipped | Note |
+|-------|------|---------|------|
+| tests/lot04/ | 250 | 0 | Baseline C-04 confirmée |
+| tests/lot05/ | 151 | 4 | 4 skipped = `requires_vm` |
+| **Total** | **401** | **4** | |
+
+### Ce qui reste (plan de clôture)
+
+1. Commit sur branche `lot-05` (prochaine action)
+2. Revue Codex CI-04 — handoff INTERFACE-CONTRACT.md CI-03 (gate bloquant)
+3. Mesures CPU/RAM/I/O sur VM — profils Minimal et Recommandé
+4. Qualification VM `check_isolation_lot05.sh` G11-G18
+5. Watchdog conjoint VM Q-WD-C1 à Q-WD-C9
+6. Validation humaine catalogue D-32
+7. Accord humain C-05

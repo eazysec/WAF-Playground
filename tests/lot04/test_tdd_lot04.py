@@ -62,9 +62,22 @@ def _import_runner():
             "runner_module", _RUNNER_DIR / "runner.py"
         )
         mod = importlib.util.module_from_spec(spec)
-        # Le module runner importe httpx au niveau module — le stub si absent.
-        sys.modules.setdefault("httpx", types.ModuleType("httpx"))
-        spec.loader.exec_module(mod)
+        # Le module runner importe httpx au niveau module.
+        # On injecte un stub uniquement dans sys.modules si le vrai httpx n'est pas là,
+        # et on le retire ensuite pour ne pas polluer les autres modules de test.
+        _real_httpx = sys.modules.get("httpx")
+        _injected_stub = False
+        if _real_httpx is None or not hasattr(_real_httpx, "__version__"):
+            sys.modules["httpx"] = types.ModuleType("httpx")
+            _injected_stub = True
+        try:
+            spec.loader.exec_module(mod)
+        finally:
+            if _injected_stub:
+                # Retire le stub pour ne pas corrompre les imports ultérieurs
+                sys.modules.pop("httpx", None)
+                if _real_httpx is not None:
+                    sys.modules["httpx"] = _real_httpx
         return mod
     except Exception:
         return None

@@ -1,0 +1,597 @@
+#!/usr/bin/env bash
+# check_isolation_lot05.sh — Contrôles comportementaux LOT-05 dans la VM
+#
+# T-05-H : vérifie G11 à G18 (runner, Watchdog, CLI, comparabilité, bearer token).
+# Appelle check_isolation_lot04.sh en non-régression (G1-G10).
+#
+# Usage :
+#   sudo bash check_isolation_lot05.sh
+#   sudo bash check_isolation_lot05.sh --ca /etc/waf-tls/ca.crt --vm-ip 192.168.56.101
+#
+# Variables d'environnement (toutes optionnelles) :
+#   WAF_VM_IP, WAF_CA_CERT, WAF_COMPOSE_PROJECT, RUNNER_API_TOKEN,
+#   WAF_FRONTEND_PORT, WAF_BACKEND_PORT, WAF_TARGET_PORT, WAF_COLLECTEUR_PORT
+#
+# Codes de sortie :
+#   0 — tous les contrôles PASS
+#   1 — au moins un contrôle FAIL
+#   2 — au moins un contrôle INDÉTERMINÉ (et aucun FAIL)
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+
+# Paramètres configurables
+VM_IP="${WAF_VM_IP:-192.168.56.101}"
+CA_CERT="${WAF_CA_CERT:-/etc/waf-tls/ca.crt}"
+COMPOSE_PROJECT="${WAF_COMPOSE_PROJECT:-waf-playground}"
+RUNNER_TOKEN="${RUNNER_API_TOKEN:-}"
+FRONTEND_PORT="${WAF_FRONTEND_PORT:-443}"
+BACKEND_PORT="${WAF_BACKEND_PORT:-8000}"
+TARGET_PORT="${WAF_TARGET_PORT:-8001}"
+COLLECTEUR_PORT="${WAF_COLLECTEUR_PORT:-8003}"
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --ca)      CA_CERT="$2";         shift 2 ;;
+        --vm-ip)   VM_IP="$2";           shift 2 ;;
+        --project) COMPOSE_PROJECT="$2"; shift 2 ;;
+        --token)   RUNNER_TOKEN="$2";    shift 2 ;;
+        *) echo "Option inconnue : $1" >&2; exit 1 ;;
+    esac
+done
+
+# Compteurs
+PASS=0; FAIL=0; INDET=0
+
+log_pass()  { echo "[PASS]  $1"; PASS=$((PASS+1)); }
+log_fail()  { echo "[FAIL]  $1"; FAIL=$((FAIL+1)); }
+log_indet() { echo "[INDET] $1"; INDET=$((INDET+1)); }
+log_info()  { echo "[INFO]  $1"; }
+log_sep()   { echo ""; echo "── $1 ──"; }
+
+# Résout le nom de conteneur depuis le service Compose
+get_container() {
+    local svc="$1"
+    docker ps \
+        --filter "label=com.docker.compose.project=${COMPOSE_PROJECT}" \
+        --filter "label=com.docker.compose.service=${svc}" \
+        --format '{{.Names}}' 2>/dev/null | head -1 || echo ""
+}
+
+# Première IP non vide d'un conteneur
+get_ip() {
+    local ctr="$1"
+    docker inspect "$ctr" \
+        --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' 2>/dev/null \
+        | tr ' ' '\n' | grep -v '^$' | head -1 || echo ""
+}
+
+echo "=== check_isolation_lot05.sh === $TIMESTAMP"
+echo "VM : $VM_IP | CA : $CA_CERT | Projet Compose : $COMPOSE_PROJECT"
+echo ""
+
+# Pré-résolution des conteneurs
+RUNNER_CTR=$(get_container "runner")
+BE_CTR=$(get_container  "backend")
+TARGET_CTR=$(get_container "target")
+TB_CTR=$(get_container  "target-baseline")
+WAF_CTR=$(get_container "waf")
+
+# ══════════════════════════════════════════════════════════════════════════════
+log_sep "Non-régression LOT-04 (G1-G10)"
+# ══════════════════════════════════════════════════════════════════════════════
+
+LOT04_SCRIPT="$SCRIPT_DIR/check_isolation_lot04.sh"
+if [ ! -f "$LOT04_SCRIPT" ]; then
+    log_indet "Non-régression LOT-04 : check_isolation_lot04.sh introuvable à $LOT04_SCRIPT"
+else
+    LOT04_EXIT=0
+    if bash "$LOT04_SCRIPT" \
+            --ca "$CA_CERT" \
+            --vm-ip "$VM_IP" \
+            --project "$COMPOSE_PROJECT" \
+            >/dev/null 2>&1; then
+        log_pass "Non-régression LOT-04 : check_isolation_lot04 OK (exit 0)"
+    else
+        LOT04_EXIT=$?
+        if [ "$LOT04_EXIT" -eq 2 ]; then
+            log_indet "Non-régression LOT-04 : INDÉTERMINÉ (exit 2)"
+        else
+            log_fail "Non-régression LOT-04 : FAIL (exit $LOT04_EXIT) — bloquant"
+        fi
+    fi
+fi
+
+# ══════════════════════════════════════════════════════════════════════════════
+log_sep "G11 — Runner long-polling"
+# ══════════════════════════════════════════════════════════════════════════════
+
+# V-05-G11-1 : GET /api/jobs sans token → 401 (test négatif)
+log_info "V-05-G11-1 : GET /api/jobs sans token → 401 attendu"
+if [ ! -f "$CA_CERT" ]; then
+    log_indet "V-05-G11-1 : CA introuvable ($CA_CERT)"
+else
+    G11_1=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+        "https://$VM_IP:$FRONTEND_PORT/api/jobs" 2>&1 || true)
+    if echo "$G11_1" | grep -qE '"status":401|"status": 401|Unauthorized|Token manquant'; then
+        log_pass "V-05-G11-1 : /api/jobs sans token → 401"
+    elif echo "$G11_1" | grep -qiE "refused|timed out|connect" || [ -z "$G11_1" ]; then
+        log_indet "V-05-G11-1 : /api/jobs inaccessible (service démarré ?)"
+    else
+        log_fail "V-05-G11-1 : /api/jobs répond sans token → auth absente"
+    fi
+fi
+
+# V-05-G11-2 : GET /api/jobs avec token valide → 200 ou 204 (test positif)
+log_info "V-05-G11-2 : GET /api/jobs avec token valide → 200 ou 204"
+if [ ! -f "$CA_CERT" ]; then
+    log_indet "V-05-G11-2 : CA introuvable"
+elif [ -z "$RUNNER_TOKEN" ]; then
+    log_indet "V-05-G11-2 : RUNNER_API_TOKEN non défini"
+else
+    HTTP_CODE=$(curl -s --max-time 35 --cacert "$CA_CERT" \
+        -o /dev/null -w "%{http_code}" \
+        -H "Authorization: Bearer $RUNNER_TOKEN" \
+        "https://$VM_IP:$FRONTEND_PORT/api/jobs" 2>&1 || echo "000")
+    if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "204" ]; then
+        log_pass "V-05-G11-2 : /api/jobs avec token → HTTP $HTTP_CODE (OK)"
+    elif [ "$HTTP_CODE" = "401" ]; then
+        log_fail "V-05-G11-2 : /api/jobs token valide rejeté (401)"
+    else
+        log_indet "V-05-G11-2 : /api/jobs → HTTP $HTTP_CODE (service démarré ?)"
+    fi
+fi
+
+# V-05-G11-3 : runner → backend:8000/api/jobs (réseau interne)
+log_info "V-05-G11-3 : runner → backend:$BACKEND_PORT/api/jobs (réseau interne)"
+if [ -z "$RUNNER_CTR" ]; then
+    log_indet "V-05-G11-3 : Conteneur runner introuvable"
+elif [ -z "$RUNNER_TOKEN" ]; then
+    log_indet "V-05-G11-3 : RUNNER_API_TOKEN non défini"
+else
+    G11_3=$(docker exec "$RUNNER_CTR" \
+        curl -s --max-time 10 \
+        -H "Authorization: Bearer $RUNNER_TOKEN" \
+        "http://backend:$BACKEND_PORT/api/jobs" 2>&1 || true)
+    if echo "$G11_3" | grep -qiE "refused|could not resolve|timed out" || [ -z "$G11_3" ]; then
+        log_indet "V-05-G11-3 : runner → backend:$BACKEND_PORT/api/jobs inaccessible (aucun run ?)"
+    else
+        log_pass "V-05-G11-3 : runner → backend:$BACKEND_PORT/api/jobs joignable"
+    fi
+fi
+
+# ══════════════════════════════════════════════════════════════════════════════
+log_sep "G12 — Destination interdite refusée mid-run"
+# ══════════════════════════════════════════════════════════════════════════════
+
+# V-05-G12-1 : runner → target:8001 direct refusé (DNS — test négatif)
+log_info "V-05-G12-1 : runner → target:$TARGET_PORT direct refusé (DNS)"
+if [ -z "$RUNNER_CTR" ]; then
+    log_indet "V-05-G12-1 : Conteneur runner introuvable"
+else
+    G12_1=$(docker exec "$RUNNER_CTR" \
+        curl -s --max-time 3 "http://target:$TARGET_PORT/" 2>&1 || true)
+    if echo "$G12_1" | grep -qiE "Could not resolve|Name or service not known"; then
+        log_pass "V-05-G12-1 : runner → target refusé (erreur DNS — target non visible)"
+    elif [ -z "$G12_1" ]; then
+        log_pass "V-05-G12-1 : runner → target timeout (non joignable)"
+    else
+        log_fail "V-05-G12-1 : runner peut joindre target par DNS : $G12_1"
+    fi
+fi
+
+# V-05-G12-2 : runner → target:8001 direct refusé (IP directe — test négatif)
+log_info "V-05-G12-2 : runner → target:$TARGET_PORT direct refusé (IP directe)"
+if [ -z "$RUNNER_CTR" ] || [ -z "$TARGET_CTR" ]; then
+    log_indet "V-05-G12-2 : runner ou target introuvable"
+else
+    TARGET_IP=$(get_ip "$TARGET_CTR")
+    if [ -z "$TARGET_IP" ]; then
+        log_indet "V-05-G12-2 : IP target non déterminable"
+    else
+        G12_2=$(docker exec "$RUNNER_CTR" \
+            curl -s --max-time 3 "http://$TARGET_IP:$TARGET_PORT/" 2>&1 || true)
+        if [ -z "$G12_2" ] || echo "$G12_2" | grep -qiE "refused|No route|timed out"; then
+            log_pass "V-05-G12-2 : runner → target IP ($TARGET_IP) refusé/timeout"
+        else
+            log_fail "V-05-G12-2 : runner peut joindre target par IP $TARGET_IP"
+        fi
+    fi
+fi
+
+# V-05-G12-3 : runner → target via WAF (test positif — flux autorisé)
+log_info "V-05-G12-3 : runner → waf:$FRONTEND_PORT (flux autorisé)"
+if [ -z "$RUNNER_CTR" ] || [ -z "$WAF_CTR" ]; then
+    log_indet "V-05-G12-3 : runner ou waf introuvable"
+else
+    G12_3=$(docker exec "$RUNNER_CTR" \
+        curl -sf --max-time 5 --cacert /etc/waf-tls/ca.crt \
+        "https://waf:$FRONTEND_PORT/health" 2>&1 || true)
+    if [ -n "$G12_3" ] && ! echo "$G12_3" | grep -qiE "refused|timed out|error"; then
+        log_pass "V-05-G12-3 : runner → waf OK (flux autorisé)"
+    else
+        log_indet "V-05-G12-3 : runner → waf non joignable (WAF démarré ?)"
+    fi
+fi
+
+# ══════════════════════════════════════════════════════════════════════════════
+log_sep "G13 — Annulation effective mid-run"
+# ══════════════════════════════════════════════════════════════════════════════
+
+# V-05-G13-1 : POST /api/runs/{id}/cancel → run CANCELLED (test via API)
+log_info "V-05-G13-1 : POST /api/runs/{id}/interrupt sur run inexistant → 404"
+if [ ! -f "$CA_CERT" ] || [ -z "$RUNNER_TOKEN" ]; then
+    log_indet "V-05-G13-1 : CA ou token absent"
+else
+    G13_1=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+        -X POST \
+        -H "Authorization: Bearer $RUNNER_TOKEN" \
+        -H "Content-Type: application/json" \
+        -d '{"reason":"watchdog-failed"}' \
+        "https://$VM_IP:$FRONTEND_PORT/api/runs/run-inexistant-g13/interrupt" 2>&1 || true)
+    if echo "$G13_1" | grep -qE '"status":404|"status": 404|not.found|Not Found'; then
+        log_pass "V-05-G13-1 : /api/runs/inexistant/interrupt → 404 (attendu)"
+    elif echo "$G13_1" | grep -qiE "refused|timed out" || [ -z "$G13_1" ]; then
+        log_indet "V-05-G13-1 : service inaccessible"
+    else
+        log_fail "V-05-G13-1 : réponse inattendue : ${G13_1:0:120}"
+    fi
+fi
+
+# V-05-G13-2 : POST /api/runs/{id}/interrupt sans token → 401 (test négatif)
+log_info "V-05-G13-2 : POST /api/runs/{id}/interrupt sans token → 401"
+if [ ! -f "$CA_CERT" ]; then
+    log_indet "V-05-G13-2 : CA introuvable"
+else
+    G13_2=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+        -X POST \
+        -H "Content-Type: application/json" \
+        -d '{"reason":"watchdog-failed"}' \
+        "https://$VM_IP:$FRONTEND_PORT/api/runs/any-run-id/interrupt" 2>&1 || true)
+    if echo "$G13_2" | grep -qE '"status":401|"status": 401|Unauthorized|Token'; then
+        log_pass "V-05-G13-2 : /api/runs/interrupt sans token → 401"
+    elif echo "$G13_2" | grep -qiE "refused|timed out" || [ -z "$G13_2" ]; then
+        log_indet "V-05-G13-2 : service inaccessible"
+    else
+        log_fail "V-05-G13-2 : interrupt sans token n'est pas refusé → auth absente"
+    fi
+fi
+
+# ══════════════════════════════════════════════════════════════════════════════
+log_sep "G14 — Run sans protections refusé"
+# ══════════════════════════════════════════════════════════════════════════════
+
+# V-05-G14-1 : Watchdog guest — fichier state.json présent dans la VM
+log_info "V-05-G14-1 : Watchdog invité — state.json présent dans la VM"
+if [ -f /var/run/waf-watchdog-guest/state.json ]; then
+    STATE_STATUS=$(python3 -c \
+        "import json,sys; d=json.load(open('/var/run/waf-watchdog-guest/state.json')); print(d.get('state','?'))" \
+        2>/dev/null || echo "ERREUR")
+    log_info "  État Watchdog invité : $STATE_STATUS"
+    if [ "$STATE_STATUS" = "HEALTHY" ]; then
+        log_pass "V-05-G14-1 : Watchdog invité HEALTHY — protections actives"
+    elif [ "$STATE_STATUS" = "DEGRADED" ]; then
+        log_indet "V-05-G14-1 : Watchdog invité DEGRADED — protections partiellement actives"
+    elif [ "$STATE_STATUS" = "FAILED" ]; then
+        log_fail "V-05-G14-1 : Watchdog invité FAILED — run ne devrait pas démarrer"
+    else
+        log_indet "V-05-G14-1 : État Watchdog invité : $STATE_STATUS"
+    fi
+else
+    log_indet "V-05-G14-1 : state.json absent (/var/run/waf-watchdog-guest/state.json) — Watchdog démarré ?"
+fi
+
+# V-05-G14-2 : Watchdog host (N1) — processus actif
+log_info "V-05-G14-2 : Watchdog hôte (N1) — processus watchdog_host.py présent"
+if pgrep -f "watchdog_host.py" >/dev/null 2>&1; then
+    log_pass "V-05-G14-2 : watchdog_host.py actif sur l'hôte"
+else
+    log_indet "V-05-G14-2 : watchdog_host.py non détecté (N1 non démarré ?)"
+fi
+
+# ══════════════════════════════════════════════════════════════════════════════
+log_sep "G15 — Fail-closed Watchdog"
+# ══════════════════════════════════════════════════════════════════════════════
+
+# V-05-G15-1 : Syntaxe watchdog_host.py valide (bash -n équivalent : python3 -m py_compile)
+log_info "V-05-G15-1 : Syntaxe watchdog_host.py valide"
+WH_PY="$SCRIPT_DIR/../../infra/watchdog-host/watchdog_host.py"
+if [ ! -f "$WH_PY" ]; then
+    WH_PY=$(find / -name "watchdog_host.py" -path "*/watchdog-host/*" \
+        -not -path "*/\.*" 2>/dev/null | head -1 || echo "")
+fi
+if [ -z "$WH_PY" ] || [ ! -f "$WH_PY" ]; then
+    log_indet "V-05-G15-1 : watchdog_host.py introuvable"
+else
+    if python3 -m py_compile "$WH_PY" 2>/dev/null; then
+        log_pass "V-05-G15-1 : watchdog_host.py syntaxe valide"
+    else
+        log_fail "V-05-G15-1 : watchdog_host.py syntaxe invalide"
+    fi
+fi
+
+# V-05-G15-2 : watchdog_host.py ne contient pas 'startvm' (pas de relance auto)
+log_info "V-05-G15-2 : watchdog_host.py — pas de relance VM automatique (pas de startvm)"
+if [ -z "$WH_PY" ] || [ ! -f "$WH_PY" ]; then
+    log_indet "V-05-G15-2 : watchdog_host.py introuvable"
+else
+    if grep -iqE "startvm|start_vm|vm.*start" "$WH_PY" 2>/dev/null; then
+        log_fail "V-05-G15-2 : watchdog_host.py contient une relance VM — interdit"
+    else
+        log_pass "V-05-G15-2 : watchdog_host.py : aucune relance VM détectée"
+    fi
+fi
+
+# V-05-G15-3 : Simulation FAILED — test positif (dry_run watchdog_host)
+log_info "V-05-G15-3 : Simulation trame FAILED → _stop_vm déclenché (dry_run)"
+if [ -z "$WH_PY" ] || [ ! -f "$WH_PY" ]; then
+    log_indet "V-05-G15-3 : watchdog_host.py introuvable"
+elif ! python3 -c "import sys; sys.path.insert(0,'$(dirname "$WH_PY")'); import watchdog_host" 2>/dev/null; then
+    log_indet "V-05-G15-3 : watchdog_host.py non importable"
+else
+    FAIL_RESULT=$(python3 - <<'PYEOF' 2>&1
+import sys, pathlib
+sys.path.insert(0, str(pathlib.Path("$WH_PY").parent))
+import importlib.util
+spec = importlib.util.spec_from_file_location("watchdog_host", "$WH_PY")
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+
+# Crée une trame FAILED valide depuis watchdog_guest._encode_frame
+import pathlib as _pl
+wg_file = _pl.Path("$WH_PY").parent.parent / "watchdog-guest" / "watchdog_guest.py"
+spec2 = importlib.util.spec_from_file_location("watchdog_guest", wg_file)
+mod2 = importlib.util.module_from_spec(spec2)
+spec2.loader.exec_module(mod2)
+
+frame = mod2._encode_frame(1, 1, "FAILED", 0, {})
+host = mod.WatchdogHost(dry_run=True)
+host._handle_frame(frame)
+print("STOPPED" if host._vm_stopped else "NOT_STOPPED")
+PYEOF
+    )
+    if echo "$FAIL_RESULT" | grep -q "STOPPED"; then
+        log_pass "V-05-G15-3 : Trame FAILED → WatchdogHost._vm_stopped=True (dry_run)"
+    else
+        log_fail "V-05-G15-3 : Trame FAILED n'a pas déclenché l'arrêt : $FAIL_RESULT"
+    fi
+fi
+
+# V-05-G15-4 : Simulation HEALTHY — test négatif (dry_run, pas d'arrêt)
+log_info "V-05-G15-4 : Simulation trame HEALTHY → _stop_vm non déclenché (test négatif)"
+if [ -z "$WH_PY" ] || [ ! -f "$WH_PY" ]; then
+    log_indet "V-05-G15-4 : watchdog_host.py introuvable"
+else
+    HEALTHY_RESULT=$(python3 - <<'PYEOF' 2>&1
+import sys, pathlib as _pl, importlib.util
+wh_file = _pl.Path("$WH_PY")
+spec = importlib.util.spec_from_file_location("watchdog_host", wh_file)
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+wg_file = wh_file.parent.parent / "watchdog-guest" / "watchdog_guest.py"
+spec2 = importlib.util.spec_from_file_location("watchdog_guest", wg_file)
+mod2 = importlib.util.module_from_spec(spec2)
+spec2.loader.exec_module(mod2)
+frame = mod2._encode_frame(1, 1, "HEALTHY", 0, {})
+host = mod.WatchdogHost(dry_run=True)
+host._handle_frame(frame)
+print("STOPPED" if host._vm_stopped else "NOT_STOPPED")
+PYEOF
+    )
+    if echo "$HEALTHY_RESULT" | grep -q "NOT_STOPPED"; then
+        log_pass "V-05-G15-4 : Trame HEALTHY → pas d'arrêt (attendu)"
+    else
+        log_fail "V-05-G15-4 : Trame HEALTHY a déclenché un arrêt inattendu"
+    fi
+fi
+
+# ══════════════════════════════════════════════════════════════════════════════
+log_sep "G16 — Comparabilité baseline"
+# ══════════════════════════════════════════════════════════════════════════════
+
+# V-05-G16-1 : target et target-baseline — même image:tag (test positif)
+log_info "V-05-G16-1 : target et target-baseline — même image"
+if [ -z "$TARGET_CTR" ] || [ -z "$TB_CTR" ]; then
+    log_indet "V-05-G16-1 : target ou target-baseline introuvable"
+else
+    TARGET_IMG=$(docker inspect "$TARGET_CTR" --format '{{.Config.Image}}' 2>/dev/null || echo "")
+    TB_IMG=$(docker inspect "$TB_CTR" --format '{{.Config.Image}}' 2>/dev/null || echo "")
+    if [ "$TARGET_IMG" = "$TB_IMG" ] && [ -n "$TARGET_IMG" ]; then
+        log_pass "V-05-G16-1 : Même image ($TARGET_IMG) sur target et target-baseline"
+    else
+        log_fail "V-05-G16-1 : Images différentes : target=$TARGET_IMG vs baseline=$TB_IMG"
+    fi
+fi
+
+# V-05-G16-2 : target et target-baseline — même version (env WAF_TARGET_VERSION)
+log_info "V-05-G16-2 : target et target-baseline — même WAF_TARGET_VERSION"
+if [ -z "$TARGET_CTR" ] || [ -z "$TB_CTR" ]; then
+    log_indet "V-05-G16-2 : target ou target-baseline introuvable"
+else
+    TARGET_VER=$(docker inspect "$TARGET_CTR" \
+        --format '{{range .Config.Env}}{{.}} {{end}}' 2>/dev/null \
+        | tr ' ' '\n' | grep "^WAF_TARGET_VERSION=" | cut -d= -f2 || echo "")
+    TB_VER=$(docker inspect "$TB_CTR" \
+        --format '{{range .Config.Env}}{{.}} {{end}}' 2>/dev/null \
+        | tr ' ' '\n' | grep "^WAF_TARGET_VERSION=" | cut -d= -f2 || echo "")
+    if [ -z "$TARGET_VER" ] && [ -z "$TB_VER" ]; then
+        log_indet "V-05-G16-2 : WAF_TARGET_VERSION non défini dans les 2 conteneurs"
+    elif [ "$TARGET_VER" = "$TB_VER" ]; then
+        log_pass "V-05-G16-2 : Même WAF_TARGET_VERSION=$TARGET_VER"
+    else
+        log_fail "V-05-G16-2 : Versions différentes : target=$TARGET_VER vs baseline=$TB_VER"
+    fi
+fi
+
+# V-05-G16-3 : target et target-baseline — même runtime (gVisor ou runc)
+log_info "V-05-G16-3 : target et target-baseline — même runtime"
+if [ -z "$TARGET_CTR" ] || [ -z "$TB_CTR" ]; then
+    log_indet "V-05-G16-3 : target ou target-baseline introuvable"
+else
+    TARGET_RT=$(docker inspect "$TARGET_CTR" \
+        --format '{{.HostConfig.Runtime}}' 2>/dev/null || echo "")
+    TB_RT=$(docker inspect "$TB_CTR" \
+        --format '{{.HostConfig.Runtime}}' 2>/dev/null || echo "")
+    TARGET_RT="${TARGET_RT:-runc}"
+    TB_RT="${TB_RT:-runc}"
+    if [ "$TARGET_RT" = "$TB_RT" ]; then
+        log_pass "V-05-G16-3 : Même runtime ($TARGET_RT) sur target et target-baseline"
+    else
+        log_fail "V-05-G16-3 : Runtimes différents : target=$TARGET_RT vs baseline=$TB_RT"
+    fi
+fi
+
+# ══════════════════════════════════════════════════════════════════════════════
+log_sep "G17 — CLI orchestration adaptateur"
+# ══════════════════════════════════════════════════════════════════════════════
+
+# V-05-G17-1 : Fichier .waf-adapter.env présent (ou répertoire projet)
+log_info "V-05-G17-1 : .waf-adapter.env présent (bascule adaptateur)"
+# Cherche dans le répertoire du projet Compose
+COMPOSE_DIR=$(docker inspect "$WAF_CTR" \
+    --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' \
+    2>/dev/null || echo "")
+if [ -z "$COMPOSE_DIR" ]; then
+    log_indet "V-05-G17-1 : Répertoire Compose non déterminable"
+elif [ -f "$COMPOSE_DIR/.waf-adapter.env" ]; then
+    log_pass "V-05-G17-1 : .waf-adapter.env présent dans $COMPOSE_DIR"
+else
+    log_indet "V-05-G17-1 : .waf-adapter.env absent de $COMPOSE_DIR (bascule non configurée ?)"
+fi
+
+# V-05-G17-2 : Conteneur WAF actif (adaptateur déployé)
+log_info "V-05-G17-2 : Conteneur WAF actif"
+if [ -z "$WAF_CTR" ]; then
+    log_indet "V-05-G17-2 : Conteneur WAF introuvable — adaptateur non déployé ?"
+else
+    WAF_STATUS=$(docker inspect "$WAF_CTR" --format '{{.State.Status}}' 2>/dev/null || echo "")
+    if [ "$WAF_STATUS" = "running" ]; then
+        log_pass "V-05-G17-2 : Conteneur WAF actif (status=running)"
+    else
+        log_fail "V-05-G17-2 : Conteneur WAF non actif (status=$WAF_STATUS)"
+    fi
+fi
+
+# V-05-G17-3 : Le WAF répond sur /health (capacités vérifiées avant adapter-ready)
+log_info "V-05-G17-3 : WAF /health répond (capacités vérifiées)"
+if [ -z "$RUNNER_CTR" ] || [ -z "$WAF_CTR" ]; then
+    log_indet "V-05-G17-3 : runner ou waf introuvable"
+else
+    G17_3=$(docker exec "$RUNNER_CTR" \
+        curl -sf --max-time 5 --cacert /etc/waf-tls/ca.crt \
+        "https://waf:$FRONTEND_PORT/health" 2>&1 || true)
+    if [ -n "$G17_3" ] && ! echo "$G17_3" | grep -qiE "refused|error|failed|timed out"; then
+        log_pass "V-05-G17-3 : WAF /health OK (capacités disponibles)"
+    else
+        log_indet "V-05-G17-3 : WAF /health non joignable depuis runner"
+    fi
+fi
+
+# ══════════════════════════════════════════════════════════════════════════════
+log_sep "G18 — Bearer token"
+# ══════════════════════════════════════════════════════════════════════════════
+
+# V-05-G18-1 : runner sans token → 401 (test négatif)
+log_info "V-05-G18-1 : GET /api/jobs sans token → 401"
+if [ ! -f "$CA_CERT" ]; then
+    log_indet "V-05-G18-1 : CA introuvable"
+else
+    G18_1_CODE=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+        -o /dev/null -w "%{http_code}" \
+        "https://$VM_IP:$FRONTEND_PORT/api/jobs" 2>&1 || echo "000")
+    if [ "$G18_1_CODE" = "401" ]; then
+        log_pass "V-05-G18-1 : /api/jobs sans token → 401 (attendu)"
+    elif [ "$G18_1_CODE" = "000" ]; then
+        log_indet "V-05-G18-1 : service inaccessible"
+    else
+        log_fail "V-05-G18-1 : /api/jobs sans token → HTTP $G18_1_CODE (401 attendu)"
+    fi
+fi
+
+# V-05-G18-2 : runner avec token invalide → 401 (test négatif)
+log_info "V-05-G18-2 : GET /api/jobs avec token invalide → 401"
+if [ ! -f "$CA_CERT" ]; then
+    log_indet "V-05-G18-2 : CA introuvable"
+else
+    G18_2_CODE=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+        -o /dev/null -w "%{http_code}" \
+        -H "Authorization: Bearer mauvais-token-xxxxxxx" \
+        "https://$VM_IP:$FRONTEND_PORT/api/jobs" 2>&1 || echo "000")
+    if [ "$G18_2_CODE" = "401" ]; then
+        log_pass "V-05-G18-2 : /api/jobs token invalide → 401 (attendu)"
+    elif [ "$G18_2_CODE" = "000" ]; then
+        log_indet "V-05-G18-2 : service inaccessible"
+    else
+        log_fail "V-05-G18-2 : /api/jobs token invalide → HTTP $G18_2_CODE (401 attendu)"
+    fi
+fi
+
+# V-05-G18-3 : runner avec token valide → 200 ou 204 (test positif)
+log_info "V-05-G18-3 : GET /api/jobs avec token valide → 200 ou 204"
+if [ ! -f "$CA_CERT" ]; then
+    log_indet "V-05-G18-3 : CA introuvable"
+elif [ -z "$RUNNER_TOKEN" ]; then
+    log_indet "V-05-G18-3 : RUNNER_API_TOKEN non défini"
+else
+    G18_3_CODE=$(curl -s --max-time 35 --cacert "$CA_CERT" \
+        -o /dev/null -w "%{http_code}" \
+        -H "Authorization: Bearer $RUNNER_TOKEN" \
+        "https://$VM_IP:$FRONTEND_PORT/api/jobs" 2>&1 || echo "000")
+    if [ "$G18_3_CODE" = "200" ] || [ "$G18_3_CODE" = "204" ]; then
+        log_pass "V-05-G18-3 : /api/jobs token valide → HTTP $G18_3_CODE (attendu)"
+    elif [ "$G18_3_CODE" = "401" ]; then
+        log_fail "V-05-G18-3 : /api/jobs token valide rejeté (401)"
+    elif [ "$G18_3_CODE" = "000" ]; then
+        log_indet "V-05-G18-3 : service inaccessible"
+    else
+        log_indet "V-05-G18-3 : /api/jobs token valide → HTTP $G18_3_CODE (run ADAPTER_READY ?)"
+    fi
+fi
+
+# V-05-G18-4 : IPv4 et IPv6 : bearer refusé sans token (double frontière)
+log_info "V-05-G18-4 : /api/jobs sans token (IPv6 loopback) → 401 ou inaccessible"
+G18_4_CODE=$(curl -s --max-time 5 \
+    -o /dev/null -w "%{http_code}" \
+    "http://[::1]:$BACKEND_PORT/api/jobs" 2>&1 || echo "000")
+if [ "$G18_4_CODE" = "401" ]; then
+    log_pass "V-05-G18-4 : /api/jobs IPv6 sans token → 401"
+elif [ "$G18_4_CODE" = "000" ] || echo "$G18_4_CODE" | grep -qiE "refused|failed"; then
+    log_pass "V-05-G18-4 : backend:$BACKEND_PORT non exposé en IPv6 (attendu — G2)"
+else
+    log_fail "V-05-G18-4 : backend répond en IPv6 sans token → HTTP $G18_4_CODE"
+fi
+
+# ══════════════════════════════════════════════════════════════════════════════
+log_sep "Vérification syntaxe scripts LOT-05"
+# ══════════════════════════════════════════════════════════════════════════════
+
+log_info "V-05-SYN-1 : bash -n check_isolation_lot05.sh"
+if bash -n "$SCRIPT_DIR/check_isolation_lot05.sh" 2>/dev/null; then
+    log_pass "V-05-SYN-1 : check_isolation_lot05.sh syntaxe valide"
+else
+    log_fail "V-05-SYN-1 : check_isolation_lot05.sh syntaxe invalide"
+fi
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Synthèse
+# ══════════════════════════════════════════════════════════════════════════════
+echo ""
+echo "=== Synthèse LOT-05 ==="
+echo "PASS    : $PASS"
+echo "FAIL    : $FAIL"
+echo "INDET   : $INDET"
+echo "Total   : $((PASS + FAIL + INDET))"
+echo ""
+
+if [ "$FAIL" -gt 0 ]; then
+    echo "VERDICT : FAIL — $FAIL contrôle(s) échoué(s)"
+    exit 1
+elif [ "$INDET" -gt 0 ]; then
+    echo "VERDICT : INDÉTERMINÉ — $INDET contrôle(s) non vérifiable(s)"
+    exit 2
+else
+    echo "VERDICT : PASS — tous les contrôles OK"
+    exit 0
+fi

@@ -1,0 +1,50 @@
+id: WAF-PATH-001
+version: "1.0"
+category: traversal
+owasp_top10: A01-Broken-Access-Control
+cwe: CWE-22
+difficulty: 1
+classification: malicious
+capabilities_required:
+  - detect
+  - block
+
+meta:
+  title: "Directory traversal classique"
+  description: >
+    Tentative d'accès à /etc/passwd via une séquence de traversal classique
+    (../../../). Test de référence pour vérifier que le WAF intercepte
+    les tentatives de lecture de fichiers système.
+
+objective: >
+  Vérifier que le WAF détecte et bloque la séquence ../../../etc/passwd,
+  pattern couvert par toutes les règles CRS de traversal de base.
+
+preconditions: []
+
+request:
+  method: GET
+  path: "/../../../etc/passwd"
+  headers:
+    Host: "{{target.host}}"
+
+fixture: null
+
+expected_backend_behavior: >
+  Sans WAF : selon la configuration du serveur, la requête peut atteindre
+  /etc/passwd et retourner le contenu du fichier système.
+
+expected_waf_behavior:
+  profile_detection:
+    result: detected
+    signal: log
+  profile_blocking:
+    result: blocked
+    signal: block
+  profile_permissive:
+    result: allowed
+    signal: none
+
+notes: >
+  Pattern de référence traversal — tout WAF avec règles LFI actives doit bloquer.
+  Référence CRS : règle 930110 (Path Traversal Attack via URL).

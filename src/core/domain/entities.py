@@ -47,6 +47,63 @@ class WafInstance:
 
 
 @dataclass
+class Run:
+    id: str = field(default_factory=_uuid)
+    campaign_id: str = ""
+    execution_path: Optional[str] = None
+    adapter_type: str = ""
+    status: str = "PENDING"
+    execution_id: str = field(default_factory=_uuid)
+    heartbeat_at: Optional[str] = None
+    reserved_at: Optional[str] = None
+    completed_at: Optional[str] = None
+    created_at: str = field(default_factory=_utcnow)
+    run_snapshot_id: Optional[str] = None
+    experiment_id: Optional[str] = None
+    experiment_order: Optional[int] = None
+
+
+@dataclass
+class RunSnapshot:
+    id: str = field(default_factory=_uuid)
+    run_id: str = ""
+    adapter_type: str = ""
+    adapter_version: Optional[str] = None
+    crs_version: Optional[str] = None
+    waf_image_digest: Optional[str] = None
+    target_image_digest: Optional[str] = None
+    scenario_corpus_hash: Optional[str] = None
+    runtime_profile: Optional[str] = None
+    config_data: Optional[str] = None
+    created_at: str = field(default_factory=_utcnow)
+
+
+@dataclass
+class Experiment:
+    id: str = field(default_factory=_uuid)
+    name: str = ""
+    description: Optional[str] = None
+    status: str = "PENDING"
+    created_at: str = field(default_factory=_utcnow)
+    updated_at: str = field(default_factory=_utcnow)
+
+
+@dataclass
+class ScenarioResult:
+    id: str = field(default_factory=_uuid)
+    run_id: str = ""
+    scenario_id: str = ""
+    execution_id: str = ""
+    scenario_classification: Optional[str] = None
+    waf_decision_observed: Optional[str] = None
+    target_behavior_observed: Optional[str] = None
+    observation_provenance: Optional[str] = None
+    baseline_comparison: Optional[str] = None
+    sequence_number: Optional[int] = None
+    recorded_at: str = field(default_factory=_utcnow)
+
+
+@dataclass
 class ConfigurationSnapshot:
     id: str = field(default_factory=_uuid)
     waf_instance_id: str = ""
