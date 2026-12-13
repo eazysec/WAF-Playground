@@ -49,9 +49,10 @@ class InstrumentationMiddleware:
             chunk = message.get("body", b"")
             more_body = message.get("more_body", False)
             if read_bytes < MAX_READ_BYTES:
-                full_body_chunks.append(chunk)
-                read_bytes += len(chunk)
-            # Chunks au-delà de MAX_READ_BYTES sont drainés sans être stockés.
+                # Tronquer le chunk à l'espace restant pour respecter la borne.
+                remaining = MAX_READ_BYTES - read_bytes
+                full_body_chunks.append(chunk[:remaining])
+            read_bytes += len(chunk)
 
         full_body = b"".join(full_body_chunks)
         captured_body = full_body[:MAX_CAPTURE_BYTES]

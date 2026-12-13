@@ -118,7 +118,10 @@ def reset_observations() -> str:
     archive_dir.mkdir(parents=True, exist_ok=True)
     ts = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
     archive_path = archive_dir / f"observations_{ts}_{uuid.uuid4().hex}.db"
-    # Copier d'abord, effacer ensuite (aucune perte si l'effacement échoue)
+    # Copier d'abord, effacer ensuite (aucune perte si l'effacement échoue).
+    # Garde explicite : on lève plutôt que d'écraser une archive existante.
+    if archive_path.exists():
+        raise RuntimeError(f"Archive déjà présente, conservation garantie : {archive_path}")
     shutil.copy2(str(db), str(archive_path))
     conn = sqlite3.connect(str(db))
     conn.execute("DELETE FROM observations")
