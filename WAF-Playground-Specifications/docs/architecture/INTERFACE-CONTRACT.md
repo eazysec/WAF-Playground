@@ -10,7 +10,7 @@ Vérifier que ces documents sont eux-mêmes versionnés avant d'adopter ce contr
 
 Ce contrat régit la collaboration entre Claude Code et Codex en tant qu'agents de développement sur WAF-Playground. Il s'applique à tous les lots V1 et V2.
 
-**Périmètre** : processus de développement entre agents. Ce contrat ne concerne pas l'architecture produit (le produit reste mono-agent V1/V2 conformément à DEV-001).
+**Périmètre** : processus de développement entre agents. Ce contrat ne concerne pas l'architecture produit (le produit reste mono-agent V1/V2 conformément à DEV-001, qui régit les agents de développement, pas le produit lui-même).
 
 **Hiérarchie** : ce contrat opérationnalise AGENT-GOVERNANCE.md. En cas de contradiction, AGENT-GOVERNANCE.md fait autorité. Toute révision suit CI-08.
 
@@ -45,7 +45,11 @@ Les rôles d'auteur et de relecteur sont attribués par tâche, pas de façon pe
 
 ## CI-03 — Brief de relais (agent sortant → agent entrant)
 
-Obligatoire à chaque passage de main. L'agent sortant commence par exécuter le skill natif `/handoff` de Claude Code (génère `handoffs/AAAA-MM-JJ.md` avec goal, status, decisions, artifacts, next). Il complète ensuite ce fichier avec les champs WAF-Playground ci-dessous, puis le pousse et poste l'URL en commentaire sur l'issue GitHub.
+Obligatoire à chaque passage de main. Le brief de relais est un fichier Markdown dans `handoffs/`, lisible et produisible par les 2 agents. Claude Code peut l'initier avec le skill natif `/handoff` (génère `handoffs/AAAA-MM-JJ-HHMM-handoff.md`) et compléter avec les champs WAF-Playground ci-dessous. Codex produit ce fichier directement, sans skill.
+
+**Relais local** (même machine, SHA partagé via l'arbre Git local) : vérifier la branche, `HEAD` et les modifications existantes avant d'écrire. Préserver tout travail présent. En cas d'écart de SHA ou d'état ambigu, suspendre et signaler à l'utilisateur.
+
+**Relais publié** (machines ou sessions distinctes) : l'agent sortant pousse sa branche et poste l'URL du handoff en commentaire sur l'issue GitHub. L'agent entrant vérifie le SHA remote avant d'écrire (voir CI-06).
 
 Le brief nomme explicitement l'agent sortant, l'agent entrant et la mission autorisée.
 
@@ -90,7 +94,7 @@ Le brief nomme explicitement l'agent sortant, l'agent entrant et la mission auto
 <!-- Tests à produire, seuils, preuves attendues, commandes de vérification. -->
 ```
 
-**À la reprise**, l'agent entrant exécute `/recap` pour recharger le contexte depuis le fichier handoff, puis vérifie le SHA remote (voir CI-06).
+**À la reprise**, Claude Code exécute `/recap` pour recharger le contexte depuis le fichier handoff (commande native Claude Code, non disponible pour Codex). Les 2 agents vérifient le SHA avant d'écrire (voir CI-06).
 
 ---
 
@@ -98,7 +102,7 @@ Le brief nomme explicitement l'agent sortant, l'agent entrant et la mission auto
 
 Après chaque livraison. Format structuré obligatoire. Le relecteur vérifie **le même SHA** que celui déclaré dans le brief. Chaque nouvelle livraison de l'auteur indique son SHA ; le relecteur repart de ce SHA.
 
-Les itérations restent sur la même issue et la même branche de lot, dans le worktree partagé à tour de rôle. L'issue repasse à **In Progress** quand l'auteur reprend, puis à **In Review** à la livraison suivante.
+Les itérations restent sur la même issue et la même branche de lot, dans le worktree partagé à tour de rôle. L'issue passe à **In Review** à chaque livraison de l'auteur, et à **In Progress** quand l'auteur reprend après un verdict non-DONE.
 
 ```markdown
 ## Avis du pair [Agent relecteur] — [LOT-0X · Titre]
@@ -130,7 +134,7 @@ Les itérations restent sur la même issue et la même branche de lot, dans le w
 ```
 
 **Actions du relecteur selon le verdict :**
-- **DONE** : met l'issue à Done. Peut la fermer si l'utilisateur a délégué cette action GitHub pour le lot en cours.
+- **DONE** : atteste sur le SHA vérifié, met l'issue à Done. La fermeture GitHub est distincte du verdict : pour une issue ordinaire, le relecteur peut la fermer si l'utilisateur a délégué cette action pour le lot en cours. L'issue #8 (adoption du contrat) n'est fermée qu'après l'accord explicite prévu en CI-08.
 - **Révision requise** : remet l'issue à In Progress, pose l'avis en commentaire. L'auteur itère sur la même issue et la même branche.
 - **Contradiction bloquante** : met l'issue à Blocked, escalade à l'utilisateur.
 
@@ -163,7 +167,7 @@ Aucun agent ne passe outre l'autre, ni ne cherche un faux consensus pour éviter
 
 ### Worktrees
 - **Worktree d'écriture** : 1 seul, réutilisé à chaque relais. L'agent entrant vérifie branche, SHA et modifications locales avant d'écrire.
-- **Worktree de lecture** : HEAD détachée au SHA livré pour examiner une livraison sans risque d'écriture.
+- **Worktree de lecture** : HEAD détachée au SHA livré pour examiner une livraison. La détachée ne protège pas techniquement contre l'écriture ; la convention est de n'y rien écrire et de supprimer ce worktree après review.
   ```bash
   git worktree add ../WAF-Playground-review --detach def5678
   # après review :
@@ -176,18 +180,27 @@ Aucun agent ne passe outre l'autre, ni ne cherche un faux consensus pour éviter
 
 ### Règles anti-collision (aucune exception)
 
-**Push obligatoire avant tout handoff.** L'agent sortant pousse sa branche sur origin avant de rendre la main. Le remote est la seule source de vérité partagée entre les 2 agents. Un état local non poussé est invisible pour l'agent entrant.
+**Relais local (même machine).** L'agent entrant vérifie branche, `HEAD` et état de travail avant d'écrire. Si le SHA local correspond au brief et l'état est propre ou attendu, il peut travailler sans push préalable.
 
 ```bash
-# Avant tout relais — vérifier qu'il ne reste rien en local
+# Au démarrage d'un relais local
+git status && git log --oneline -3 && git diff --stat
+# branche et HEAD doivent correspondre au brief CI-03
+# tout travail présent est préservé, pas écrasé
+```
+
+**Relais publié (machines ou sessions distinctes).** L'agent sortant pousse sa branche sur origin avant de rendre la main. Le remote est la source de vérité partagée. Un état local non poussé est invisible pour l'agent entrant.
+
+```bash
+# Avant tout relais publié
 git status            # doit retourner "nothing to commit"
 git push origin lot/N # puis pousser
 ```
 
-**Vérification du SHA remote au démarrage.** L'agent entrant compare le SHA du brief avec le SHA remote avant d'écrire quoi que ce soit. Si les 2 divergent, il s'arrête et signale l'écart à l'utilisateur — il ne tente pas de résoudre seul.
+**Vérification du SHA au démarrage.** L'agent entrant compare le SHA du brief avec le SHA local (relais local) ou remote (relais publié). Si les 2 divergent, il s'arrête et signale l'écart à l'utilisateur — il ne tente pas de résoudre seul.
 
 ```bash
-# Au démarrage de chaque session
+# Au démarrage d'un relais publié
 git fetch origin
 git log origin/lot/N --oneline -1   # doit correspondre au SHA livré du brief
 ```
@@ -239,7 +252,7 @@ Dès qu'une issue est DONE, l'auteur peut reprendre une autre tâche du périmè
 - Passage au lot suivant
 - Pushes : selon les jalons et autorisations de publication convenus
 
-**Qualification** : Claude Code signe les PASS sur les preuves de qualification. Codex ne signe pas sa propre qualification. Aucun PASS sans preuve exécutée et citée.
+**Qualification** : l'auteur consigne les résultats et leurs preuves. Le pair vérifie la même révision et rend l'avis CI-04 quelle que soit l'identité de l'auteur. Aucun PASS sans preuve exécutée et citée. L'utilisateur valide la clôture du lot et la fusion conformément à GOV-04.
 
 ---
 
@@ -249,13 +262,14 @@ Dès qu'une issue est DONE, l'auteur peut reprendre une autre tâche du périmè
 Ce contrat est **PROPOSÉ**. La révision du contrat est elle-même un changement structurant (CI-05) : accord humain préalable requis avant commit et clôture de l'issue #8.
 
 Pour passer en **ADOPTÉ** :
-1. Avis CI-04 de Codex consigné (rendu dans cette session).
-2. Accord humain explicite sur le SHA de la révision finale.
-3. Pilote du relais local Claude Code → Codex → Claude Code sur cette révision.
+1. `AGENT-GOVERNANCE.md` et les documents normatifs référencés (GOV-01 à GOV-05) sont versionnés dans la branche et couverts par le SHA soumis à revue.
+2. Avis CI-04 de Codex consigné sur la révision incluant ces documents.
+3. Accord humain explicite sur le SHA de la révision finale — toutes les issues DONE ne suffisent pas.
+4. Pilote du relais local Claude Code → Codex → Claude Code sur cette révision.
    - Vérifier qu'un SHA inattendu bloque la reprise en écriture.
    - Vérifier qu'une session interrompue reprend sans écraser le travail présent.
-4. Mise à jour du statut en tête de document.
-5. Indexation dans `WAF-Playground-Specifications/docs/INDEX.md`.
+5. Mise à jour du statut en tête de document.
+6. Indexation dans `WAF-Playground-Specifications/docs/INDEX.md`.
 
 ### Mises à jour ultérieures
 1. L'agent proposant la modification soumet un avis CI-04 ciblant la clause concernée.
