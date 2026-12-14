@@ -17,6 +17,7 @@ import json
 import os
 import uuid
 import pytest
+from unittest.mock import patch
 from sqlalchemy import create_engine, event as sa_event
 from sqlalchemy.orm import sessionmaker, Session
 from alembic.config import Config
@@ -454,6 +455,7 @@ def test_verify_integrity_pass_on_healthy_env(db_session, monkeypatch):
     monkeypatch.setenv("TARGET_MODE", "observe")
     monkeypatch.setenv("WAF_IMAGE_DIGEST", "sha256:abc")
     monkeypatch.setenv("SCENARIO_CORPUS_HASH", "corpus-001")
+    monkeypatch.setenv("TARGET_IMAGE_DIGEST", "sha256:abc")
     monkeypatch.setenv("PV_1_RESULT", "PASS")
     monkeypatch.setenv("PV_2_RESULT", "PASS")
     monkeypatch.setenv("PV_7_RESULT", "PASS")
@@ -582,6 +584,7 @@ def test_verify_integrity_resolution_liberates(db_session, monkeypatch):
     monkeypatch.setenv("WAF_SNAPSHOT_HASH", "hash-abc")
     monkeypatch.setenv("TARGET_MODE", "observe")
     monkeypatch.setenv("WAF_IMAGE_DIGEST", "sha256:abc")
+    monkeypatch.setenv("TARGET_IMAGE_DIGEST", "sha256:abc")
     monkeypatch.setenv("SCENARIO_CORPUS_HASH", "corpus-001")
     monkeypatch.setenv("PV_1_RESULT", "PASS")
     monkeypatch.setenv("PV_2_RESULT", "PASS")
@@ -695,3 +698,38 @@ async def test_get_reset_status_default_needs_verification(app_client):
         resp = await client.get("/api/resets/status")
     assert resp.status_code == 200
     assert resp.json()["status"] == "needs-verification"
+
+
+# ── Tests endpoint external-pv ───────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_external_pv_records_pass(app_client):
+    """POST /api/env/external-pv avec token valide → enregistre PV-11 PASS."""
+    app, _ = app_client
+    with patch.dict(os.environ, {"EXTERNAL_CHECK_TOKEN": "ext-test-token"}):
+        from backend.infrastructure import external_pv_store
+        external_pv_store.clear()
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            r = await client.post(
+                "/api/env/external-pv",
+                json={"pv_id": "PV-11", "result": "PASS", "detail": "isolated"},
+                headers={"X-External-Check-Token": "ext-test-token"},
+            )
+        assert r.status_code == 200
+        result = external_pv_store.get_pv("PV-11")
+        assert result["result"] == "PASS"
+        external_pv_store.clear()
+
+
+@pytest.mark.asyncio
+async def test_external_pv_rejects_invalid_token(app_client):
+    """POST /api/env/external-pv avec mauvais token → 401."""
+    app, _ = app_client
+    with patch.dict(os.environ, {"EXTERNAL_CHECK_TOKEN": "ext-test-token"}):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            r = await client.post(
+                "/api/env/external-pv",
+                json={"pv_id": "PV-11", "result": "PASS", "detail": "isolated"},
+                headers={"X-External-Check-Token": "wrong-token"},
+            )
+        assert r.status_code == 401

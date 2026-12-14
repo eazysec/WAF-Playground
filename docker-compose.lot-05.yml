@@ -56,6 +56,11 @@ services:
       # WATCHDOG_ALERT_TOKEN : jeton partagé watchdog→backend pour POST /api/watchdog/alert.
       # Injecté ici pour que le backend puisse valider les alertes N1.
       - WATCHDOG_ALERT_TOKEN=${WATCHDOG_ALERT_TOKEN:-}
+      # WAF_ADAPTER_TYPE : type d'adaptateur actif, positionné par .waf-adapter.env via Compose.
+      # Transmis au backend pour cross-validation avec l'identité auto-reportée par le WAF.
+      - WAF_ADAPTER_TYPE=${WAF_ADAPTER_TYPE:-}
+      # EXTERNAL_CHECK_TOKEN : jeton pour POST /api/env/external-pv (check script externe PV-7/11/12).
+      - EXTERNAL_CHECK_TOKEN=${EXTERNAL_CHECK_TOKEN:-}
     networks:
       # waf-lab-ingress ajouté en LOT-05 : permet au backend de sonder GET {WAF_URL}/health
       # via GET /api/waf/health (proxy backend→WAF). Exception justifiée : sonde santé

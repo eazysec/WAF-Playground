@@ -161,14 +161,21 @@ class ModSecurityAdapter(WafAdapterBase):
         }
 
     def config_apply(self, snap_data: dict) -> Any:
-        """Vérifie que le WAF actif correspond au snapshot et est accessible.
+        """Vérifie la configuration WAF active contre le snapshot.
 
-        Contrôle l'identité de l'adaptateur (snap_data.adapter_type) puis
-        sonde GET /health. Config appliquée via variables d'environnement Compose
-        au démarrage du conteneur.
+        1. Vérifie adapter_type du snapshot contre ADAPTER_TYPE.
+        2. Sonde GET /health du WAF.
+        3. Vérifie que le WAF auto-reporte son adapter et sa version CRS.
+        4. Compare les valeurs du WAF avec celles du snapshot (snap_data).
         """
         expected_adapter = snap_data.get("adapter_type", "") if snap_data else ""
-        if expected_adapter and expected_adapter != self.ADAPTER_TYPE:
+        # Accepter les alias noms courts et noms complets
+        _adapter_aliases = {
+            "modsecurity-crs": self.ADAPTER_TYPE,
+            self.ADAPTER_TYPE: self.ADAPTER_TYPE,
+        }
+        resolved_expected = _adapter_aliases.get(expected_adapter, expected_adapter)
+        if expected_adapter and resolved_expected != self.ADAPTER_TYPE:
             raise RuntimeError(
                 f"config_apply : type d'adaptateur incorrect "
                 f"(attendu '{expected_adapter}', actif '{self.ADAPTER_TYPE}')"
@@ -179,12 +186,34 @@ class ModSecurityAdapter(WafAdapterBase):
             with httpx.Client(verify=verify, timeout=10.0, trust_env=False) as client:
                 resp = client.get(f"{self._base_url}/health")
                 resp.raise_for_status()
+                try:
+                    waf_body = resp.json()
+                except Exception:
+                    waf_body = {}
+            waf_reported_adapter = waf_body.get("adapter", "")
+            waf_reported_crs = waf_body.get("crs", "")
+            # Vérifier l'identité auto-reportée par le WAF
+            if waf_reported_adapter and waf_reported_adapter != self.ADAPTER_TYPE:
+                raise RuntimeError(
+                    f"config_apply : le WAF auto-reporte '{waf_reported_adapter}', "
+                    f"attendu '{self.ADAPTER_TYPE}'"
+                )
+            # Vérifier la version CRS si présente dans le snapshot
+            snap_crs = snap_data.get("crs_version", "") if snap_data else ""
+            if snap_crs and waf_reported_crs and snap_crs != waf_reported_crs:
+                raise RuntimeError(
+                    f"config_apply : version CRS WAF '{waf_reported_crs}' ≠ snapshot '{snap_crs}'"
+                )
             return {
                 "ok": True,
                 "adapter": self.ADAPTER_TYPE,
-                "health": "checked",
+                "waf_reported_adapter": waf_reported_adapter,
+                "waf_reported_crs": waf_reported_crs,
                 "snap_adapter_verified": bool(expected_adapter),
+                "snap_crs_verified": bool(snap_crs and waf_reported_crs),
             }
+        except RuntimeError:
+            raise
         except Exception as exc:
             raise RuntimeError(
                 f"config_apply ModSecurityAdapter : WAF inaccessible ({exc})"

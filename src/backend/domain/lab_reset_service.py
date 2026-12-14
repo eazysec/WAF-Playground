@@ -62,7 +62,9 @@ def _reload_waf_config_via_sdk(adapter_type: str, snap_data: dict) -> None:  # p
     """
     _ADAPTER_MODULES = {
         "modsecurity-crs": ("waf_sdk.adapters.modsecurity", "ModSecurityAdapter"),
+        "modsecurity-nginx-crs": ("waf_sdk.adapters.modsecurity", "ModSecurityAdapter"),
         "coraza-crs": ("waf_sdk.adapters.coraza", "CorazaAdapter"),
+        "coraza-nginx-crs": ("waf_sdk.adapters.coraza", "CorazaAdapter"),
     }
     entry = _ADAPTER_MODULES.get(adapter_type)
     if entry is None:
@@ -372,10 +374,16 @@ class LabResetService:
                         "detail": f"current={current_target_mode} expected={cp.target_mode}"})
 
         # PV-7 : Config cible par module cohérente
-        # En production : FAIL — sonde non implémentée côté backend (requiert outillage externe).
-        # check_isolation_lot05.sh G11-G14 couvre cette vérification au niveau VM.
-        pv7 = "FAIL" if _production_mode else os.environ.get("PV_7_RESULT", "FAIL")
-        checks.append({"id": "PV-7", "name": "Config cible par module", "result": pv7, "detail": "external-check-required" if _production_mode else "simulated"})
+        # En production : lu depuis external_pv_store (alimenté par POST /api/env/external-pv).
+        # En test : env var PV_7_RESULT.
+        if _production_mode:
+            from backend.infrastructure.external_pv_store import get_pv as _get_pv
+            _pv7_ext = _get_pv("PV-7")
+            pv7, _pv7_detail = _pv7_ext["result"], _pv7_ext["detail"]
+        else:
+            pv7 = os.environ.get("PV_7_RESULT", "FAIL")
+            _pv7_detail = "simulated"
+        checks.append({"id": "PV-7", "name": "Config cible par module", "result": pv7, "detail": _pv7_detail})
 
         # PV-8 : Digest image WAF active = waf_image_digest du checkpoint (rétro-compat target_image_digest)
         checkpoint_waf_image = cp.waf_image_digest or cp.target_image_digest
@@ -385,12 +393,17 @@ class LabResetService:
                         "detail": f"current={current_image} expected={checkpoint_waf_image}"})
 
         # PV-9 : Digest image cible active = target_image_digest du checkpoint
-        # Comparaison réelle : TARGET_IMAGE_DIGEST (système déployé) vs cp.target_image_digest (sauvegardé).
+        # Comparaison réelle : TARGET_IMAGE_DIGEST doit être explicitement renseigné.
+        # Si absent : FAIL (preuve non disponible).
         checkpoint_target_image = cp.target_image_digest
-        current_target_image = os.environ.get("TARGET_IMAGE_DIGEST", checkpoint_target_image)
-        pv9 = "PASS" if current_target_image == checkpoint_target_image else "FAIL"
-        checks.append({"id": "PV-9", "name": "Digest image cible", "result": pv9,
-                        "detail": f"current={current_target_image} expected={checkpoint_target_image}"})
+        current_target_image = os.environ.get("TARGET_IMAGE_DIGEST", "")
+        if not current_target_image:
+            pv9 = "FAIL"
+            _pv9_detail = "TARGET_IMAGE_DIGEST absent"
+        else:
+            pv9 = "PASS" if current_target_image == checkpoint_target_image else "FAIL"
+            _pv9_detail = f"current={current_target_image} expected={checkpoint_target_image}"
+        checks.append({"id": "PV-9", "name": "Digest image cible", "result": pv9, "detail": _pv9_detail})
 
         # PV-10 : Hash corpus = scenario_corpus_hash
         current_corpus_hash = os.environ.get("SCENARIO_CORPUS_HASH", cp.scenario_corpus_hash)
@@ -399,15 +412,26 @@ class LabResetService:
                         "detail": f"current={current_corpus_hash} expected={cp.scenario_corpus_hash}"})
 
         # PV-11 : Isolation réseau
-        # En production : FAIL — sonde réseau non implémentée côté backend (requiert outillage externe).
-        # Prouvé par check_isolation_lot05.sh G11-G14 au niveau VM.
-        pv11 = "FAIL" if _production_mode else os.environ.get("PV_11_RESULT", "FAIL")
-        checks.append({"id": "PV-11", "name": "Isolation réseau", "result": pv11, "detail": "external-check-required" if _production_mode else "simulated"})
+        # En production : lu depuis external_pv_store (alimenté par check_isolation_lot05.sh G11-G14).
+        if _production_mode:
+            from backend.infrastructure.external_pv_store import get_pv as _get_pv11
+            _pv11_ext = _get_pv11("PV-11")
+            pv11, _pv11_detail = _pv11_ext["result"], _pv11_ext["detail"]
+        else:
+            pv11 = os.environ.get("PV_11_RESULT", "FAIL")
+            _pv11_detail = "simulated"
+        checks.append({"id": "PV-11", "name": "Isolation réseau", "result": pv11, "detail": _pv11_detail})
 
         # PV-12 : Ports non autorisés
-        # En production : FAIL — même justification que PV-11.
-        pv12 = "FAIL" if _production_mode else os.environ.get("PV_12_RESULT", "FAIL")
-        checks.append({"id": "PV-12", "name": "Ports non autorisés", "result": pv12, "detail": "external-check-required" if _production_mode else "simulated"})
+        # En production : lu depuis external_pv_store (alimenté par check_isolation_lot05.sh G11-G14).
+        if _production_mode:
+            from backend.infrastructure.external_pv_store import get_pv as _get_pv12
+            _pv12_ext = _get_pv12("PV-12")
+            pv12, _pv12_detail = _pv12_ext["result"], _pv12_ext["detail"]
+        else:
+            pv12 = os.environ.get("PV_12_RESULT", "FAIL")
+            _pv12_detail = "simulated"
+        checks.append({"id": "PV-12", "name": "Ports non autorisés", "result": pv12, "detail": _pv12_detail})
 
         all_pass = all(c["result"] == "PASS" for c in checks)
         env_status = "healthy" if all_pass else "needs-verification"

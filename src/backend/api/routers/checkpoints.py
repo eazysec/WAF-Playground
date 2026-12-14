@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
@@ -198,11 +198,49 @@ async def get_reset_status(db: Session = Depends(get_db)):
     )
 
 
+@router.post("/env/external-pv", status_code=200)
+async def record_external_pv(request: Request, db: Session = Depends(get_db)):
+    """Enregistre un résultat PV externe (PV-7, PV-11, PV-12) depuis le check script.
+
+    Requiert le header X-External-Check-Token = EXTERNAL_CHECK_TOKEN env var.
+    Corps : {"pv_id": "PV-11", "result": "PASS", "detail": "..."}
+    """
+    import os, json
+    from backend.infrastructure.external_pv_store import set_pv
+    expected_token = os.environ.get("EXTERNAL_CHECK_TOKEN", "")
+    if not expected_token:
+        return JSONResponse(status_code=503, content={"error": "EXTERNAL_CHECK_TOKEN non configuré"})
+    received_token = request.headers.get("X-External-Check-Token", "")
+    if not received_token or received_token != expected_token:
+        return JSONResponse(status_code=401, content={"error": "Token externe invalide"})
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse(status_code=400, content={"error": "Corps JSON invalide"})
+    pv_id = body.get("pv_id", "")
+    result = body.get("result", "")
+    detail = body.get("detail", "")
+    if pv_id not in ("PV-7", "PV-11", "PV-12") or result not in ("PASS", "FAIL"):
+        return JSONResponse(status_code=422, content={
+            "error": f"pv_id doit être PV-7/PV-11/PV-12 et result doit être PASS/FAIL"
+        })
+    set_pv(pv_id, result, detail)
+    return {"ok": True, "pv_id": pv_id, "result": result}
+
+
+# Mapping noms complets WAF → noms courts CLI
+_WAF_ID_TO_CLI = {
+    "modsecurity-nginx-crs": "modsecurity-crs",
+    "coraza-nginx-crs": "coraza-crs",
+}
+
+
 @router.get("/waf/health")
 async def waf_health(db: Session = Depends(get_db)):
     """Sonde de santé du WAF via proxy backend (D-37).
 
-    GET {WAF_URL}/health → 200 si WAF accessible, 503 sinon.
+    GET {WAF_URL}/health → extrait l'identité auto-reportée par le WAF.
+    Retourne 503 si le WAF ne répond pas ou n'indique pas son adaptateur.
     """
     import os, httpx
     waf_url = os.environ.get("WAF_URL", "https://waf:443")
@@ -212,14 +250,21 @@ async def waf_health(db: Session = Depends(get_db)):
         with httpx.Client(verify=verify, timeout=5.0, trust_env=False) as client:
             resp = client.get(f"{waf_url}/health")
             if resp.status_code == 200:
-                adapter_type = os.environ.get("WAF_ADAPTER_TYPE", "")
+                try:
+                    waf_body = resp.json()
+                except Exception:
+                    waf_body = {}
+                waf_reported = waf_body.get("adapter", "")
+                # Normaliser le nom complet vers le nom court CLI
+                adapter_type = _WAF_ID_TO_CLI.get(waf_reported, waf_reported)
                 if not adapter_type:
                     return JSONResponse(
                         status_code=503,
                         content={"ok": False, "waf_url": waf_url, "status": "unhealthy",
-                                 "error": "WAF_ADAPTER_TYPE absent : identité du WAF non attestée"},
+                                 "error": "WAF n'indique pas son identité dans /health"},
                     )
-                return {"ok": True, "waf_url": waf_url, "status": "healthy", "adapter_type": adapter_type}
+                return {"ok": True, "waf_url": waf_url, "status": "healthy",
+                        "adapter_type": adapter_type, "waf_adapter": waf_reported}
             return JSONResponse(
                 status_code=503,
                 content={"ok": False, "waf_url": waf_url, "status": "unhealthy", "http": resp.status_code},

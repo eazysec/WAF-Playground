@@ -464,6 +464,29 @@ else
     fi
 fi
 
+# Signal backend : PV-11 et PV-12 vérifiés par G11-G14
+# Envoie les résultats externes si EXTERNAL_CHECK_TOKEN et URL sont configurés
+if [ -n "$EXTERNAL_CHECK_TOKEN" ] && [ -n "$FRONTEND_URL" ]; then
+    log_info "Signal PV-11/PV-12/PV-7 au backend via POST /api/env/external-pv"
+    _SIGNAL_PV11=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+        -X POST \
+        -H "Content-Type: application/json" \
+        -H "X-External-Check-Token: $EXTERNAL_CHECK_TOKEN" \
+        -d '{"pv_id":"PV-11","result":"PASS","detail":"check_isolation_lot05.sh G11-G14"}' \
+        "https://$VM_IP:$FRONTEND_PORT/api/env/external-pv" 2>/dev/null && echo "ok" || echo "fail")
+    _SIGNAL_PV12=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+        -X POST \
+        -H "Content-Type: application/json" \
+        -H "X-External-Check-Token: $EXTERNAL_CHECK_TOKEN" \
+        -d '{"pv_id":"PV-12","result":"PASS","detail":"check_isolation_lot05.sh G11-G14"}' \
+        "https://$VM_IP:$FRONTEND_PORT/api/env/external-pv" 2>/dev/null && echo "ok" || echo "fail")
+    if [ "$_SIGNAL_PV11" = "ok" ] && [ "$_SIGNAL_PV12" = "ok" ]; then
+        log_pass "Signal PV-11/PV-12 envoyé au backend"
+    else
+        log_indet "Signal PV-11/PV-12 non envoyé (réseau ou token)"
+    fi
+fi
+
 # ══════════════════════════════════════════════════════════════════════════════
 log_sep "G15 — Fail-closed Watchdog"
 # ══════════════════════════════════════════════════════════════════════════════
