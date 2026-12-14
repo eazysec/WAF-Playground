@@ -23,4 +23,7 @@ if [ ! -f "${CERT}" ] || [ ! -f "${KEY}" ]; then
     echo "[waf/coraza] Cert auto-signé généré (1 jour). Remplacer par T-04-B pour les tests TLS." >&2
 fi
 
+# Substituer PARANOIA dans la config nginx (niveau de paranoïa CRS, défaut 1).
+export PARANOIA="${PARANOIA:-1}"
+envsubst '${PARANOIA}' < /etc/nginx/nginx.conf.template > /etc/nginx/nginx.conf
 exec nginx -g "daemon off;"

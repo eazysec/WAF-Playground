@@ -256,7 +256,7 @@ class LabResetService:
         # par verify_integrity().
         _restoration_id = str(uuid.uuid4())
         from backend.infrastructure.external_pv_store import begin_restore as _begin_restore
-        _begin_restore(_restoration_id)
+        _begin_restore(_restoration_id, checkpoint_id)
 
         repo = CheckpointRepository(session)
         repo.set_env_status("restoring")

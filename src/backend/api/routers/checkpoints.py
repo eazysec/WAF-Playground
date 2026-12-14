@@ -130,10 +130,21 @@ async def verify_checkpoint_integrity(
     Permet à l'opérateur de relancer la post-validation après que le check script
     a émis les signaux PV-7/11/12 via POST /api/env/external-pv, sans avoir à
     recommencer la restauration complète.
+    Refuse si le checkpoint_id URL ne correspond pas au checkpoint de la restauration courante.
     """
     try:
-        from backend.infrastructure.external_pv_store import get_current_restoration_id
+        from backend.infrastructure.external_pv_store import (
+            get_current_restoration_id,
+            get_current_checkpoint_id,
+        )
         _rid = get_current_restoration_id()
+        _stored_cp = get_current_checkpoint_id()
+        # Valider que le checkpoint demandé correspond à la restauration en cours
+        if _stored_cp and _stored_cp != checkpoint_id:
+            return _problem(409, (
+                f"checkpoint_id '{checkpoint_id}' ne correspond pas à la restauration en cours "
+                f"(checkpoint '{_stored_cp}')"
+            ))
         result = _svc.verify_integrity(checkpoint_id, db, restoration_id=_rid)
         db.commit()
         return result
@@ -210,6 +221,23 @@ async def reset_lab(
         return _problem(422, msg)
 
 
+@router.get("/resets/current-restoration")
+async def get_current_restoration():
+    """Retourne le restoration_id et checkpoint_id de la restauration en cours.
+
+    Le check script externe lit cet endpoint pour rattacher ses preuves à la bonne restauration.
+    Retourne restoration_id="" et checkpoint_id="" si aucune restauration n'est en cours.
+    """
+    from backend.infrastructure.external_pv_store import (
+        get_current_restoration_id,
+        get_current_checkpoint_id,
+    )
+    return {
+        "restoration_id": get_current_restoration_id(),
+        "checkpoint_id": get_current_checkpoint_id(),
+    }
+
+
 @router.get("/resets/status", response_model=EnvStatusResponse)
 async def get_reset_status(db: Session = Depends(get_db)):
     repo = CheckpointRepository(db)
@@ -224,10 +252,11 @@ async def record_external_pv(request: Request, db: Session = Depends(get_db)):
     """Enregistre un résultat PV externe (PV-7, PV-11, PV-12) depuis le check script.
 
     Requiert le header X-External-Check-Token = EXTERNAL_CHECK_TOKEN env var.
-    Corps : {"pv_id": "PV-11", "result": "PASS", "detail": "..."}
+    Corps : {"pv_id": "PV-11", "result": "PASS", "detail": "...", "restoration_id": "uuid" (optionnel)}
+    Si restoration_id est fourni et ne correspond pas à la restauration en cours → 409.
     """
     import os, json
-    from backend.infrastructure.external_pv_store import set_pv
+    from backend.infrastructure.external_pv_store import set_pv, get_current_restoration_id
     expected_token = os.environ.get("EXTERNAL_CHECK_TOKEN", "")
     if not expected_token:
         return JSONResponse(status_code=503, content={"error": "EXTERNAL_CHECK_TOKEN non configuré"})
@@ -241,10 +270,20 @@ async def record_external_pv(request: Request, db: Session = Depends(get_db)):
     pv_id = body.get("pv_id", "")
     result = body.get("result", "")
     detail = body.get("detail", "")
+    submitted_rid = body.get("restoration_id", "")
     if pv_id not in ("PV-7", "PV-11", "PV-12") or result not in ("PASS", "FAIL"):
         return JSONResponse(status_code=422, content={
             "error": f"pv_id doit être PV-7/PV-11/PV-12 et result doit être PASS/FAIL"
         })
+    # Valider restoration_id si fourni par le client
+    if submitted_rid:
+        current_rid = get_current_restoration_id()
+        if current_rid and submitted_rid != current_rid:
+            return JSONResponse(status_code=409, content={
+                "error": "restoration_id ne correspond pas à la restauration en cours",
+                "submitted": submitted_rid,
+                "current": current_rid,
+            })
     set_pv(pv_id, result, detail)
     return {"ok": True, "pv_id": pv_id, "result": result}
 

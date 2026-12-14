@@ -24,6 +24,7 @@ TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 
 # Paramètres configurables
 VM_IP="${WAF_VM_IP:-192.168.56.101}"
+CHECKPOINT_ID="${WAF_CHECKPOINT_ID:-}"
 CA_CERT="${WAF_CA_CERT:-/etc/waf-tls/ca.crt}"
 COMPOSE_PROJECT="${WAF_COMPOSE_PROJECT:-waf-playground}"
 RUNNER_TOKEN="${RUNNER_API_TOKEN:-}"
@@ -34,10 +35,11 @@ COLLECTEUR_PORT="${WAF_COLLECTEUR_PORT:-8003}"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --ca)      CA_CERT="$2";         shift 2 ;;
-        --vm-ip)   VM_IP="$2";           shift 2 ;;
-        --project) COMPOSE_PROJECT="$2"; shift 2 ;;
-        --token)   RUNNER_TOKEN="$2";    shift 2 ;;
+        --ca)            CA_CERT="$2";           shift 2 ;;
+        --vm-ip)         VM_IP="$2";             shift 2 ;;
+        --project)       COMPOSE_PROJECT="$2";   shift 2 ;;
+        --token)         RUNNER_TOKEN="$2";      shift 2 ;;
+        --checkpoint-id) CHECKPOINT_ID="$2";     shift 2 ;;
         *) echo "Option inconnue : $1" >&2; exit 1 ;;
     esac
 done
@@ -110,9 +112,12 @@ else
     # PV-11 : Subset isolation réseau G1-G5 (spec LOT-05 §PV-11)
     # G1 = point d'entrée unique, G2 = isolation backend, G3 = flux runner,
     # G4 = isolation target, G5 = isolation WAF.
-    G1_5_FAIL=$(grep -cE "^\[FAIL\].*V-04-G[1-5]-" "$LOT04_OUTPUT_FILE" 2>/dev/null || echo 0)
-    G1_5_INDET=$(grep -cE "^\[INDET\].*V-04-G[1-5]-" "$LOT04_OUTPUT_FILE" 2>/dev/null || echo 0)
-    G1_5_PASS=$(grep -cE "^\[PASS\].*V-04-G[1-5]-" "$LOT04_OUTPUT_FILE" 2>/dev/null || echo 0)
+    G1_5_FAIL=0
+    G1_5_FAIL=$(grep -cE "^\[FAIL\].*V-04-G[1-5]-" "$LOT04_OUTPUT_FILE" 2>/dev/null) || G1_5_FAIL=0
+    G1_5_INDET=0
+    G1_5_INDET=$(grep -cE "^\[INDET\].*V-04-G[1-5]-" "$LOT04_OUTPUT_FILE" 2>/dev/null) || G1_5_INDET=0
+    G1_5_PASS=0
+    G1_5_PASS=$(grep -cE "^\[PASS\].*V-04-G[1-5]-" "$LOT04_OUTPUT_FILE" 2>/dev/null) || G1_5_PASS=0
     if [ "$G1_5_FAIL" -gt 0 ]; then
         PV11_RESULT="FAIL"
         PV11_DETAIL="$G1_5_FAIL contrôle(s) FAIL sur G1-G5 LOT-04"
@@ -497,58 +502,60 @@ else
     fi
 fi
 
-# ── PV-7 : Config cible par module + fixtures — comparaison contre snapshot factory ──
+# ── PV-7 : Config cible par module + fixtures — comparaison contre snapshot du checkpoint restauré ──
 # Méthode : docker exec sur target pour WAF_TARGET_MODE + WAF_TARGET_MAX_CAPTURE_BYTES ;
-# snapshot factory-default récupéré depuis /api/checkpoints?role=factory.
-log_info "PV-7 : vérification config target contre snapshot factory-default"
+# snapshot récupéré depuis /api/checkpoints/{CHECKPOINT_ID} (checkpoint effectivement restauré).
+# CHECKPOINT_ID requis (--checkpoint-id) ; si absent → INDET.
+log_info "PV-7 : vérification config target contre snapshot checkpoint restauré (id=${CHECKPOINT_ID:-absent})"
 if [ -z "$TARGET_CTR" ]; then
     PV7_RESULT="FAIL"; PV7_DETAIL="conteneur target introuvable"
     log_indet "PV-7 : conteneur target introuvable"
 elif [ ! -f "$CA_CERT" ]; then
     PV7_RESULT="FAIL"; PV7_DETAIL="CA introuvable — snapshot non récupérable"
     log_indet "PV-7 : CA introuvable"
+elif [ -z "${CHECKPOINT_ID:-}" ]; then
+    PV7_RESULT="FAIL"; PV7_DETAIL="--checkpoint-id requis pour PV-7 (snapshot du checkpoint restauré)"
+    log_indet "PV-7 : --checkpoint-id absent — comparaison impossible"
 else
     # Lire la config effective du conteneur target
-    ACTUAL_MODE=$(docker exec "$TARGET_CTR" env 2>/dev/null | grep "^WAF_TARGET_MODE=" | cut -d= -f2- || echo "")
-    ACTUAL_MAX_BYTES=$(docker exec "$TARGET_CTR" env 2>/dev/null | grep "^WAF_TARGET_MAX_CAPTURE_BYTES=" | cut -d= -f2- || echo "")
+    ACTUAL_MODE=''
+    ACTUAL_MODE=$(docker exec "$TARGET_CTR" env 2>/dev/null | grep "^WAF_TARGET_MODE=" | cut -d= -f2-) || ACTUAL_MODE=''
+    ACTUAL_MAX_BYTES=''
+    ACTUAL_MAX_BYTES=$(docker exec "$TARGET_CTR" env 2>/dev/null | grep "^WAF_TARGET_MAX_CAPTURE_BYTES=" | cut -d= -f2-) || ACTUAL_MAX_BYTES=''
 
-    # Récupérer le snapshot factory-default depuis le backend
-    SNAP_JSON=$(curl -s --max-time 5 --cacert "$CA_CERT" \
-        "https://$VM_IP:$FRONTEND_PORT/api/checkpoints?role=factory" 2>/dev/null || echo "[]")
-    SNAP_TARGET_MODE=$(echo "$SNAP_JSON" | python3 -c "
+    # Récupérer le snapshot du checkpoint restauré depuis le backend
+    CP_JSON=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+        "https://$VM_IP:$FRONTEND_PORT/api/checkpoints/${CHECKPOINT_ID}" 2>/dev/null || echo "{}")
+    SNAP_TARGET_MODE=$(echo "$CP_JSON" | python3 -c "
 import json,sys
-cps=json.load(sys.stdin)
-fd=next((cp for cp in cps if cp.get('name')=='factory-default'),None)
-if fd:
-    snap=json.loads(fd.get('target_config_snapshot','{}') or '{}')
-    print(snap.get('target_mode','') or fd.get('target_mode',''))
+cp=json.load(sys.stdin)
+snap=json.loads(cp.get('target_config_snapshot','{}') or '{}')
+print(snap.get('target_mode','') or cp.get('target_mode',''))
 " 2>/dev/null || echo "")
-    SNAP_MAX_BYTES=$(echo "$SNAP_JSON" | python3 -c "
+    SNAP_MAX_BYTES=$(echo "$CP_JSON" | python3 -c "
 import json,sys
-cps=json.load(sys.stdin)
-fd=next((cp for cp in cps if cp.get('name')=='factory-default'),None)
-if fd:
-    snap=json.loads(fd.get('target_config_snapshot','{}') or '{}')
-    print(snap.get('max_capture_bytes',''))
+cp=json.load(sys.stdin)
+snap=json.loads(cp.get('target_config_snapshot','{}') or '{}')
+print(snap.get('max_capture_bytes',''))
 " 2>/dev/null || echo "")
 
     PV7_FAIL_REASONS=""
     if [ -z "$ACTUAL_MODE" ]; then
         PV7_FAIL_REASONS="WAF_TARGET_MODE absent dans le conteneur"
-    elif [ -n "$SNAP_TARGET_MODE" ] && [ "$ACTUAL_MODE" != "$SNAP_TARGET_MODE" ]; then
-        PV7_FAIL_REASONS="WAF_TARGET_MODE=${ACTUAL_MODE}≠snapshot=${SNAP_TARGET_MODE}"
     elif [ -z "$SNAP_TARGET_MODE" ]; then
-        PV7_FAIL_REASONS="target_mode absent dans le snapshot factory-default"
+        PV7_FAIL_REASONS="target_mode absent dans le snapshot checkpoint ${CHECKPOINT_ID}"
+    elif [ "$ACTUAL_MODE" != "$SNAP_TARGET_MODE" ]; then
+        PV7_FAIL_REASONS="WAF_TARGET_MODE=${ACTUAL_MODE}≠snapshot=${SNAP_TARGET_MODE}"
     fi
-    # Vérifier max_capture_bytes si présent dans le snapshot
+    # Vérifier max_capture_bytes si présent dans les deux
     if [ -n "$SNAP_MAX_BYTES" ] && [ -n "$ACTUAL_MAX_BYTES" ] && [ "$ACTUAL_MAX_BYTES" != "$SNAP_MAX_BYTES" ]; then
         PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; WAF_TARGET_MAX_CAPTURE_BYTES=${ACTUAL_MAX_BYTES}≠snapshot=${SNAP_MAX_BYTES}"
     fi
 
     if [ -z "$PV7_FAIL_REASONS" ]; then
         PV7_RESULT="PASS"
-        PV7_DETAIL="WAF_TARGET_MODE=${ACTUAL_MODE}==snapshot=${SNAP_TARGET_MODE}"
-        log_pass "PV-7 : config target cohérente avec snapshot factory-default"
+        PV7_DETAIL="WAF_TARGET_MODE=${ACTUAL_MODE}==snapshot=${SNAP_TARGET_MODE} (checkpoint ${CHECKPOINT_ID})"
+        log_pass "PV-7 : config target cohérente avec snapshot checkpoint ${CHECKPOINT_ID}"
     else
         PV7_RESULT="FAIL"
         PV7_DETAIL="$PV7_FAIL_REASONS"
@@ -557,44 +564,67 @@ if fd:
 fi
 
 # ── PV-12 : Ports non autorisés — interface host-only ($VM_IP) ────────────────
-# Méthode : curl avec vérification du code retour (7=refused=OK, 28=timeout=OK,
-# 0=connecté=FAIL, 22=erreur HTTP mais connecté=FAIL).
-log_info "PV-12 : vérification ports non autorisés sur $VM_IP (backend:$BACKEND_PORT, target:$TARGET_PORT)"
+# Méthode : curl avec vérification du code retour.
+# exit 7 = connexion refusée = port non exposé (attendu).
+# exit 28 = timeout réseau = port non exposé (attendu).
+# Tout autre code (0=connecté, 22=erreur HTTP mais connecté, 6=DNS) = FAIL.
+# Note : exit 6 (DNS non résolu) ne prouve pas l'absence d'exposition — FAIL.
+# Ports vérifiés : backend ($BACKEND_PORT), target ($TARGET_PORT), collecteur ($COLLECTEUR_PORT).
+log_info "PV-12 : vérification ports non autorisés sur $VM_IP (backend:$BACKEND_PORT, target:$TARGET_PORT, collecteur:$COLLECTEUR_PORT)"
 PV12_RESULT="PASS"
-PV12_DETAIL="backend:$BACKEND_PORT et target:$TARGET_PORT non exposés sur $VM_IP"
+PV12_DETAIL="backend:$BACKEND_PORT, target:$TARGET_PORT, collecteur:$COLLECTEUR_PORT non exposés sur $VM_IP"
 
-curl -s --max-time 2 "http://$VM_IP:$BACKEND_PORT/" >/dev/null 2>&1; BE_EXIT=$?
+BE_EXIT=0
+curl -s --max-time 2 "http://$VM_IP:$BACKEND_PORT/" >/dev/null 2>&1 || BE_EXIT=$?
 # exit 7 = connexion refusée, exit 28 = timeout → port non exposé (attendu)
-if [ "$BE_EXIT" != "7" ] && [ "$BE_EXIT" != "28" ] && [ "$BE_EXIT" != "6" ]; then
+if [ "$BE_EXIT" != "7" ] && [ "$BE_EXIT" != "28" ]; then
     PV12_RESULT="FAIL"
     PV12_DETAIL="backend port $BACKEND_PORT accessible sur $VM_IP (exit curl=$BE_EXIT)"
     log_fail "PV-12 : backend:$BACKEND_PORT accessible sur $VM_IP (exit $BE_EXIT)"
 fi
 
-curl -s --max-time 2 "http://$VM_IP:$TARGET_PORT/" >/dev/null 2>&1; TGT_EXIT=$?
-if [ "$TGT_EXIT" != "7" ] && [ "$TGT_EXIT" != "28" ] && [ "$TGT_EXIT" != "6" ]; then
+TGT_EXIT=0
+curl -s --max-time 2 "http://$VM_IP:$TARGET_PORT/" >/dev/null 2>&1 || TGT_EXIT=$?
+if [ "$TGT_EXIT" != "7" ] && [ "$TGT_EXIT" != "28" ]; then
     PV12_RESULT="FAIL"
     PV12_DETAIL="${PV12_DETAIL}; target port $TARGET_PORT accessible sur $VM_IP (exit curl=$TGT_EXIT)"
     log_fail "PV-12 : target:$TARGET_PORT accessible sur $VM_IP (exit $TGT_EXIT)"
 fi
 
+COL_EXIT=0
+curl -s --max-time 2 "http://$VM_IP:$COLLECTEUR_PORT/" >/dev/null 2>&1 || COL_EXIT=$?
+if [ "$COL_EXIT" != "7" ] && [ "$COL_EXIT" != "28" ]; then
+    PV12_RESULT="FAIL"
+    PV12_DETAIL="${PV12_DETAIL}; collecteur port $COLLECTEUR_PORT accessible sur $VM_IP (exit curl=$COL_EXIT)"
+    log_fail "PV-12 : collecteur:$COLLECTEUR_PORT accessible sur $VM_IP (exit $COL_EXIT)"
+fi
+
 if [ "$PV12_RESULT" = "PASS" ]; then
-    log_pass "PV-12 : backend:$BACKEND_PORT et target:$TARGET_PORT non exposés sur $VM_IP"
+    log_pass "PV-12 : backend:$BACKEND_PORT, target:$TARGET_PORT, collecteur:$COLLECTEUR_PORT non exposés sur $VM_IP"
 fi
 
 # ── Signaux PV externes (PV-7, PV-11, PV-12) ─────────────────────────────────
 # Chaque PV est alimentée par son contrôle propre.
 # Accusé HTTP vérifié : la réponse doit contenir "ok":true.
 # ${EXTERNAL_CHECK_TOKEN:-} est sûr sous set -u : vaut "" si absent.
+# Le restoration_id courant est lu depuis GET /api/resets/current-restoration
+# et inclus dans chaque signal pour rattacher les preuves à la restauration.
+
+_CURRENT_RESTORATION_ID=""
 
 _signal_pv() {
     local pv_id="$1" result="$2" detail="$3"
-    local resp
+    local body resp
+    body="{\"pv_id\":\"${pv_id}\",\"result\":\"${result}\",\"detail\":\"${detail}\""
+    if [ -n "$_CURRENT_RESTORATION_ID" ]; then
+        body="${body},\"restoration_id\":\"${_CURRENT_RESTORATION_ID}\""
+    fi
+    body="${body}}"
     resp=$(curl -s --max-time 5 --cacert "$CA_CERT" \
         -X POST \
         -H "Content-Type: application/json" \
         -H "X-External-Check-Token: ${EXTERNAL_CHECK_TOKEN:-}" \
-        -d "{\"pv_id\":\"${pv_id}\",\"result\":\"${result}\",\"detail\":\"${detail}\"}" \
+        -d "$body" \
         "https://$VM_IP:$FRONTEND_PORT/api/env/external-pv" 2>/dev/null || echo "{}")
     if echo "$resp" | python3 -c "import json,sys; sys.exit(0 if json.load(sys.stdin).get('ok') else 1)" 2>/dev/null; then
         log_pass "Signal $pv_id=$result acquitté par le backend"
@@ -606,12 +636,21 @@ _signal_pv() {
 if [ -n "${EXTERNAL_CHECK_TOKEN:-}" ]; then
     log_info "Envoi des signaux PV-7, PV-11, PV-12 au backend via POST /api/env/external-pv"
 
-    # PV-11 : Isolation réseau (G12-1 et G12-2 doivent tous deux passer)
-    if [ "$G12_1_PASS" = "1" ] && [ "$G12_2_PASS" = "1" ]; then
-        _signal_pv "PV-11" "PASS" "G12-1 et G12-2 : runner→target DNS et IP refusés"
-    else
-        _signal_pv "PV-11" "FAIL" "G12-1_pass=${G12_1_PASS} G12-2_pass=${G12_2_PASS}"
+    # Lire le restoration_id courant depuis le backend pour rattacher les preuves
+    if [ -f "$CA_CERT" ]; then
+        _RID_RESP=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+            "https://$VM_IP:$FRONTEND_PORT/api/resets/current-restoration" 2>/dev/null || echo "{}")
+        _CURRENT_RESTORATION_ID=$(echo "$_RID_RESP" | python3 -c \
+            "import json,sys; print(json.load(sys.stdin).get('restoration_id',''))" 2>/dev/null || echo "")
+        if [ -n "$_CURRENT_RESTORATION_ID" ]; then
+            log_info "restoration_id courant : $_CURRENT_RESTORATION_ID"
+        else
+            log_indet "restoration_id absent du backend — signaux envoyés sans rattachement"
+        fi
     fi
+
+    # PV-11 : Isolation réseau (G1-G5 LOT-04)
+    _signal_pv "PV-11" "$PV11_RESULT" "$PV11_DETAIL"
 
     # PV-12 : Ports non autorisés (contrôle ci-dessus)
     _signal_pv "PV-12" "$PV12_RESULT" "$PV12_DETAIL"

@@ -28,6 +28,7 @@ if [ ! -f "${CERT}" ] || [ ! -f "${KEY}" ]; then
 fi
 
 # Variables requises par nginx-modsec.conf (envsubst effectué par l'image de base).
+export PARANOIA="${PARANOIA:-1}"
 export WAF_TARGET_HOST="${WAF_TARGET_HOST:-target}"
 export WAF_TARGET_PORT="${WAF_TARGET_PORT:-8001}"
 export WAF_TLS_CA="${WAF_TLS_CA:-/etc/waf-tls/ca/ca.crt}"
