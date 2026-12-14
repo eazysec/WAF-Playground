@@ -212,7 +212,14 @@ async def waf_health(db: Session = Depends(get_db)):
         with httpx.Client(verify=verify, timeout=5.0, trust_env=False) as client:
             resp = client.get(f"{waf_url}/health")
             if resp.status_code == 200:
-                return {"ok": True, "waf_url": waf_url, "status": "healthy", "adapter_type": os.environ.get("WAF_ADAPTER_TYPE", "")}
+                adapter_type = os.environ.get("WAF_ADAPTER_TYPE", "")
+                if not adapter_type:
+                    return JSONResponse(
+                        status_code=503,
+                        content={"ok": False, "waf_url": waf_url, "status": "unhealthy",
+                                 "error": "WAF_ADAPTER_TYPE absent : identité du WAF non attestée"},
+                    )
+                return {"ok": True, "waf_url": waf_url, "status": "healthy", "adapter_type": adapter_type}
             return JSONResponse(
                 status_code=503,
                 content={"ok": False, "waf_url": waf_url, "status": "unhealthy", "http": resp.status_code},

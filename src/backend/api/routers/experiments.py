@@ -341,21 +341,47 @@ async def poll_jobs(db: Session = Depends(get_db)):
         )
 
     # Long-polling : polling toutes les 2s jusqu'à 30s
-    # env_status est re-vérifié à chaque itération pour garantir la fraîcheur.
+    # env_status (statut + fraîcheur) est re-vérifié à chaque itération.
     deadline = 30
     elapsed = 0
     while elapsed < deadline:
         await asyncio.sleep(2)
         elapsed += 2
-        env_status = CheckpointRepository(db).get_env_status()
-        if env_status != "healthy":
+        _loop_row = CheckpointRepository(db).get_env_status_row()
+        if _loop_row is None or _loop_row.status != "healthy":
+            _st = _loop_row.status if _loop_row else "absent"
             return JSONResponse(
                 status_code=503,
                 content={
                     "type": "https://waf-playground.local/errors/env-not-ready",
                     "title": "Environment Not Ready",
                     "status": 503,
-                    "detail": f"Impossible de démarrer un run : environnement en état '{env_status}'",
+                    "detail": f"Impossible de démarrer un run : environnement en état '{_st}'",
+                },
+            )
+        try:
+            from datetime import datetime as _dt2, timezone as _tz2
+            _lu = datetime.fromisoformat(_loop_row.updated_at or "")
+            if _lu.tzinfo is None:
+                _lu = _lu.replace(tzinfo=_tz2.utc)
+            if (datetime.now(_tz2.utc) - _lu).total_seconds() > _MAX_ENV_AGE_JOBS:
+                return JSONResponse(
+                    status_code=503,
+                    content={
+                        "type": "https://waf-playground.local/errors/env-not-ready",
+                        "title": "Environment Not Ready",
+                        "status": 503,
+                        "detail": "Preuve env_status expirée en cours de long-polling. Relancer verify_integrity.",
+                    },
+                )
+        except (ValueError, TypeError):
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "type": "https://waf-playground.local/errors/env-not-ready",
+                    "title": "Environment Not Ready",
+                    "status": 503,
+                    "detail": "Preuve env_status invalide en cours de long-polling.",
                 },
             )
         run = run_repo.claim_next_adapter_ready(heartbeat_expiry_seconds=expiry)

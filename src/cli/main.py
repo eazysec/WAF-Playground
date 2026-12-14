@@ -449,8 +449,16 @@ def adapter_switch(
             )
             raise typer.Exit(code=1)
         # Vérifier que l'adaptateur actif correspond à ce qui a été demandé.
+        # Rejeter si l'identité est absente (backend ne connaît pas le type actif).
         waf_active_adapter = health_resp.json().get("adapter_type", "")
-        if waf_active_adapter and waf_active_adapter != adapter_type:
+        if not waf_active_adapter:
+            typer.echo(
+                "Erreur : identité de l'adaptateur absente dans la réponse /api/waf/health. "
+                "Vérifier WAF_ADAPTER_TYPE côté backend.",
+                err=True,
+            )
+            raise typer.Exit(code=1)
+        if waf_active_adapter != adapter_type:
             typer.echo(
                 f"Erreur : adaptateur actif '{waf_active_adapter}' ≠ demandé '{adapter_type}'.",
                 err=True,

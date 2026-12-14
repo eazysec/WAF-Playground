@@ -71,7 +71,7 @@ def _mock_httpx_get(url: str, **kwargs):
         resp.json.return_value = {"status": "healthy", "activeRuns": 0}
     elif "/api/waf/health" in url:
         resp.status_code = 200
-        resp.json.return_value = {"ok": True, "status": "healthy"}
+        resp.json.return_value = {"ok": True, "status": "healthy", "adapter_type": "modsecurity-crs"}
     elif "/api/adapters" in url:
         resp.status_code = 200
         resp.json.return_value = {
@@ -166,8 +166,23 @@ def test_adapter_switch_appelle_compose_up(monkeypatch, tmp_path):
     monkeypatch.setenv("WAF_PROJECT_DIR", str(tmp_path))
     monkeypatch.setenv("WAF_BACKEND_URL", "http://test-backend:8000")
 
+    def _mock_get_coraza(url: str, **kwargs):
+        """Mock adapté : /api/waf/health retourne l'adaptateur demandé (coraza-crs)."""
+        resp = MagicMock()
+        resp.is_success = True
+        if "/api/resets/status" in url:
+            resp.status_code = 200
+            resp.json.return_value = {"status": "healthy", "activeRuns": 0}
+        elif "/api/waf/health" in url:
+            resp.status_code = 200
+            resp.json.return_value = {"ok": True, "status": "healthy", "adapter_type": "coraza-crs"}
+        else:
+            resp.status_code = 200
+            resp.json.return_value = {}
+        return resp
+
     with patch("cli.main.subprocess.run") as mock_proc, \
-         patch("cli.main.httpx.get", side_effect=_mock_httpx_get):
+         patch("cli.main.httpx.get", side_effect=_mock_get_coraza):
         mock_proc.return_value = MagicMock(returncode=0, stderr="")
         result = runner.invoke(app, ["adapter", "switch", "coraza-crs"])
 

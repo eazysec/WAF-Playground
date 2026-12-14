@@ -50,6 +50,9 @@ services:
 
   backend:
     environment:
+      # WAF_RUNNER_API_TOKEN : jeton Bearer runner→backend (D-37, settings.runner_api_token).
+      # Le préfixe WAF_ correspond à env_prefix="WAF_" dans Settings (settings.py).
+      - WAF_RUNNER_API_TOKEN=${RUNNER_API_TOKEN}
       # WATCHDOG_ALERT_TOKEN : jeton partagé watchdog→backend pour POST /api/watchdog/alert.
       # Injecté ici pour que le backend puisse valider les alertes N1.
       - WATCHDOG_ALERT_TOKEN=${WATCHDOG_ALERT_TOKEN:-}
@@ -58,6 +61,10 @@ services:
       # via GET /api/waf/health (proxy backend→WAF). Exception justifiée : sonde santé
       # post-bascule uniquement, pas de flux de données expérimentaux.
       - waf-lab-ingress
+      # waf-lab-baseline ajouté en LOT-05 : permet à PV-2 de sonder target-baseline:8001
+      # via GET {TARGET_URL}/health depuis verify_integrity(). Exception justifiée :
+      # sonde healthcheck uniquement, pas de flux de données expérimentaux.
+      - waf-lab-baseline
 
 networks:
   waf-lab-management:
