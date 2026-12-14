@@ -2202,9 +2202,77 @@ Script `infra/checks/check_isolation_lot04.sh` créé (58 contrôles : 57 V-04-G
 
 ### Ce qui reste
 
-1. Verdict DONE Codex CI-04 (en attente)
+1. ~~Verdict DONE Codex CI-04~~ — **DONE passe 19 (commit `6e7091f`)**
 2. Qualification VM `check_isolation_lot05.sh` G11-G18
 3. Watchdog conjoint VM Q-WD-C1 à Q-WD-C9
 4. Mesures CPU/RAM/I/O — profils Minimal et Recommandé (C-05)
 5. Validation humaine catalogue D-32
+6. Accord humain C-05
+
+---
+
+## Étape 5.3 — LOT-05 CI-04 : revue Codex passses 13-19 (14/12/2026)
+
+**Date :** 14/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** DONE — verdict Codex sur commit `6e7091f` (passe 19). Reste : qualification VM + C-05.
+
+### Ce qui a été fait
+
+**CI-04 passe 13 — 4 points (verdict passe 12)**
+- PV-7 : vérification de tous les champs scalaires du snapshot (config par module) ; `fixtures_hash` ajouté.
+- PV-11 : validation par sous-contrôle (G1:1-5, G2:1-4, G3:1-6, G4:1-8, G5:1-5) — manquant détecté per sous-ID.
+- PV-12 : extraction de la liaison hôte complète (adresse + port ou plage) ; comparaison exacte à `${VM_IP}:${FRONTEND_PORT}`.
+- Restauration phase-guard : `mark_resets_done()`, `are_resets_done()`, rejet `POST /external-pv` si resets non terminés.
+- Rattachement : `--checkpoint-id` obligatoire ; FAIL si absent.
+- 37 PASS.
+
+**CI-04 passe 14 — 3 points (verdict passe 13)**
+- PV-7 : tous les champs scalaires snapshot comparés à `WAF_TARGET_<KEY>` via boucle bash.
+- Restauration : `GET /resets/current-restoration` expose `resets_done` ; script poll jusqu'à 60 s avant de commencer les mesures.
+- PV-12 : tuple complet `IP:HOSTPORT->CPORT/PROTO` comparé à `_D17_OK` — adresse wildcard et UDP détectés.
+- 37 PASS.
+
+**CI-04 passe 15 — 2 points (verdict passe 14)**
+- PV-7 : `flatten()` récursif (objets imbriqués + booléens) ; `target_mode` et `fixtures_hash` requis explicitement (`REQUIRED_MISSING` si absents ou non-string).
+- PV-12 : tuple complet `IP:HOSTPORT->CPORT/PROTO` via `docker ps` ; comparaison exacte — protocole UDP vers port 8001 détecté.
+- 37 PASS.
+
+**CI-04 passe 16 — 2 points (verdict passe 15)**
+- PV-7 : lecture camelCase `targetConfigSnapshot` (alias Pydantic) avec fallback snake_case ; `target_mode: null` → REQUIRED_MISSING.
+- PV-12 : `docker ps --format '{{.Label "com.docker.compose.service"}}\t{{.Ports}}'` — nom de service Compose (pas nom de conteneur).
+- 37 PASS.
+
+**CI-04 passe 17 — 2 points (verdict passe 16)**
+- PV-7 : `target_mode` → `WAF_TARGET_MODE` (convention Compose, pas `WAF_TARGET_TARGET_MODE`) ; `PARSE_ERROR` si snapshot `null`/`[]`/non-objet.
+- PV-12 : `auth_svc = 'frontend-nginx'` — rejet si même tuple publié par un autre service.
+- 37 PASS.
+
+**CI-04 passe 18 — 2 points (verdict passe 17)**
+- PV-7 : fichier `_PV7_CHECKS` vide après `|| true` → injection `PARSE_ERROR` → FAIL.
+- PV-12 : `_DOCKER_PS_RC` capturé ; `docker ps --format` exit non-zéro → FAIL (au lieu d'entrer dans la branche de vérification).
+- 37 PASS.
+
+**CI-04 passe 19 — 2 points (verdict passe 18) → DONE**
+- PV-7 : `_PV7_PY_RC=0 ; … || _PV7_PY_RC=$?` ; sortie partielle + exit non-zéro → injection `PARSE_ERROR` → FAIL.
+- PV-12 : `_DOCKER_PS_RC=0 ; $(...) || _DOCKER_PS_RC=$?` (protège contre `set -e`) ; `_PV12_PY_RC` capturé pour l'analyse Python.
+- 37 PASS.
+
+### Leçons apprises (passses 13-19)
+
+- **camelCase API** : Pydantic `alias_generator=to_camel` sérialise les champs en camelCase. Tout script lisant une réponse FastAPI doit utiliser les alias (`targetConfigSnapshot`, pas `target_config_snapshot`).
+- **Mapping env var** : un champ snapshot `target_mode` ne mappe pas à `WAF_TARGET_TARGET_MODE` mais à `WAF_TARGET_MODE`. Vérifier la convention Compose avant de générer le nom de variable.
+- **Non-dict JSON** : `json.loads('null')` retourne `None`, pas une exception. Toujours `isinstance(snap, dict)` après parsing.
+- **Sortie partielle** : `|| true` masque un exit non-zéro même si le fichier n'est pas vide. Capturer le RC séparément (`RC=0 ; cmd || RC=$?`), et traiter RC ≠ 0 comme FAIL même si le fichier contient des lignes.
+- **set -e + capture RC** : `cmd ; RC=$?` sous `set -e` → le script sort avant `RC=$?` si cmd échoue. Toujours `RC=0 ; cmd || RC=$?`.
+- **Nom conteneur ≠ service Compose** : `docker ps --format '{{.Names}}'` retourne le `container_name` Compose (ex. `waf-frontend-nginx`). Utiliser `{{.Label "com.docker.compose.service"}}` pour le nom de service.
+- **Revue par cas simulés** : Codex a systématiquement testé chaque scénario d'erreur (Python crash, sortie partielle, format docker fail) avant de rendre DONE. Prévoir ces cas dans les tests unitaires futurs.
+
+### Ce qui reste
+
+1. Qualification VM `check_isolation_lot05.sh` G11-G18 (mesure sur VM réelle)
+2. Watchdog conjoint VM Q-WD-C1 à Q-WD-C9
+3. Mesures CPU/RAM/I/O — profils Minimal et Recommandé (C-05)
+4. Validation humaine catalogue D-32
+5. Arbitrage D-37 (TLS frontier runner→backend)
 6. Accord humain C-05
