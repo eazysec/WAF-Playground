@@ -799,3 +799,114 @@ def test_restore_checkpoint_clears_external_pv_store(db_session, monkeypatch):
     # Le store doit avoir été vidé (le PASS antérieur ne doit plus être là)
     assert external_pv_store.get_pv("PV-11")["result"] == "FAIL"
     external_pv_store.clear()
+
+
+def test_begin_restore_invalidates_previous_proofs():
+    """begin_restore() invalide les preuves d'une restauration précédente.
+
+    Une preuve enregistrée avant begin_restore() ne doit pas être retournée
+    comme PASS si un restoration_id est fourni à get_pv().
+    """
+    from backend.infrastructure import external_pv_store
+    external_pv_store.clear()
+
+    # Restauration 1 : enregistrer une preuve
+    external_pv_store.begin_restore("rid-1")
+    external_pv_store.set_pv("PV-11", "PASS", "restauration 1")
+    assert external_pv_store.get_pv("PV-11", restoration_id="rid-1")["result"] == "PASS"
+
+    # Restauration 2 : begin_restore vide le store
+    external_pv_store.begin_restore("rid-2")
+    # La preuve rid-1 a été effacée
+    assert external_pv_store.get_pv("PV-11", restoration_id="rid-2")["result"] == "FAIL"
+    assert external_pv_store.get_pv("PV-11", restoration_id="rid-2")["detail"] == "external-check-not-received"
+
+    # Nouvelle preuve pour rid-2
+    external_pv_store.set_pv("PV-11", "PASS", "restauration 2")
+    assert external_pv_store.get_pv("PV-11", restoration_id="rid-2")["result"] == "PASS"
+    # Demander avec l'ancien rid → rejet
+    assert external_pv_store.get_pv("PV-11", restoration_id="rid-1")["result"] == "FAIL"
+
+    external_pv_store.clear()
+
+
+def test_get_pv_restoration_id_mismatch_returns_fail():
+    """get_pv(restoration_id=...) retourne FAIL si l'entrée appartient à une autre restauration."""
+    from backend.infrastructure import external_pv_store
+    external_pv_store.clear()
+
+    external_pv_store.begin_restore("rid-A")
+    external_pv_store.set_pv("PV-7", "PASS", "check ok")
+
+    # Bon restoration_id → PASS
+    assert external_pv_store.get_pv("PV-7", restoration_id="rid-A")["result"] == "PASS"
+    # Mauvais restoration_id → FAIL avec motif explicite
+    result = external_pv_store.get_pv("PV-7", restoration_id="rid-B")
+    assert result["result"] == "FAIL"
+    assert "autre restauration" in result["detail"]
+    # Sans restoration_id → retourne l'entrée telle quelle (pas de filtrage)
+    assert external_pv_store.get_pv("PV-7")["result"] == "PASS"
+
+    external_pv_store.clear()
+
+
+@pytest.mark.asyncio
+async def test_verify_checkpoint_endpoint(app_client, monkeypatch):
+    """POST /api/checkpoints/{id}/verify appelle verify_integrity sans refaire les resets.
+
+    La restauration complète (reset_target + reset_waf) ne doit pas être déclenchée.
+    Seule verify_integrity est appelée.
+    """
+    monkeypatch.setenv("LAB_RESET_DRY_RUN", "1")
+    monkeypatch.setenv("WATCHDOG_STATUS", "HEALTHY")
+    monkeypatch.setenv("WAF_ADAPTER_TYPE", "modsecurity-crs")
+    monkeypatch.setenv("WAF_SNAPSHOT_HASH", "hash-verify-test")
+    monkeypatch.setenv("TARGET_MODE", "observe")
+    monkeypatch.setenv("WAF_IMAGE_DIGEST", "sha256:verify-waf")
+    monkeypatch.setenv("TARGET_IMAGE_DIGEST", "sha256:verify-tgt")
+    monkeypatch.setenv("SCENARIO_CORPUS_HASH", "corpus-verify")
+    monkeypatch.setenv("PV_1_RESULT", "PASS")
+    monkeypatch.setenv("PV_2_RESULT", "PASS")
+    monkeypatch.setenv("PV_7_RESULT", "PASS")
+    monkeypatch.setenv("PV_11_RESULT", "PASS")
+    monkeypatch.setenv("PV_12_RESULT", "PASS")
+
+    app, sf = app_client
+    with sf() as db:
+        cp_id = _create_checkpoint_direct(
+            db,
+            target_config_snapshot=json.dumps({
+                "adapter_type": "modsecurity-crs",
+                "snapshot_hash": "hash-verify-test",
+            }),
+            target_image_digest="sha256:verify-tgt",
+            scenario_corpus_hash="corpus-verify",
+            target_mode="observe",
+            waf_image_digest="sha256:verify-waf",
+        )
+        db.commit()
+
+    reset_calls = []
+
+    from backend.domain import lab_reset_service as lrs_module
+    orig_reset_target = lrs_module.LabResetService.reset_target
+    orig_reset_waf = lrs_module.LabResetService.reset_waf
+
+    def spy_reset_target(self, session):
+        reset_calls.append("reset_target")
+        return orig_reset_target(self, session)
+
+    def spy_reset_waf(self, cp_id, session):
+        reset_calls.append("reset_waf")
+        return orig_reset_waf(self, cp_id, session)
+
+    with patch.object(lrs_module.LabResetService, "reset_target", spy_reset_target), \
+         patch.object(lrs_module.LabResetService, "reset_waf", spy_reset_waf):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            resp = await client.post(f"/api/checkpoints/{cp_id}/verify")
+
+    # L'endpoint verify ne doit pas déclencher reset_target ni reset_waf
+    assert "reset_target" not in reset_calls
+    assert "reset_waf" not in reset_calls
+    # La réponse doit exister (200 ou 422 selon l'état des PVs en dry-run)
+    assert resp.status_code in (200, 422)

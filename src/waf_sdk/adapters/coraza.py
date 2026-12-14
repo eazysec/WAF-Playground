@@ -188,13 +188,21 @@ class CorazaAdapter(WafAdapterBase):
                 raise RuntimeError(
                     f"config_apply : version CRS WAF '{waf_reported_crs}' ≠ snapshot '{snap_crs}'"
                 )
-            # Vérifier paranoia_level si présent dans /health et snapshot
+            # Vérifier paranoia_level si présent dans le snapshot.
+            # Le WAF /health ne reporte pas paranoia_level : si le snapshot l'exige,
+            # la preuve est absente → fail-secure (RuntimeError).
             waf_reported_pl = waf_body.get("paranoia_level", None)
             snap_pl = snap_data.get("paranoia_level", None) if snap_data else None
-            if snap_pl is not None and waf_reported_pl is not None and snap_pl != waf_reported_pl:
-                raise RuntimeError(
-                    f"config_apply : paranoia_level WAF {waf_reported_pl} ≠ snapshot {snap_pl}"
-                )
+            if snap_pl is not None:
+                if waf_reported_pl is None:
+                    raise RuntimeError(
+                        f"config_apply : paranoia_level={snap_pl} dans le snapshot "
+                        "mais non reporté par le WAF via /health — configuration non vérifiable"
+                    )
+                if snap_pl != waf_reported_pl:
+                    raise RuntimeError(
+                        f"config_apply : paranoia_level WAF {waf_reported_pl} ≠ snapshot {snap_pl}"
+                    )
             return {
                 "ok": True,
                 "adapter": self.ADAPTER_TYPE,

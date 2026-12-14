@@ -250,11 +250,13 @@ class LabResetService:
         """
         self._pre_validate(checkpoint_id, session)
 
-        # Invalider les preuves PV-7/11/12 accumulées avant cette restauration.
-        # Seules les preuves émises après restore (via POST /api/env/external-pv)
-        # seront utilisées par verify_integrity(), garantissant leur fraîcheur.
-        from backend.infrastructure.external_pv_store import clear as _clear_ext_pvs
-        _clear_ext_pvs()
+        # Générer un restoration_id unique et démarrer la nouvelle restauration.
+        # Les preuves PV-7/11/12 antérieures sont invalidées ; seules les preuves
+        # émises via POST /api/env/external-pv avec ce restoration_id seront acceptées
+        # par verify_integrity().
+        _restoration_id = str(uuid.uuid4())
+        from backend.infrastructure.external_pv_store import begin_restore as _begin_restore
+        _begin_restore(_restoration_id)
 
         repo = CheckpointRepository(session)
         repo.set_env_status("restoring")
@@ -269,18 +271,19 @@ class LabResetService:
 
         # Post-validation : ne passer en 'healthy' que si toutes les PV passent (I5).
         # verify_integrity met déjà à jour EnvStatus selon le résultat.
-        integrity = self.verify_integrity(checkpoint_id, session)
+        integrity = self.verify_integrity(checkpoint_id, session, restoration_id=_restoration_id)
         if not integrity["ok"]:
             _audit(session, "restore_checkpoint", checkpoint_id, "error_pv")
             raise LabResetError(
                 "Post-validation échouée après restauration : environnement en needs-verification. "
-                "Résoudre les PV en échec avant de relancer."
+                "Résoudre les PV en échec avant de relancer (POST /api/checkpoints/{id}/verify)."
             )
 
         _audit(session, "restore_checkpoint", checkpoint_id, "success")
         return {
             "ok": True,
             "checkpoint_id": checkpoint_id,
+            "restoration_id": _restoration_id,
             "target": target_result,
             "waf": waf_result,
             "integrity": integrity,
@@ -306,8 +309,14 @@ class LabResetService:
 
     # ── verify_integrity ─────────────────────────────────────────────────────
 
-    def verify_integrity(self, checkpoint_id: str, session: Session) -> dict:
-        """PV-1 à PV-12. En mode test, résultats selon l'état de la DB."""
+    def verify_integrity(self, checkpoint_id: str, session: Session,
+                         restoration_id: str = "") -> dict:
+        """PV-1 à PV-12. En mode test, résultats selon l'état de la DB.
+
+        restoration_id : si fourni, valide que les PVs externes (PV-7/11/12) appartiennent
+        à la restauration correspondante. Doit correspondre au restoration_id généré par
+        restore_checkpoint(). Peut aussi être lu depuis external_pv_store si absent.
+        """
         cp = self._load_checkpoint(checkpoint_id, session)
         try:
             snap_data = json.loads(cp.target_config_snapshot)
@@ -379,12 +388,18 @@ class LabResetService:
         checks.append({"id": "PV-6", "name": "Mode cible = checkpoint", "result": pv6,
                         "detail": f"current={current_target_mode} expected={cp.target_mode}"})
 
-        # PV-7 : Config cible par module cohérente
-        # En production : lu depuis external_pv_store (alimenté par POST /api/env/external-pv).
-        # En test : env var PV_7_RESULT.
+        # PV-7, PV-11, PV-12 : preuves externes, rattachées à la restauration courante.
+        # En production : lues depuis external_pv_store ; restoration_id validé.
+        # En test : env vars PV_7_RESULT, PV_11_RESULT, PV_12_RESULT.
+        # Résoudre the restoration_id : fourni explicitement ou lu depuis le store.
         if _production_mode:
-            from backend.infrastructure.external_pv_store import get_pv as _get_pv
-            _pv7_ext = _get_pv("PV-7")
+            from backend.infrastructure.external_pv_store import (
+                get_pv as _get_pv_ext,
+                get_current_restoration_id as _get_rid,
+            )
+            _rid = restoration_id or _get_rid()
+
+            _pv7_ext = _get_pv_ext("PV-7", restoration_id=_rid)
             pv7, _pv7_detail = _pv7_ext["result"], _pv7_ext["detail"]
         else:
             pv7 = os.environ.get("PV_7_RESULT", "FAIL")
@@ -417,22 +432,20 @@ class LabResetService:
         checks.append({"id": "PV-10", "name": "Hash corpus scénarios", "result": pv10,
                         "detail": f"current={current_corpus_hash} expected={cp.scenario_corpus_hash}"})
 
-        # PV-11 : Isolation réseau
-        # En production : lu depuis external_pv_store (alimenté par check_isolation_lot05.sh G11-G14).
+        # PV-11 : Isolation réseau (subset G1-G5)
+        # En production : lu depuis external_pv_store ; restoration_id validé.
         if _production_mode:
-            from backend.infrastructure.external_pv_store import get_pv as _get_pv11
-            _pv11_ext = _get_pv11("PV-11")
+            _pv11_ext = _get_pv_ext("PV-11", restoration_id=_rid)
             pv11, _pv11_detail = _pv11_ext["result"], _pv11_ext["detail"]
         else:
             pv11 = os.environ.get("PV_11_RESULT", "FAIL")
             _pv11_detail = "simulated"
         checks.append({"id": "PV-11", "name": "Isolation réseau", "result": pv11, "detail": _pv11_detail})
 
-        # PV-12 : Ports non autorisés
-        # En production : lu depuis external_pv_store (alimenté par check_isolation_lot05.sh G11-G14).
+        # PV-12 : Ports non autorisés (interface host-only)
+        # En production : lu depuis external_pv_store ; restoration_id validé.
         if _production_mode:
-            from backend.infrastructure.external_pv_store import get_pv as _get_pv12
-            _pv12_ext = _get_pv12("PV-12")
+            _pv12_ext = _get_pv_ext("PV-12", restoration_id=_rid)
             pv12, _pv12_detail = _pv12_ext["result"], _pv12_ext["detail"]
         else:
             pv12 = os.environ.get("PV_12_RESULT", "FAIL")

@@ -120,6 +120,27 @@ async def delete_checkpoint(
     return {"ok": True, "deleted": checkpoint_id}
 
 
+@router.post("/checkpoints/{checkpoint_id}/verify")
+async def verify_checkpoint_integrity(
+    checkpoint_id: str,
+    db: Session = Depends(get_db),
+):
+    """Re-lance verify_integrity sans refaire les resets.
+
+    Permet à l'opérateur de relancer la post-validation après que le check script
+    a émis les signaux PV-7/11/12 via POST /api/env/external-pv, sans avoir à
+    recommencer la restauration complète.
+    """
+    try:
+        from backend.infrastructure.external_pv_store import get_current_restoration_id
+        _rid = get_current_restoration_id()
+        result = _svc.verify_integrity(checkpoint_id, db, restoration_id=_rid)
+        db.commit()
+        return result
+    except LabResetError as e:
+        return _problem(422, str(e))
+
+
 @router.post("/checkpoints/{checkpoint_id}/restore")
 async def restore_checkpoint(
     checkpoint_id: str,

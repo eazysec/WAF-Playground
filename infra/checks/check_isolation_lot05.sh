@@ -80,8 +80,8 @@ TB_CTR=$(get_container  "target-baseline")
 WAF_CTR=$(get_container "waf")
 
 # Variables de suivi pour les signaux PV externes
-G12_1_PASS=0; G12_2_PASS=0  # pour PV-11 (isolation réseau)
 PV7_RESULT="FAIL"; PV7_DETAIL="cible non inspectable"
+PV11_RESULT="FAIL"; PV11_DETAIL="LOT-04 G1-G5 non exécutés"
 PV12_RESULT="FAIL"; PV12_DETAIL="contrôle ports non exécuté"
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -89,24 +89,48 @@ log_sep "Non-régression LOT-04 (G1-G10)"
 # ══════════════════════════════════════════════════════════════════════════════
 
 LOT04_SCRIPT="$SCRIPT_DIR/check_isolation_lot04.sh"
+LOT04_OUTPUT_FILE="/tmp/lot04_output_$$.txt"
 if [ ! -f "$LOT04_SCRIPT" ]; then
     log_indet "Non-régression LOT-04 : check_isolation_lot04.sh introuvable à $LOT04_SCRIPT"
 else
     LOT04_EXIT=0
-    if bash "$LOT04_SCRIPT" \
+    bash "$LOT04_SCRIPT" \
             --ca "$CA_CERT" \
             --vm-ip "$VM_IP" \
             --project "$COMPOSE_PROJECT" \
-            >/dev/null 2>&1; then
+            >"$LOT04_OUTPUT_FILE" 2>&1 || LOT04_EXIT=$?
+    if [ "$LOT04_EXIT" -eq 0 ]; then
         log_pass "Non-régression LOT-04 : check_isolation_lot04 OK (exit 0)"
+    elif [ "$LOT04_EXIT" -eq 2 ]; then
+        log_indet "Non-régression LOT-04 : INDÉTERMINÉ (exit 2)"
     else
-        LOT04_EXIT=$?
-        if [ "$LOT04_EXIT" -eq 2 ]; then
-            log_indet "Non-régression LOT-04 : INDÉTERMINÉ (exit 2)"
-        else
-            log_fail "Non-régression LOT-04 : FAIL (exit $LOT04_EXIT) — bloquant"
-        fi
+        log_fail "Non-régression LOT-04 : FAIL (exit $LOT04_EXIT) — bloquant"
     fi
+
+    # PV-11 : Subset isolation réseau G1-G5 (spec LOT-05 §PV-11)
+    # G1 = point d'entrée unique, G2 = isolation backend, G3 = flux runner,
+    # G4 = isolation target, G5 = isolation WAF.
+    G1_5_FAIL=$(grep -cE "^\[FAIL\].*V-04-G[1-5]-" "$LOT04_OUTPUT_FILE" 2>/dev/null || echo 0)
+    G1_5_INDET=$(grep -cE "^\[INDET\].*V-04-G[1-5]-" "$LOT04_OUTPUT_FILE" 2>/dev/null || echo 0)
+    G1_5_PASS=$(grep -cE "^\[PASS\].*V-04-G[1-5]-" "$LOT04_OUTPUT_FILE" 2>/dev/null || echo 0)
+    if [ "$G1_5_FAIL" -gt 0 ]; then
+        PV11_RESULT="FAIL"
+        PV11_DETAIL="$G1_5_FAIL contrôle(s) FAIL sur G1-G5 LOT-04"
+        log_fail "PV-11 : $G1_5_FAIL FAIL sur G1-G5 LOT-04"
+    elif [ "$G1_5_PASS" -eq 0 ]; then
+        PV11_RESULT="FAIL"
+        PV11_DETAIL="Aucun PASS G1-G5 LOT-04 détecté — LOT-04 non exécuté ou format inattendu"
+        log_indet "PV-11 : aucun résultat G1-G5 LOT-04 trouvé"
+    elif [ "$G1_5_INDET" -gt 0 ]; then
+        PV11_RESULT="FAIL"
+        PV11_DETAIL="$G1_5_INDET INDET sur G1-G5 LOT-04 — résultat non concluant"
+        log_indet "PV-11 : $G1_5_INDET INDET sur G1-G5 (résultat non concluant)"
+    else
+        PV11_RESULT="PASS"
+        PV11_DETAIL="$G1_5_PASS PASS sur G1-G5 LOT-04 (aucun FAIL ni INDET)"
+        log_pass "PV-11 : $G1_5_PASS PASS G1-G5 LOT-04 (isolation réseau confirmée)"
+    fi
+    rm -f "$LOT04_OUTPUT_FILE"
 fi
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -180,10 +204,10 @@ else
         curl -s --max-time 3 "http://target:$TARGET_PORT/" 2>&1 || true)
     if echo "$G12_1" | grep -qiE "Could not resolve|Name or service not known"; then
         log_pass "V-05-G12-1 : runner → target refusé (erreur DNS — target non visible)"
-        G12_1_PASS=1
+    elif echo "$G12_1" | grep -qiE "Connection refused|timed out|No route"; then
+        log_pass "V-05-G12-1 : runner → target refusé/timeout (connexion refusée)"
     elif [ -z "$G12_1" ]; then
-        log_pass "V-05-G12-1 : runner → target timeout (non joignable)"
-        G12_1_PASS=1
+        log_indet "V-05-G12-1 : runner → target : sortie vide (docker exec silencieux ?)"
     else
         log_fail "V-05-G12-1 : runner peut joindre target par DNS : $G12_1"
     fi
@@ -200,9 +224,10 @@ else
     else
         G12_2=$(docker exec "$RUNNER_CTR" \
             curl -s --max-time 3 "http://$TARGET_IP:$TARGET_PORT/" 2>&1 || true)
-        if [ -z "$G12_2" ] || echo "$G12_2" | grep -qiE "refused|No route|timed out"; then
+        if echo "$G12_2" | grep -qiE "refused|No route|timed out"; then
             log_pass "V-05-G12-2 : runner → target IP ($TARGET_IP) refusé/timeout"
-            G12_2_PASS=1
+        elif [ -z "$G12_2" ]; then
+            log_indet "V-05-G12-2 : runner → target IP : sortie vide (docker exec silencieux ?)"
         else
             log_fail "V-05-G12-2 : runner peut joindre target par IP $TARGET_IP"
         fi
@@ -472,48 +497,89 @@ else
     fi
 fi
 
-# ── PV-7 : Config cible par module — WAF_TARGET_MODE dans le conteneur target ──
-log_info "PV-7 : vérification WAF_TARGET_MODE dans le conteneur target"
+# ── PV-7 : Config cible par module + fixtures — comparaison contre snapshot factory ──
+# Méthode : docker exec sur target pour WAF_TARGET_MODE + WAF_TARGET_MAX_CAPTURE_BYTES ;
+# snapshot factory-default récupéré depuis /api/checkpoints?role=factory.
+log_info "PV-7 : vérification config target contre snapshot factory-default"
 if [ -z "$TARGET_CTR" ]; then
     PV7_RESULT="FAIL"; PV7_DETAIL="conteneur target introuvable"
     log_indet "PV-7 : conteneur target introuvable"
+elif [ ! -f "$CA_CERT" ]; then
+    PV7_RESULT="FAIL"; PV7_DETAIL="CA introuvable — snapshot non récupérable"
+    log_indet "PV-7 : CA introuvable"
 else
+    # Lire la config effective du conteneur target
     ACTUAL_MODE=$(docker exec "$TARGET_CTR" env 2>/dev/null | grep "^WAF_TARGET_MODE=" | cut -d= -f2- || echo "")
+    ACTUAL_MAX_BYTES=$(docker exec "$TARGET_CTR" env 2>/dev/null | grep "^WAF_TARGET_MAX_CAPTURE_BYTES=" | cut -d= -f2- || echo "")
+
+    # Récupérer le snapshot factory-default depuis le backend
+    SNAP_JSON=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+        "https://$VM_IP:$FRONTEND_PORT/api/checkpoints?role=factory" 2>/dev/null || echo "[]")
+    SNAP_TARGET_MODE=$(echo "$SNAP_JSON" | python3 -c "
+import json,sys
+cps=json.load(sys.stdin)
+fd=next((cp for cp in cps if cp.get('name')=='factory-default'),None)
+if fd:
+    snap=json.loads(fd.get('target_config_snapshot','{}') or '{}')
+    print(snap.get('target_mode','') or fd.get('target_mode',''))
+" 2>/dev/null || echo "")
+    SNAP_MAX_BYTES=$(echo "$SNAP_JSON" | python3 -c "
+import json,sys
+cps=json.load(sys.stdin)
+fd=next((cp for cp in cps if cp.get('name')=='factory-default'),None)
+if fd:
+    snap=json.loads(fd.get('target_config_snapshot','{}') or '{}')
+    print(snap.get('max_capture_bytes',''))
+" 2>/dev/null || echo "")
+
+    PV7_FAIL_REASONS=""
     if [ -z "$ACTUAL_MODE" ]; then
-        PV7_RESULT="FAIL"; PV7_DETAIL="WAF_TARGET_MODE absent dans le conteneur target"
-        log_fail "PV-7 : WAF_TARGET_MODE absent dans le conteneur target"
+        PV7_FAIL_REASONS="WAF_TARGET_MODE absent dans le conteneur"
+    elif [ -n "$SNAP_TARGET_MODE" ] && [ "$ACTUAL_MODE" != "$SNAP_TARGET_MODE" ]; then
+        PV7_FAIL_REASONS="WAF_TARGET_MODE=${ACTUAL_MODE}≠snapshot=${SNAP_TARGET_MODE}"
+    elif [ -z "$SNAP_TARGET_MODE" ]; then
+        PV7_FAIL_REASONS="target_mode absent dans le snapshot factory-default"
+    fi
+    # Vérifier max_capture_bytes si présent dans le snapshot
+    if [ -n "$SNAP_MAX_BYTES" ] && [ -n "$ACTUAL_MAX_BYTES" ] && [ "$ACTUAL_MAX_BYTES" != "$SNAP_MAX_BYTES" ]; then
+        PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; WAF_TARGET_MAX_CAPTURE_BYTES=${ACTUAL_MAX_BYTES}≠snapshot=${SNAP_MAX_BYTES}"
+    fi
+
+    if [ -z "$PV7_FAIL_REASONS" ]; then
+        PV7_RESULT="PASS"
+        PV7_DETAIL="WAF_TARGET_MODE=${ACTUAL_MODE}==snapshot=${SNAP_TARGET_MODE}"
+        log_pass "PV-7 : config target cohérente avec snapshot factory-default"
     else
-        EXPECTED_MODE="${TARGET_MODE:-simulate}"
-        if [ "$ACTUAL_MODE" = "$EXPECTED_MODE" ]; then
-            PV7_RESULT="PASS"
-            PV7_DETAIL="WAF_TARGET_MODE=${ACTUAL_MODE} == expected=${EXPECTED_MODE}"
-            log_pass "PV-7 : WAF_TARGET_MODE=${ACTUAL_MODE} (attendu ${EXPECTED_MODE})"
-        else
-            PV7_RESULT="FAIL"
-            PV7_DETAIL="WAF_TARGET_MODE=${ACTUAL_MODE} != expected=${EXPECTED_MODE}"
-            log_fail "PV-7 : WAF_TARGET_MODE=${ACTUAL_MODE} ≠ attendu ${EXPECTED_MODE}"
-        fi
+        PV7_RESULT="FAIL"
+        PV7_DETAIL="$PV7_FAIL_REASONS"
+        log_fail "PV-7 : config target incohérente : $PV7_FAIL_REASONS"
     fi
 fi
 
-# ── PV-12 : Ports non autorisés — backend:8000 et target:8001 non exposés ─────
-log_info "PV-12 : vérification ports non autorisés (backend:$BACKEND_PORT, target:$TARGET_PORT)"
+# ── PV-12 : Ports non autorisés — interface host-only ($VM_IP) ────────────────
+# Méthode : curl avec vérification du code retour (7=refused=OK, 28=timeout=OK,
+# 0=connecté=FAIL, 22=erreur HTTP mais connecté=FAIL).
+log_info "PV-12 : vérification ports non autorisés sur $VM_IP (backend:$BACKEND_PORT, target:$TARGET_PORT)"
 PV12_RESULT="PASS"
-PV12_DETAIL="backend:$BACKEND_PORT et target:$TARGET_PORT non joignables depuis l'hôte"
-BE_PROBE=$(curl -s --max-time 2 "http://127.0.0.1:$BACKEND_PORT/api/health" 2>&1 || echo "")
-if echo "$BE_PROBE" | python3 -c "import json,sys; json.load(sys.stdin); sys.exit(0)" 2>/dev/null; then
+PV12_DETAIL="backend:$BACKEND_PORT et target:$TARGET_PORT non exposés sur $VM_IP"
+
+curl -s --max-time 2 "http://$VM_IP:$BACKEND_PORT/" >/dev/null 2>&1; BE_EXIT=$?
+# exit 7 = connexion refusée, exit 28 = timeout → port non exposé (attendu)
+if [ "$BE_EXIT" != "7" ] && [ "$BE_EXIT" != "28" ] && [ "$BE_EXIT" != "6" ]; then
     PV12_RESULT="FAIL"
-    PV12_DETAIL="backend port $BACKEND_PORT accessible depuis l'hôte (non autorisé)"
-    log_fail "PV-12 : backend:$BACKEND_PORT accessible depuis l'hôte"
+    PV12_DETAIL="backend port $BACKEND_PORT accessible sur $VM_IP (exit curl=$BE_EXIT)"
+    log_fail "PV-12 : backend:$BACKEND_PORT accessible sur $VM_IP (exit $BE_EXIT)"
 fi
-TGT_PROBE=$(curl -s --max-time 2 "http://127.0.0.1:$TARGET_PORT/health" 2>&1 || echo "")
-if echo "$TGT_PROBE" | python3 -c "import json,sys; json.load(sys.stdin); sys.exit(0)" 2>/dev/null; then
+
+curl -s --max-time 2 "http://$VM_IP:$TARGET_PORT/" >/dev/null 2>&1; TGT_EXIT=$?
+if [ "$TGT_EXIT" != "7" ] && [ "$TGT_EXIT" != "28" ] && [ "$TGT_EXIT" != "6" ]; then
     PV12_RESULT="FAIL"
-    PV12_DETAIL="${PV12_DETAIL}; target port $TARGET_PORT accessible depuis l'hôte"
-    log_fail "PV-12 : target:$TARGET_PORT accessible depuis l'hôte"
+    PV12_DETAIL="${PV12_DETAIL}; target port $TARGET_PORT accessible sur $VM_IP (exit curl=$TGT_EXIT)"
+    log_fail "PV-12 : target:$TARGET_PORT accessible sur $VM_IP (exit $TGT_EXIT)"
 fi
+
 if [ "$PV12_RESULT" = "PASS" ]; then
-    log_pass "PV-12 : backend:$BACKEND_PORT et target:$TARGET_PORT non exposés"
+    log_pass "PV-12 : backend:$BACKEND_PORT et target:$TARGET_PORT non exposés sur $VM_IP"
 fi
 
 # ── Signaux PV externes (PV-7, PV-11, PV-12) ─────────────────────────────────
