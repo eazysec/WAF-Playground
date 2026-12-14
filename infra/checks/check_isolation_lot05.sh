@@ -585,9 +585,10 @@ else
 fi
 
 # ── PV-7 : Config cible par module + fixtures — comparaison contre snapshot du checkpoint restauré ──
-# Méthode : docker exec sur target pour WAF_TARGET_MODE + WAF_TARGET_MAX_CAPTURE_BYTES ;
-# snapshot récupéré depuis /api/checkpoints/{CHECKPOINT_ID} (checkpoint effectivement restauré).
-# CHECKPOINT_ID requis (--checkpoint-id) ; si absent → INDET.
+# Méthode : snapshot récupéré depuis /api/checkpoints/{CHECKPOINT_ID} ; tous les champs
+# (scalaires, booléens, objets imbriqués) comparés à l'env du conteneur via
+# la convention WAF_TARGET_<KEY_UPPER>. Champs requis dans le snapshot : target_mode et
+# fixtures_hash (snapshot {} ou incomplet → FAIL). CHECKPOINT_ID requis (--checkpoint-id).
 log_info "PV-7 : vérification config target contre snapshot checkpoint restauré (id=${CHECKPOINT_ID:-absent})"
 if [ -z "$TARGET_CTR" ]; then
     PV7_RESULT="FAIL"; PV7_DETAIL="conteneur target introuvable"
@@ -602,97 +603,88 @@ else
     # Lire TOUTE la config effective du conteneur target en une seule commande
     _TARGET_ENV=''
     _TARGET_ENV=$(docker exec "$TARGET_CTR" env 2>/dev/null) || _TARGET_ENV=''
-    ACTUAL_MODE=$(echo "$_TARGET_ENV" | grep "^WAF_TARGET_MODE=" | cut -d= -f2-) || ACTUAL_MODE=''
-    ACTUAL_MAX_BYTES=$(echo "$_TARGET_ENV" | grep "^WAF_TARGET_MAX_CAPTURE_BYTES=" | cut -d= -f2-) || ACTUAL_MAX_BYTES=''
 
     # Récupérer le snapshot du checkpoint restauré depuis le backend
     CP_JSON=$(curl -s --max-time 5 --cacert "$CA_CERT" \
         "https://$VM_IP:$FRONTEND_PORT/api/checkpoints/${CHECKPOINT_ID}" 2>/dev/null || echo "{}")
-    SNAP_TARGET_MODE=$(echo "$CP_JSON" | python3 -c "
-import json,sys
-cp=json.load(sys.stdin)
-snap=json.loads(cp.get('target_config_snapshot','{}') or '{}')
-print(snap.get('target_mode','') or cp.get('target_mode',''))
-" 2>/dev/null || echo "")
-    SNAP_MAX_BYTES=$(echo "$CP_JSON" | python3 -c "
-import json,sys
-cp=json.load(sys.stdin)
-snap=json.loads(cp.get('target_config_snapshot','{}') or '{}')
-print(snap.get('max_capture_bytes',''))
-" 2>/dev/null || echo "")
 
-    PV7_FAIL_REASONS=""
-    if [ -z "$ACTUAL_MODE" ]; then
-        PV7_FAIL_REASONS="WAF_TARGET_MODE absent dans le conteneur"
-    elif [ -z "$SNAP_TARGET_MODE" ]; then
-        PV7_FAIL_REASONS="target_mode absent dans le snapshot checkpoint ${CHECKPOINT_ID}"
-    elif [ "$ACTUAL_MODE" != "$SNAP_TARGET_MODE" ]; then
-        PV7_FAIL_REASONS="WAF_TARGET_MODE=${ACTUAL_MODE}≠snapshot=${SNAP_TARGET_MODE}"
-    fi
-    # Vérifier max_capture_bytes : FAIL si snapshot l'attend mais conteneur l'a absent ou différent
-    if [ -n "$SNAP_MAX_BYTES" ]; then
-        if [ -z "$ACTUAL_MAX_BYTES" ]; then
-            PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; WAF_TARGET_MAX_CAPTURE_BYTES absent du conteneur (snapshot attend ${SNAP_MAX_BYTES})"
-        elif [ "$ACTUAL_MAX_BYTES" != "$SNAP_MAX_BYTES" ]; then
-            PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; WAF_TARGET_MAX_CAPTURE_BYTES=${ACTUAL_MAX_BYTES}≠snapshot=${SNAP_MAX_BYTES}"
-        fi
-    fi
-
-    # Vérifier TOUS les autres champs scalaires du snapshot (configuration par module).
-    # Convention : snapshot key → WAF_TARGET_<KEY_UPPER> dans l'env du conteneur.
-    _PV7_EXTRA=$(mktemp /tmp/pv7_extra_XXXXXX.txt)
+    # Générer la liste de tous les contrôles depuis le snapshot (un par ligne) :
+    #   REQUIRED_MISSING:<champ>  — champ requis absent ou vide dans le snapshot
+    #   FIXTURES_HASH:<hash>      — hash fixtures à vérifier dans le conteneur
+    #   WAF_TARGET_<KEY>=<val>    — champ scalaire/booléen/imbriqué à comparer à l'env
+    # Règles :
+    #   - target_mode et fixtures_hash doivent être dans le snapshot (pas de fallback).
+    #   - Les objets imbriqués sont aplatis avec _ (modules.x.y → WAF_TARGET_MODULES_X_Y).
+    #   - Les booléens sont convertis en 'true' / 'false'.
+    _PV7_CHECKS=$(mktemp /tmp/pv7_checks_XXXXXX.txt)
     echo "$CP_JSON" | python3 -c "
 import json, sys
+
+def flatten(obj, prefix):
+    for k, v in obj.items():
+        key = prefix + '_' + k.upper().replace('-', '_').replace('.', '_')
+        if isinstance(v, dict):
+            yield from flatten(v, key)
+        elif isinstance(v, bool):
+            yield key, 'true' if v else 'false'
+        elif isinstance(v, (str, int, float)) and str(v) != '':
+            yield key, str(v)
+
 try:
     cp = json.loads(sys.stdin.read())
     snap = json.loads(cp.get('target_config_snapshot', '{}') or '{}')
 except Exception:
     snap = {}
-# Champs déjà vérifiés séparément ou non applicables au conteneur target
-skip = {'target_mode', 'max_capture_bytes', 'adapter_type', 'snapshot_hash', 'fixtures_hash'}
-for k, v in snap.items():
-    if k in skip:
-        continue
-    if isinstance(v, (str, int, float)) and not isinstance(v, bool) and str(v) != '':
-        env_name = 'WAF_TARGET_' + k.upper().replace('-', '_').replace('.', '_')
-        print(f'{env_name}={v}')
-" 2>/dev/null > "$_PV7_EXTRA" || true
-    while IFS= read -r _EL; do
-        [ -z "$_EL" ] && continue
-        _EV="${_EL%%=*}"; _EVEXP="${_EL#*=}"
-        _EVACT=$(echo "$_TARGET_ENV" | grep "^${_EV}=" | cut -d= -f2- 2>/dev/null || echo "")
-        if [ -z "$_EVACT" ]; then
-            PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; ${_EV} absent du conteneur (snapshot attend '${_EVEXP}')"
-        elif [ "$_EVACT" != "$_EVEXP" ]; then
-            PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; ${_EV}=${_EVACT}≠snapshot='${_EVEXP}'"
-        fi
-    done < "$_PV7_EXTRA"
-    rm -f "$_PV7_EXTRA"
 
-    # Vérifier fixtures_hash si présent dans le snapshot
-    _SNAP_FH=$(echo "$CP_JSON" | python3 -c "
-import json, sys
-try:
-    cp = json.loads(sys.stdin.read())
-    snap = json.loads(cp.get('target_config_snapshot', '{}') or '{}')
-    print(snap.get('fixtures_hash', ''))
-except Exception:
-    print('')
-" 2>/dev/null || echo "")
-    if [ -n "$_SNAP_FH" ]; then
-        _ACTUAL_FH=$(docker exec "$TARGET_CTR" sh -c \
-            "find /var/lib/waf-target/fixtures /fixtures 2>/dev/null -type f | sort | xargs sha256sum 2>/dev/null | sha256sum | cut -d' ' -f1" \
-            2>/dev/null | tr -d '[:space:]' || echo "")
-        if [ -z "$_ACTUAL_FH" ]; then
-            PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; fixtures_hash non calculable dans le conteneur (chemin introuvable)"
-        elif [ "$_ACTUAL_FH" != "$_SNAP_FH" ]; then
-            PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; fixtures_hash=${_ACTUAL_FH}≠snapshot=${_SNAP_FH}"
-        fi
-    fi
+for req in ['target_mode', 'fixtures_hash']:
+    if req not in snap or str(snap.get(req, '')).strip() == '':
+        print(f'REQUIRED_MISSING:{req}')
+
+fh = snap.get('fixtures_hash', '')
+if fh:
+    print(f'FIXTURES_HASH:{fh}')
+
+skip = {'fixtures_hash'}
+for env_name, val in flatten({k: v for k, v in snap.items() if k not in skip}, 'WAF_TARGET'):
+    print(f'{env_name}={val}')
+" 2>/dev/null > "$_PV7_CHECKS" || true
+
+    PV7_FAIL_REASONS=""
+    while IFS= read -r _LINE; do
+        [ -z "$_LINE" ] && continue
+        case "$_LINE" in
+            REQUIRED_MISSING:*)
+                _FIELD="${_LINE#REQUIRED_MISSING:}"
+                PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; snapshot incomplet : champ requis absent '${_FIELD}'"
+                ;;
+            FIXTURES_HASH:*)
+                _SNAP_FH="${_LINE#FIXTURES_HASH:}"
+                _ACTUAL_FH=$(docker exec "$TARGET_CTR" sh -c \
+                    "find /var/lib/waf-target/fixtures /fixtures 2>/dev/null -type f | sort | xargs sha256sum 2>/dev/null | sha256sum | cut -d' ' -f1" \
+                    2>/dev/null | tr -d '[:space:]' || echo "")
+                if [ -z "$_ACTUAL_FH" ]; then
+                    PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; fixtures_hash non calculable dans le conteneur (chemin introuvable)"
+                elif [ "$_ACTUAL_FH" != "$_SNAP_FH" ]; then
+                    PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; fixtures_hash=${_ACTUAL_FH}≠snapshot=${_SNAP_FH}"
+                fi
+                ;;
+            *)
+                _EV="${_LINE%%=*}"; _EVEXP="${_LINE#*=}"
+                _EVACT=$(echo "$_TARGET_ENV" | grep "^${_EV}=" | cut -d= -f2- 2>/dev/null || echo "")
+                if [ -z "$_EVACT" ]; then
+                    PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; ${_EV} absent du conteneur (snapshot attend '${_EVEXP}')"
+                elif [ "$_EVACT" != "$_EVEXP" ]; then
+                    PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; ${_EV}=${_EVACT}≠snapshot='${_EVEXP}'"
+                fi
+                ;;
+        esac
+    done < "$_PV7_CHECKS"
+    rm -f "$_PV7_CHECKS"
 
     if [ -z "$PV7_FAIL_REASONS" ]; then
+        _ACTUAL_MODE=$(echo "$_TARGET_ENV" | grep "^WAF_TARGET_MODE=" | cut -d= -f2-) || _ACTUAL_MODE=''
         PV7_RESULT="PASS"
-        PV7_DETAIL="WAF_TARGET_MODE=${ACTUAL_MODE}==snapshot=${SNAP_TARGET_MODE} (checkpoint ${CHECKPOINT_ID})"
+        PV7_DETAIL="snapshot complet vérifié : WAF_TARGET_MODE=${_ACTUAL_MODE} (checkpoint ${CHECKPOINT_ID})"
         log_pass "PV-7 : config target cohérente avec snapshot checkpoint ${CHECKPOINT_ID}"
     else
         PV7_RESULT="FAIL"
@@ -702,13 +694,16 @@ except Exception:
 fi
 
 # ── PV-12 : Publications host-only — comparaison à la matrice D-17 ────────────
-# Méthode : docker ps pour énumérer TOUTES les liaisons hôte applicables à l'interface host-only.
-# Wildcard 0.0.0.0 et :: s'appliquent à toutes les interfaces y compris $VM_IP.
-# Publication autorisée (D-17) : EXACTEMENT ${VM_IP}:${FRONTEND_PORT}.
-# Toute autre liaison (adresse différente, port différent, plage de ports) → FAIL.
-log_info "PV-12 : publications host-only via docker ps (D-17 : seule ${VM_IP}:${FRONTEND_PORT} autorisée)"
+# Format Docker ps : IP:HOSTPORT->CPORT/PROTO (ex. 192.168.56.10:443->443/tcp).
+# La vérification porte sur le tuple complet : adresse hôte, port hôte (ou plage),
+# port conteneur et protocole. Wildcard 0.0.0.0, [::] et :: s'appliquent à toutes
+# les interfaces y compris $VM_IP.
+# Publication autorisée (D-17) : EXACTEMENT ${VM_IP}:${FRONTEND_PORT}->${FRONTEND_PORT}/tcp.
+# Toute autre entrée (adresse différente, port différent, plage, protocole UDP) → FAIL.
+_D17_OK="${VM_IP}:${FRONTEND_PORT}->${FRONTEND_PORT}/tcp"
+log_info "PV-12 : publications host-only via docker ps (D-17 : seule ${_D17_OK} autorisée)"
 PV12_RESULT="PASS"
-PV12_DETAIL="seule ${VM_IP}:${FRONTEND_PORT} publiée sur l'interface host-only"
+PV12_DETAIL="seule ${_D17_OK} publiée — conforme D-17"
 
 _DOCKER_PS_OUT=$(docker ps --format '{{.Ports}}' 2>/dev/null) || _DOCKER_PS_OUT=""
 if [ -z "$_DOCKER_PS_OUT" ] && ! docker ps >/dev/null 2>&1; then
@@ -716,28 +711,27 @@ if [ -z "$_DOCKER_PS_OUT" ] && ! docker ps >/dev/null 2>&1; then
     PV12_DETAIL="docker ps inaccessible — publication des ports non vérifiable"
     log_indet "PV-12 : docker ps inaccessible"
 else
-    # Extraire les liaisons hôte complètes (adresse + port ou plage) pour toutes les publications
-    # applicables à l'interface host-only. Format Docker ps : IP:PORT->CPORT/PROTO.
-    # La liaison complète est conservée pour comparer exactement à la matrice D-17 :
-    # 0.0.0.0:443 et 0.0.0.0:443-444 sont tous deux NON autorisés (D-17 : jamais 0.0.0.0).
-    _PV12_BINDINGS=$(mktemp /tmp/pv12_bind_XXXXXX.txt)
-    printf '%s\n' $(echo "$_DOCKER_PS_OUT" | tr ', ' '\n') \
-        | grep -oE "^(${VM_IP}|0\.0\.0\.0|\[::\]|::):[0-9]+(-[0-9]+)?" \
-        | sort -u > "$_PV12_BINDINGS" || true
+    # Extraire les tokens complets (IP:HOSTPORT->CPORT/PROTO) applicables à l'interface host-only.
+    # La séparation sur virgule + printf élimine les espaces. Le filtre initial sélectionne
+    # uniquement les tokens dont la liaison hôte est l'adresse host-only, 0.0.0.0, [::] ou ::.
+    _PV12_TOKENS=$(mktemp /tmp/pv12_tok_XXXXXX.txt)
+    printf '%s\n' $(echo "$_DOCKER_PS_OUT" | tr ',' '\n') \
+        | grep -E "^(${VM_IP}|0\.0\.0\.0|\[::\]|::):[0-9]" \
+        | sort -u > "$_PV12_TOKENS" || true
     _UNEXPECTED=""
-    while IFS= read -r _BINDING; do
-        [ -z "$_BINDING" ] && continue
-        if [ "$_BINDING" != "${VM_IP}:${FRONTEND_PORT}" ]; then
-            _UNEXPECTED="${_UNEXPECTED}${_BINDING} "
+    while IFS= read -r _TOKEN; do
+        [ -z "$_TOKEN" ] && continue
+        if [ "$_TOKEN" != "${_D17_OK}" ]; then
+            _UNEXPECTED="${_UNEXPECTED}${_TOKEN} "
         fi
-    done < "$_PV12_BINDINGS"
-    rm -f "$_PV12_BINDINGS"
+    done < "$_PV12_TOKENS"
+    rm -f "$_PV12_TOKENS"
     if [ -n "$_UNEXPECTED" ]; then
         PV12_RESULT="FAIL"
-        PV12_DETAIL="publications non autorisées : ${_UNEXPECTED}(D-17 : seule ${VM_IP}:${FRONTEND_PORT} autorisée)"
+        PV12_DETAIL="publications non autorisées (D-17) : ${_UNEXPECTED}"
         log_fail "PV-12 : publications non autorisées sur l'interface host-only : $_UNEXPECTED"
     else
-        log_pass "PV-12 : seule ${VM_IP}:${FRONTEND_PORT} publiée — conforme D-17"
+        log_pass "PV-12 : seule ${_D17_OK} publiée — conforme D-17"
     fi
 fi
 
