@@ -5,6 +5,13 @@
 # Le runner LOT-05 remplace le runner LOT-04 (Dockerfile.lot05, runner_lot05.py).
 # D-37 : liaison runner→backend via TLS (frontend-nginx:443), jamais HTTP direct.
 #
+# Frontière TLS (note architecture) :
+#   D-37 prescrit un cert serveur côté backend. L'implémentation actuelle termine TLS
+#   au frontend-nginx (proxy_pass HTTP interne vers backend:8000). Cette frontière
+#   est documentée et doit être validée explicitement par l'humain (C-05 ou ADR dédié).
+#   Le réseau waf-lab-management est interne Docker (jamais exposé à l'hôte), ce qui
+#   atténue le risque. Référence : nginx.conf.template L73-74.
+#
 # Usage : docker compose -f docker-compose.lot-04.yml -f docker-compose.lot-05.yml up -d
 
 services:
@@ -40,6 +47,17 @@ services:
     labels:
       waf-playground.lot: "05"
       waf-playground.service: "runner"
+
+  backend:
+    environment:
+      # WATCHDOG_ALERT_TOKEN : jeton partagé watchdog→backend pour POST /api/watchdog/alert.
+      # Injecté ici pour que le backend puisse valider les alertes N1.
+      - WATCHDOG_ALERT_TOKEN=${WATCHDOG_ALERT_TOKEN:-}
+    networks:
+      # waf-lab-ingress ajouté en LOT-05 : permet au backend de sonder GET {WAF_URL}/health
+      # via GET /api/waf/health (proxy backend→WAF). Exception justifiée : sonde santé
+      # post-bascule uniquement, pas de flux de données expérimentaux.
+      - waf-lab-ingress
 
 networks:
   waf-lab-management:

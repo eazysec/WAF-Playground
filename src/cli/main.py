@@ -388,7 +388,13 @@ def adapter_switch(
                 err=True,
             )
             raise typer.Exit(code=1)
-        active_runs = status_resp.json().get("active_runs", 0)
+        active_runs = status_resp.json().get("activeRuns")
+        if active_runs is None:
+            typer.echo(
+                "Bascule refusée : compteur de runs actifs absent de la réponse backend.",
+                err=True,
+            )
+            raise typer.Exit(code=1)
         if active_runs > 0:
             typer.echo(
                 f"Bascule refusée : {active_runs} run(s) actif(s) (RUNNING ou ADAPTER_READY). "
@@ -439,6 +445,14 @@ def adapter_switch(
         if not health_resp.is_success:
             typer.echo(
                 f"Erreur : WAF inaccessible après redémarrage (HTTP {health_resp.status_code}).",
+                err=True,
+            )
+            raise typer.Exit(code=1)
+        # Vérifier que l'adaptateur actif correspond à ce qui a été demandé.
+        waf_active_adapter = health_resp.json().get("adapter_type", "")
+        if waf_active_adapter and waf_active_adapter != adapter_type:
+            typer.echo(
+                f"Erreur : adaptateur actif '{waf_active_adapter}' ≠ demandé '{adapter_type}'.",
                 err=True,
             )
             raise typer.Exit(code=1)
@@ -498,7 +512,8 @@ def checkpoint_save(
         "role": role,
         "target_mode": os.getenv("TARGET_MODE", "observe"),
         "target_config_snapshot": os.getenv("WAF_CONFIG_SNAPSHOT", "{}"),
-        "target_image_digest": os.getenv("WAF_IMAGE_DIGEST", ""),
+        "target_image_digest": os.getenv("TARGET_IMAGE_DIGEST", ""),
+        "waf_image_digest": os.getenv("WAF_IMAGE_DIGEST", ""),
         "scenario_corpus_hash": os.getenv("SCENARIO_CORPUS_HASH", ""),
     }
     if description:

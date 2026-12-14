@@ -203,7 +203,16 @@ async def run_adapter_ready(run_id: str, db: Session = Depends(get_db)):
                 },
             )
     except (ValueError, TypeError):
-        pass  # Si updated_at mal formé, on ne bloque pas sur la fraîcheur
+        return JSONResponse(
+            status_code=503,
+            media_type="application/problem+json",
+            content={
+                "type": "https://waf-playground.local/errors/env-not-ready",
+                "title": "Service Unavailable",
+                "status": 503,
+                "detail": "Preuve env_status invalide : horodatage illisible. Relancer verify_integrity.",
+            },
+        )
 
     run_repo = RunRepository(db)
     try:
@@ -267,16 +276,44 @@ async def poll_jobs(db: Session = Depends(get_db)):
 
     Bloqué si l'environnement n'est pas en état 'healthy' (C7 / I5).
     """
+    import os as _os
+    from datetime import datetime, timezone as _tz
     from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
-    env_status = CheckpointRepository(db).get_env_status()
-    if env_status != "healthy":
+    _MAX_ENV_AGE_JOBS = int(_os.environ.get("MAX_ENV_STATUS_AGE_SECONDS", "300"))
+    _env_row = CheckpointRepository(db).get_env_status_row()
+    if _env_row is None or _env_row.status != "healthy":
+        _st = _env_row.status if _env_row else "needs-verification"
         return JSONResponse(
             status_code=503,
             content={
                 "type": "https://waf-playground.local/errors/env-not-ready",
                 "title": "Environment Not Ready",
                 "status": 503,
-                "detail": f"Impossible de démarrer un run : environnement en état '{env_status}'",
+                "detail": f"Impossible de démarrer un run : environnement en état '{_st}'",
+            },
+        )
+    try:
+        _upd = datetime.fromisoformat(_env_row.updated_at or "")
+        if _upd.tzinfo is None:
+            _upd = _upd.replace(tzinfo=_tz.utc)
+        if (datetime.now(_tz.utc) - _upd).total_seconds() > _MAX_ENV_AGE_JOBS:
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "type": "https://waf-playground.local/errors/env-not-ready",
+                    "title": "Environment Not Ready",
+                    "status": 503,
+                    "detail": "Preuve env_status expirée. Relancer verify_integrity avant de démarrer un run.",
+                },
+            )
+    except (ValueError, TypeError):
+        return JSONResponse(
+            status_code=503,
+            content={
+                "type": "https://waf-playground.local/errors/env-not-ready",
+                "title": "Environment Not Ready",
+                "status": 503,
+                "detail": "Preuve env_status invalide : horodatage illisible.",
             },
         )
 

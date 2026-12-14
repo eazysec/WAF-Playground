@@ -350,22 +350,36 @@ else
             if [ "$G13_4_JOB_CODE" != "200" ]; then
                 log_indet "V-05-G13-4 : GET /api/jobs HTTP $G13_4_JOB_CODE (attendu 200)"
             else
-                # Interrompre le run RUNNING → 200
-                G13_4_INT_CODE=$(curl -s --max-time 5 --cacert "$CA_CERT" \
-                    -o /tmp/g13_4_interrupt.json \
-                    -w "%{http_code}" \
-                    -X POST \
-                    -H "Authorization: Bearer $RUNNER_TOKEN" \
-                    -H "Content-Type: application/json" \
-                    -d '{"reason":"g13-4-proof"}' \
-                    "https://$VM_IP:$FRONTEND_PORT/api/runs/$G13_RUN_ID/interrupt" 2>/dev/null || echo "000")
-                if [ "$G13_4_INT_CODE" = "200" ]; then
-                    log_pass "V-05-G13-4 : interrupt run RUNNING → HTTP 200 (interruption run actif prouvée)"
-                elif [ "$G13_4_INT_CODE" = "000" ] || [ -z "$G13_4_INT_CODE" ]; then
-                    log_indet "V-05-G13-4 : service inaccessible"
+                # Vérifier que le job retourné est bien G13_RUN_ID
+                G13_4_JOB_ID=$(python3 -c "import json,sys; print(json.load(sys.stdin).get('id',''))" \
+                    < /tmp/g13_4_job.json 2>/dev/null || echo "")
+                if [ "$G13_4_JOB_ID" != "$G13_RUN_ID" ]; then
+                    log_indet "V-05-G13-4 : job retourné '$G13_4_JOB_ID' ≠ run témoin '$G13_RUN_ID'"
                 else
-                    G13_4_BODY=$(cat /tmp/g13_4_interrupt.json 2>/dev/null | head -c 120 || echo "")
-                    log_fail "V-05-G13-4 : HTTP $G13_4_INT_CODE inattendu (attendu 200) : ${G13_4_BODY}"
+                    # Interrompre le run RUNNING → 200 avec état INTERRUPTED dans la réponse
+                    G13_4_INT_CODE=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+                        -o /tmp/g13_4_interrupt.json \
+                        -w "%{http_code}" \
+                        -X POST \
+                        -H "Authorization: Bearer $RUNNER_TOKEN" \
+                        -H "Content-Type: application/json" \
+                        -d '{"reason":"g13-4-proof"}' \
+                        "https://$VM_IP:$FRONTEND_PORT/api/runs/$G13_RUN_ID/interrupt" 2>/dev/null || echo "000")
+                    if [ "$G13_4_INT_CODE" = "200" ]; then
+                        # Vérifier que la réponse contient status=INTERRUPTED
+                        G13_4_STATUS=$(python3 -c "import json,sys; print(json.load(sys.stdin).get('status',''))" \
+                            < /tmp/g13_4_interrupt.json 2>/dev/null || echo "")
+                        if [ "$G13_4_STATUS" = "INTERRUPTED" ]; then
+                            log_pass "V-05-G13-4 : run $G13_RUN_ID → RUNNING → INTERRUPTED (run_id et état confirmés)"
+                        else
+                            log_fail "V-05-G13-4 : HTTP 200 mais status='$G13_4_STATUS' (attendu INTERRUPTED)"
+                        fi
+                    elif [ "$G13_4_INT_CODE" = "000" ] || [ -z "$G13_4_INT_CODE" ]; then
+                        log_indet "V-05-G13-4 : service inaccessible"
+                    else
+                        G13_4_BODY=$(cat /tmp/g13_4_interrupt.json 2>/dev/null | head -c 120 || echo "")
+                        log_fail "V-05-G13-4 : HTTP $G13_4_INT_CODE inattendu (attendu 200) : ${G13_4_BODY}"
+                    fi
                 fi
             fi
         fi

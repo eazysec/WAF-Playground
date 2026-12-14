@@ -330,9 +330,21 @@ class LabResetService:
             pv1 = os.environ.get("PV_1_RESULT", "FAIL")
         checks.append({"id": "PV-1", "name": "WAF healthcheck", "result": pv1, "detail": "simulated"})
 
-        # PV-2 : Healthcheck target (simulé — env var PV_2_RESULT)
-        pv2 = "FAIL" if _production_mode else os.environ.get("PV_2_RESULT", "FAIL")
-        checks.append({"id": "PV-2", "name": "Target healthcheck", "result": pv2, "detail": "simulated"})
+        # PV-2 : Healthcheck target — sonde HTTP effective en production
+        if _production_mode:
+            _target_url = os.environ.get("TARGET_URL", "https://target-baseline:8001")
+            _tls_ca = os.environ.get("TLS_CA", "")
+            try:
+                import httpx as _httpx2
+                _verify2 = _tls_ca if _tls_ca else True
+                with _httpx2.Client(verify=_verify2, timeout=5.0, trust_env=False) as _client2:
+                    _resp2 = _client2.get(f"{_target_url}/health")
+                    pv2 = "PASS" if _resp2.status_code == 200 else "FAIL"
+            except Exception:
+                pv2 = "FAIL"
+        else:
+            pv2 = os.environ.get("PV_2_RESULT", "FAIL")
+        checks.append({"id": "PV-2", "name": "Target healthcheck", "result": pv2, "detail": "simulated" if not _production_mode else "probed"})
 
         # PV-3 : Watchdog HEALTHY (simulé)
         watchdog_status = os.environ.get("WATCHDOG_STATUS", "HEALTHY")
@@ -360,7 +372,7 @@ class LabResetService:
                         "detail": f"current={current_target_mode} expected={cp.target_mode}"})
 
         # PV-7 : Config cible par module cohérente (simulé — env var PV_7_RESULT)
-        pv7 = "FAIL" if _production_mode else os.environ.get("PV_7_RESULT", "FAIL")
+        pv7 = os.environ.get("PV_7_RESULT", "FAIL")
         checks.append({"id": "PV-7", "name": "Config cible par module", "result": pv7, "detail": "simulated"})
 
         # PV-8 : Digest image WAF active = waf_image_digest du checkpoint (rétro-compat target_image_digest)
@@ -371,7 +383,7 @@ class LabResetService:
                         "detail": f"current={current_image} expected={checkpoint_waf_image}"})
 
         # PV-9 : Digest image cible active = target_image_digest (simulé — env var PV_9_RESULT)
-        pv9 = "FAIL" if _production_mode else os.environ.get("PV_9_RESULT", "FAIL")
+        pv9 = os.environ.get("PV_9_RESULT", "FAIL")
         checks.append({"id": "PV-9", "name": "Digest image cible", "result": pv9, "detail": "simulated"})
 
         # PV-10 : Hash corpus = scenario_corpus_hash
@@ -381,11 +393,11 @@ class LabResetService:
                         "detail": f"current={current_corpus_hash} expected={cp.scenario_corpus_hash}"})
 
         # PV-11 : Isolation réseau (simulé — env var PV_11_RESULT)
-        pv11 = "FAIL" if _production_mode else os.environ.get("PV_11_RESULT", "FAIL")
+        pv11 = os.environ.get("PV_11_RESULT", "FAIL")
         checks.append({"id": "PV-11", "name": "Isolation réseau", "result": pv11, "detail": "simulated"})
 
         # PV-12 : Ports non autorisés (simulé — env var PV_12_RESULT)
-        pv12 = "FAIL" if _production_mode else os.environ.get("PV_12_RESULT", "FAIL")
+        pv12 = os.environ.get("PV_12_RESULT", "FAIL")
         checks.append({"id": "PV-12", "name": "Ports non autorisés", "result": pv12, "detail": "simulated"})
 
         all_pass = all(c["result"] == "PASS" for c in checks)

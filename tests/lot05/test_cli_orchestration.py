@@ -68,7 +68,7 @@ def _mock_httpx_get(url: str, **kwargs):
         ]
     elif "/api/resets/status" in url:
         resp.status_code = 200
-        resp.json.return_value = {"status": "healthy", "active_runs": 0}
+        resp.json.return_value = {"status": "healthy", "activeRuns": 0}
     elif "/api/waf/health" in url:
         resp.status_code = 200
         resp.json.return_value = {"ok": True, "status": "healthy"}
@@ -357,7 +357,7 @@ def test_adapter_switch_bloque_si_runs_actifs(monkeypatch, tmp_path):
         resp.is_success = True
         resp.status_code = 200
         if "/api/resets/status" in url:
-            resp.json.return_value = {"status": "healthy", "active_runs": 1}
+            resp.json.return_value = {"status": "healthy", "activeRuns": 1}
         else:
             resp.json.return_value = {}
         return resp

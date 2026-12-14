@@ -32,6 +32,7 @@ class CorazaAdapter(WafAdapterBase):
     Les scores propriétaires ne sont pas transposés entre moteurs.
     """
 
+    ADAPTER_TYPE = "coraza-nginx-crs"
     PRODUCT_VERSION = "2.0.1"
     CRS_VERSION = "4.9.0"
 
@@ -139,14 +140,30 @@ class CorazaAdapter(WafAdapterBase):
         }
 
     def config_apply(self, snap_data: dict) -> Any:
-        """Applique la configuration : vérifie la santé du WAF (sonde HTTP)."""
+        """Vérifie que le WAF actif correspond au snapshot et est accessible.
+
+        Contrôle l'identité de l'adaptateur (snap_data.adapter_type) puis
+        sonde GET /health. Config appliquée via variables d'environnement Compose
+        au démarrage du conteneur.
+        """
+        expected_adapter = snap_data.get("adapter_type", "") if snap_data else ""
+        if expected_adapter and expected_adapter != self.ADAPTER_TYPE:
+            raise RuntimeError(
+                f"config_apply : type d'adaptateur incorrect "
+                f"(attendu '{expected_adapter}', actif '{self.ADAPTER_TYPE}')"
+            )
         try:
             import httpx
             verify = self._ca_bundle if self._ca_bundle else True
             with httpx.Client(verify=verify, timeout=10.0, trust_env=False) as client:
                 resp = client.get(f"{self._base_url}/health")
                 resp.raise_for_status()
-            return {"ok": True, "adapter": "coraza-nginx-crs", "health": "checked"}
+            return {
+                "ok": True,
+                "adapter": self.ADAPTER_TYPE,
+                "health": "checked",
+                "snap_adapter_verified": bool(expected_adapter),
+            }
         except Exception as exc:
             raise RuntimeError(
                 f"config_apply CorazaAdapter : WAF inaccessible ({exc})"

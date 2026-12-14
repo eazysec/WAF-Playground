@@ -537,6 +537,33 @@ def test_q_wd_c5_docker_indisponible_n2_failed_n1_arrete_vm():
     pass
 
 
+@pytest.mark.skipif(not _wh_available, reason="watchdog_host.py absent")
+def test_watchdog_pipe_not_found_exit2_even_if_notify_raises(tmp_path):
+    """sys.exit(2) appelé même si _notify_backend_stop_failed lève une exception."""
+    from unittest.mock import patch
+
+    host = _wh.WatchdogHost(
+        serial_pipe=str(tmp_path / "nonexistent.pipe"),
+        vm_name="test-vm",
+        heartbeat_interval=1.0,
+        dry_run=False,
+    )
+
+    def _fake_do_stop_vm(reason):
+        pass  # _vm_stopped reste False
+
+    def _notify_raises(reason):
+        raise RuntimeError("network unavailable")
+
+    with patch.object(host, "_do_stop_vm", side_effect=_fake_do_stop_vm), \
+         patch.object(_wh, "_notify_backend_stop_failed", side_effect=_notify_raises), \
+         patch.object(_wh, "time") as mock_time, \
+         pytest.raises(SystemExit) as exc_info:
+        mock_time.sleep = lambda _: None
+        host.run()
+    assert exc_info.value.code == 2
+
+
 @pytest.mark.requires_vm
 @pytest.mark.skip(reason="requires_vm : nécessite une VM VirtualBox active")
 def test_q_wd_c7_vboxmanage_showvminfo_apres_arret():

@@ -361,7 +361,10 @@ class WatchdogHost:
                     "VM non arrêtée après %d tentatives (pipe introuvable). Intervention manuelle requise.",
                     _MAX_STOP_RETRIES + 1,
                 )
-                _notify_backend_stop_failed("pipe-indisponible-echec-arret")
+                try:
+                    _notify_backend_stop_failed("pipe-indisponible-echec-arret")
+                except Exception:
+                    pass
                 import sys
                 sys.exit(2)
         except Exception as exc:
@@ -377,7 +380,10 @@ class WatchdogHost:
                     "VM non arrêtée après %d tentatives (erreur fatale). Intervention manuelle requise.",
                     _MAX_STOP_RETRIES + 1,
                 )
-                _notify_backend_stop_failed("erreur-fatale-echec-arret")
+                try:
+                    _notify_backend_stop_failed("erreur-fatale-echec-arret")
+                except Exception:
+                    pass
                 import sys
                 sys.exit(2)
 

@@ -711,3 +711,59 @@ async def test_adapter_ready_stale_env_status_returns_503(app_with_db, valid_tok
         )
     assert r_ar.status_code == 503
     assert "expirée" in r_ar.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_adapter_ready_malformed_timestamp_returns_503(app_with_db, valid_token):
+    """updated_at mal formé → 503 (preuve invalide)."""
+    import backend.infrastructure.db.session as db_session_module
+    from backend.infrastructure.db.models import EnvStatus
+
+    # Corrompre le timestamp updated_at
+    _sess = db_session_module.SessionLocal()
+    row = _sess.get(EnvStatus, 1)
+    if row:
+        row.updated_at = "NOT-A-DATE"
+        _sess.commit()
+    _sess.close()
+
+    async with AsyncClient(transport=ASGITransport(app=app_with_db), base_url="http://test") as client:
+        camp = await _create_campaign(client)
+        r_exp = await client.post("/api/experiments", json={
+            "name": "exp-ts-malformed",
+            "campaignId": camp["id"],
+            "runs": [{"adapterType": "modsecurity-crs", "executionPath": "A"}],
+        })
+        assert r_exp.status_code == 201
+        r_get = await client.get(f"/api/experiments/{r_exp.json()['id']}")
+        run_id = r_get.json()["runs"][0]["id"]
+        r = await client.post(
+            f"/api/runs/{run_id}/adapter-ready",
+            headers={"Authorization": f"Bearer {valid_token}"},
+        )
+    assert r.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_get_jobs_stale_env_status_returns_503(app_with_db, valid_token, monkeypatch):
+    """env_status expiré → GET /api/jobs retourne 503."""
+    import backend.infrastructure.db.session as db_session_module
+    from backend.infrastructure.db.models import EnvStatus
+
+    # Corrompre le timestamp updated_at pour simuler une preuve expirée
+    _sess = db_session_module.SessionLocal()
+    row = _sess.get(EnvStatus, 1)
+    if row:
+        row.updated_at = "2000-01-01T00:00:00+00:00"
+        _sess.commit()
+    _sess.close()
+
+    monkeypatch.setenv("MAX_ENV_STATUS_AGE_SECONDS", "1")
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app_with_db),
+        base_url="http://test",
+        timeout=5.0,
+    ) as client:
+        r = await client.get("/api/jobs", headers={"Authorization": f"Bearer {valid_token}"})
+    assert r.status_code == 503
