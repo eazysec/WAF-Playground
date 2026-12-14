@@ -374,17 +374,27 @@ def adapter_switch(
     backend_url = _backend_url()
     try:
         status_resp = httpx.get(f"{backend_url}/api/resets/status", timeout=5.0)
-        if status_resp.is_success:
-            env_st = status_resp.json().get("status", "unknown")
-            if env_st != "healthy":
-                typer.echo(
-                    f"Bascule refusée : environnement en état '{env_st}'. "
-                    "Résoudre les PV avant de changer d'adaptateur.",
-                    err=True,
-                )
-                raise typer.Exit(code=1)
+        if not status_resp.is_success:
+            typer.echo(
+                f"Bascule refusée : vérification état backend échouée (HTTP {status_resp.status_code}).",
+                err=True,
+            )
+            raise typer.Exit(code=1)
+        env_st = status_resp.json().get("status", "unknown")
+        if env_st != "healthy":
+            typer.echo(
+                f"Bascule refusée : environnement en état '{env_st}'. "
+                "Résoudre les PV avant de changer d'adaptateur.",
+                err=True,
+            )
+            raise typer.Exit(code=1)
     except (httpx.ConnectError, httpx.TimeoutException) as exc:
-        typer.echo(f"Avertissement : impossible de vérifier l'état backend ({exc}). Poursuite.", err=True)
+        typer.echo(
+            f"Bascule refusée : impossible de vérifier l'état backend ({exc}). "
+            "Préconditions indéterminées.",
+            err=True,
+        )
+        raise typer.Exit(code=1)
 
     _write_adapter_env(adapter_type)
     typer.echo(f"Adaptateur configuré : {adapter_type} ({path})")
@@ -418,15 +428,19 @@ def adapter_switch(
     # Vérification santé WAF après compose up.
     try:
         health_resp = httpx.get(f"{backend_url}/api/adapters", timeout=10.0)
-        if health_resp.is_success:
-            typer.echo("WAF accessible après redémarrage.")
-        else:
+        if not health_resp.is_success:
             typer.echo(
-                f"Avertissement : WAF répond HTTP {health_resp.status_code} après redémarrage.",
+                f"Erreur : vérification WAF échouée après redémarrage (HTTP {health_resp.status_code}).",
                 err=True,
             )
+            raise typer.Exit(code=1)
+        typer.echo(f"WAF opérationnel avec l'adaptateur {adapter_type}.")
     except (httpx.ConnectError, httpx.TimeoutException) as exc:
-        typer.echo(f"Avertissement : santé WAF non confirmée ({exc}).", err=True)
+        typer.echo(
+            f"Erreur : WAF inaccessible après redémarrage ({exc}).",
+            err=True,
+        )
+        raise typer.Exit(code=1)
 
 
 @adapter_app.command("verify")

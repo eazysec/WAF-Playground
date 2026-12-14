@@ -165,6 +165,20 @@ async def get_campaign_results(
 )
 async def run_adapter_ready(run_id: str, db: Session = Depends(get_db)):
     """PENDING → ADAPTER_READY, crée le RunSnapshot."""
+    import os as _os
+    from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
+    env_st = CheckpointRepository(db).get_env_status()
+    if env_st != "healthy":
+        return JSONResponse(
+            status_code=503,
+            media_type="application/problem+json",
+            content={
+                "type": "https://waf-playground.local/errors/env-not-ready",
+                "title": "Service Unavailable",
+                "status": 503,
+                "detail": f"Admission refusée : environnement en état '{env_st}' (preuve fraîche watchdog/isolation requise)",
+            },
+        )
     run_repo = RunRepository(db)
     try:
         # Vérifie l'état avant la transition : refus sur état terminal.
@@ -181,6 +195,18 @@ async def run_adapter_ready(run_id: str, db: Session = Depends(get_db)):
                         f"Run {run_id} ne peut pas passer en ADAPTER_READY : "
                         f"état actuel '{current.status}', état requis 'PENDING'"
                     ),
+                },
+            )
+        _missing = [k for k in ("WAF_IMAGE_DIGEST", "TARGET_IMAGE_DIGEST", "SCENARIO_CORPUS_HASH") if not _os.environ.get(k)]
+        if _missing:
+            return JSONResponse(
+                status_code=422,
+                media_type="application/problem+json",
+                content={
+                    "type": "https://waf-playground.local/errors/missing-metadata",
+                    "title": "Unprocessable Entity",
+                    "status": 422,
+                    "detail": f"Métadonnées de qualification manquantes : {', '.join(_missing)}",
                 },
             )
         run, snapshot = run_repo.transition_to_adapter_ready(run_id)

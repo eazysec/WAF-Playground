@@ -21,6 +21,7 @@ class CheckpointRepository:
         scenario_corpus_hash: str,
         description: Optional[str] = None,
         configuration_snapshot_id: Optional[str] = None,
+        waf_image_digest: Optional[str] = None,
     ) -> LabCheckpoint:
         protected = role in ("factory", "instructor")
         obj = LabCheckpoint(
@@ -32,6 +33,7 @@ class CheckpointRepository:
             target_mode=target_mode,
             target_config_snapshot=target_config_snapshot,
             target_image_digest=target_image_digest,
+            waf_image_digest=waf_image_digest,
             scenario_corpus_hash=scenario_corpus_hash,
         )
         self.db.add(obj)

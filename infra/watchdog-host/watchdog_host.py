@@ -48,6 +48,9 @@ DEFAULT_VM_NAME = "waf-playground-vm"
 # Nombre de trames invalides consécutives avant de passer à FAILED.
 MAX_INVALID_FRAMES = 3
 
+# Nombre maximal de tentatives d'arrêt VM depuis les gestionnaires d'exception de run()
+_MAX_STOP_RETRIES = int(os.environ.get("WATCHDOG_STOP_RETRIES", "3"))
+
 # Logging
 logging.basicConfig(
     level=logging.INFO,
@@ -317,10 +320,30 @@ class WatchdogHost:
             log.error(
                 "Pipe série introuvable : %s. Arrêt VM (fail-closed).", self.serial_pipe
             )
-            self._do_stop_vm("pipe-indisponible")
+            for _attempt in range(_MAX_STOP_RETRIES + 1):
+                self._do_stop_vm("pipe-indisponible" if _attempt == 0 else f"pipe-indisponible-retry-{_attempt}")
+                if self._vm_stopped:
+                    break
+                if _attempt < _MAX_STOP_RETRIES:
+                    time.sleep(1)
+            if not self._vm_stopped:
+                log.critical(
+                    "VM non arrêtée après %d tentatives (pipe introuvable). Intervention manuelle requise.",
+                    _MAX_STOP_RETRIES + 1,
+                )
         except Exception as exc:
             log.error("Erreur fatale dans la boucle N1 : %s", exc)
-            self._do_stop_vm("erreur-fatale-boucle")
+            for _attempt in range(_MAX_STOP_RETRIES + 1):
+                self._do_stop_vm("erreur-fatale-boucle" if _attempt == 0 else f"erreur-fatale-retry-{_attempt}")
+                if self._vm_stopped:
+                    break
+                if _attempt < _MAX_STOP_RETRIES:
+                    time.sleep(1)
+            if not self._vm_stopped:
+                log.critical(
+                    "VM non arrêtée après %d tentatives (erreur fatale). Intervention manuelle requise.",
+                    _MAX_STOP_RETRIES + 1,
+                )
 
 
 # ── Point d'entrée ────────────────────────────────────────────────────────────

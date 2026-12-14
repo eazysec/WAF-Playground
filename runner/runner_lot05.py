@@ -34,7 +34,7 @@ except ImportError:
 
 # ── Configuration ──────────────────────────────────────────────────────────────
 
-BACKEND_URL = os.environ.get("BACKEND_URL", "http://backend:8000").rstrip("/")
+BACKEND_URL = os.environ.get("BACKEND_URL", "https://backend:8000").rstrip("/")
 WAF_URL = os.environ.get("WAF_URL", "https://waf:443").rstrip("/")
 BASELINE_URL = os.environ.get("BASELINE_URL", "https://target-baseline:8001").rstrip("/")
 TLS_CA = os.environ.get("TLS_CA", "/etc/waf-tls/ca/ca.crt")

@@ -84,6 +84,10 @@ def app_with_db(db_engine, monkeypatch):
     _seed.commit()
     _seed.close()
 
+    monkeypatch.setenv("WAF_IMAGE_DIGEST", "sha256:test-waf-001")
+    monkeypatch.setenv("TARGET_IMAGE_DIGEST", "sha256:test-target-001")
+    monkeypatch.setenv("SCENARIO_CORPUS_HASH", "corpus-test-hash-001")
+
     # Token de test
     monkeypatch.setattr(settings, "runner_api_token", "test-secret-token")
 
@@ -592,3 +596,87 @@ async def test_adapter_ready_non_pending_returns_409(app_with_db, valid_token):
     body = r_ar2.json()
     assert body["status"] == 409
     assert "PENDING" in body["detail"]
+
+
+@pytest.mark.asyncio
+async def test_adapter_ready_env_not_healthy_returns_503(db_engine, monkeypatch):
+    """adapter-ready refusé (503) si env_status != healthy."""
+    from sqlalchemy.orm import sessionmaker
+    from fastapi import FastAPI
+    import backend.infrastructure.db.session as db_session_module
+    from backend.api.middleware.audit import AuditMiddleware
+    from backend.api.middleware.size_limit import ContentSizeLimitMiddleware
+    from backend.api.routers import campaigns, experiments
+    from backend.config.settings import settings
+
+    TestSession = sessionmaker(bind=db_engine, autocommit=False, autoflush=False)
+    monkeypatch.setattr(db_session_module, "engine", db_engine)
+    monkeypatch.setattr(db_session_module, "SessionLocal", TestSession)
+    # Pas d'initialisation env_status → "needs-verification" par défaut (fail-secure)
+    monkeypatch.setattr(settings, "runner_api_token", "test-secret-token")
+    monkeypatch.setenv("WAF_IMAGE_DIGEST", "sha256:test-waf-001")
+    monkeypatch.setenv("TARGET_IMAGE_DIGEST", "sha256:test-target-001")
+    monkeypatch.setenv("SCENARIO_CORPUS_HASH", "corpus-test-hash-001")
+
+    test_app = FastAPI()
+    from fastapi.middleware.cors import CORSMiddleware
+    test_app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+    test_app.add_middleware(AuditMiddleware, session_factory=TestSession)
+    test_app.add_middleware(ContentSizeLimitMiddleware, max_bytes=1 * 1024 * 1024)
+
+    def override_get_db():
+        db = TestSession()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    from backend.infrastructure.db.session import get_db
+    test_app.dependency_overrides[get_db] = override_get_db
+    test_app.include_router(campaigns.router, prefix="/api")
+    test_app.include_router(experiments.router, prefix="/api")
+
+    async with AsyncClient(transport=ASGITransport(app=test_app), base_url="http://test") as client:
+        camp = await _create_campaign(client)
+        r_exp = await client.post("/api/experiments", json={
+            "name": "exp-503-test",
+            "campaignId": camp["id"],
+            "runs": [{"adapterType": "modsecurity-crs", "executionPath": "A"}],
+        })
+        assert r_exp.status_code == 201
+        r_get = await client.get(f"/api/experiments/{r_exp.json()['id']}")
+        run_id = r_get.json()["runs"][0]["id"]
+
+        r_ar = await client.post(
+            f"/api/runs/{run_id}/adapter-ready",
+            headers={"Authorization": "Bearer test-secret-token"},
+        )
+    assert r_ar.status_code == 503
+    assert r_ar.json()["status"] == 503
+
+
+@pytest.mark.asyncio
+async def test_adapter_ready_missing_metadata_returns_422(app_with_db, valid_token, monkeypatch):
+    """adapter-ready refusé (422) si métadonnées de qualification manquantes."""
+    # Supprimer les env vars requises
+    monkeypatch.delenv("WAF_IMAGE_DIGEST", raising=False)
+    monkeypatch.delenv("TARGET_IMAGE_DIGEST", raising=False)
+    monkeypatch.delenv("SCENARIO_CORPUS_HASH", raising=False)
+
+    async with AsyncClient(transport=ASGITransport(app=app_with_db), base_url="http://test") as client:
+        camp = await _create_campaign(client)
+        r_exp = await client.post("/api/experiments", json={
+            "name": "exp-422-test",
+            "campaignId": camp["id"],
+            "runs": [{"adapterType": "modsecurity-crs", "executionPath": "A"}],
+        })
+        assert r_exp.status_code == 201
+        r_get = await client.get(f"/api/experiments/{r_exp.json()['id']}")
+        run_id = r_get.json()["runs"][0]["id"]
+
+        r_ar = await client.post(
+            f"/api/runs/{run_id}/adapter-ready",
+            headers={"Authorization": f"Bearer {valid_token}"},
+        )
+    assert r_ar.status_code == 422
+    assert r_ar.json()["status"] == 422

@@ -313,6 +313,10 @@ def app_with_db(db_engine, monkeypatch):
     _seed.commit()
     _seed.close()
 
+    monkeypatch.setenv("WAF_IMAGE_DIGEST", "sha256:test-waf-001")
+    monkeypatch.setenv("TARGET_IMAGE_DIGEST", "sha256:test-target-001")
+    monkeypatch.setenv("SCENARIO_CORPUS_HASH", "corpus-test-hash-001")
+
     test_app = FastAPI()
     test_app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
     test_app.add_middleware(ContentSizeLimitMiddleware, max_bytes=1 * 1024 * 1024)

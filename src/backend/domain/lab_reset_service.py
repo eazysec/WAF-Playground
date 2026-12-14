@@ -159,10 +159,12 @@ class LabResetService:
             raise LabResetError(
                 "WAF_IMAGE_DIGEST non défini : impossible de vérifier l'image WAF active (fail-closed)"
             )
-        if current_waf_image != cp.target_image_digest:
+        if not cp.waf_image_digest:
+            raise LabResetError("waf_image_digest absent du checkpoint : impossible de vérifier l'image WAF")
+        if current_waf_image != cp.waf_image_digest:
             raise LabResetError(
                 f"Digest image WAF incohérent : actuel={current_waf_image[:16]}… "
-                f"checkpoint={cp.target_image_digest[:16]}…"
+                f"checkpoint={cp.waf_image_digest[:16]}…"
             )
 
         # PV-pre-5 : aucun run RUNNING
@@ -304,12 +306,16 @@ class LabResetService:
 
         checks = []
 
+        # En production (WAF_ENV=production), les PV simulés ne peuvent pas être forcés à PASS
+        # via des variables d'environnement. Ils restent FAIL jusqu'à l'implémentation des sondes réelles.
+        _production_mode = os.environ.get("WAF_ENV") == "production"
+
         # PV-1 : Healthcheck WAF (simulé — env var PV_1_RESULT pour tests négatifs)
-        pv1 = os.environ.get("PV_1_RESULT", "FAIL")
+        pv1 = "FAIL" if _production_mode else os.environ.get("PV_1_RESULT", "FAIL")
         checks.append({"id": "PV-1", "name": "WAF healthcheck", "result": pv1, "detail": "simulated"})
 
         # PV-2 : Healthcheck target (simulé — env var PV_2_RESULT)
-        pv2 = os.environ.get("PV_2_RESULT", "FAIL")
+        pv2 = "FAIL" if _production_mode else os.environ.get("PV_2_RESULT", "FAIL")
         checks.append({"id": "PV-2", "name": "Target healthcheck", "result": pv2, "detail": "simulated"})
 
         # PV-3 : Watchdog HEALTHY (simulé)
@@ -338,7 +344,7 @@ class LabResetService:
                         "detail": f"current={current_target_mode} expected={cp.target_mode}"})
 
         # PV-7 : Config cible par module cohérente (simulé — env var PV_7_RESULT)
-        pv7 = os.environ.get("PV_7_RESULT", "FAIL")
+        pv7 = "FAIL" if _production_mode else os.environ.get("PV_7_RESULT", "FAIL")
         checks.append({"id": "PV-7", "name": "Config cible par module", "result": pv7, "detail": "simulated"})
 
         # PV-8 : Digest image WAF active = digest enregistré
@@ -349,7 +355,7 @@ class LabResetService:
                         "detail": f"current={current_image} expected={checkpoint_image}"})
 
         # PV-9 : Digest image cible active = target_image_digest (simulé — env var PV_9_RESULT)
-        pv9 = os.environ.get("PV_9_RESULT", "FAIL")
+        pv9 = "FAIL" if _production_mode else os.environ.get("PV_9_RESULT", "FAIL")
         checks.append({"id": "PV-9", "name": "Digest image cible", "result": pv9, "detail": "simulated"})
 
         # PV-10 : Hash corpus = scenario_corpus_hash
@@ -359,11 +365,11 @@ class LabResetService:
                         "detail": f"current={current_corpus_hash} expected={cp.scenario_corpus_hash}"})
 
         # PV-11 : Isolation réseau (simulé — env var PV_11_RESULT)
-        pv11 = os.environ.get("PV_11_RESULT", "FAIL")
+        pv11 = "FAIL" if _production_mode else os.environ.get("PV_11_RESULT", "FAIL")
         checks.append({"id": "PV-11", "name": "Isolation réseau", "result": pv11, "detail": "simulated"})
 
         # PV-12 : Ports non autorisés (simulé — env var PV_12_RESULT)
-        pv12 = os.environ.get("PV_12_RESULT", "FAIL")
+        pv12 = "FAIL" if _production_mode else os.environ.get("PV_12_RESULT", "FAIL")
         checks.append({"id": "PV-12", "name": "Ports non autorisés", "result": pv12, "detail": "simulated"})
 
         all_pass = all(c["result"] == "PASS" for c in checks)

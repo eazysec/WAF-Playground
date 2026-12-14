@@ -39,6 +39,8 @@ COPY --from=builder /deps /app/deps
 COPY backend/ /app/backend/
 COPY core/ /app/core/
 COPY cli/ /app/cli/
+# waf_sdk — stub SDK adaptateur (fourni par le build)
+COPY waf_sdk/ /app/waf_sdk/
 COPY __init__.py /app/__init__.py
 COPY alembic.ini /app/alembic.ini
 

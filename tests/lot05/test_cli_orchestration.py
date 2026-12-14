@@ -330,3 +330,15 @@ def test_adapter_switch_bloque_si_env_needs_verification(monkeypatch, tmp_path):
 
     assert result.exit_code != 0
     mock_proc.assert_not_called()
+
+
+def test_adapter_switch_aborts_if_status_connection_fails(monkeypatch, tmp_path):
+    """adapter switch aborte (exit != 0) si la vérification d'état backend échoue."""
+    monkeypatch.setenv("WAF_PROJECT_DIR", str(tmp_path))
+    monkeypatch.setenv("WAF_BACKEND_URL", "http://test-backend:8000")
+
+    import httpx as _httpx
+    with patch("cli.main.httpx.get", side_effect=_httpx.ConnectError("refused")):
+        result = runner.invoke(app, ["adapter", "switch", "modsecurity-crs"])
+
+    assert result.exit_code != 0

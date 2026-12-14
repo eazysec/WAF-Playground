@@ -1,0 +1,43 @@
+# docker-compose.lot-05.yml — Profil RUNTIME LOT-05
+#
+# Étend docker-compose.lot-04.yml avec le runner LOT-05.
+# Conformité : ADR-001, B2, D-36, D-37, D-39.
+# Le runner LOT-05 remplace le runner LOT-04 (Dockerfile.lot05, runner_lot05.py).
+#
+# Usage : docker compose -f docker-compose.lot-04.yml -f docker-compose.lot-05.yml up -d
+
+services:
+  runner:
+    build:
+      context: runner
+      dockerfile: Dockerfile.lot05
+    image: waf-playground/runner-lot05:latest
+    restart: unless-stopped
+    environment:
+      - BACKEND_URL=https://backend:8000
+      - WAF_URL=https://waf:443
+      - BASELINE_URL=https://target-baseline:8001
+      - TLS_CA=/etc/waf-tls/ca/ca.crt
+      - RUNNER_API_TOKEN=${RUNNER_API_TOKEN}
+      - RUNNER_POLL_INTERVAL=5
+      - RUNNER_JOB_TIMEOUT=15
+      - RUNNER_HEARTBEAT_INTERVAL=10
+    volumes:
+      - tls-certs:/etc/waf-tls:ro
+    networks:
+      - waf-management-lot04
+    depends_on:
+      - backend
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+
+networks:
+  waf-management-lot04:
+    external: true
+
+volumes:
+  tls-certs:
+    external: true

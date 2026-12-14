@@ -297,18 +297,21 @@ else
                 log_indet "V-05-G13-3 : impossible d'obtenir un run PENDING"
             else
                 # Tenter d'interrompre un run PENDING → 409 (pas RUNNING)
-                G13_3=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+                G13_3_CODE=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+                    -o /tmp/g13_3_body.json \
+                    -w "%{http_code}" \
                     -X POST \
                     -H "Authorization: Bearer $RUNNER_TOKEN" \
                     -H "Content-Type: application/json" \
                     -d '{"reason":"g13-state-test"}' \
-                    "https://$VM_IP:$FRONTEND_PORT/api/runs/$G13_RUN_ID/interrupt" 2>/dev/null || echo "")
-                if echo "$G13_3" | grep -qE '"status":409|"status": 409|RUNNING'; then
-                    log_pass "V-05-G13-3 : interrupt run PENDING → 409 (état source RUNNING requis)"
-                elif echo "$G13_3" | grep -qiE "refused|timed out" || [ -z "$G13_3" ]; then
+                    "https://$VM_IP:$FRONTEND_PORT/api/runs/$G13_RUN_ID/interrupt" 2>/dev/null || echo "000")
+                if [ "$G13_3_CODE" = "409" ]; then
+                    log_pass "V-05-G13-3 : interrupt run PENDING → HTTP 409 (état source RUNNING requis)"
+                elif [ "$G13_3_CODE" = "000" ] || [ -z "$G13_3_CODE" ]; then
                     log_indet "V-05-G13-3 : service inaccessible"
                 else
-                    log_fail "V-05-G13-3 : réponse inattendue (attendu 409) : ${G13_3:0:120}"
+                    G13_3_BODY=$(cat /tmp/g13_3_body.json 2>/dev/null | head -c 120 || echo "")
+                    log_fail "V-05-G13-3 : HTTP $G13_3_CODE inattendu (attendu 409) : ${G13_3_BODY}"
                 fi
             fi
         fi
@@ -375,13 +378,18 @@ else
         "https://$VM_IP:$FRONTEND_PORT/api/resets/status" 2>/dev/null | \
         python3 -c "import json,sys; print(json.load(sys.stdin).get('status','?'))" 2>/dev/null || echo "?")
     if [ "$G14_ENV" = "needs-verification" ]; then
-        G14_4=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+        G14_4_CODE=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+            -o /tmp/g14_4_body.json \
+            -w "%{http_code}" \
             -H "Authorization: Bearer $RUNNER_TOKEN" \
-            "https://$VM_IP:$FRONTEND_PORT/api/jobs" 2>/dev/null || echo "")
-        if echo "$G14_4" | grep -qE '"status":503|"status": 503|not-ready|needs-verification'; then
-            log_pass "V-05-G14-4 : GET /api/jobs → 503 (env needs-verification)"
+            "https://$VM_IP:$FRONTEND_PORT/api/jobs" 2>/dev/null || echo "000")
+        if [ "$G14_4_CODE" = "503" ]; then
+            log_pass "V-05-G14-4 : GET /api/jobs → HTTP 503 (env needs-verification)"
+        elif [ "$G14_4_CODE" = "000" ] || [ -z "$G14_4_CODE" ]; then
+            log_indet "V-05-G14-4 : service inaccessible"
         else
-            log_fail "V-05-G14-4 : GET /api/jobs ne retourne pas 503 alors que env=needs-verification"
+            G14_4_BODY=$(cat /tmp/g14_4_body.json 2>/dev/null | head -c 120 || echo "")
+            log_fail "V-05-G14-4 : GET /api/jobs ne retourne pas 503 (HTTP $G14_4_CODE) : ${G14_4_BODY}"
         fi
     else
         log_indet "V-05-G14-4 : env_status=$G14_ENV (healthy) — cas needs-verification non exercé sur cette VM"

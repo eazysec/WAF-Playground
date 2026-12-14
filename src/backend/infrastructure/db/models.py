@@ -406,6 +406,7 @@ class LabCheckpoint(Base):
     target_mode = Column(Text, nullable=False)  # observe | simulate | secure
     target_config_snapshot = Column(Text, nullable=False)  # JSON
     target_image_digest = Column(Text, nullable=False)
+    waf_image_digest = Column(Text, nullable=True)
     scenario_corpus_hash = Column(Text, nullable=False)
     created_at = Column(Text, nullable=False, default=utcnow)
     __table_args__ = (

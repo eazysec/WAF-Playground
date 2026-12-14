@@ -28,6 +28,7 @@ def upgrade() -> None:
         sa.Column("target_mode", sa.Text(), nullable=False),
         sa.Column("target_config_snapshot", sa.Text(), nullable=False),
         sa.Column("target_image_digest", sa.Text(), nullable=False),
+        sa.Column("waf_image_digest", sa.Text(), nullable=True),
         sa.Column("scenario_corpus_hash", sa.Text(), nullable=False),
         sa.Column("created_at", sa.Text(), nullable=False),
         sa.CheckConstraint("role IN ('factory', 'instructor', 'user')", name="ck_lab_checkpoints_role"),

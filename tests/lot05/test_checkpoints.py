@@ -120,6 +120,7 @@ def _create_checkpoint_direct(db: Session, **kwargs) -> str:
         target_config_snapshot=json.dumps({"adapter_type": "modsecurity-crs", "snapshot_hash": "hash-abc"}),
         target_image_digest="sha256:abc123",
         scenario_corpus_hash="corpus-hash-001",
+        waf_image_digest="sha256:abc123",
     )
     defaults.update(kwargs)
     cp = repo.create(**defaults)
@@ -137,6 +138,7 @@ def _create_factory_checkpoint(db: Session) -> str:
         target_config_snapshot=json.dumps({"adapter_type": "modsecurity-crs", "snapshot_hash": "hash-factory"}),
         target_image_digest="sha256:factory",
         scenario_corpus_hash="corpus-factory",
+        waf_image_digest="sha256:factory",
     )
     db.commit()
     return cp.id
