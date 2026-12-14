@@ -634,27 +634,39 @@ try:
     cp = json.loads(sys.stdin.read())
     raw = cp.get('targetConfigSnapshot') or cp.get('target_config_snapshot') or '{}'
     snap = json.loads(raw)
+    if not isinstance(snap, dict):
+        raise ValueError('snapshot non-object')
 except Exception:
-    snap = {}
+    snap = None
+    print('PARSE_ERROR')
 
-for req in ['target_mode', 'fixtures_hash']:
-    val = snap.get(req)
-    if val is None or not isinstance(val, str) or val.strip() == '':
-        print(f'REQUIRED_MISSING:{req}')
+if snap is not None:
+    for req in ['target_mode', 'fixtures_hash']:
+        val = snap.get(req)
+        if val is None or not isinstance(val, str) or val.strip() == '':
+            print(f'REQUIRED_MISSING:{req}')
 
-fh = snap.get('fixtures_hash', '')
-if fh:
-    print(f'FIXTURES_HASH:{fh}')
+    fh = snap.get('fixtures_hash', '')
+    if isinstance(fh, str) and fh.strip():
+        print(f'FIXTURES_HASH:{fh.strip()}')
 
-skip = {'fixtures_hash'}
-for env_name, val in flatten({k: v for k, v in snap.items() if k not in skip}, 'WAF_TARGET'):
-    print(f'{env_name}={val}')
+    # target_mode mappe a WAF_TARGET_MODE (convention Compose), pas WAF_TARGET_TARGET_MODE
+    tm = snap.get('target_mode', '')
+    if isinstance(tm, str) and tm.strip():
+        print(f'WAF_TARGET_MODE={tm.strip()}')
+
+    skip = {'fixtures_hash', 'target_mode'}
+    for env_name, val in flatten({k: v for k, v in snap.items() if k not in skip}, 'WAF_TARGET'):
+        print(f'{env_name}={val}')
 " 2>/dev/null > "$_PV7_CHECKS" || true
 
     PV7_FAIL_REASONS=""
     while IFS= read -r _LINE; do
         [ -z "$_LINE" ] && continue
         case "$_LINE" in
+            PARSE_ERROR)
+                PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; snapshot illisible ou non-objet JSON (null, liste, valeur scalaire)"
+                ;;
             REQUIRED_MISSING:*)
                 _FIELD="${_LINE#REQUIRED_MISSING:}"
                 PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; snapshot incomplet : champ requis absent '${_FIELD}'"
@@ -696,8 +708,8 @@ for env_name, val in flatten({k: v for k, v in snap.items() if k not in skip}, '
 fi
 
 # ── PV-12 : Publications host-only — comparaison à la matrice D-17 ────────────
-# Format Docker ps : NOM\tIP:HOSTPORT->CPORT/PROTO (ex. frontend-nginx\t192.168.56.10:443->443/tcp).
-# La vérification porte sur le tuple complet ET l'identité du service.
+# Format Docker ps : LABEL(com.docker.compose.service)\tIP:HOSTPORT->CPORT/PROTO.
+# La vérification porte sur le tuple complet ET le nom de service Compose (label).
 # Publication autorisée (D-17) : EXACTEMENT le service frontend-nginx avec
 # ${VM_IP}:${FRONTEND_PORT}->${FRONTEND_PORT}/tcp.
 # Toute autre combinaison (service différent, adresse différente, port différent, UDP) → FAIL.
@@ -707,7 +719,7 @@ log_info "PV-12 : publications host-only via docker ps (D-17 : seule ${_D17_OK} 
 PV12_RESULT="PASS"
 PV12_DETAIL="seule ${_D17_OK} publiée par ${_D17_SVC} — conforme D-17"
 
-_DOCKER_PS_OUT=$(docker ps --format '{{.Names}}\t{{.Ports}}' 2>/dev/null) || _DOCKER_PS_OUT=""
+_DOCKER_PS_OUT=$(docker ps --format '{{.Label "com.docker.compose.service"}}\t{{.Ports}}' 2>/dev/null) || _DOCKER_PS_OUT=""
 if [ -z "$_DOCKER_PS_OUT" ] && ! docker ps >/dev/null 2>&1; then
     PV12_RESULT="FAIL"
     PV12_DETAIL="docker ps inaccessible — publication des ports non vérifiable"
