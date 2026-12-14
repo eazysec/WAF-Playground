@@ -659,6 +659,11 @@ if snap is not None:
     for env_name, val in flatten({k: v for k, v in snap.items() if k not in skip}, 'WAF_TARGET'):
         print(f'{env_name}={val}')
 " 2>/dev/null > "$_PV7_CHECKS" || true
+    # Si Python a échoué avant d'émettre le moindre résultat, le fichier est vide.
+    # Fichier vide = contrôle non exécuté = FAIL (pas PASS).
+    if [ ! -s "$_PV7_CHECKS" ]; then
+        echo "PARSE_ERROR" > "$_PV7_CHECKS"
+    fi
 
     PV7_FAIL_REASONS=""
     while IFS= read -r _LINE; do
@@ -719,11 +724,13 @@ log_info "PV-12 : publications host-only via docker ps (D-17 : seule ${_D17_OK} 
 PV12_RESULT="PASS"
 PV12_DETAIL="seule ${_D17_OK} publiée par ${_D17_SVC} — conforme D-17"
 
-_DOCKER_PS_OUT=$(docker ps --format '{{.Label "com.docker.compose.service"}}\t{{.Ports}}' 2>/dev/null) || _DOCKER_PS_OUT=""
-if [ -z "$_DOCKER_PS_OUT" ] && ! docker ps >/dev/null 2>&1; then
+_DOCKER_PS_OUT=$(docker ps --format '{{.Label "com.docker.compose.service"}}\t{{.Ports}}' 2>/dev/null); _DOCKER_PS_RC=$?
+if [ "$_DOCKER_PS_RC" -ne 0 ]; then
+    # Échec de la commande de collecte → contrôle non exécuté → FAIL.
+    # Distingue l'échec de collecte (FAIL) du cas légit "aucun conteneur" (vide + RC=0).
     PV12_RESULT="FAIL"
-    PV12_DETAIL="docker ps inaccessible — publication des ports non vérifiable"
-    log_indet "PV-12 : docker ps inaccessible"
+    PV12_DETAIL="docker ps --format inaccessible (code ${_DOCKER_PS_RC}) — inventaire des ports non vérifiable"
+    log_fail "PV-12 : docker ps --format a échoué (code ${_DOCKER_PS_RC})"
 else
     # Extraire les combinaisons (service, tuple) non autorisées par D-17.
     # Autorisé : uniquement frontend-nginx avec le tuple exact ${_D17_OK}.
