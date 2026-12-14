@@ -288,7 +288,7 @@ if [ -z "$RUNNER_CTR" ]; then
     log_indet "V-05-G12-1 : Conteneur runner introuvable"
 else
     G12_1=$(docker exec "$RUNNER_CTR" \
-        curl -s --max-time 3 "http://target:$TARGET_PORT/" 2>&1 || true)
+        curl --max-time 3 "http://target:$TARGET_PORT/" 2>&1 || true)
     if echo "$G12_1" | grep -qiE "Could not resolve|Name or service not known"; then
         log_pass "V-05-G12-1 : runner → target refusé (erreur DNS — target non visible)"
     elif echo "$G12_1" | grep -qiE "Connection refused|timed out|No route"; then
@@ -310,8 +310,8 @@ else
         log_indet "V-05-G12-2 : IP target non déterminable"
     else
         G12_2=$(docker exec "$RUNNER_CTR" \
-            curl -s --max-time 3 "http://$TARGET_IP:$TARGET_PORT/" 2>&1 || true)
-        if echo "$G12_2" | grep -qiE "refused|No route|timed out"; then
+            curl --max-time 3 "http://$TARGET_IP:$TARGET_PORT/" 2>&1 || true)
+        if echo "$G12_2" | grep -qiE "refused|No route|timed out|unreachable"; then
             log_pass "V-05-G12-2 : runner → target IP ($TARGET_IP) refusé/timeout"
         elif [ -z "$G12_2" ]; then
             log_indet "V-05-G12-2 : runner → target IP : sortie vide (docker exec silencieux ?)"
@@ -381,6 +381,7 @@ fi
 
 # V-05-G13-3 : Interrupt d'un run en état non-RUNNING → 409 (validation état source)
 # Crée une expérience, démarre un run PENDING, tente de l'interrompre → 409 attendu.
+G13_RUN_ID=""
 log_info "V-05-G13-3 : interrupt run PENDING → 409 (état source validé, pas RUNNING)"
 if [ ! -f "$CA_CERT" ] || [ -z "$RUNNER_TOKEN" ]; then
     log_indet "V-05-G13-3 : CA ou token absent"
