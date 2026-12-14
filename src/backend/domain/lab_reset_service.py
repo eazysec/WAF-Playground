@@ -250,6 +250,12 @@ class LabResetService:
         """
         self._pre_validate(checkpoint_id, session)
 
+        # Invalider les preuves PV-7/11/12 accumulées avant cette restauration.
+        # Seules les preuves émises après restore (via POST /api/env/external-pv)
+        # seront utilisées par verify_integrity(), garantissant leur fraîcheur.
+        from backend.infrastructure.external_pv_store import clear as _clear_ext_pvs
+        _clear_ext_pvs()
+
         repo = CheckpointRepository(session)
         repo.set_env_status("restoring")
 

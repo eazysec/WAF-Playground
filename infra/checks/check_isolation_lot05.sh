@@ -79,6 +79,11 @@ TARGET_CTR=$(get_container "target")
 TB_CTR=$(get_container  "target-baseline")
 WAF_CTR=$(get_container "waf")
 
+# Variables de suivi pour les signaux PV externes
+G12_1_PASS=0; G12_2_PASS=0  # pour PV-11 (isolation réseau)
+PV7_RESULT="FAIL"; PV7_DETAIL="cible non inspectable"
+PV12_RESULT="FAIL"; PV12_DETAIL="contrôle ports non exécuté"
+
 # ══════════════════════════════════════════════════════════════════════════════
 log_sep "Non-régression LOT-04 (G1-G10)"
 # ══════════════════════════════════════════════════════════════════════════════
@@ -175,8 +180,10 @@ else
         curl -s --max-time 3 "http://target:$TARGET_PORT/" 2>&1 || true)
     if echo "$G12_1" | grep -qiE "Could not resolve|Name or service not known"; then
         log_pass "V-05-G12-1 : runner → target refusé (erreur DNS — target non visible)"
+        G12_1_PASS=1
     elif [ -z "$G12_1" ]; then
         log_pass "V-05-G12-1 : runner → target timeout (non joignable)"
+        G12_1_PASS=1
     else
         log_fail "V-05-G12-1 : runner peut joindre target par DNS : $G12_1"
     fi
@@ -195,6 +202,7 @@ else
             curl -s --max-time 3 "http://$TARGET_IP:$TARGET_PORT/" 2>&1 || true)
         if [ -z "$G12_2" ] || echo "$G12_2" | grep -qiE "refused|No route|timed out"; then
             log_pass "V-05-G12-2 : runner → target IP ($TARGET_IP) refusé/timeout"
+            G12_2_PASS=1
         else
             log_fail "V-05-G12-2 : runner peut joindre target par IP $TARGET_IP"
         fi
@@ -464,27 +472,88 @@ else
     fi
 fi
 
-# Signal backend : PV-11 et PV-12 vérifiés par G11-G14
-# Envoie les résultats externes si EXTERNAL_CHECK_TOKEN et URL sont configurés
-if [ -n "$EXTERNAL_CHECK_TOKEN" ] && [ -n "$FRONTEND_URL" ]; then
-    log_info "Signal PV-11/PV-12/PV-7 au backend via POST /api/env/external-pv"
-    _SIGNAL_PV11=$(curl -s --max-time 5 --cacert "$CA_CERT" \
-        -X POST \
-        -H "Content-Type: application/json" \
-        -H "X-External-Check-Token: $EXTERNAL_CHECK_TOKEN" \
-        -d '{"pv_id":"PV-11","result":"PASS","detail":"check_isolation_lot05.sh G11-G14"}' \
-        "https://$VM_IP:$FRONTEND_PORT/api/env/external-pv" 2>/dev/null && echo "ok" || echo "fail")
-    _SIGNAL_PV12=$(curl -s --max-time 5 --cacert "$CA_CERT" \
-        -X POST \
-        -H "Content-Type: application/json" \
-        -H "X-External-Check-Token: $EXTERNAL_CHECK_TOKEN" \
-        -d '{"pv_id":"PV-12","result":"PASS","detail":"check_isolation_lot05.sh G11-G14"}' \
-        "https://$VM_IP:$FRONTEND_PORT/api/env/external-pv" 2>/dev/null && echo "ok" || echo "fail")
-    if [ "$_SIGNAL_PV11" = "ok" ] && [ "$_SIGNAL_PV12" = "ok" ]; then
-        log_pass "Signal PV-11/PV-12 envoyé au backend"
+# ── PV-7 : Config cible par module — WAF_TARGET_MODE dans le conteneur target ──
+log_info "PV-7 : vérification WAF_TARGET_MODE dans le conteneur target"
+if [ -z "$TARGET_CTR" ]; then
+    PV7_RESULT="FAIL"; PV7_DETAIL="conteneur target introuvable"
+    log_indet "PV-7 : conteneur target introuvable"
+else
+    ACTUAL_MODE=$(docker exec "$TARGET_CTR" env 2>/dev/null | grep "^WAF_TARGET_MODE=" | cut -d= -f2- || echo "")
+    if [ -z "$ACTUAL_MODE" ]; then
+        PV7_RESULT="FAIL"; PV7_DETAIL="WAF_TARGET_MODE absent dans le conteneur target"
+        log_fail "PV-7 : WAF_TARGET_MODE absent dans le conteneur target"
     else
-        log_indet "Signal PV-11/PV-12 non envoyé (réseau ou token)"
+        EXPECTED_MODE="${TARGET_MODE:-simulate}"
+        if [ "$ACTUAL_MODE" = "$EXPECTED_MODE" ]; then
+            PV7_RESULT="PASS"
+            PV7_DETAIL="WAF_TARGET_MODE=${ACTUAL_MODE} == expected=${EXPECTED_MODE}"
+            log_pass "PV-7 : WAF_TARGET_MODE=${ACTUAL_MODE} (attendu ${EXPECTED_MODE})"
+        else
+            PV7_RESULT="FAIL"
+            PV7_DETAIL="WAF_TARGET_MODE=${ACTUAL_MODE} != expected=${EXPECTED_MODE}"
+            log_fail "PV-7 : WAF_TARGET_MODE=${ACTUAL_MODE} ≠ attendu ${EXPECTED_MODE}"
+        fi
     fi
+fi
+
+# ── PV-12 : Ports non autorisés — backend:8000 et target:8001 non exposés ─────
+log_info "PV-12 : vérification ports non autorisés (backend:$BACKEND_PORT, target:$TARGET_PORT)"
+PV12_RESULT="PASS"
+PV12_DETAIL="backend:$BACKEND_PORT et target:$TARGET_PORT non joignables depuis l'hôte"
+BE_PROBE=$(curl -s --max-time 2 "http://127.0.0.1:$BACKEND_PORT/api/health" 2>&1 || echo "")
+if echo "$BE_PROBE" | python3 -c "import json,sys; json.load(sys.stdin); sys.exit(0)" 2>/dev/null; then
+    PV12_RESULT="FAIL"
+    PV12_DETAIL="backend port $BACKEND_PORT accessible depuis l'hôte (non autorisé)"
+    log_fail "PV-12 : backend:$BACKEND_PORT accessible depuis l'hôte"
+fi
+TGT_PROBE=$(curl -s --max-time 2 "http://127.0.0.1:$TARGET_PORT/health" 2>&1 || echo "")
+if echo "$TGT_PROBE" | python3 -c "import json,sys; json.load(sys.stdin); sys.exit(0)" 2>/dev/null; then
+    PV12_RESULT="FAIL"
+    PV12_DETAIL="${PV12_DETAIL}; target port $TARGET_PORT accessible depuis l'hôte"
+    log_fail "PV-12 : target:$TARGET_PORT accessible depuis l'hôte"
+fi
+if [ "$PV12_RESULT" = "PASS" ]; then
+    log_pass "PV-12 : backend:$BACKEND_PORT et target:$TARGET_PORT non exposés"
+fi
+
+# ── Signaux PV externes (PV-7, PV-11, PV-12) ─────────────────────────────────
+# Chaque PV est alimentée par son contrôle propre.
+# Accusé HTTP vérifié : la réponse doit contenir "ok":true.
+# ${EXTERNAL_CHECK_TOKEN:-} est sûr sous set -u : vaut "" si absent.
+
+_signal_pv() {
+    local pv_id="$1" result="$2" detail="$3"
+    local resp
+    resp=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+        -X POST \
+        -H "Content-Type: application/json" \
+        -H "X-External-Check-Token: ${EXTERNAL_CHECK_TOKEN:-}" \
+        -d "{\"pv_id\":\"${pv_id}\",\"result\":\"${result}\",\"detail\":\"${detail}\"}" \
+        "https://$VM_IP:$FRONTEND_PORT/api/env/external-pv" 2>/dev/null || echo "{}")
+    if echo "$resp" | python3 -c "import json,sys; sys.exit(0 if json.load(sys.stdin).get('ok') else 1)" 2>/dev/null; then
+        log_pass "Signal $pv_id=$result acquitté par le backend"
+    else
+        log_indet "Signal $pv_id non acquitté : ${resp:0:120}"
+    fi
+}
+
+if [ -n "${EXTERNAL_CHECK_TOKEN:-}" ]; then
+    log_info "Envoi des signaux PV-7, PV-11, PV-12 au backend via POST /api/env/external-pv"
+
+    # PV-11 : Isolation réseau (G12-1 et G12-2 doivent tous deux passer)
+    if [ "$G12_1_PASS" = "1" ] && [ "$G12_2_PASS" = "1" ]; then
+        _signal_pv "PV-11" "PASS" "G12-1 et G12-2 : runner→target DNS et IP refusés"
+    else
+        _signal_pv "PV-11" "FAIL" "G12-1_pass=${G12_1_PASS} G12-2_pass=${G12_2_PASS}"
+    fi
+
+    # PV-12 : Ports non autorisés (contrôle ci-dessus)
+    _signal_pv "PV-12" "$PV12_RESULT" "$PV12_DETAIL"
+
+    # PV-7 : Config cible par module (contrôle ci-dessus)
+    _signal_pv "PV-7" "$PV7_RESULT" "$PV7_DETAIL"
+else
+    log_indet "EXTERNAL_CHECK_TOKEN absent — signaux PV-7/PV-11/PV-12 non envoyés (FAIL par défaut dans le backend)"
 fi
 
 # ══════════════════════════════════════════════════════════════════════════════

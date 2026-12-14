@@ -139,13 +139,18 @@ class CorazaAdapter(WafAdapterBase):
             "engine": "Go (libcoraza)",
         }
 
-    def config_apply(self, snap_data: dict) -> Any:
-        """Vérifie la configuration WAF active contre le snapshot.
+    def config_apply(self, snap_data: dict) -> Any:  # noqa: C901
+        """Vérifie la configuration WAF active contre le snapshot (post docker-compose up).
+
+        Dans cette architecture, la configuration WAF est appliquée via les variables
+        d'environnement Compose (docker compose up waf), pas via API dynamique.
+        Cette méthode vérifie que la configuration effectivement active correspond
+        au snapshot en sondant GET /health du WAF.
 
         1. Vérifie adapter_type du snapshot contre ADAPTER_TYPE.
         2. Sonde GET /health du WAF.
-        3. Vérifie que le WAF auto-reporte son adapter et sa version CRS.
-        4. Compare les valeurs du WAF avec celles du snapshot (snap_data).
+        3. Vérifie adapter auto-reporté, version CRS et paranoia_level si présents.
+        4. Lève RuntimeError si un champ vérifié ne correspond pas au snapshot.
         """
         expected_adapter = snap_data.get("adapter_type", "") if snap_data else ""
         # Accepter les alias noms courts et noms complets
@@ -177,11 +182,18 @@ class CorazaAdapter(WafAdapterBase):
                     f"config_apply : le WAF auto-reporte '{waf_reported_adapter}', "
                     f"attendu '{self.ADAPTER_TYPE}'"
                 )
-            # Vérifier la version CRS si présente dans le snapshot
+            # Vérifier la version CRS si présente dans le snapshot et reportée par le WAF
             snap_crs = snap_data.get("crs_version", "") if snap_data else ""
             if snap_crs and waf_reported_crs and snap_crs != waf_reported_crs:
                 raise RuntimeError(
                     f"config_apply : version CRS WAF '{waf_reported_crs}' ≠ snapshot '{snap_crs}'"
+                )
+            # Vérifier paranoia_level si présent dans /health et snapshot
+            waf_reported_pl = waf_body.get("paranoia_level", None)
+            snap_pl = snap_data.get("paranoia_level", None) if snap_data else None
+            if snap_pl is not None and waf_reported_pl is not None and snap_pl != waf_reported_pl:
+                raise RuntimeError(
+                    f"config_apply : paranoia_level WAF {waf_reported_pl} ≠ snapshot {snap_pl}"
                 )
             return {
                 "ok": True,
@@ -190,6 +202,7 @@ class CorazaAdapter(WafAdapterBase):
                 "waf_reported_crs": waf_reported_crs,
                 "snap_adapter_verified": bool(expected_adapter),
                 "snap_crs_verified": bool(snap_crs and waf_reported_crs),
+                "snap_pl_verified": snap_pl is not None and waf_reported_pl is not None,
             }
         except RuntimeError:
             raise

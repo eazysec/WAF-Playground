@@ -733,3 +733,69 @@ async def test_external_pv_rejects_invalid_token(app_client):
                 headers={"X-External-Check-Token": "wrong-token"},
             )
         assert r.status_code == 401
+
+
+def test_external_pv_store_entry_has_timestamp():
+    """set_pv() enregistre un horodatage (ts > 0) pour chaque entrée."""
+    from backend.infrastructure import external_pv_store
+    external_pv_store.clear()
+    external_pv_store.set_pv("PV-12", "PASS", "port check ok")
+    entry = external_pv_store.get_pv("PV-12")
+    assert entry["result"] == "PASS"
+    assert "ts" in entry
+    assert entry["ts"] > 0
+    # Entrée absente → ts = 0.0
+    missing = external_pv_store.get_pv("PV-7")
+    assert missing["ts"] == 0.0
+    external_pv_store.clear()
+
+
+def test_restore_checkpoint_clears_external_pv_store(db_session, monkeypatch):
+    """restore_checkpoint() vide le store PV externe en début de restauration.
+
+    Garantit qu'un signal PASS antérieur ne peut pas être réutilisé après
+    un changement d'état : seules les preuves émises après la restauration comptent.
+    """
+    monkeypatch.setenv("LAB_RESET_DRY_RUN", "1")
+    monkeypatch.setenv("WATCHDOG_STATUS", "HEALTHY")
+    monkeypatch.setenv("WAF_ADAPTER_TYPE", "modsecurity-crs")
+    monkeypatch.setenv("WAF_SNAPSHOT_HASH", "hash-restore-test")
+    monkeypatch.setenv("TARGET_MODE", "observe")
+    monkeypatch.setenv("WAF_IMAGE_DIGEST", "sha256:restore-waf")
+    monkeypatch.setenv("TARGET_IMAGE_DIGEST", "sha256:restore-tgt")
+    monkeypatch.setenv("SCENARIO_CORPUS_HASH", "corpus-restore")
+    monkeypatch.setenv("PV_1_RESULT", "PASS")
+    monkeypatch.setenv("PV_2_RESULT", "PASS")
+    monkeypatch.setenv("PV_7_RESULT", "PASS")
+    monkeypatch.setenv("PV_11_RESULT", "PASS")
+    monkeypatch.setenv("PV_12_RESULT", "PASS")
+
+    from backend.domain.lab_reset_service import LabResetService
+    from backend.infrastructure import external_pv_store
+
+    # Pré-peupler le store avec un résultat antérieur
+    external_pv_store.set_pv("PV-11", "PASS", "signal antérieur à la restauration")
+    assert external_pv_store.get_pv("PV-11")["result"] == "PASS"
+
+    cp_id = _create_checkpoint_direct(
+        db_session,
+        target_config_snapshot=json.dumps({
+            "adapter_type": "modsecurity-crs",
+            "snapshot_hash": "hash-restore-test",
+        }),
+        target_image_digest="sha256:restore-tgt",
+        scenario_corpus_hash="corpus-restore",
+        target_mode="observe",
+        waf_image_digest="sha256:restore-waf",
+    )
+
+    svc = LabResetService()
+    # restore_checkpoint doit vider le store avant de procéder
+    try:
+        svc.restore_checkpoint(cp_id, db_session)
+    except Exception:
+        pass  # La restauration peut échouer en PV (dry-run) ; ce qui compte c'est le clear()
+
+    # Le store doit avoir été vidé (le PASS antérieur ne doit plus être là)
+    assert external_pv_store.get_pv("PV-11")["result"] == "FAIL"
+    external_pv_store.clear()
