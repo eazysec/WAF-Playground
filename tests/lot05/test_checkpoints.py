@@ -797,6 +797,24 @@ async def test_external_pv_rejects_invalid_token(app_client):
         assert r.status_code == 401
 
 
+@pytest.mark.asyncio
+async def test_current_restoration_exposes_resets_done(app_client):
+    """GET /resets/current-restoration retourne resets_done=False avant mark_resets_done(), True après."""
+    app, _ = app_client
+    from backend.infrastructure import external_pv_store
+    external_pv_store.clear()
+    external_pv_store.begin_restore("rid-rd-001", "cp-rd-001")
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        r1 = await client.get("/api/resets/current-restoration")
+        assert r1.status_code == 200
+        assert r1.json()["restoration_id"] == "rid-rd-001"
+        assert r1.json()["resets_done"] is False
+        external_pv_store.mark_resets_done()
+        r2 = await client.get("/api/resets/current-restoration")
+        assert r2.json()["resets_done"] is True
+    external_pv_store.clear()
+
+
 def test_external_pv_store_entry_has_timestamp():
     """set_pv() enregistre un horodatage (ts > 0) pour chaque entrée."""
     from backend.infrastructure import external_pv_store

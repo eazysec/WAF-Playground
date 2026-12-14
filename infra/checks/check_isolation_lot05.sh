@@ -99,6 +99,9 @@ if [ -n "${EXTERNAL_CHECK_TOKEN:-}" ] && [ -f "$CA_CERT" ]; then
         "import json,sys; print(json.load(sys.stdin).get('restoration_id',''))" 2>/dev/null || echo "")
     _BACKEND_CHECKPOINT_ID=$(echo "$_RID_RESP" | python3 -c \
         "import json,sys; print(json.load(sys.stdin).get('checkpoint_id',''))" 2>/dev/null || echo "")
+    _RESETS_DONE=$(echo "$_RID_RESP" | python3 -c \
+        "import json,sys; print('1' if json.load(sys.stdin).get('resets_done',False) else '')" \
+        2>/dev/null || echo "")
     if [ -z "$_CURRENT_RESTORATION_ID" ]; then
         log_indet "Rattachement : restoration_id absent — aucune restauration active ou backend inaccessible"
     elif [ -z "${CHECKPOINT_ID:-}" ]; then
@@ -107,9 +110,36 @@ if [ -n "${EXTERNAL_CHECK_TOKEN:-}" ] && [ -f "$CA_CERT" ]; then
     elif [ "$_BACKEND_CHECKPOINT_ID" != "${CHECKPOINT_ID}" ]; then
         log_fail "Rattachement : checkpoint_id backend '${_BACKEND_CHECKPOINT_ID}' ≠ --checkpoint-id '${CHECKPOINT_ID}'"
         _CURRENT_RESTORATION_ID=""
+    elif [ -z "$_RESETS_DONE" ]; then
+        # Resets pas encore terminés — attendre que la restauration soit prête pour la post-validation.
+        # Les mesures ne peuvent pas commencer avant : elles porteraient sur un état intermédiaire.
+        log_info "Rattachement : resets non terminés — attente post-reset (max 60 s, intervalle 3 s)"
+        _W_MAX=60; _W_ELAPSED=0; _W_OK=0
+        while [ "$_W_ELAPSED" -lt "$_W_MAX" ]; do
+            sleep 3; _W_ELAPSED=$(( _W_ELAPSED + 3 ))
+            _W_RESP=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+                "https://$VM_IP:$FRONTEND_PORT/api/resets/current-restoration" 2>/dev/null || echo "{}")
+            _W_RID=$(echo "$_W_RESP" | python3 -c \
+                "import json,sys; print(json.load(sys.stdin).get('restoration_id',''))" 2>/dev/null || echo "")
+            _W_DONE=$(echo "$_W_RESP" | python3 -c \
+                "import json,sys; print('1' if json.load(sys.stdin).get('resets_done',False) else '')" \
+                2>/dev/null || echo "")
+            if [ "$_W_RID" != "$_CURRENT_RESTORATION_ID" ]; then
+                log_fail "Rattachement : restoration_id changé pendant l'attente — restauration incohérente"
+                _CURRENT_RESTORATION_ID=""; break
+            fi
+            if [ -n "$_W_DONE" ]; then _W_OK=1; break; fi
+        done
+        if [ "$_W_OK" -eq 1 ]; then
+            _RATTACHEMENT_OK=1
+            log_info "Rattachement : resets terminés — OK (restoration_id=${_CURRENT_RESTORATION_ID} checkpoint=${_BACKEND_CHECKPOINT_ID})"
+        else
+            log_fail "Rattachement : resets non terminés après ${_W_MAX} s — mesures abandonnées"
+            _CURRENT_RESTORATION_ID=""
+        fi
     else
         _RATTACHEMENT_OK=1
-        log_info "Rattachement : restoration_id=${_CURRENT_RESTORATION_ID} checkpoint=${_BACKEND_CHECKPOINT_ID}"
+        log_info "Rattachement : restoration_id=${_CURRENT_RESTORATION_ID} checkpoint=${_BACKEND_CHECKPOINT_ID} resets_done=1"
     fi
 fi
 
@@ -569,11 +599,11 @@ elif [ -z "${CHECKPOINT_ID:-}" ]; then
     PV7_RESULT="FAIL"; PV7_DETAIL="--checkpoint-id requis pour PV-7 (snapshot du checkpoint restauré)"
     log_indet "PV-7 : --checkpoint-id absent — comparaison impossible"
 else
-    # Lire la config effective du conteneur target
-    ACTUAL_MODE=''
-    ACTUAL_MODE=$(docker exec "$TARGET_CTR" env 2>/dev/null | grep "^WAF_TARGET_MODE=" | cut -d= -f2-) || ACTUAL_MODE=''
-    ACTUAL_MAX_BYTES=''
-    ACTUAL_MAX_BYTES=$(docker exec "$TARGET_CTR" env 2>/dev/null | grep "^WAF_TARGET_MAX_CAPTURE_BYTES=" | cut -d= -f2-) || ACTUAL_MAX_BYTES=''
+    # Lire TOUTE la config effective du conteneur target en une seule commande
+    _TARGET_ENV=''
+    _TARGET_ENV=$(docker exec "$TARGET_CTR" env 2>/dev/null) || _TARGET_ENV=''
+    ACTUAL_MODE=$(echo "$_TARGET_ENV" | grep "^WAF_TARGET_MODE=" | cut -d= -f2-) || ACTUAL_MODE=''
+    ACTUAL_MAX_BYTES=$(echo "$_TARGET_ENV" | grep "^WAF_TARGET_MAX_CAPTURE_BYTES=" | cut -d= -f2-) || ACTUAL_MAX_BYTES=''
 
     # Récupérer le snapshot du checkpoint restauré depuis le backend
     CP_JSON=$(curl -s --max-time 5 --cacert "$CA_CERT" \
@@ -608,6 +638,58 @@ print(snap.get('max_capture_bytes',''))
         fi
     fi
 
+    # Vérifier TOUS les autres champs scalaires du snapshot (configuration par module).
+    # Convention : snapshot key → WAF_TARGET_<KEY_UPPER> dans l'env du conteneur.
+    _PV7_EXTRA=$(mktemp /tmp/pv7_extra_XXXXXX.txt)
+    echo "$CP_JSON" | python3 -c "
+import json, sys
+try:
+    cp = json.loads(sys.stdin.read())
+    snap = json.loads(cp.get('target_config_snapshot', '{}') or '{}')
+except Exception:
+    snap = {}
+# Champs déjà vérifiés séparément ou non applicables au conteneur target
+skip = {'target_mode', 'max_capture_bytes', 'adapter_type', 'snapshot_hash', 'fixtures_hash'}
+for k, v in snap.items():
+    if k in skip:
+        continue
+    if isinstance(v, (str, int, float)) and not isinstance(v, bool) and str(v) != '':
+        env_name = 'WAF_TARGET_' + k.upper().replace('-', '_').replace('.', '_')
+        print(f'{env_name}={v}')
+" 2>/dev/null > "$_PV7_EXTRA" || true
+    while IFS= read -r _EL; do
+        [ -z "$_EL" ] && continue
+        _EV="${_EL%%=*}"; _EVEXP="${_EL#*=}"
+        _EVACT=$(echo "$_TARGET_ENV" | grep "^${_EV}=" | cut -d= -f2- 2>/dev/null || echo "")
+        if [ -z "$_EVACT" ]; then
+            PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; ${_EV} absent du conteneur (snapshot attend '${_EVEXP}')"
+        elif [ "$_EVACT" != "$_EVEXP" ]; then
+            PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; ${_EV}=${_EVACT}≠snapshot='${_EVEXP}'"
+        fi
+    done < "$_PV7_EXTRA"
+    rm -f "$_PV7_EXTRA"
+
+    # Vérifier fixtures_hash si présent dans le snapshot
+    _SNAP_FH=$(echo "$CP_JSON" | python3 -c "
+import json, sys
+try:
+    cp = json.loads(sys.stdin.read())
+    snap = json.loads(cp.get('target_config_snapshot', '{}') or '{}')
+    print(snap.get('fixtures_hash', ''))
+except Exception:
+    print('')
+" 2>/dev/null || echo "")
+    if [ -n "$_SNAP_FH" ]; then
+        _ACTUAL_FH=$(docker exec "$TARGET_CTR" sh -c \
+            "find /var/lib/waf-target/fixtures /fixtures 2>/dev/null -type f | sort | xargs sha256sum 2>/dev/null | sha256sum | cut -d' ' -f1" \
+            2>/dev/null | tr -d '[:space:]' || echo "")
+        if [ -z "$_ACTUAL_FH" ]; then
+            PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; fixtures_hash non calculable dans le conteneur (chemin introuvable)"
+        elif [ "$_ACTUAL_FH" != "$_SNAP_FH" ]; then
+            PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; fixtures_hash=${_ACTUAL_FH}≠snapshot=${_SNAP_FH}"
+        fi
+    fi
+
     if [ -z "$PV7_FAIL_REASONS" ]; then
         PV7_RESULT="PASS"
         PV7_DETAIL="WAF_TARGET_MODE=${ACTUAL_MODE}==snapshot=${SNAP_TARGET_MODE} (checkpoint ${CHECKPOINT_ID})"
@@ -619,14 +701,14 @@ print(snap.get('max_capture_bytes',''))
     fi
 fi
 
-# ── PV-12 : Ports non autorisés — interface host-only ($VM_IP) ────────────────
-# Méthode : docker ps pour énumérer TOUS les ports publiés sur $VM_IP.
-# Seul le port $FRONTEND_PORT (443) est autorisé.
-# Tout autre port publié sur $VM_IP → FAIL.
-# Si docker ps échoue → INDET.
-log_info "PV-12 : énumération des ports publiés sur $VM_IP via docker ps (seul $FRONTEND_PORT autorisé)"
+# ── PV-12 : Publications host-only — comparaison à la matrice D-17 ────────────
+# Méthode : docker ps pour énumérer TOUTES les liaisons hôte applicables à l'interface host-only.
+# Wildcard 0.0.0.0 et :: s'appliquent à toutes les interfaces y compris $VM_IP.
+# Publication autorisée (D-17) : EXACTEMENT ${VM_IP}:${FRONTEND_PORT}.
+# Toute autre liaison (adresse différente, port différent, plage de ports) → FAIL.
+log_info "PV-12 : publications host-only via docker ps (D-17 : seule ${VM_IP}:${FRONTEND_PORT} autorisée)"
 PV12_RESULT="PASS"
-PV12_DETAIL="seul $FRONTEND_PORT publié sur $VM_IP"
+PV12_DETAIL="seule ${VM_IP}:${FRONTEND_PORT} publiée sur l'interface host-only"
 
 _DOCKER_PS_OUT=$(docker ps --format '{{.Ports}}' 2>/dev/null) || _DOCKER_PS_OUT=""
 if [ -z "$_DOCKER_PS_OUT" ] && ! docker ps >/dev/null 2>&1; then
@@ -634,23 +716,28 @@ if [ -z "$_DOCKER_PS_OUT" ] && ! docker ps >/dev/null 2>&1; then
     PV12_DETAIL="docker ps inaccessible — publication des ports non vérifiable"
     log_indet "PV-12 : docker ps inaccessible"
 else
-    # Extraire les ports publiés sur $VM_IP, 0.0.0.0 (wildcard IPv4), et :::PORT / [::]:PORT (wildcard IPv6).
-    # Un port publié sur 0.0.0.0 ou :: est accessible via $VM_IP et doit figurer dans l'inventaire.
-    _PUBLISHED=$(echo "$_DOCKER_PS_OUT" \
-        | grep -oE "((${VM_IP}|0\.0\.0\.0):[0-9]+|\[::\]:[0-9]+|:::[0-9]+)" \
-        | grep -oE "[0-9]+$" | sort -un | tr '\n' ' ' || echo "")
+    # Extraire les liaisons hôte complètes (adresse + port ou plage) pour toutes les publications
+    # applicables à l'interface host-only. Format Docker ps : IP:PORT->CPORT/PROTO.
+    # La liaison complète est conservée pour comparer exactement à la matrice D-17 :
+    # 0.0.0.0:443 et 0.0.0.0:443-444 sont tous deux NON autorisés (D-17 : jamais 0.0.0.0).
+    _PV12_BINDINGS=$(mktemp /tmp/pv12_bind_XXXXXX.txt)
+    printf '%s\n' $(echo "$_DOCKER_PS_OUT" | tr ', ' '\n') \
+        | grep -oE "^(${VM_IP}|0\.0\.0\.0|\[::\]|::):[0-9]+(-[0-9]+)?" \
+        | sort -u > "$_PV12_BINDINGS" || true
     _UNEXPECTED=""
-    for _PORT in $_PUBLISHED; do
-        if [ "$_PORT" != "$FRONTEND_PORT" ]; then
-            _UNEXPECTED="${_UNEXPECTED}${_PORT} "
+    while IFS= read -r _BINDING; do
+        [ -z "$_BINDING" ] && continue
+        if [ "$_BINDING" != "${VM_IP}:${FRONTEND_PORT}" ]; then
+            _UNEXPECTED="${_UNEXPECTED}${_BINDING} "
         fi
-    done
+    done < "$_PV12_BINDINGS"
+    rm -f "$_PV12_BINDINGS"
     if [ -n "$_UNEXPECTED" ]; then
         PV12_RESULT="FAIL"
-        PV12_DETAIL="ports non autorisés sur $VM_IP : ${_UNEXPECTED}(autorisé : $FRONTEND_PORT)"
-        log_fail "PV-12 : ports non autorisés publiés sur $VM_IP : $_UNEXPECTED"
+        PV12_DETAIL="publications non autorisées : ${_UNEXPECTED}(D-17 : seule ${VM_IP}:${FRONTEND_PORT} autorisée)"
+        log_fail "PV-12 : publications non autorisées sur l'interface host-only : $_UNEXPECTED"
     else
-        log_pass "PV-12 : seul $FRONTEND_PORT publié sur $VM_IP — aucun port non autorisé"
+        log_pass "PV-12 : seule ${VM_IP}:${FRONTEND_PORT} publiée — conforme D-17"
     fi
 fi
 

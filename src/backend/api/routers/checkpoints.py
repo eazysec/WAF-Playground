@@ -256,10 +256,12 @@ async def get_current_restoration():
     from backend.infrastructure.external_pv_store import (
         get_current_restoration_id,
         get_current_checkpoint_id,
+        are_resets_done,
     )
     return {
         "restoration_id": get_current_restoration_id(),
         "checkpoint_id": get_current_checkpoint_id(),
+        "resets_done": are_resets_done(),
     }
 
 
