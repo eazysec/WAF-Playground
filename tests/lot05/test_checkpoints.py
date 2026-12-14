@@ -711,6 +711,8 @@ async def test_external_pv_records_pass(app_client):
         external_pv_store.clear()
         # restoration_id obligatoire : initialiser une restauration active avant l'envoi.
         external_pv_store.begin_restore("rid-test-001", "cp-test-001")
+        # mark_resets_done() requis : les PVs ne sont acceptées qu'après la phase de reset.
+        external_pv_store.mark_resets_done()
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             r = await client.post(
                 "/api/env/external-pv",
@@ -738,6 +740,46 @@ async def test_external_pv_rejects_missing_restoration_id(app_client):
                 headers={"X-External-Check-Token": "ext-test-token"},
             )
         assert r.status_code == 422
+        external_pv_store.clear()
+
+
+@pytest.mark.asyncio
+async def test_external_pv_rejects_no_active_restoration(app_client):
+    """POST /api/env/external-pv avec restoration_id mais aucune restauration active → 409."""
+    app, _ = app_client
+    with patch.dict(os.environ, {"EXTERNAL_CHECK_TOKEN": "ext-test-token"}):
+        from backend.infrastructure import external_pv_store
+        external_pv_store.clear()  # _current_restoration_id=""
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            r = await client.post(
+                "/api/env/external-pv",
+                json={"pv_id": "PV-11", "result": "PASS", "detail": "isolated",
+                      "restoration_id": "rid-stale-001"},
+                headers={"X-External-Check-Token": "ext-test-token"},
+            )
+        assert r.status_code == 409
+        assert "aucune restauration active" in r.json().get("error", "")
+        external_pv_store.clear()
+
+
+@pytest.mark.asyncio
+async def test_external_pv_rejects_resets_not_done(app_client):
+    """POST /api/env/external-pv avec restoration_id valide mais resets non terminés → 409."""
+    app, _ = app_client
+    with patch.dict(os.environ, {"EXTERNAL_CHECK_TOKEN": "ext-test-token"}):
+        from backend.infrastructure import external_pv_store
+        external_pv_store.clear()
+        external_pv_store.begin_restore("rid-test-002", "cp-test-002")
+        # mark_resets_done() NON appelé : resets encore en cours
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            r = await client.post(
+                "/api/env/external-pv",
+                json={"pv_id": "PV-11", "result": "PASS", "detail": "isolated",
+                      "restoration_id": "rid-test-002"},
+                headers={"X-External-Check-Token": "ext-test-token"},
+            )
+        assert r.status_code == 409
+        assert "resets non terminés" in r.json().get("error", "")
         external_pv_store.clear()
 
 

@@ -281,7 +281,7 @@ async def record_external_pv(request: Request, db: Session = Depends(get_db)):
     Si restoration_id est fourni et ne correspond pas à la restauration en cours → 409.
     """
     import os, json
-    from backend.infrastructure.external_pv_store import set_pv, get_current_restoration_id
+    from backend.infrastructure.external_pv_store import set_pv, get_current_restoration_id, are_resets_done
     expected_token = os.environ.get("EXTERNAL_CHECK_TOKEN", "")
     if not expected_token:
         return JSONResponse(status_code=503, content={"error": "EXTERNAL_CHECK_TOKEN non configuré"})
@@ -306,11 +306,19 @@ async def record_external_pv(request: Request, db: Session = Depends(get_db)):
             "error": "restoration_id obligatoire dans le corps de la requête"
         })
     current_rid = get_current_restoration_id()
-    if current_rid and submitted_rid != current_rid:
+    if not current_rid:
+        return JSONResponse(status_code=409, content={
+            "error": "aucune restauration active — preuve refusée",
+        })
+    if submitted_rid != current_rid:
         return JSONResponse(status_code=409, content={
             "error": "restoration_id ne correspond pas à la restauration en cours",
             "submitted": submitted_rid,
             "current": current_rid,
+        })
+    if not are_resets_done():
+        return JSONResponse(status_code=409, content={
+            "error": "resets non terminés — preuve refusée (soumettre après la phase de reset)",
         })
     set_pv(pv_id, result, detail)
     return {"ok": True, "pv_id": pv_id, "result": result}

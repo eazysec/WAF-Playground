@@ -269,6 +269,11 @@ class LabResetService:
             _audit(session, "restore_checkpoint", checkpoint_id, "error")
             raise
 
+        # Marque la phase de reset comme terminée. Les PVs externes (PV-7/11/12)
+        # ne sont acceptées par POST /api/env/external-pv qu'à partir de ce point.
+        from backend.infrastructure.external_pv_store import mark_resets_done as _mark_resets_done
+        _mark_resets_done()
+
         # Post-validation : ne passer en 'healthy' que si toutes les PV passent (I5).
         # verify_integrity met déjà à jour EnvStatus selon le résultat.
         integrity = self.verify_integrity(checkpoint_id, session, restoration_id=_restoration_id)

@@ -101,7 +101,10 @@ if [ -n "${EXTERNAL_CHECK_TOKEN:-}" ] && [ -f "$CA_CERT" ]; then
         "import json,sys; print(json.load(sys.stdin).get('checkpoint_id',''))" 2>/dev/null || echo "")
     if [ -z "$_CURRENT_RESTORATION_ID" ]; then
         log_indet "Rattachement : restoration_id absent — aucune restauration active ou backend inaccessible"
-    elif [ -n "${CHECKPOINT_ID:-}" ] && [ "$_BACKEND_CHECKPOINT_ID" != "${CHECKPOINT_ID}" ]; then
+    elif [ -z "${CHECKPOINT_ID:-}" ]; then
+        log_fail "Rattachement : --checkpoint-id absent — rattachement impossible (checkpoint inconnu)"
+        _CURRENT_RESTORATION_ID=""
+    elif [ "$_BACKEND_CHECKPOINT_ID" != "${CHECKPOINT_ID}" ]; then
         log_fail "Rattachement : checkpoint_id backend '${_BACKEND_CHECKPOINT_ID}' ≠ --checkpoint-id '${CHECKPOINT_ID}'"
         _CURRENT_RESTORATION_ID=""
     else
@@ -151,7 +154,31 @@ else
             PV11_DETAIL="${PV11_DETAIL}G${_G}:absent "
             log_indet "PV-11 G${_G}: aucun contrôle trouvé dans la sortie LOT-04"
         else
-            log_pass "PV-11 G${_G}: ${_G_PASS} PASS"
+            # Vérifier que chaque sous-contrôle attendu est présent dans la sortie LOT-04
+            _MISSING_SUBS=""
+            case $_G in
+                1) _EXPECTED_SUBS="1 2 3 4 5" ;;
+                2) _EXPECTED_SUBS="1 2 3 4" ;;
+                3) _EXPECTED_SUBS="1 2 3 4 5 6" ;;
+                4) _EXPECTED_SUBS="1 2 3 4 5 6 7 8" ;;
+                5) _EXPECTED_SUBS="1 2 3 4 5" ;;
+                *) _EXPECTED_SUBS="" ;;
+            esac
+            for _S in $_EXPECTED_SUBS; do
+                _SC_COUNT=0
+                _SC_COUNT=$(grep -cE "^\[(PASS|FAIL|INDET)\].*V-04-G${_G}-${_S}([^0-9]|$)" \
+                    "$LOT04_OUTPUT_FILE" 2>/dev/null) || _SC_COUNT=0
+                if [ "$_SC_COUNT" -eq 0 ]; then
+                    _MISSING_SUBS="${_MISSING_SUBS}V-04-G${_G}-${_S} "
+                fi
+            done
+            if [ -n "$_MISSING_SUBS" ]; then
+                PV11_RESULT="FAIL"
+                PV11_DETAIL="${PV11_DETAIL}G${_G}:manquants(${_MISSING_SUBS}) "
+                log_fail "PV-11 G${_G}: sous-contrôles absents dans la sortie LOT-04 : ${_MISSING_SUBS}"
+            else
+                log_pass "PV-11 G${_G}: ${_G_PASS} PASS (tous sous-contrôles présents)"
+            fi
         fi
     done
     if [ "$PV11_RESULT" = "PASS" ]; then
@@ -572,9 +599,13 @@ print(snap.get('max_capture_bytes',''))
     elif [ "$ACTUAL_MODE" != "$SNAP_TARGET_MODE" ]; then
         PV7_FAIL_REASONS="WAF_TARGET_MODE=${ACTUAL_MODE}≠snapshot=${SNAP_TARGET_MODE}"
     fi
-    # Vérifier max_capture_bytes si présent dans les deux
-    if [ -n "$SNAP_MAX_BYTES" ] && [ -n "$ACTUAL_MAX_BYTES" ] && [ "$ACTUAL_MAX_BYTES" != "$SNAP_MAX_BYTES" ]; then
-        PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; WAF_TARGET_MAX_CAPTURE_BYTES=${ACTUAL_MAX_BYTES}≠snapshot=${SNAP_MAX_BYTES}"
+    # Vérifier max_capture_bytes : FAIL si snapshot l'attend mais conteneur l'a absent ou différent
+    if [ -n "$SNAP_MAX_BYTES" ]; then
+        if [ -z "$ACTUAL_MAX_BYTES" ]; then
+            PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; WAF_TARGET_MAX_CAPTURE_BYTES absent du conteneur (snapshot attend ${SNAP_MAX_BYTES})"
+        elif [ "$ACTUAL_MAX_BYTES" != "$SNAP_MAX_BYTES" ]; then
+            PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; WAF_TARGET_MAX_CAPTURE_BYTES=${ACTUAL_MAX_BYTES}≠snapshot=${SNAP_MAX_BYTES}"
+        fi
     fi
 
     if [ -z "$PV7_FAIL_REASONS" ]; then
@@ -603,9 +634,11 @@ if [ -z "$_DOCKER_PS_OUT" ] && ! docker ps >/dev/null 2>&1; then
     PV12_DETAIL="docker ps inaccessible — publication des ports non vérifiable"
     log_indet "PV-12 : docker ps inaccessible"
 else
-    # Extraire les ports publiés sur $VM_IP (format "IP:port->containerport/proto")
+    # Extraire les ports publiés sur $VM_IP, 0.0.0.0 (wildcard IPv4), et :::PORT / [::]:PORT (wildcard IPv6).
+    # Un port publié sur 0.0.0.0 ou :: est accessible via $VM_IP et doit figurer dans l'inventaire.
     _PUBLISHED=$(echo "$_DOCKER_PS_OUT" \
-        | grep -oE "${VM_IP}:[0-9]+" | cut -d: -f2 | sort -un | tr '\n' ' ' || echo "")
+        | grep -oE "((${VM_IP}|0\.0\.0\.0):[0-9]+|\[::\]:[0-9]+|:::[0-9]+)" \
+        | grep -oE "[0-9]+$" | sort -un | tr '\n' ' ' || echo "")
     _UNEXPECTED=""
     for _PORT in $_PUBLISHED; do
         if [ "$_PORT" != "$FRONTEND_PORT" ]; then

@@ -17,6 +17,7 @@ _lock = threading.Lock()
 _store: dict[str, dict] = {}
 _current_restoration_id: str = ""
 _current_checkpoint_id: str = ""
+_resets_done: bool = False
 
 
 def begin_restore(restoration_id: str, checkpoint_id: str = "") -> None:
@@ -24,12 +25,31 @@ def begin_restore(restoration_id: str, checkpoint_id: str = "") -> None:
 
     Doit être appelé au début de restore_checkpoint(), avant les resets.
     checkpoint_id : identifiant du checkpoint en cours de restauration.
+    Les PVs externes ne seront acceptées qu'après mark_resets_done().
     """
-    global _current_restoration_id, _current_checkpoint_id
+    global _current_restoration_id, _current_checkpoint_id, _resets_done
     with _lock:
         _store.clear()
         _current_restoration_id = restoration_id
         _current_checkpoint_id = checkpoint_id
+        _resets_done = False
+
+
+def mark_resets_done() -> None:
+    """Marque la phase de reset comme terminée.
+
+    Doit être appelé après reset_target() et reset_waf() dans restore_checkpoint().
+    Les PVs externes ne sont acceptées qu'après cet appel.
+    """
+    global _resets_done
+    with _lock:
+        _resets_done = True
+
+
+def are_resets_done() -> bool:
+    """Retourne True si la phase de reset de la restauration en cours est terminée."""
+    with _lock:
+        return _resets_done
 
 
 def set_pv(pv_id: str, result: str, detail: str = "") -> None:
@@ -77,8 +97,9 @@ def get_current_checkpoint_id() -> str:
 
 def clear() -> None:
     """Vide le store et réinitialise les IDs (utile pour les tests)."""
-    global _current_restoration_id, _current_checkpoint_id
+    global _current_restoration_id, _current_checkpoint_id, _resets_done
     with _lock:
         _store.clear()
         _current_restoration_id = ""
         _current_checkpoint_id = ""
+        _resets_done = False
