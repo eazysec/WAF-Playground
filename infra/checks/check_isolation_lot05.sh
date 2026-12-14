@@ -632,12 +632,14 @@ def flatten(obj, prefix):
 
 try:
     cp = json.loads(sys.stdin.read())
-    snap = json.loads(cp.get('target_config_snapshot', '{}') or '{}')
+    raw = cp.get('targetConfigSnapshot') or cp.get('target_config_snapshot') or '{}'
+    snap = json.loads(raw)
 except Exception:
     snap = {}
 
 for req in ['target_mode', 'fixtures_hash']:
-    if req not in snap or str(snap.get(req, '')).strip() == '':
+    val = snap.get(req)
+    if val is None or not isinstance(val, str) or val.strip() == '':
         print(f'REQUIRED_MISSING:{req}')
 
 fh = snap.get('fixtures_hash', '')
@@ -694,36 +696,48 @@ for env_name, val in flatten({k: v for k, v in snap.items() if k not in skip}, '
 fi
 
 # ── PV-12 : Publications host-only — comparaison à la matrice D-17 ────────────
-# Format Docker ps : IP:HOSTPORT->CPORT/PROTO (ex. 192.168.56.10:443->443/tcp).
-# La vérification porte sur le tuple complet : adresse hôte, port hôte (ou plage),
-# port conteneur et protocole. Wildcard 0.0.0.0, [::] et :: s'appliquent à toutes
-# les interfaces y compris $VM_IP.
-# Publication autorisée (D-17) : EXACTEMENT ${VM_IP}:${FRONTEND_PORT}->${FRONTEND_PORT}/tcp.
-# Toute autre entrée (adresse différente, port différent, plage, protocole UDP) → FAIL.
+# Format Docker ps : NOM\tIP:HOSTPORT->CPORT/PROTO (ex. frontend-nginx\t192.168.56.10:443->443/tcp).
+# La vérification porte sur le tuple complet ET l'identité du service.
+# Publication autorisée (D-17) : EXACTEMENT le service frontend-nginx avec
+# ${VM_IP}:${FRONTEND_PORT}->${FRONTEND_PORT}/tcp.
+# Toute autre combinaison (service différent, adresse différente, port différent, UDP) → FAIL.
 _D17_OK="${VM_IP}:${FRONTEND_PORT}->${FRONTEND_PORT}/tcp"
-log_info "PV-12 : publications host-only via docker ps (D-17 : seule ${_D17_OK} autorisée)"
+_D17_SVC="frontend-nginx"
+log_info "PV-12 : publications host-only via docker ps (D-17 : seule ${_D17_OK} pour ${_D17_SVC} autorisée)"
 PV12_RESULT="PASS"
-PV12_DETAIL="seule ${_D17_OK} publiée — conforme D-17"
+PV12_DETAIL="seule ${_D17_OK} publiée par ${_D17_SVC} — conforme D-17"
 
-_DOCKER_PS_OUT=$(docker ps --format '{{.Ports}}' 2>/dev/null) || _DOCKER_PS_OUT=""
+_DOCKER_PS_OUT=$(docker ps --format '{{.Names}}\t{{.Ports}}' 2>/dev/null) || _DOCKER_PS_OUT=""
 if [ -z "$_DOCKER_PS_OUT" ] && ! docker ps >/dev/null 2>&1; then
     PV12_RESULT="FAIL"
     PV12_DETAIL="docker ps inaccessible — publication des ports non vérifiable"
     log_indet "PV-12 : docker ps inaccessible"
 else
-    # Extraire les tokens complets (IP:HOSTPORT->CPORT/PROTO) applicables à l'interface host-only.
-    # La séparation sur virgule + printf élimine les espaces. Le filtre initial sélectionne
-    # uniquement les tokens dont la liaison hôte est l'adresse host-only, 0.0.0.0, [::] ou ::.
+    # Extraire les combinaisons (service, tuple) non autorisées par D-17.
+    # Autorisé : uniquement frontend-nginx avec le tuple exact ${_D17_OK}.
+    # Tout autre service ou tuple sur l'interface host-only → non autorisé.
     _PV12_TOKENS=$(mktemp /tmp/pv12_tok_XXXXXX.txt)
-    printf '%s\n' $(echo "$_DOCKER_PS_OUT" | tr ',' '\n') \
-        | grep -E "^(${VM_IP}|0\.0\.0\.0|\[::\]|::):[0-9]" \
-        | sort -u > "$_PV12_TOKENS" || true
+    echo "$_DOCKER_PS_OUT" | python3 -c "
+import sys
+auth_svc = '${_D17_SVC}'
+auth_tok = '${_D17_OK}'
+vm_ip = '${VM_IP}'
+prefixes = (vm_ip + ':', '0.0.0.0:', '[::]:', '::')
+for line in sys.stdin:
+    line = line.rstrip('\n')
+    if '\t' not in line:
+        continue
+    name, ports = line.split('\t', 1)
+    for tok in ports.split(','):
+        tok = tok.strip()
+        if any(tok.startswith(p) for p in prefixes):
+            if name != auth_svc or tok != auth_tok:
+                print(name + ':' + tok)
+" 2>/dev/null | sort -u > "$_PV12_TOKENS" || true
     _UNEXPECTED=""
     while IFS= read -r _TOKEN; do
         [ -z "$_TOKEN" ] && continue
-        if [ "$_TOKEN" != "${_D17_OK}" ]; then
-            _UNEXPECTED="${_UNEXPECTED}${_TOKEN} "
-        fi
+        _UNEXPECTED="${_UNEXPECTED}${_TOKEN} "
     done < "$_PV12_TOKENS"
     rm -f "$_PV12_TOKENS"
     if [ -n "$_UNEXPECTED" ]; then
@@ -731,7 +745,7 @@ else
         PV12_DETAIL="publications non autorisées (D-17) : ${_UNEXPECTED}"
         log_fail "PV-12 : publications non autorisées sur l'interface host-only : $_UNEXPECTED"
     else
-        log_pass "PV-12 : seule ${_D17_OK} publiée — conforme D-17"
+        log_pass "PV-12 : seule ${_D17_OK} publiée par ${_D17_SVC} — conforme D-17"
     fi
 fi
 
