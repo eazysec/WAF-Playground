@@ -617,6 +617,7 @@ else
     #   - Les objets imbriqués sont aplatis avec _ (modules.x.y → WAF_TARGET_MODULES_X_Y).
     #   - Les booléens sont convertis en 'true' / 'false'.
     _PV7_CHECKS=$(mktemp /tmp/pv7_checks_XXXXXX.txt)
+    _PV7_PY_RC=0
     echo "$CP_JSON" | python3 -c "
 import json, sys
 
@@ -658,10 +659,10 @@ if snap is not None:
     skip = {'fixtures_hash', 'target_mode'}
     for env_name, val in flatten({k: v for k, v in snap.items() if k not in skip}, 'WAF_TARGET'):
         print(f'{env_name}={val}')
-" 2>/dev/null > "$_PV7_CHECKS" || true
-    # Si Python a échoué avant d'émettre le moindre résultat, le fichier est vide.
-    # Fichier vide = contrôle non exécuté = FAIL (pas PASS).
-    if [ ! -s "$_PV7_CHECKS" ]; then
+" 2>/dev/null > "$_PV7_CHECKS" || _PV7_PY_RC=$?
+    # Sortie partielle + exit non-zéro = contrôle incomplet = FAIL.
+    # Fichier vide = Python crashé avant toute émission = FAIL.
+    if [ "$_PV7_PY_RC" -ne 0 ] || [ ! -s "$_PV7_CHECKS" ]; then
         echo "PARSE_ERROR" > "$_PV7_CHECKS"
     fi
 
@@ -724,10 +725,10 @@ log_info "PV-12 : publications host-only via docker ps (D-17 : seule ${_D17_OK} 
 PV12_RESULT="PASS"
 PV12_DETAIL="seule ${_D17_OK} publiée par ${_D17_SVC} — conforme D-17"
 
-_DOCKER_PS_OUT=$(docker ps --format '{{.Label "com.docker.compose.service"}}\t{{.Ports}}' 2>/dev/null); _DOCKER_PS_RC=$?
+_DOCKER_PS_RC=0
+_DOCKER_PS_OUT=$(docker ps --format '{{.Label "com.docker.compose.service"}}\t{{.Ports}}' 2>/dev/null) || _DOCKER_PS_RC=$?
 if [ "$_DOCKER_PS_RC" -ne 0 ]; then
-    # Échec de la commande de collecte → contrôle non exécuté → FAIL.
-    # Distingue l'échec de collecte (FAIL) du cas légit "aucun conteneur" (vide + RC=0).
+    # || empêche set -e de sortir avant _DOCKER_PS_RC=$? ; échec de collecte → FAIL.
     PV12_RESULT="FAIL"
     PV12_DETAIL="docker ps --format inaccessible (code ${_DOCKER_PS_RC}) — inventaire des ports non vérifiable"
     log_fail "PV-12 : docker ps --format a échoué (code ${_DOCKER_PS_RC})"
@@ -736,6 +737,7 @@ else
     # Autorisé : uniquement frontend-nginx avec le tuple exact ${_D17_OK}.
     # Tout autre service ou tuple sur l'interface host-only → non autorisé.
     _PV12_TOKENS=$(mktemp /tmp/pv12_tok_XXXXXX.txt)
+    _PV12_PY_RC=0
     echo "$_DOCKER_PS_OUT" | python3 -c "
 import sys
 auth_svc = '${_D17_SVC}'
@@ -752,19 +754,26 @@ for line in sys.stdin:
         if any(tok.startswith(p) for p in prefixes):
             if name != auth_svc or tok != auth_tok:
                 print(name + ':' + tok)
-" 2>/dev/null | sort -u > "$_PV12_TOKENS" || true
-    _UNEXPECTED=""
-    while IFS= read -r _TOKEN; do
-        [ -z "$_TOKEN" ] && continue
-        _UNEXPECTED="${_UNEXPECTED}${_TOKEN} "
-    done < "$_PV12_TOKENS"
-    rm -f "$_PV12_TOKENS"
-    if [ -n "$_UNEXPECTED" ]; then
+" 2>/dev/null | sort -u > "$_PV12_TOKENS" || _PV12_PY_RC=$?
+    if [ "$_PV12_PY_RC" -ne 0 ]; then
+        rm -f "$_PV12_TOKENS"
         PV12_RESULT="FAIL"
-        PV12_DETAIL="publications non autorisées (D-17) : ${_UNEXPECTED}"
-        log_fail "PV-12 : publications non autorisées sur l'interface host-only : $_UNEXPECTED"
+        PV12_DETAIL="analyse PV-12 interrompue (code ${_PV12_PY_RC}) — contrôle non exécuté"
+        log_fail "PV-12 : analyse Python a échoué (code ${_PV12_PY_RC})"
     else
-        log_pass "PV-12 : seule ${_D17_OK} publiée par ${_D17_SVC} — conforme D-17"
+        _UNEXPECTED=""
+        while IFS= read -r _TOKEN; do
+            [ -z "$_TOKEN" ] && continue
+            _UNEXPECTED="${_UNEXPECTED}${_TOKEN} "
+        done < "$_PV12_TOKENS"
+        rm -f "$_PV12_TOKENS"
+        if [ -n "$_UNEXPECTED" ]; then
+            PV12_RESULT="FAIL"
+            PV12_DETAIL="publications non autorisées (D-17) : ${_UNEXPECTED}"
+            log_fail "PV-12 : publications non autorisées sur l'interface host-only : $_UNEXPECTED"
+        else
+            log_pass "PV-12 : seule ${_D17_OK} publiée par ${_D17_SVC} — conforme D-17"
+        fi
     fi
 fi
 
