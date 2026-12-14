@@ -137,6 +137,7 @@ def _make_secure_client(verify: str | bool = True) -> Any:
         timeout=JOB_TIMEOUT,
         follow_redirects=False,  # Redirections gérées manuellement
         proxy=None,  # Jamais de proxy
+        trust_env=False,  # Désactive la lecture des vars proxy d'environnement (HTTP_PROXY, etc.)
     )
 
 

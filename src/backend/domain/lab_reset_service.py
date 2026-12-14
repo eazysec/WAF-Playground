@@ -87,11 +87,14 @@ def _reload_waf_config_via_sdk(adapter_type: str, snap_data: dict) -> None:  # p
 
     try:
         adapter.config_apply(snap_data)
-    except NotImplementedError:
-        raise LabResetError(
-            f"config_apply non implémenté pour {adapter_type!r} : "
-            "recharge manuelle de la configuration requise."
-        )
+    except Exception as exc:
+        # Intercepte NotImplementedError ET UnsupportedOperationError (waf_sdk.adapter).
+        if type(exc).__name__ in ("NotImplementedError", "UnsupportedOperationError"):
+            raise LabResetError(
+                f"config_apply non implémenté pour {adapter_type!r} : "
+                "recharge manuelle de la configuration requise."
+            )
+        raise
 
 
 class LabResetService:
@@ -126,7 +129,11 @@ class LabResetService:
         if not cp.scenario_corpus_hash:
             raise LabResetError("scenario_corpus_hash absent")
         current_corpus_hash = os.environ.get("SCENARIO_CORPUS_HASH")
-        if current_corpus_hash is not None and current_corpus_hash != cp.scenario_corpus_hash:
+        if current_corpus_hash is None:
+            raise LabResetError(
+                "SCENARIO_CORPUS_HASH non défini : impossible de vérifier la cohérence du corpus (fail-closed)"
+            )
+        if current_corpus_hash != cp.scenario_corpus_hash:
             raise LabResetError(
                 f"scenario_corpus_hash incohérent : checkpoint={cp.scenario_corpus_hash[:16]}… "
                 f"actuel={current_corpus_hash[:16]}…"
@@ -136,14 +143,27 @@ class LabResetService:
         if not cp.target_image_digest:
             raise LabResetError("target_image_digest absent")
         current_target_digest = os.environ.get("TARGET_IMAGE_DIGEST")
-        if current_target_digest is not None and current_target_digest != cp.target_image_digest:
+        if current_target_digest is None:
+            raise LabResetError(
+                "TARGET_IMAGE_DIGEST non défini : impossible de vérifier l'image cible (fail-closed)"
+            )
+        if current_target_digest != cp.target_image_digest:
             raise LabResetError(
                 f"target_image_digest incohérent : checkpoint={cp.target_image_digest[:16]}… "
                 f"actuel={current_target_digest[:16]}…"
             )
 
-        # PV-pre-4 : digest image WAF cohérent avec ConfigurationSnapshot (simulé)
-        # En mode test, on accepte si configuration_snapshot_id est None ou présent
+        # PV-pre-4 : digest image WAF cohérent avec le checkpoint
+        current_waf_image = os.environ.get("WAF_IMAGE_DIGEST")
+        if current_waf_image is None:
+            raise LabResetError(
+                "WAF_IMAGE_DIGEST non défini : impossible de vérifier l'image WAF active (fail-closed)"
+            )
+        if current_waf_image != cp.target_image_digest:
+            raise LabResetError(
+                f"Digest image WAF incohérent : actuel={current_waf_image[:16]}… "
+                f"checkpoint={cp.target_image_digest[:16]}…"
+            )
 
         # PV-pre-5 : aucun run RUNNING
         repo = CheckpointRepository(session)
@@ -285,11 +305,11 @@ class LabResetService:
         checks = []
 
         # PV-1 : Healthcheck WAF (simulé — env var PV_1_RESULT pour tests négatifs)
-        pv1 = os.environ.get("PV_1_RESULT", "PASS")
+        pv1 = os.environ.get("PV_1_RESULT", "FAIL")
         checks.append({"id": "PV-1", "name": "WAF healthcheck", "result": pv1, "detail": "simulated"})
 
         # PV-2 : Healthcheck target (simulé — env var PV_2_RESULT)
-        pv2 = os.environ.get("PV_2_RESULT", "PASS")
+        pv2 = os.environ.get("PV_2_RESULT", "FAIL")
         checks.append({"id": "PV-2", "name": "Target healthcheck", "result": pv2, "detail": "simulated"})
 
         # PV-3 : Watchdog HEALTHY (simulé)
@@ -318,7 +338,7 @@ class LabResetService:
                         "detail": f"current={current_target_mode} expected={cp.target_mode}"})
 
         # PV-7 : Config cible par module cohérente (simulé — env var PV_7_RESULT)
-        pv7 = os.environ.get("PV_7_RESULT", "PASS")
+        pv7 = os.environ.get("PV_7_RESULT", "FAIL")
         checks.append({"id": "PV-7", "name": "Config cible par module", "result": pv7, "detail": "simulated"})
 
         # PV-8 : Digest image WAF active = digest enregistré
@@ -329,7 +349,7 @@ class LabResetService:
                         "detail": f"current={current_image} expected={checkpoint_image}"})
 
         # PV-9 : Digest image cible active = target_image_digest (simulé — env var PV_9_RESULT)
-        pv9 = os.environ.get("PV_9_RESULT", "PASS")
+        pv9 = os.environ.get("PV_9_RESULT", "FAIL")
         checks.append({"id": "PV-9", "name": "Digest image cible", "result": pv9, "detail": "simulated"})
 
         # PV-10 : Hash corpus = scenario_corpus_hash
@@ -339,11 +359,11 @@ class LabResetService:
                         "detail": f"current={current_corpus_hash} expected={cp.scenario_corpus_hash}"})
 
         # PV-11 : Isolation réseau (simulé — env var PV_11_RESULT)
-        pv11 = os.environ.get("PV_11_RESULT", "PASS")
+        pv11 = os.environ.get("PV_11_RESULT", "FAIL")
         checks.append({"id": "PV-11", "name": "Isolation réseau", "result": pv11, "detail": "simulated"})
 
         # PV-12 : Ports non autorisés (simulé — env var PV_12_RESULT)
-        pv12 = os.environ.get("PV_12_RESULT", "PASS")
+        pv12 = os.environ.get("PV_12_RESULT", "FAIL")
         checks.append({"id": "PV-12", "name": "Ports non autorisés", "result": pv12, "detail": "simulated"})
 
         all_pass = all(c["result"] == "PASS" for c in checks)

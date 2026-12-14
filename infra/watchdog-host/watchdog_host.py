@@ -314,9 +314,13 @@ class WatchdogHost:
                             self._handle_frame(data)
                     self._check_freshness()
         except FileNotFoundError:
-            log.error("Pipe série introuvable : %s. Watchdog hôte arrêté.", self.serial_pipe)
+            log.error(
+                "Pipe série introuvable : %s. Arrêt VM (fail-closed).", self.serial_pipe
+            )
+            self._do_stop_vm("pipe-indisponible")
         except Exception as exc:
             log.error("Erreur fatale dans la boucle N1 : %s", exc)
+            self._do_stop_vm("erreur-fatale-boucle")
 
 
 # ── Point d'entrée ────────────────────────────────────────────────────────────

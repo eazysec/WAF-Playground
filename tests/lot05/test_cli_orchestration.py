@@ -126,8 +126,10 @@ def test_experiment_status_affiche_runs(monkeypatch, tmp_path):
 def test_adapter_switch_cree_fichier(monkeypatch, tmp_path):
     """waf adapter switch modsecurity-crs → crée .waf-adapter.env avec le bon contenu."""
     monkeypatch.setenv("WAF_PROJECT_DIR", str(tmp_path))
+    monkeypatch.setenv("WAF_BACKEND_URL", "http://test-backend:8000")
 
-    with patch("cli.main.subprocess.run") as mock_proc:
+    with patch("cli.main.subprocess.run") as mock_proc, \
+         patch("cli.main.httpx.get", side_effect=_mock_httpx_get):
         mock_proc.return_value = MagicMock(returncode=0, stderr="")
         result = runner.invoke(app, ["adapter", "switch", "modsecurity-crs"])
 
@@ -141,8 +143,10 @@ def test_adapter_switch_cree_fichier(monkeypatch, tmp_path):
 def test_adapter_switch_met_a_jour_fichier(monkeypatch, tmp_path):
     """2 appels successifs avec adaptateurs différents → fichier mis à jour."""
     monkeypatch.setenv("WAF_PROJECT_DIR", str(tmp_path))
+    monkeypatch.setenv("WAF_BACKEND_URL", "http://test-backend:8000")
 
-    with patch("cli.main.subprocess.run") as mock_proc:
+    with patch("cli.main.subprocess.run") as mock_proc, \
+         patch("cli.main.httpx.get", side_effect=_mock_httpx_get):
         mock_proc.return_value = MagicMock(returncode=0, stderr="")
         runner.invoke(app, ["adapter", "switch", "modsecurity-crs"])
         env_file = tmp_path / ".waf-adapter.env"
@@ -157,8 +161,10 @@ def test_adapter_switch_met_a_jour_fichier(monkeypatch, tmp_path):
 def test_adapter_switch_appelle_compose_up(monkeypatch, tmp_path):
     """waf adapter switch → appelle docker compose up -d --pull never --no-build waf."""
     monkeypatch.setenv("WAF_PROJECT_DIR", str(tmp_path))
+    monkeypatch.setenv("WAF_BACKEND_URL", "http://test-backend:8000")
 
-    with patch("cli.main.subprocess.run") as mock_proc:
+    with patch("cli.main.subprocess.run") as mock_proc, \
+         patch("cli.main.httpx.get", side_effect=_mock_httpx_get):
         mock_proc.return_value = MagicMock(returncode=0, stderr="")
         result = runner.invoke(app, ["adapter", "switch", "coraza-crs"])
 
@@ -300,3 +306,27 @@ def test_checkpoint_restore_dry_run_ne_poste_pas(monkeypatch, tmp_path):
     assert result.exit_code == 0
     assert "[dry-run]" in result.output
     mock_post.assert_not_called()
+
+
+def test_adapter_switch_bloque_si_env_needs_verification(monkeypatch, tmp_path):
+    """adapter switch est refusé si l'environnement est en needs-verification."""
+    monkeypatch.setenv("WAF_PROJECT_DIR", str(tmp_path))
+    monkeypatch.setenv("WAF_BACKEND_URL", "http://test-backend:8000")
+
+    def mock_get_nv(url, **kwargs):
+        resp = MagicMock()
+        resp.is_success = True
+        resp.status_code = 200
+        if "/api/resets/status" in url:
+            resp.json.return_value = {"status": "needs-verification"}
+        else:
+            resp.json.return_value = {}
+        return resp
+
+    with patch("cli.main.subprocess.run") as mock_proc, \
+         patch("cli.main.httpx.get", side_effect=mock_get_nv):
+        mock_proc.return_value = MagicMock(returncode=0, stderr="")
+        result = runner.invoke(app, ["adapter", "switch", "modsecurity-crs"])
+
+    assert result.exit_code != 0
+    mock_proc.assert_not_called()

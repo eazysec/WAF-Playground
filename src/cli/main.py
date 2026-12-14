@@ -370,6 +370,22 @@ def adapter_switch(
         typer.echo("[dry-run] docker compose up -d --pull never --no-build waf")
         return
 
+    # Pré-condition : vérifier que l'environnement est stable (aucun run actif).
+    backend_url = _backend_url()
+    try:
+        status_resp = httpx.get(f"{backend_url}/api/resets/status", timeout=5.0)
+        if status_resp.is_success:
+            env_st = status_resp.json().get("status", "unknown")
+            if env_st != "healthy":
+                typer.echo(
+                    f"Bascule refusée : environnement en état '{env_st}'. "
+                    "Résoudre les PV avant de changer d'adaptateur.",
+                    err=True,
+                )
+                raise typer.Exit(code=1)
+    except (httpx.ConnectError, httpx.TimeoutException) as exc:
+        typer.echo(f"Avertissement : impossible de vérifier l'état backend ({exc}). Poursuite.", err=True)
+
     _write_adapter_env(adapter_type)
     typer.echo(f"Adaptateur configuré : {adapter_type} ({path})")
 
@@ -398,6 +414,19 @@ def adapter_switch(
         raise typer.Exit(code=1)
 
     typer.echo(f"Conteneur WAF redémarré avec l'adaptateur {adapter_type}.")
+
+    # Vérification santé WAF après compose up.
+    try:
+        health_resp = httpx.get(f"{backend_url}/api/adapters", timeout=10.0)
+        if health_resp.is_success:
+            typer.echo("WAF accessible après redémarrage.")
+        else:
+            typer.echo(
+                f"Avertissement : WAF répond HTTP {health_resp.status_code} après redémarrage.",
+                err=True,
+            )
+    except (httpx.ConnectError, httpx.TimeoutException) as exc:
+        typer.echo(f"Avertissement : santé WAF non confirmée ({exc}).", err=True)
 
 
 @adapter_app.command("verify")

@@ -169,8 +169,7 @@ async def run_adapter_ready(run_id: str, db: Session = Depends(get_db)):
     try:
         # Vérifie l'état avant la transition : refus sur état terminal.
         current = run_repo.get(run_id)
-        _TERMINAL = {"COMPLETED", "CANCELLED", "FAILED", "INTERRUPTED"}
-        if current.status in _TERMINAL:
+        if current.status != "PENDING":
             return JSONResponse(
                 status_code=409,
                 media_type="application/problem+json",
@@ -178,7 +177,10 @@ async def run_adapter_ready(run_id: str, db: Session = Depends(get_db)):
                     "type": "https://waf-playground.local/errors/conflict",
                     "title": "Conflict",
                     "status": 409,
-                    "detail": f"Run {run_id} est dans l'état terminal {current.status}",
+                    "detail": (
+                        f"Run {run_id} ne peut pas passer en ADAPTER_READY : "
+                        f"état actuel '{current.status}', état requis 'PENDING'"
+                    ),
                 },
             )
         run, snapshot = run_repo.transition_to_adapter_ready(run_id)
@@ -247,11 +249,23 @@ async def poll_jobs(db: Session = Depends(get_db)):
         )
 
     # Long-polling : polling toutes les 2s jusqu'à 30s
+    # env_status est re-vérifié à chaque itération pour garantir la fraîcheur.
     deadline = 30
     elapsed = 0
     while elapsed < deadline:
         await asyncio.sleep(2)
         elapsed += 2
+        env_status = CheckpointRepository(db).get_env_status()
+        if env_status != "healthy":
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "type": "https://waf-playground.local/errors/env-not-ready",
+                    "title": "Environment Not Ready",
+                    "status": 503,
+                    "detail": f"Impossible de démarrer un run : environnement en état '{env_status}'",
+                },
+            )
         run = run_repo.claim_next_adapter_ready(heartbeat_expiry_seconds=expiry)
         if run is not None:
             db.commit()

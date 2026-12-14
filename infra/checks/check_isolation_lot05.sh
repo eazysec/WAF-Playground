@@ -278,7 +278,7 @@ else
         # Créer une expérience
         G13_EXP=$(curl -s --max-time 5 --cacert "$CA_CERT" \
             -X POST -H "Content-Type: application/json" \
-            -d "{\"name\":\"g13-exp\",\"campaign_id\":\"$G13_CAMP_ID\"}" \
+            -d "{\"name\":\"g13-exp\",\"campaignId\":\"$G13_CAMP_ID\",\"runs\":[{\"adapterType\":\"modsecurity-crs\",\"executionPath\":\"A\"}]}" \
             "https://$VM_IP:$FRONTEND_PORT/api/experiments" 2>/dev/null || echo "")
         G13_EXP_ID=$(echo "$G13_EXP" | python3 -c "import json,sys; print(json.load(sys.stdin).get('id',''))" 2>/dev/null || echo "")
 
@@ -384,7 +384,7 @@ else
             log_fail "V-05-G14-4 : GET /api/jobs ne retourne pas 503 alors que env=needs-verification"
         fi
     else
-        log_pass "V-05-G14-4 : env_status=$G14_ENV (healthy) — blocage validé par test unitaire"
+        log_indet "V-05-G14-4 : env_status=$G14_ENV (healthy) — cas needs-verification non exercé sur cette VM"
     fi
 fi
 

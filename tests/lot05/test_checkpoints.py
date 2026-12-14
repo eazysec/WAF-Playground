@@ -252,8 +252,11 @@ async def test_list_checkpoints_filter_by_role(app_client):
 # ── Tests restauration ───────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
-async def test_restore_blocked_if_running(app_client):
+async def test_restore_blocked_if_running(app_client, monkeypatch):
     """restore_checkpoint bloqué si run RUNNING → 409."""
+    monkeypatch.setenv("SCENARIO_CORPUS_HASH", "corpus-hash-001")
+    monkeypatch.setenv("TARGET_IMAGE_DIGEST", "sha256:abc123")
+    monkeypatch.setenv("WAF_IMAGE_DIGEST", "sha256:abc123")
     app, SessionLocal = app_client
     db = SessionLocal()
     cp_id = _create_checkpoint_direct(db)
@@ -332,6 +335,15 @@ async def test_restore_checkpoint_corrupt_json(app_client):
 async def test_restore_checkpoint_ok(app_client, monkeypatch):
     """Restauration OK sur environnement sain."""
     monkeypatch.setenv("LAB_RESET_DRY_RUN", "1")
+    monkeypatch.setenv("SCENARIO_CORPUS_HASH", "corpus-hash-001")
+    monkeypatch.setenv("TARGET_IMAGE_DIGEST", "sha256:abc123")
+    monkeypatch.setenv("WAF_IMAGE_DIGEST", "sha256:abc123")
+    monkeypatch.setenv("PV_1_RESULT", "PASS")
+    monkeypatch.setenv("PV_2_RESULT", "PASS")
+    monkeypatch.setenv("PV_7_RESULT", "PASS")
+    monkeypatch.setenv("PV_9_RESULT", "PASS")
+    monkeypatch.setenv("PV_11_RESULT", "PASS")
+    monkeypatch.setenv("PV_12_RESULT", "PASS")
     app, SessionLocal = app_client
     db = SessionLocal()
     cp_id = _create_checkpoint_direct(db)
@@ -381,6 +393,15 @@ async def test_reset_lab_correct_token(app_client, monkeypatch):
     """POST /api/resets/lab avec token correct → 200."""
     monkeypatch.setenv("LAB_RESET_DRY_RUN", "1")
     monkeypatch.setenv("LAB_RESET_TOKEN", "confirm-reset")
+    monkeypatch.setenv("SCENARIO_CORPUS_HASH", "corpus-factory")
+    monkeypatch.setenv("TARGET_IMAGE_DIGEST", "sha256:factory")
+    monkeypatch.setenv("WAF_IMAGE_DIGEST", "sha256:factory")
+    monkeypatch.setenv("PV_1_RESULT", "PASS")
+    monkeypatch.setenv("PV_2_RESULT", "PASS")
+    monkeypatch.setenv("PV_7_RESULT", "PASS")
+    monkeypatch.setenv("PV_9_RESULT", "PASS")
+    monkeypatch.setenv("PV_11_RESULT", "PASS")
+    monkeypatch.setenv("PV_12_RESULT", "PASS")
     app, SessionLocal = app_client
     db = SessionLocal()
     cp_id = _create_factory_checkpoint(db)
@@ -429,6 +450,12 @@ def test_verify_integrity_pass_on_healthy_env(db_session, monkeypatch):
     monkeypatch.setenv("TARGET_MODE", "observe")
     monkeypatch.setenv("WAF_IMAGE_DIGEST", "sha256:abc")
     monkeypatch.setenv("SCENARIO_CORPUS_HASH", "corpus-001")
+    monkeypatch.setenv("PV_1_RESULT", "PASS")
+    monkeypatch.setenv("PV_2_RESULT", "PASS")
+    monkeypatch.setenv("PV_7_RESULT", "PASS")
+    monkeypatch.setenv("PV_9_RESULT", "PASS")
+    monkeypatch.setenv("PV_11_RESULT", "PASS")
+    monkeypatch.setenv("PV_12_RESULT", "PASS")
 
     result = svc.verify_integrity(cp_id, db_session)
     assert result["ok"] is True
@@ -551,6 +578,12 @@ def test_verify_integrity_resolution_liberates(db_session, monkeypatch):
     monkeypatch.setenv("TARGET_MODE", "observe")
     monkeypatch.setenv("WAF_IMAGE_DIGEST", "sha256:abc")
     monkeypatch.setenv("SCENARIO_CORPUS_HASH", "corpus-001")
+    monkeypatch.setenv("PV_1_RESULT", "PASS")
+    monkeypatch.setenv("PV_2_RESULT", "PASS")
+    monkeypatch.setenv("PV_7_RESULT", "PASS")
+    monkeypatch.setenv("PV_9_RESULT", "PASS")
+    monkeypatch.setenv("PV_11_RESULT", "PASS")
+    monkeypatch.setenv("PV_12_RESULT", "PASS")
 
     result2 = svc.verify_integrity(cp_id, db_session)
     assert result2["ok"] is True

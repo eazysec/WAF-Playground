@@ -560,3 +560,35 @@ async def test_interrupt_pending_run_returns_409(app_with_db, valid_token):
     body = r_interrupt.json()
     assert body["status"] == 409
     assert "RUNNING" in body["detail"]
+
+
+@pytest.mark.asyncio
+async def test_adapter_ready_non_pending_returns_409(app_with_db, valid_token):
+    """adapter-ready sur un run déjà en ADAPTER_READY → 409 (seul PENDING accepté)."""
+    async with AsyncClient(transport=ASGITransport(app=app_with_db), base_url="http://test") as client:
+        camp = await _create_campaign(client)
+        r_exp = await client.post("/api/experiments", json={
+            "name": "exp-ar-nonpending-test",
+            "campaignId": camp["id"],
+            "runs": [{"adapterType": "modsecurity-crs", "executionPath": "A"}],
+        })
+        assert r_exp.status_code == 201
+        r_get = await client.get(f"/api/experiments/{r_exp.json()['id']}")
+        run_id = r_get.json()["runs"][0]["id"]
+
+        # Premier adapter-ready OK (PENDING → ADAPTER_READY)
+        r_ar1 = await client.post(
+            f"/api/runs/{run_id}/adapter-ready",
+            headers={"Authorization": f"Bearer {valid_token}"},
+        )
+        assert r_ar1.status_code == 200
+
+        # Deuxième adapter-ready → 409 (run n'est plus PENDING)
+        r_ar2 = await client.post(
+            f"/api/runs/{run_id}/adapter-ready",
+            headers={"Authorization": f"Bearer {valid_token}"},
+        )
+    assert r_ar2.status_code == 409
+    body = r_ar2.json()
+    assert body["status"] == 409
+    assert "PENDING" in body["detail"]
