@@ -2157,3 +2157,54 @@ Script `infra/checks/check_isolation_lot04.sh` créé (58 contrôles : 57 V-04-G
 5. Watchdog conjoint VM Q-WD-C1 à Q-WD-C9
 6. Validation humaine catalogue D-32
 7. Accord humain C-05
+
+---
+
+## Étape 5.2 — LOT-05 CI-04 : revue Codex passses 10-12 (14/12/2026)
+
+**Date :** 14/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** EN ATTENTE — passe 12 soumise à Codex (commit `da20b19`), verdict attendu.
+
+### Ce qui a été fait
+
+**CI-04 passe 10 — 4 bugs check_isolation_lot05.sh + omissions**
+- Bug `grep -c || echo 0` : double zéro sous set -e. Corrigé : `VAR=0; VAR=$(grep -c …) || VAR=0`.
+- Bug `curl …; EXIT=$?` sous `set -e` : abort avant capture exit code 7. Corrigé : `EXIT=0; curl … || EXIT=$?`.
+- Bug `$G12_1_PASS` dans bloc signal : variables supprimées mais encore lues sous `set -u`. Corrigé.
+- Omission exit 6 (DNS) accepté comme preuve d'absence : retiré.
+- Omission port collecteur manquant dans PV-12 : ajouté.
+- PV-7 : checkpoint restauré (pas factory-default), paramètre `--checkpoint-id`.
+- Liaison preuve↔restoration_id : `begin_restore(restoration_id, checkpoint_id)`, `get_current_restoration_id()`, `GET /api/resets/current-restoration`.
+- `paranoia_level` dans `/health` ModSecurity et Coraza.
+- 33 PASS.
+
+**CI-04 passe 11 — 4 points Codex "Révision requise"**
+- Route `GET /api/checkpoints/{id}` manquante → ajoutée.
+- Timing rattachement : restoration_id lu AVANT G11, `_RATTACHEMENT_OK` conditionne les signaux.
+- `restoration_id` obligatoire dans `POST /api/env/external-pv` (422 si absent).
+- PV-11 : validation par groupe G1-G5 (pas en agrégat).
+- PV-12 : via `docker ps` (tous ports publiés sur `$VM_IP`).
+- Coraza : `99-paranoia.conf` généré à l'entrée (SecAction id:900099, setvar:tx.paranoia_level) pour attester le moteur, pas seulement `/health`.
+- 34 PASS.
+
+**CI-04 passe 12 — corrections passe 11**
+- Commit `da20b19`. Handoff `2026-12-14-claude-vers-codex-lot05-ci04-passe12.md`.
+
+### Leçons apprises
+
+- **Investiguer en profondeur avant de corriger** : les passses 10-11 ont produit des verdicts "Révision requise" car les corrections étaient incomplètes. Lire tous les fichiers concernés (bash, python, conf) avant de livrer.
+- **set -e + curl** : toujours utiliser `EXIT=0; curl … || EXIT=$?`, jamais `curl …; EXIT=$?`.
+- **grep -c** : exit 1 quand 0 correspondances mais écrit "0" sur stdout. Toujours `VAR=0; VAR=$(grep -c …) || VAR=0`.
+- **Attestation moteur ≠ attestation config** : `/health` prouve ce que nginx affiche, pas ce que le moteur applique. Pour Coraza, générer une règle qui force la valeur.
+- **Rattachement proof timing** : lire restoration_id avant les mesures, pas après ; rendre le champ obligatoire côté serveur.
+- **PV granularité** : un agrégat peut masquer un groupe entier absent ou en échec. Toujours valider par sous-groupe.
+
+### Ce qui reste
+
+1. Verdict DONE Codex CI-04 (en attente)
+2. Qualification VM `check_isolation_lot05.sh` G11-G18
+3. Watchdog conjoint VM Q-WD-C1 à Q-WD-C9
+4. Mesures CPU/RAM/I/O — profils Minimal et Recommandé (C-05)
+5. Validation humaine catalogue D-32
+6. Accord humain C-05
