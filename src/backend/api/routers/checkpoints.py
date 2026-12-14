@@ -63,6 +63,31 @@ async def list_checkpoints(
     ]
 
 
+@router.get("/checkpoints/{checkpoint_id}", response_model=CheckpointResponse)
+async def get_checkpoint(
+    checkpoint_id: str,
+    db: Session = Depends(get_db),
+):
+    repo = CheckpointRepository(db)
+    cp = repo.get(checkpoint_id)
+    if cp is None:
+        return _problem(404, f"Checkpoint {checkpoint_id} introuvable")
+    return CheckpointResponse(
+        id=cp.id,
+        name=cp.name,
+        description=cp.description,
+        role=cp.role,
+        protected=cp.protected,
+        configuration_snapshot_id=cp.configuration_snapshot_id,
+        target_mode=cp.target_mode,
+        target_config_snapshot=cp.target_config_snapshot,
+        target_image_digest=cp.target_image_digest,
+        scenario_corpus_hash=cp.scenario_corpus_hash,
+        waf_image_digest=cp.waf_image_digest,
+        created_at=cp.created_at,
+    )
+
+
 @router.post("/checkpoints", response_model=CheckpointResponse, status_code=201)
 async def create_checkpoint(
     payload: CheckpointCreate,
@@ -275,15 +300,18 @@ async def record_external_pv(request: Request, db: Session = Depends(get_db)):
         return JSONResponse(status_code=422, content={
             "error": f"pv_id doit être PV-7/PV-11/PV-12 et result doit être PASS/FAIL"
         })
-    # Valider restoration_id si fourni par le client
-    if submitted_rid:
-        current_rid = get_current_restoration_id()
-        if current_rid and submitted_rid != current_rid:
-            return JSONResponse(status_code=409, content={
-                "error": "restoration_id ne correspond pas à la restauration en cours",
-                "submitted": submitted_rid,
-                "current": current_rid,
-            })
+    # restoration_id obligatoire : une preuve sans rattachement est refusée
+    if not submitted_rid:
+        return JSONResponse(status_code=422, content={
+            "error": "restoration_id obligatoire dans le corps de la requête"
+        })
+    current_rid = get_current_restoration_id()
+    if current_rid and submitted_rid != current_rid:
+        return JSONResponse(status_code=409, content={
+            "error": "restoration_id ne correspond pas à la restauration en cours",
+            "submitted": submitted_rid,
+            "current": current_rid,
+        })
     set_pv(pv_id, result, detail)
     return {"ok": True, "pv_id": pv_id, "result": result}
 

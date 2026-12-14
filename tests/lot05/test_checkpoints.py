@@ -704,7 +704,29 @@ async def test_get_reset_status_default_needs_verification(app_client):
 
 @pytest.mark.asyncio
 async def test_external_pv_records_pass(app_client):
-    """POST /api/env/external-pv avec token valide → enregistre PV-11 PASS."""
+    """POST /api/env/external-pv avec token valide et restoration_id → enregistre PV-11 PASS."""
+    app, _ = app_client
+    with patch.dict(os.environ, {"EXTERNAL_CHECK_TOKEN": "ext-test-token"}):
+        from backend.infrastructure import external_pv_store
+        external_pv_store.clear()
+        # restoration_id obligatoire : initialiser une restauration active avant l'envoi.
+        external_pv_store.begin_restore("rid-test-001", "cp-test-001")
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            r = await client.post(
+                "/api/env/external-pv",
+                json={"pv_id": "PV-11", "result": "PASS", "detail": "isolated",
+                      "restoration_id": "rid-test-001"},
+                headers={"X-External-Check-Token": "ext-test-token"},
+            )
+        assert r.status_code == 200
+        result = external_pv_store.get_pv("PV-11")
+        assert result["result"] == "PASS"
+        external_pv_store.clear()
+
+
+@pytest.mark.asyncio
+async def test_external_pv_rejects_missing_restoration_id(app_client):
+    """POST /api/env/external-pv sans restoration_id → 422."""
     app, _ = app_client
     with patch.dict(os.environ, {"EXTERNAL_CHECK_TOKEN": "ext-test-token"}):
         from backend.infrastructure import external_pv_store
@@ -715,9 +737,7 @@ async def test_external_pv_records_pass(app_client):
                 json={"pv_id": "PV-11", "result": "PASS", "detail": "isolated"},
                 headers={"X-External-Check-Token": "ext-test-token"},
             )
-        assert r.status_code == 200
-        result = external_pv_store.get_pv("PV-11")
-        assert result["result"] == "PASS"
+        assert r.status_code == 422
         external_pv_store.clear()
 
 

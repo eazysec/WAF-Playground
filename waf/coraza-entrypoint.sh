@@ -26,4 +26,12 @@ fi
 # Substituer PARANOIA dans la config nginx (niveau de paranoïa CRS, défaut 1).
 export PARANOIA="${PARANOIA:-1}"
 envsubst '${PARANOIA}' < /etc/nginx/nginx.conf.template > /etc/nginx/nginx.conf
+
+# Écrire la règle Coraza qui impose tx.paranoia_level au moteur.
+# Ce fichier est chargé via "Include /etc/coraza/rules/*.conf" (alphabétiquement après
+# crs-setup.conf.example qui fixe paranoia_level=1 par défaut).
+# L'id 900099 est dans la plage réservée CRS aux overrides de setup (900000-900099).
+printf 'SecAction "id:900099,phase:1,nolog,pass,t:none,setvar:tx.paranoia_level=%s,setvar:tx.detection_paranoia_level=%s"\n' \
+    "${PARANOIA}" "${PARANOIA}" > /etc/coraza/rules/99-paranoia.conf
+
 exec nginx -g "daemon off;"

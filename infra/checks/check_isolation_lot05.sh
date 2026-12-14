@@ -86,6 +86,30 @@ PV7_RESULT="FAIL"; PV7_DETAIL="cible non inspectable"
 PV11_RESULT="FAIL"; PV11_DETAIL="LOT-04 G1-G5 non exécutés"
 PV12_RESULT="FAIL"; PV12_DETAIL="contrôle ports non exécuté"
 
+# Identifiants de restauration — lus AVANT toute mesure pour rattacher les preuves.
+# Si restoration_id absent ou checkpoint_id incohérent, les signaux ne seront pas envoyés.
+_CURRENT_RESTORATION_ID=""
+_BACKEND_CHECKPOINT_ID=""
+_RATTACHEMENT_OK=0
+
+if [ -n "${EXTERNAL_CHECK_TOKEN:-}" ] && [ -f "$CA_CERT" ]; then
+    _RID_RESP=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+        "https://$VM_IP:$FRONTEND_PORT/api/resets/current-restoration" 2>/dev/null || echo "{}")
+    _CURRENT_RESTORATION_ID=$(echo "$_RID_RESP" | python3 -c \
+        "import json,sys; print(json.load(sys.stdin).get('restoration_id',''))" 2>/dev/null || echo "")
+    _BACKEND_CHECKPOINT_ID=$(echo "$_RID_RESP" | python3 -c \
+        "import json,sys; print(json.load(sys.stdin).get('checkpoint_id',''))" 2>/dev/null || echo "")
+    if [ -z "$_CURRENT_RESTORATION_ID" ]; then
+        log_indet "Rattachement : restoration_id absent — aucune restauration active ou backend inaccessible"
+    elif [ -n "${CHECKPOINT_ID:-}" ] && [ "$_BACKEND_CHECKPOINT_ID" != "${CHECKPOINT_ID}" ]; then
+        log_fail "Rattachement : checkpoint_id backend '${_BACKEND_CHECKPOINT_ID}' ≠ --checkpoint-id '${CHECKPOINT_ID}'"
+        _CURRENT_RESTORATION_ID=""
+    else
+        _RATTACHEMENT_OK=1
+        log_info "Rattachement : restoration_id=${_CURRENT_RESTORATION_ID} checkpoint=${_BACKEND_CHECKPOINT_ID}"
+    fi
+fi
+
 # ══════════════════════════════════════════════════════════════════════════════
 log_sep "Non-régression LOT-04 (G1-G10)"
 # ══════════════════════════════════════════════════════════════════════════════
@@ -110,30 +134,31 @@ else
     fi
 
     # PV-11 : Subset isolation réseau G1-G5 (spec LOT-05 §PV-11)
-    # G1 = point d'entrée unique, G2 = isolation backend, G3 = flux runner,
-    # G4 = isolation target, G5 = isolation WAF.
-    G1_5_FAIL=0
-    G1_5_FAIL=$(grep -cE "^\[FAIL\].*V-04-G[1-5]-" "$LOT04_OUTPUT_FILE" 2>/dev/null) || G1_5_FAIL=0
-    G1_5_INDET=0
-    G1_5_INDET=$(grep -cE "^\[INDET\].*V-04-G[1-5]-" "$LOT04_OUTPUT_FILE" 2>/dev/null) || G1_5_INDET=0
-    G1_5_PASS=0
-    G1_5_PASS=$(grep -cE "^\[PASS\].*V-04-G[1-5]-" "$LOT04_OUTPUT_FILE" 2>/dev/null) || G1_5_PASS=0
-    if [ "$G1_5_FAIL" -gt 0 ]; then
-        PV11_RESULT="FAIL"
-        PV11_DETAIL="$G1_5_FAIL contrôle(s) FAIL sur G1-G5 LOT-04"
-        log_fail "PV-11 : $G1_5_FAIL FAIL sur G1-G5 LOT-04"
-    elif [ "$G1_5_PASS" -eq 0 ]; then
-        PV11_RESULT="FAIL"
-        PV11_DETAIL="Aucun PASS G1-G5 LOT-04 détecté — LOT-04 non exécuté ou format inattendu"
-        log_indet "PV-11 : aucun résultat G1-G5 LOT-04 trouvé"
-    elif [ "$G1_5_INDET" -gt 0 ]; then
-        PV11_RESULT="FAIL"
-        PV11_DETAIL="$G1_5_INDET INDET sur G1-G5 LOT-04 — résultat non concluant"
-        log_indet "PV-11 : $G1_5_INDET INDET sur G1-G5 (résultat non concluant)"
+    # Chaque groupe G1-G5 doit avoir au moins 1 PASS et 0 FAIL/INDET.
+    # Un groupe absent (0 PASS, 0 FAIL, 0 INDET) est traité comme FAIL.
+    PV11_RESULT="PASS"
+    PV11_DETAIL=""
+    for _G in 1 2 3 4 5; do
+        _G_FAIL=0; _G_FAIL=$(grep -cE "^\[FAIL\].*V-04-G${_G}-" "$LOT04_OUTPUT_FILE" 2>/dev/null) || _G_FAIL=0
+        _G_INDET=0; _G_INDET=$(grep -cE "^\[INDET\].*V-04-G${_G}-" "$LOT04_OUTPUT_FILE" 2>/dev/null) || _G_INDET=0
+        _G_PASS=0; _G_PASS=$(grep -cE "^\[PASS\].*V-04-G${_G}-" "$LOT04_OUTPUT_FILE" 2>/dev/null) || _G_PASS=0
+        if [ "$_G_FAIL" -gt 0 ] || [ "$_G_INDET" -gt 0 ]; then
+            PV11_RESULT="FAIL"
+            PV11_DETAIL="${PV11_DETAIL}G${_G}:${_G_FAIL}FAIL/${_G_INDET}INDET "
+            log_fail "PV-11 G${_G}: ${_G_FAIL} FAIL, ${_G_INDET} INDET"
+        elif [ "$_G_PASS" -eq 0 ]; then
+            PV11_RESULT="FAIL"
+            PV11_DETAIL="${PV11_DETAIL}G${_G}:absent "
+            log_indet "PV-11 G${_G}: aucun contrôle trouvé dans la sortie LOT-04"
+        else
+            log_pass "PV-11 G${_G}: ${_G_PASS} PASS"
+        fi
+    done
+    if [ "$PV11_RESULT" = "PASS" ]; then
+        PV11_DETAIL="Tous G1-G5 individuellement PASS (aucun FAIL ni INDET)"
+        log_pass "PV-11 : G1-G5 tous PASS (isolation réseau confirmée)"
     else
-        PV11_RESULT="PASS"
-        PV11_DETAIL="$G1_5_PASS PASS sur G1-G5 LOT-04 (aucun FAIL ni INDET)"
-        log_pass "PV-11 : $G1_5_PASS PASS G1-G5 LOT-04 (isolation réseau confirmée)"
+        log_fail "PV-11 : groupes défaillants : ${PV11_DETAIL}"
     fi
     rm -f "$LOT04_OUTPUT_FILE"
 fi
@@ -564,62 +589,49 @@ print(snap.get('max_capture_bytes',''))
 fi
 
 # ── PV-12 : Ports non autorisés — interface host-only ($VM_IP) ────────────────
-# Méthode : curl avec vérification du code retour.
-# exit 7 = connexion refusée = port non exposé (attendu).
-# exit 28 = timeout réseau = port non exposé (attendu).
-# Tout autre code (0=connecté, 22=erreur HTTP mais connecté, 6=DNS) = FAIL.
-# Note : exit 6 (DNS non résolu) ne prouve pas l'absence d'exposition — FAIL.
-# Ports vérifiés : backend ($BACKEND_PORT), target ($TARGET_PORT), collecteur ($COLLECTEUR_PORT).
-log_info "PV-12 : vérification ports non autorisés sur $VM_IP (backend:$BACKEND_PORT, target:$TARGET_PORT, collecteur:$COLLECTEUR_PORT)"
+# Méthode : docker ps pour énumérer TOUS les ports publiés sur $VM_IP.
+# Seul le port $FRONTEND_PORT (443) est autorisé.
+# Tout autre port publié sur $VM_IP → FAIL.
+# Si docker ps échoue → INDET.
+log_info "PV-12 : énumération des ports publiés sur $VM_IP via docker ps (seul $FRONTEND_PORT autorisé)"
 PV12_RESULT="PASS"
-PV12_DETAIL="backend:$BACKEND_PORT, target:$TARGET_PORT, collecteur:$COLLECTEUR_PORT non exposés sur $VM_IP"
+PV12_DETAIL="seul $FRONTEND_PORT publié sur $VM_IP"
 
-BE_EXIT=0
-curl -s --max-time 2 "http://$VM_IP:$BACKEND_PORT/" >/dev/null 2>&1 || BE_EXIT=$?
-# exit 7 = connexion refusée, exit 28 = timeout → port non exposé (attendu)
-if [ "$BE_EXIT" != "7" ] && [ "$BE_EXIT" != "28" ]; then
+_DOCKER_PS_OUT=$(docker ps --format '{{.Ports}}' 2>/dev/null) || _DOCKER_PS_OUT=""
+if [ -z "$_DOCKER_PS_OUT" ] && ! docker ps >/dev/null 2>&1; then
     PV12_RESULT="FAIL"
-    PV12_DETAIL="backend port $BACKEND_PORT accessible sur $VM_IP (exit curl=$BE_EXIT)"
-    log_fail "PV-12 : backend:$BACKEND_PORT accessible sur $VM_IP (exit $BE_EXIT)"
-fi
-
-TGT_EXIT=0
-curl -s --max-time 2 "http://$VM_IP:$TARGET_PORT/" >/dev/null 2>&1 || TGT_EXIT=$?
-if [ "$TGT_EXIT" != "7" ] && [ "$TGT_EXIT" != "28" ]; then
-    PV12_RESULT="FAIL"
-    PV12_DETAIL="${PV12_DETAIL}; target port $TARGET_PORT accessible sur $VM_IP (exit curl=$TGT_EXIT)"
-    log_fail "PV-12 : target:$TARGET_PORT accessible sur $VM_IP (exit $TGT_EXIT)"
-fi
-
-COL_EXIT=0
-curl -s --max-time 2 "http://$VM_IP:$COLLECTEUR_PORT/" >/dev/null 2>&1 || COL_EXIT=$?
-if [ "$COL_EXIT" != "7" ] && [ "$COL_EXIT" != "28" ]; then
-    PV12_RESULT="FAIL"
-    PV12_DETAIL="${PV12_DETAIL}; collecteur port $COLLECTEUR_PORT accessible sur $VM_IP (exit curl=$COL_EXIT)"
-    log_fail "PV-12 : collecteur:$COLLECTEUR_PORT accessible sur $VM_IP (exit $COL_EXIT)"
-fi
-
-if [ "$PV12_RESULT" = "PASS" ]; then
-    log_pass "PV-12 : backend:$BACKEND_PORT, target:$TARGET_PORT, collecteur:$COLLECTEUR_PORT non exposés sur $VM_IP"
+    PV12_DETAIL="docker ps inaccessible — publication des ports non vérifiable"
+    log_indet "PV-12 : docker ps inaccessible"
+else
+    # Extraire les ports publiés sur $VM_IP (format "IP:port->containerport/proto")
+    _PUBLISHED=$(echo "$_DOCKER_PS_OUT" \
+        | grep -oE "${VM_IP}:[0-9]+" | cut -d: -f2 | sort -un | tr '\n' ' ' || echo "")
+    _UNEXPECTED=""
+    for _PORT in $_PUBLISHED; do
+        if [ "$_PORT" != "$FRONTEND_PORT" ]; then
+            _UNEXPECTED="${_UNEXPECTED}${_PORT} "
+        fi
+    done
+    if [ -n "$_UNEXPECTED" ]; then
+        PV12_RESULT="FAIL"
+        PV12_DETAIL="ports non autorisés sur $VM_IP : ${_UNEXPECTED}(autorisé : $FRONTEND_PORT)"
+        log_fail "PV-12 : ports non autorisés publiés sur $VM_IP : $_UNEXPECTED"
+    else
+        log_pass "PV-12 : seul $FRONTEND_PORT publié sur $VM_IP — aucun port non autorisé"
+    fi
 fi
 
 # ── Signaux PV externes (PV-7, PV-11, PV-12) ─────────────────────────────────
 # Chaque PV est alimentée par son contrôle propre.
-# Accusé HTTP vérifié : la réponse doit contenir "ok":true.
-# ${EXTERNAL_CHECK_TOKEN:-} est sûr sous set -u : vaut "" si absent.
-# Le restoration_id courant est lu depuis GET /api/resets/current-restoration
-# et inclus dans chaque signal pour rattacher les preuves à la restauration.
-
-_CURRENT_RESTORATION_ID=""
+# Les identifiants de restauration ont été lus en début de script (avant les mesures).
+# Les signaux ne sont envoyés que si _RATTACHEMENT_OK=1 (restoration_id validé).
+# restoration_id est obligatoire dans le body (serveur rejette 422 si absent).
 
 _signal_pv() {
     local pv_id="$1" result="$2" detail="$3"
     local body resp
-    body="{\"pv_id\":\"${pv_id}\",\"result\":\"${result}\",\"detail\":\"${detail}\""
-    if [ -n "$_CURRENT_RESTORATION_ID" ]; then
-        body="${body},\"restoration_id\":\"${_CURRENT_RESTORATION_ID}\""
-    fi
-    body="${body}}"
+    # restoration_id toujours inclus (obligatoire côté serveur)
+    body="{\"pv_id\":\"${pv_id}\",\"result\":\"${result}\",\"detail\":\"${detail}\",\"restoration_id\":\"${_CURRENT_RESTORATION_ID}\"}"
     resp=$(curl -s --max-time 5 --cacert "$CA_CERT" \
         -X POST \
         -H "Content-Type: application/json" \
@@ -634,29 +646,17 @@ _signal_pv() {
 }
 
 if [ -n "${EXTERNAL_CHECK_TOKEN:-}" ]; then
-    log_info "Envoi des signaux PV-7, PV-11, PV-12 au backend via POST /api/env/external-pv"
-
-    # Lire le restoration_id courant depuis le backend pour rattacher les preuves
-    if [ -f "$CA_CERT" ]; then
-        _RID_RESP=$(curl -s --max-time 5 --cacert "$CA_CERT" \
-            "https://$VM_IP:$FRONTEND_PORT/api/resets/current-restoration" 2>/dev/null || echo "{}")
-        _CURRENT_RESTORATION_ID=$(echo "$_RID_RESP" | python3 -c \
-            "import json,sys; print(json.load(sys.stdin).get('restoration_id',''))" 2>/dev/null || echo "")
-        if [ -n "$_CURRENT_RESTORATION_ID" ]; then
-            log_info "restoration_id courant : $_CURRENT_RESTORATION_ID"
-        else
-            log_indet "restoration_id absent du backend — signaux envoyés sans rattachement"
-        fi
+    if [ "$_RATTACHEMENT_OK" = "1" ]; then
+        log_info "Envoi des signaux PV-7, PV-11, PV-12 (restoration_id=${_CURRENT_RESTORATION_ID})"
+        # PV-11 : Isolation réseau (G1-G5 LOT-04)
+        _signal_pv "PV-11" "$PV11_RESULT" "$PV11_DETAIL"
+        # PV-12 : Ports non autorisés
+        _signal_pv "PV-12" "$PV12_RESULT" "$PV12_DETAIL"
+        # PV-7 : Config cible par module
+        _signal_pv "PV-7" "$PV7_RESULT" "$PV7_DETAIL"
+    else
+        log_indet "Signaux PV non envoyés : rattachement invalide (restoration_id absent ou checkpoint_id incohérent)"
     fi
-
-    # PV-11 : Isolation réseau (G1-G5 LOT-04)
-    _signal_pv "PV-11" "$PV11_RESULT" "$PV11_DETAIL"
-
-    # PV-12 : Ports non autorisés (contrôle ci-dessus)
-    _signal_pv "PV-12" "$PV12_RESULT" "$PV12_DETAIL"
-
-    # PV-7 : Config cible par module (contrôle ci-dessus)
-    _signal_pv "PV-7" "$PV7_RESULT" "$PV7_DETAIL"
 else
     log_indet "EXTERNAL_CHECK_TOKEN absent — signaux PV-7/PV-11/PV-12 non envoyés (FAIL par défaut dans le backend)"
 fi
