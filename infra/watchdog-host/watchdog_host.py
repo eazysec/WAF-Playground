@@ -51,6 +51,9 @@ MAX_INVALID_FRAMES = 3
 # Nombre maximal de tentatives d'arrêt VM depuis les gestionnaires d'exception de run()
 _MAX_STOP_RETRIES = int(os.environ.get("WATCHDOG_STOP_RETRIES", "3"))
 
+_WATCHDOG_BACKEND_URL = os.environ.get("WATCHDOG_BACKEND_URL", "")
+_WATCHDOG_ALERT_TOKEN = os.environ.get("WATCHDOG_ALERT_TOKEN", "")
+
 # Logging
 logging.basicConfig(
     level=logging.INFO,
@@ -201,6 +204,33 @@ def _stop_vm(vm_name: str, dry_run: bool = False) -> bool:
         return False
 
 
+# ── Notification backend ──────────────────────────────────────────────────────
+
+def _notify_backend_stop_failed(reason: str) -> None:
+    """Notifie le backend que l'arrêt VM a échoué → env_status=needs-verification.
+
+    Utilisé uniquement si WATCHDOG_BACKEND_URL et WATCHDOG_ALERT_TOKEN sont configurés.
+    Best-effort : les erreurs réseau sont ignorées.
+    """
+    if not _WATCHDOG_BACKEND_URL or not _WATCHDOG_ALERT_TOKEN:
+        return
+    try:
+        import urllib.request, json as _json
+        req = urllib.request.Request(
+            f"{_WATCHDOG_BACKEND_URL}/api/watchdog/alert",
+            data=_json.dumps({"reason": reason}).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "X-Watchdog-Token": _WATCHDOG_ALERT_TOKEN,
+            },
+            method="POST",
+        )
+        urllib.request.urlopen(req, timeout=5)
+        log.warning("Backend notifié : env_status=needs-verification (raison : %s).", reason)
+    except Exception as exc:
+        log.error("Impossible de notifier le backend (%s) : %s", reason, exc)
+
+
 # ── Boucle principale N1 ──────────────────────────────────────────────────────
 
 class WatchdogHost:
@@ -331,6 +361,9 @@ class WatchdogHost:
                     "VM non arrêtée après %d tentatives (pipe introuvable). Intervention manuelle requise.",
                     _MAX_STOP_RETRIES + 1,
                 )
+                _notify_backend_stop_failed("pipe-indisponible-echec-arret")
+                import sys
+                sys.exit(2)
         except Exception as exc:
             log.error("Erreur fatale dans la boucle N1 : %s", exc)
             for _attempt in range(_MAX_STOP_RETRIES + 1):
@@ -344,6 +377,9 @@ class WatchdogHost:
                     "VM non arrêtée après %d tentatives (erreur fatale). Intervention manuelle requise.",
                     _MAX_STOP_RETRIES + 1,
                 )
+                _notify_backend_stop_failed("erreur-fatale-echec-arret")
+                import sys
+                sys.exit(2)
 
 
 # ── Point d'entrée ────────────────────────────────────────────────────────────

@@ -56,6 +56,7 @@ async def list_checkpoints(
             target_config_snapshot=cp.target_config_snapshot,
             target_image_digest=cp.target_image_digest,
             scenario_corpus_hash=cp.scenario_corpus_hash,
+            waf_image_digest=cp.waf_image_digest,
             created_at=cp.created_at,
         )
         for cp in items
@@ -83,6 +84,7 @@ async def create_checkpoint(
         target_config_snapshot=payload.target_config_snapshot,
         target_image_digest=payload.target_image_digest,
         scenario_corpus_hash=payload.scenario_corpus_hash,
+        waf_image_digest=payload.waf_image_digest,
         configuration_snapshot_id=payload.configuration_snapshot_id,
     )
     db.commit()
@@ -97,6 +99,7 @@ async def create_checkpoint(
         target_config_snapshot=cp.target_config_snapshot,
         target_image_digest=cp.target_image_digest,
         scenario_corpus_hash=cp.scenario_corpus_hash,
+        waf_image_digest=cp.waf_image_digest,
         created_at=cp.created_at,
     )
 
@@ -189,4 +192,33 @@ async def reset_lab(
 @router.get("/resets/status", response_model=EnvStatusResponse)
 async def get_reset_status(db: Session = Depends(get_db)):
     repo = CheckpointRepository(db)
-    return EnvStatusResponse(status=repo.get_env_status())
+    return EnvStatusResponse(
+        status=repo.get_env_status(),
+        active_runs=repo.get_active_run_count(),
+    )
+
+
+@router.get("/waf/health")
+async def waf_health(db: Session = Depends(get_db)):
+    """Sonde de santé du WAF via proxy backend (D-37).
+
+    GET {WAF_URL}/health → 200 si WAF accessible, 503 sinon.
+    """
+    import os, httpx
+    waf_url = os.environ.get("WAF_URL", "https://waf:443")
+    tls_ca = os.environ.get("TLS_CA", "")
+    try:
+        verify = tls_ca if tls_ca else True
+        with httpx.Client(verify=verify, timeout=5.0, trust_env=False) as client:
+            resp = client.get(f"{waf_url}/health")
+            if resp.status_code == 200:
+                return {"ok": True, "waf_url": waf_url, "status": "healthy"}
+            return JSONResponse(
+                status_code=503,
+                content={"ok": False, "waf_url": waf_url, "status": "unhealthy", "http": resp.status_code},
+            )
+    except Exception as exc:
+        return JSONResponse(
+            status_code=503,
+            content={"ok": False, "waf_url": waf_url, "status": "unreachable", "error": str(exc)},
+        )

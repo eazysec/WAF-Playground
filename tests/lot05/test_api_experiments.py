@@ -87,6 +87,9 @@ def app_with_db(db_engine, monkeypatch):
     monkeypatch.setenv("WAF_IMAGE_DIGEST", "sha256:test-waf-001")
     monkeypatch.setenv("TARGET_IMAGE_DIGEST", "sha256:test-target-001")
     monkeypatch.setenv("SCENARIO_CORPUS_HASH", "corpus-test-hash-001")
+    monkeypatch.setenv("WAF_ADAPTER_VERSION", "3.3.0")
+    monkeypatch.setenv("WAF_CRS_VERSION", "4.9.0")
+    monkeypatch.setenv("RUNTIME_PROFILE", "standard")
 
     # Token de test
     monkeypatch.setattr(settings, "runner_api_token", "test-secret-token")
@@ -617,6 +620,9 @@ async def test_adapter_ready_env_not_healthy_returns_503(db_engine, monkeypatch)
     monkeypatch.setenv("WAF_IMAGE_DIGEST", "sha256:test-waf-001")
     monkeypatch.setenv("TARGET_IMAGE_DIGEST", "sha256:test-target-001")
     monkeypatch.setenv("SCENARIO_CORPUS_HASH", "corpus-test-hash-001")
+    monkeypatch.setenv("WAF_ADAPTER_VERSION", "3.3.0")
+    monkeypatch.setenv("WAF_CRS_VERSION", "4.9.0")
+    monkeypatch.setenv("RUNTIME_PROFILE", "standard")
 
     test_app = FastAPI()
     from fastapi.middleware.cors import CORSMiddleware
@@ -659,9 +665,9 @@ async def test_adapter_ready_env_not_healthy_returns_503(db_engine, monkeypatch)
 async def test_adapter_ready_missing_metadata_returns_422(app_with_db, valid_token, monkeypatch):
     """adapter-ready refusé (422) si métadonnées de qualification manquantes."""
     # Supprimer les env vars requises
-    monkeypatch.delenv("WAF_IMAGE_DIGEST", raising=False)
-    monkeypatch.delenv("TARGET_IMAGE_DIGEST", raising=False)
-    monkeypatch.delenv("SCENARIO_CORPUS_HASH", raising=False)
+    for k in ("WAF_IMAGE_DIGEST", "TARGET_IMAGE_DIGEST", "SCENARIO_CORPUS_HASH",
+              "WAF_ADAPTER_VERSION", "WAF_CRS_VERSION", "RUNTIME_PROFILE"):
+        monkeypatch.delenv(k, raising=False)
 
     async with AsyncClient(transport=ASGITransport(app=app_with_db), base_url="http://test") as client:
         camp = await _create_campaign(client)
@@ -680,3 +686,28 @@ async def test_adapter_ready_missing_metadata_returns_422(app_with_db, valid_tok
         )
     assert r_ar.status_code == 422
     assert r_ar.json()["status"] == 422
+
+
+@pytest.mark.asyncio
+async def test_adapter_ready_stale_env_status_returns_503(app_with_db, valid_token, monkeypatch):
+    """adapter-ready refusé (503) si env_status trop ancien."""
+    # Forcer une age maximum de 0 secondes (toujours expiré)
+    monkeypatch.setenv("MAX_ENV_STATUS_AGE_SECONDS", "0")
+    # attendre 1 ms pour que l'âge > 0
+    import time; time.sleep(0.001)
+    async with AsyncClient(transport=ASGITransport(app=app_with_db), base_url="http://test") as client:
+        camp = await _create_campaign(client)
+        r_exp = await client.post("/api/experiments", json={
+            "name": "exp-stale-test",
+            "campaignId": camp["id"],
+            "runs": [{"adapterType": "modsecurity-crs", "executionPath": "A"}],
+        })
+        assert r_exp.status_code == 201
+        r_get = await client.get(f"/api/experiments/{r_exp.json()['id']}")
+        run_id = r_get.json()["runs"][0]["id"]
+        r_ar = await client.post(
+            f"/api/runs/{run_id}/adapter-ready",
+            headers={"Authorization": f"Bearer {valid_token}"},
+        )
+    assert r_ar.status_code == 503
+    assert "expirée" in r_ar.json()["detail"]

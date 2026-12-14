@@ -1,6 +1,7 @@
 """Router LOT-05 : Expériences, Runs, Jobs runner."""
 import asyncio
-from fastapi import APIRouter, Depends, Header, HTTPException
+import os
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy.orm import Session
 from backend.infrastructure.db.session import get_db
@@ -166,9 +167,13 @@ async def get_campaign_results(
 async def run_adapter_ready(run_id: str, db: Session = Depends(get_db)):
     """PENDING → ADAPTER_READY, crée le RunSnapshot."""
     import os as _os
+    from datetime import datetime, timezone
     from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
-    env_st = CheckpointRepository(db).get_env_status()
-    if env_st != "healthy":
+
+    _MAX_ENV_AGE = int(_os.environ.get("MAX_ENV_STATUS_AGE_SECONDS", "300"))
+    env_row = CheckpointRepository(db).get_env_status_row()
+    if env_row is None or env_row.status != "healthy":
+        _st = env_row.status if env_row else "absent"
         return JSONResponse(
             status_code=503,
             media_type="application/problem+json",
@@ -176,9 +181,30 @@ async def run_adapter_ready(run_id: str, db: Session = Depends(get_db)):
                 "type": "https://waf-playground.local/errors/env-not-ready",
                 "title": "Service Unavailable",
                 "status": 503,
-                "detail": f"Admission refusée : environnement en état '{env_st}' (preuve fraîche watchdog/isolation requise)",
+                "detail": f"Admission refusée : environnement en état '{_st}' (preuve fraîche watchdog/isolation requise)",
             },
         )
+    # Vérification fraîcheur de la preuve
+    _updated_at_str = env_row.updated_at or ""
+    try:
+        _updated_at = datetime.fromisoformat(_updated_at_str)
+        if _updated_at.tzinfo is None:
+            _updated_at = _updated_at.replace(tzinfo=timezone.utc)
+        _age = (datetime.now(timezone.utc) - _updated_at).total_seconds()
+        if _age > _MAX_ENV_AGE:
+            return JSONResponse(
+                status_code=503,
+                media_type="application/problem+json",
+                content={
+                    "type": "https://waf-playground.local/errors/env-not-ready",
+                    "title": "Service Unavailable",
+                    "status": 503,
+                    "detail": f"Preuve env_status expirée ({int(_age)}s > {_MAX_ENV_AGE}s). Relancer verify_integrity.",
+                },
+            )
+    except (ValueError, TypeError):
+        pass  # Si updated_at mal formé, on ne bloque pas sur la fraîcheur
+
     run_repo = RunRepository(db)
     try:
         # Vérifie l'état avant la transition : refus sur état terminal.
@@ -197,7 +223,10 @@ async def run_adapter_ready(run_id: str, db: Session = Depends(get_db)):
                     ),
                 },
             )
-        _missing = [k for k in ("WAF_IMAGE_DIGEST", "TARGET_IMAGE_DIGEST", "SCENARIO_CORPUS_HASH") if not _os.environ.get(k)]
+        _missing = [k for k in (
+            "WAF_IMAGE_DIGEST", "TARGET_IMAGE_DIGEST", "SCENARIO_CORPUS_HASH",
+            "WAF_ADAPTER_VERSION", "WAF_CRS_VERSION", "RUNTIME_PROFILE",
+        ) if not _os.environ.get(k)]
         if _missing:
             return JSONResponse(
                 status_code=422,
@@ -635,3 +664,27 @@ async def interrupt_run(
         experiment_id=updated.experiment_id,
         experiment_order=updated.experiment_order,
     )
+
+
+# ── Watchdog alert ────────────────────────────────────────────────────────────
+
+_WATCHDOG_ALERT_TOKEN = os.environ.get("WATCHDOG_ALERT_TOKEN", "")
+
+
+@router.post("/watchdog/alert", status_code=200)
+async def watchdog_alert(db: Session = Depends(get_db), request: Request = None):
+    """Reçoit une alerte du watchdog hôte : force env_status=needs-verification.
+
+    Authentification : header X-Watchdog-Token = WATCHDOG_ALERT_TOKEN (si configuré).
+    Sans token configuré, l'endpoint refuse toutes les requêtes (fail-secure).
+    """
+    if not _WATCHDOG_ALERT_TOKEN:
+        return JSONResponse(status_code=503, content={"detail": "WATCHDOG_ALERT_TOKEN non configuré"})
+    token = (request.headers.get("X-Watchdog-Token") or "")
+    if token != _WATCHDOG_ALERT_TOKEN:
+        return JSONResponse(status_code=401, content={"detail": "Token watchdog invalide"})
+    from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
+    repo = CheckpointRepository(db)
+    repo.set_env_status("needs-verification")
+    db.commit()
+    return {"ok": True, "env_status": "needs-verification"}

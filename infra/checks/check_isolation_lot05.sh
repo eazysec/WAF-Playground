@@ -318,6 +318,60 @@ else
     fi
 fi
 
+# V-05-G13-4 : Interrupt d'un run RUNNING → 200 (preuve distincte interruption run actif)
+# Prend le même run_id que G13-3 (toujours en PENDING), le passe à ADAPTER_READY → RUNNING, puis l'interrompt.
+log_info "V-05-G13-4 : interrupt run RUNNING → 200 (preuve interruption run actif)"
+if [ ! -f "$CA_CERT" ] || [ -z "$RUNNER_TOKEN" ] || [ -z "$G13_RUN_ID" ]; then
+    log_indet "V-05-G13-4 : CA, token ou run_id absent"
+else
+    # Vérifier que env_status est healthy (requis pour adapter-ready)
+    G13_ENV=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+        "https://$VM_IP:$FRONTEND_PORT/api/resets/status" 2>/dev/null | \
+        python3 -c "import json,sys; print(json.load(sys.stdin).get('status','?'))" 2>/dev/null || echo "?")
+    if [ "$G13_ENV" != "healthy" ]; then
+        log_indet "V-05-G13-4 : env_status=$G13_ENV (healthy requis pour adapter-ready)"
+    else
+        # Passer le run en ADAPTER_READY
+        G13_4_AR_CODE=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+            -o /tmp/g13_4_ar.json \
+            -w "%{http_code}" \
+            -X POST \
+            -H "Authorization: Bearer $RUNNER_TOKEN" \
+            "https://$VM_IP:$FRONTEND_PORT/api/runs/$G13_RUN_ID/adapter-ready" 2>/dev/null || echo "000")
+        if [ "$G13_4_AR_CODE" != "200" ]; then
+            log_indet "V-05-G13-4 : adapter-ready HTTP $G13_4_AR_CODE (attendu 200)"
+        else
+            # Réclamer le run via GET /api/jobs → RUNNING
+            G13_4_JOB_CODE=$(curl -s --max-time 10 --cacert "$CA_CERT" \
+                -o /tmp/g13_4_job.json \
+                -w "%{http_code}" \
+                -H "Authorization: Bearer $RUNNER_TOKEN" \
+                "https://$VM_IP:$FRONTEND_PORT/api/jobs" 2>/dev/null || echo "000")
+            if [ "$G13_4_JOB_CODE" != "200" ]; then
+                log_indet "V-05-G13-4 : GET /api/jobs HTTP $G13_4_JOB_CODE (attendu 200)"
+            else
+                # Interrompre le run RUNNING → 200
+                G13_4_INT_CODE=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+                    -o /tmp/g13_4_interrupt.json \
+                    -w "%{http_code}" \
+                    -X POST \
+                    -H "Authorization: Bearer $RUNNER_TOKEN" \
+                    -H "Content-Type: application/json" \
+                    -d '{"reason":"g13-4-proof"}' \
+                    "https://$VM_IP:$FRONTEND_PORT/api/runs/$G13_RUN_ID/interrupt" 2>/dev/null || echo "000")
+                if [ "$G13_4_INT_CODE" = "200" ]; then
+                    log_pass "V-05-G13-4 : interrupt run RUNNING → HTTP 200 (interruption run actif prouvée)"
+                elif [ "$G13_4_INT_CODE" = "000" ] || [ -z "$G13_4_INT_CODE" ]; then
+                    log_indet "V-05-G13-4 : service inaccessible"
+                else
+                    G13_4_BODY=$(cat /tmp/g13_4_interrupt.json 2>/dev/null | head -c 120 || echo "")
+                    log_fail "V-05-G13-4 : HTTP $G13_4_INT_CODE inattendu (attendu 200) : ${G13_4_BODY}"
+                fi
+            fi
+        fi
+    fi
+fi
+
 # ══════════════════════════════════════════════════════════════════════════════
 log_sep "G14 — Run sans protections refusé"
 # ══════════════════════════════════════════════════════════════════════════════

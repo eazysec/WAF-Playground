@@ -18,6 +18,7 @@ class CheckpointCreate(_Base):
     target_config_snapshot: str
     target_image_digest: str
     scenario_corpus_hash: str
+    waf_image_digest: Optional[str] = None
     configuration_snapshot_id: Optional[str] = None
 
 
@@ -32,6 +33,7 @@ class CheckpointResponse(_Base):
     target_config_snapshot: str
     target_image_digest: str
     scenario_corpus_hash: str
+    waf_image_digest: Optional[str] = None
     created_at: str
 
 
@@ -46,3 +48,4 @@ class ResetWafRequest(_Base):
 
 class EnvStatusResponse(_Base):
     status: str
+    active_runs: int = 0

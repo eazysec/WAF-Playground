@@ -83,6 +83,7 @@ def _make_checkpoint_payload(**kwargs) -> dict:
         "target_config_snapshot": json.dumps({"adapter_type": "modsecurity-crs", "snapshot_hash": "hash-abc"}),
         "target_image_digest": "sha256:abc123",
         "scenario_corpus_hash": "corpus-hash-001",
+        "wafImageDigest": "sha256:waf-test-001",
     }
     defaults.update(kwargs)
     return defaults
@@ -446,6 +447,7 @@ def test_verify_integrity_pass_on_healthy_env(db_session, monkeypatch):
         target_image_digest="sha256:abc",
         scenario_corpus_hash="corpus-001",
         target_mode="observe",
+        waf_image_digest="sha256:abc",
     )
     monkeypatch.setenv("WAF_ADAPTER_TYPE", "modsecurity-crs")
     monkeypatch.setenv("WAF_SNAPSHOT_HASH", "hash-abc")
@@ -564,6 +566,7 @@ def test_verify_integrity_resolution_liberates(db_session, monkeypatch):
         target_image_digest="sha256:abc",
         scenario_corpus_hash="corpus-001",
         target_mode="observe",
+        waf_image_digest="sha256:abc",
     )
 
     # Premier run avec adaptateur incohérent → needs-verification
@@ -607,6 +610,7 @@ def test_reset_waf_same_adapter_uses_reload_config(db_session, monkeypatch):
         db_session,
         target_config_snapshot=json.dumps({"adapter_type": "modsecurity-crs"}),
         target_image_digest="sha256:abc",
+        waf_image_digest="sha256:abc",
     )
     result = svc.reset_waf(cp_id, db_session)
     assert result["action"] == "reload_config"
@@ -625,6 +629,7 @@ def test_reset_waf_different_adapter_uses_docker_compose(db_session, monkeypatch
         db_session,
         target_config_snapshot=json.dumps({"adapter_type": "modsecurity-crs"}),
         target_image_digest="sha256:abc",
+        waf_image_digest="sha256:abc",
     )
     result = svc.reset_waf(cp_id, db_session)
     assert result["action"] == "docker_compose_up"
@@ -642,6 +647,7 @@ def test_reset_waf_image_digest_mismatch_blocked(db_session, monkeypatch):
         db_session,
         target_config_snapshot=json.dumps({"adapter_type": "modsecurity-crs"}),
         target_image_digest="sha256:abc",
+        waf_image_digest="sha256:abc",
     )
     with pytest.raises(LabResetError, match="bloquée"):
         svc.reset_waf(cp_id, db_session)

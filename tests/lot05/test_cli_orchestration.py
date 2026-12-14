@@ -68,7 +68,10 @@ def _mock_httpx_get(url: str, **kwargs):
         ]
     elif "/api/resets/status" in url:
         resp.status_code = 200
-        resp.json.return_value = {"status": "healthy"}
+        resp.json.return_value = {"status": "healthy", "active_runs": 0}
+    elif "/api/waf/health" in url:
+        resp.status_code = 200
+        resp.json.return_value = {"ok": True, "status": "healthy"}
     elif "/api/adapters" in url:
         resp.status_code = 200
         resp.json.return_value = {
@@ -339,6 +342,27 @@ def test_adapter_switch_aborts_if_status_connection_fails(monkeypatch, tmp_path)
 
     import httpx as _httpx
     with patch("cli.main.httpx.get", side_effect=_httpx.ConnectError("refused")):
+        result = runner.invoke(app, ["adapter", "switch", "modsecurity-crs"])
+
+    assert result.exit_code != 0
+
+
+def test_adapter_switch_bloque_si_runs_actifs(monkeypatch, tmp_path):
+    """adapter switch aborte (exit != 0) si des runs sont actifs."""
+    monkeypatch.setenv("WAF_PROJECT_DIR", str(tmp_path))
+    monkeypatch.setenv("WAF_BACKEND_URL", "http://test-backend:8000")
+
+    def mock_get_active(url, **kwargs):
+        resp = MagicMock()
+        resp.is_success = True
+        resp.status_code = 200
+        if "/api/resets/status" in url:
+            resp.json.return_value = {"status": "healthy", "active_runs": 1}
+        else:
+            resp.json.return_value = {}
+        return resp
+
+    with patch("cli.main.httpx.get", side_effect=mock_get_active):
         result = runner.invoke(app, ["adapter", "switch", "modsecurity-crs"])
 
     assert result.exit_code != 0

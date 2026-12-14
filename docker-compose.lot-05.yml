@@ -1,20 +1,21 @@
 # docker-compose.lot-05.yml — Profil RUNTIME LOT-05
 #
-# Étend docker-compose.lot-04.yml avec le runner LOT-05.
+# Surcharge le service runner de docker-compose.lot-04.yml.
 # Conformité : ADR-001, B2, D-36, D-37, D-39.
 # Le runner LOT-05 remplace le runner LOT-04 (Dockerfile.lot05, runner_lot05.py).
+# D-37 : liaison runner→backend via TLS (frontend-nginx:443), jamais HTTP direct.
 #
 # Usage : docker compose -f docker-compose.lot-04.yml -f docker-compose.lot-05.yml up -d
 
 services:
   runner:
     build:
-      context: runner
-      dockerfile: Dockerfile.lot05
+      context: .
+      dockerfile: runner/Dockerfile.lot05
     image: waf-playground/runner-lot05:latest
     restart: unless-stopped
     environment:
-      - BACKEND_URL=https://backend:8000
+      - BACKEND_URL=https://frontend-nginx:443
       - WAF_URL=https://waf:443
       - BASELINE_URL=https://target-baseline:8001
       - TLS_CA=/etc/waf-tls/ca/ca.crt
@@ -23,21 +24,31 @@ services:
       - RUNNER_JOB_TIMEOUT=15
       - RUNNER_HEARTBEAT_INTERVAL=10
     volumes:
-      - tls-certs:/etc/waf-tls:ro
+      - waf-tls-lot04:/etc/waf-tls:ro
     networks:
-      - waf-management-lot04
+      - waf-lab-management
+      - waf-lab-ingress
+      - waf-lab-baseline
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     security_opt:
       - no-new-privileges:true
     read_only: true
     tmpfs:
       - /tmp:size=16m,noexec,nosuid
+    labels:
+      waf-playground.lot: "05"
+      waf-playground.service: "runner"
 
 networks:
-  waf-management-lot04:
+  waf-lab-management:
+    external: true
+  waf-lab-ingress:
+    external: true
+  waf-lab-baseline:
     external: true
 
 volumes:
-  tls-certs:
+  waf-tls-lot04:
     external: true

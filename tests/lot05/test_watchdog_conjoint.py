@@ -316,6 +316,9 @@ def app_with_db(db_engine, monkeypatch):
     monkeypatch.setenv("WAF_IMAGE_DIGEST", "sha256:test-waf-001")
     monkeypatch.setenv("TARGET_IMAGE_DIGEST", "sha256:test-target-001")
     monkeypatch.setenv("SCENARIO_CORPUS_HASH", "corpus-test-hash-001")
+    monkeypatch.setenv("WAF_ADAPTER_VERSION", "3.3.0")
+    monkeypatch.setenv("WAF_CRS_VERSION", "4.9.0")
+    monkeypatch.setenv("RUNTIME_PROFILE", "standard")
 
     test_app = FastAPI()
     test_app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
@@ -482,6 +485,33 @@ async def test_interrupt_run_deja_terminal_409(app_with_db, valid_token):
             headers={"Authorization": f"Bearer {valid_token}"},
         )
     assert r.status_code == 409, r.text
+
+
+# ── Tests sys.exit(2) sur échec arrêt VM ─────────────────────────────────────
+
+@pytest.mark.skipif(not _wh_available, reason="watchdog_host.py absent")
+def test_watchdog_run_pipe_not_found_all_retries_fail_exits():
+    """run() appelle sys.exit(2) si tous les retries _do_stop_vm échouent."""
+    from unittest.mock import patch
+
+    wdh = _wh.WatchdogHost(
+        serial_pipe="/nonexistent/pipe",
+        vm_name="test-vm",
+        heartbeat_interval=60,
+        dry_run=False,
+    )
+
+    # _do_stop_vm ne marque jamais _vm_stopped = True
+    def _fake_do_stop_vm(reason):
+        pass  # _vm_stopped reste False
+
+    with patch.object(wdh, "_do_stop_vm", side_effect=_fake_do_stop_vm), \
+         patch.object(_wh, "time") as mock_time, \
+         pytest.raises(SystemExit) as exc_info:
+        mock_time.sleep = lambda _: None
+        wdh.run()
+
+    assert exc_info.value.code == 2
 
 
 # ── Tests avec requires_vm (skippés en CI) ────────────────────────────────────

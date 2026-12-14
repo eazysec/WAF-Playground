@@ -137,3 +137,17 @@ class CorazaAdapter(WafAdapterBase):
             "crs_version": self.CRS_VERSION,
             "engine": "Go (libcoraza)",
         }
+
+    def config_apply(self, snap_data: dict) -> Any:
+        """Applique la configuration : vérifie la santé du WAF (sonde HTTP)."""
+        try:
+            import httpx
+            verify = self._ca_bundle if self._ca_bundle else True
+            with httpx.Client(verify=verify, timeout=10.0, trust_env=False) as client:
+                resp = client.get(f"{self._base_url}/health")
+                resp.raise_for_status()
+            return {"ok": True, "adapter": "coraza-nginx-crs", "health": "checked"}
+        except Exception as exc:
+            raise RuntimeError(
+                f"config_apply CorazaAdapter : WAF inaccessible ({exc})"
+            )

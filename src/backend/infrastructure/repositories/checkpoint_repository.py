@@ -90,3 +90,16 @@ class CheckpointRepository:
         else:
             row.status = status
         self.db.flush()
+
+    def get_env_status_row(self):
+        """Retourne le row EnvStatus complet (None si absent)."""
+        return self.db.get(EnvStatus, 1)
+
+    def get_active_run_count(self) -> int:
+        """Nombre de runs RUNNING ou ADAPTER_READY (en cours d'exécution ou réservés)."""
+        from backend.infrastructure.db.models import Run as RunModel
+        return (
+            self.db.query(RunModel)
+            .filter(RunModel.status.in_(["RUNNING", "ADAPTER_READY"]))
+            .count()
+        )

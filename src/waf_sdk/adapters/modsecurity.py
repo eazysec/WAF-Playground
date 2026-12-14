@@ -158,3 +158,22 @@ class ModSecurityAdapter(WafAdapterBase):
             "product_version": self._product_version,
             "crs_version": self.CRS_VERSION,
         }
+
+    def config_apply(self, snap_data: dict) -> Any:
+        """Applique la configuration : vérifie la santé du WAF (sonde HTTP).
+
+        Réalise une sonde GET /health vers le WAF. Si le WAF répond 200, la
+        configuration est considérée appliquée (la config elle-même est gérée
+        via variables d'environnement Compose, activée au démarrage).
+        """
+        try:
+            import httpx
+            verify = self._ca_bundle if self._ca_bundle else True
+            with httpx.Client(verify=verify, timeout=10.0, trust_env=False) as client:
+                resp = client.get(f"{self._base_url}/health")
+                resp.raise_for_status()
+            return {"ok": True, "adapter": "modsecurity-nginx-crs", "health": "checked"}
+        except Exception as exc:
+            raise RuntimeError(
+                f"config_apply ModSecurityAdapter : WAF inaccessible ({exc})"
+            )

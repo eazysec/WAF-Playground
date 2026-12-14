@@ -204,11 +204,15 @@ class LabResetService:
 
         checkpoint_adapter = snap_data.get("adapter_type", "")
         current_adapter = os.environ.get("WAF_ADAPTER_TYPE", checkpoint_adapter)
-        checkpoint_image = cp.target_image_digest
-        current_image = os.environ.get("WAF_IMAGE_DIGEST", checkpoint_image)
-
-        # Image Docker changée → bloqué
-        if current_image != checkpoint_image:
+        # PV-pre-4 : comparer WAF_IMAGE_DIGEST à la référence WAF du checkpoint
+        checkpoint_waf_image = cp.waf_image_digest
+        if not checkpoint_waf_image:
+            raise LabResetError(
+                "waf_image_digest absent du checkpoint : impossible de vérifier l'image WAF"
+            )
+        current_image = os.environ.get("WAF_IMAGE_DIGEST", checkpoint_waf_image)
+        # Image Docker WAF changée → bloqué
+        if current_image != checkpoint_waf_image:
             raise LabResetError(
                 "Image Docker WAF différente du checkpoint : restauration bloquée (pas de pull automatique)"
             )
@@ -310,8 +314,20 @@ class LabResetService:
         # via des variables d'environnement. Ils restent FAIL jusqu'à l'implémentation des sondes réelles.
         _production_mode = os.environ.get("WAF_ENV") == "production"
 
-        # PV-1 : Healthcheck WAF (simulé — env var PV_1_RESULT pour tests négatifs)
-        pv1 = "FAIL" if _production_mode else os.environ.get("PV_1_RESULT", "FAIL")
+        # PV-1 : Healthcheck WAF — sonde HTTP effective en production
+        if _production_mode:
+            _waf_url = os.environ.get("WAF_URL", "https://waf:443")
+            _tls_ca = os.environ.get("TLS_CA", "")
+            try:
+                import httpx as _httpx
+                _verify = _tls_ca if _tls_ca else True
+                with _httpx.Client(verify=_verify, timeout=5.0, trust_env=False) as _client:
+                    _resp = _client.get(f"{_waf_url}/health")
+                    pv1 = "PASS" if _resp.status_code == 200 else "FAIL"
+            except Exception:
+                pv1 = "FAIL"
+        else:
+            pv1 = os.environ.get("PV_1_RESULT", "FAIL")
         checks.append({"id": "PV-1", "name": "WAF healthcheck", "result": pv1, "detail": "simulated"})
 
         # PV-2 : Healthcheck target (simulé — env var PV_2_RESULT)
@@ -347,12 +363,12 @@ class LabResetService:
         pv7 = "FAIL" if _production_mode else os.environ.get("PV_7_RESULT", "FAIL")
         checks.append({"id": "PV-7", "name": "Config cible par module", "result": pv7, "detail": "simulated"})
 
-        # PV-8 : Digest image WAF active = digest enregistré
-        checkpoint_image = cp.target_image_digest
-        current_image = os.environ.get("WAF_IMAGE_DIGEST", checkpoint_image)
-        pv8 = "PASS" if current_image == checkpoint_image else "FAIL"
+        # PV-8 : Digest image WAF active = waf_image_digest du checkpoint (rétro-compat target_image_digest)
+        checkpoint_waf_image = cp.waf_image_digest or cp.target_image_digest
+        current_image = os.environ.get("WAF_IMAGE_DIGEST", checkpoint_waf_image)
+        pv8 = "PASS" if current_image == checkpoint_waf_image else "FAIL"
         checks.append({"id": "PV-8", "name": "Digest image WAF", "result": pv8,
-                        "detail": f"current={current_image} expected={checkpoint_image}"})
+                        "detail": f"current={current_image} expected={checkpoint_waf_image}"})
 
         # PV-9 : Digest image cible active = target_image_digest (simulé — env var PV_9_RESULT)
         pv9 = "FAIL" if _production_mode else os.environ.get("PV_9_RESULT", "FAIL")

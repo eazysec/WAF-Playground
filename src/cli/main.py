@@ -388,6 +388,14 @@ def adapter_switch(
                 err=True,
             )
             raise typer.Exit(code=1)
+        active_runs = status_resp.json().get("active_runs", 0)
+        if active_runs > 0:
+            typer.echo(
+                f"Bascule refusée : {active_runs} run(s) actif(s) (RUNNING ou ADAPTER_READY). "
+                "Attendre la fin des runs avant de changer d'adaptateur.",
+                err=True,
+            )
+            raise typer.Exit(code=1)
     except (httpx.ConnectError, httpx.TimeoutException) as exc:
         typer.echo(
             f"Bascule refusée : impossible de vérifier l'état backend ({exc}). "
@@ -427,10 +435,10 @@ def adapter_switch(
 
     # Vérification santé WAF après compose up.
     try:
-        health_resp = httpx.get(f"{backend_url}/api/adapters", timeout=10.0)
+        health_resp = httpx.get(f"{backend_url}/api/waf/health", timeout=10.0)
         if not health_resp.is_success:
             typer.echo(
-                f"Erreur : vérification WAF échouée après redémarrage (HTTP {health_resp.status_code}).",
+                f"Erreur : WAF inaccessible après redémarrage (HTTP {health_resp.status_code}).",
                 err=True,
             )
             raise typer.Exit(code=1)
