@@ -373,8 +373,16 @@ log_info "V-04-G4-5 : target → Internet IPv4 bloqué (architecture réseau ou 
 if [ -z "$TARGET_CTR" ]; then
     log_indet "V-04-G4-5 : Conteneur target introuvable"
 else
-    GW4=$(docker exec "$TARGET_CTR" \
-        ip route show default 2>/dev/null | awk '/default via/{print $3; exit}' || echo "")
+    # `ip` absent dans les images Python LOT-04/05 → lecture de /proc/net/route via python3.
+    # Flags=0x2 (RTF_GATEWAY) + Destination=00000000 identifie une route par défaut avec gateway.
+    GW4=$(docker exec "$TARGET_CTR" python3 -c "
+import struct
+lines = open('/proc/net/route').readlines()[1:]
+gws = [l.split() for l in lines if l.split()[1]=='00000000' and int(l.split()[3],16)&2]
+if gws:
+    ip='.'.join(str(b) for b in reversed(bytes.fromhex(gws[0][2])))
+    print(ip)
+" 2>/dev/null || echo "")
     log_info "  Route par défaut target : ${GW4:-aucune}"
     # Vérification défense en profondeur : règle FORWARD DROP présente (informatif)
     DOCKER_SUBNET=$(ip addr show 2>/dev/null \
