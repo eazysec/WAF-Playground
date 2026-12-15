@@ -358,32 +358,50 @@ else
     fi
 fi
 
-# V-04-G4-5 : target → Internet refusé IPv4 (preuve causale iptables — 4 étapes)
-log_info "V-04-G4-5 : target → Internet IPv4 bloqué (preuve causale 4 étapes)"
+# V-04-G4-5 : target → Internet refusé IPv4
+#
+# 2 mécanismes d'isolation valides, testés par ordre de priorité :
+#   (A) Réseau Docker internal:true — aucune route par défaut dans target → les paquets ne sont
+#       jamais émis. C'est la topologie approuvée LOT-04/05 : isolation garantie par architecture.
+#   (B) Route par défaut présente + règle iptables FORWARD DROP → preuve causale par compteur.
+#       HOST_ONLY_IP (192.168.56.1) est utilisé comme cible car les adresses locales à la VM
+#       (passerelle bridge Docker) entrent dans INPUT et non FORWARD.
+#
+# Note : ajouter une route manuellement dans target pour faire passer (B) n'est pas autorisé ;
+# si aucune route n'existe, (A) est la preuve correcte.
+log_info "V-04-G4-5 : target → Internet IPv4 bloqué (architecture réseau ou iptables)"
 if [ -z "$TARGET_CTR" ]; then
     log_indet "V-04-G4-5 : Conteneur target introuvable"
 else
-    # Étape 1 : passerelle Docker dans target
     GW4=$(docker exec "$TARGET_CTR" \
-        sh -c "ip route show 2>/dev/null | awk '/default via/{print \$3}'" 2>/dev/null || echo "")
+        ip route show default 2>/dev/null | awk '/default via/{print $3; exit}' || echo "")
+    log_info "  Route par défaut target : ${GW4:-aucune}"
+    # Vérification défense en profondeur : règle FORWARD DROP présente (informatif)
+    DOCKER_SUBNET=$(ip addr show 2>/dev/null \
+        | awk '/inet /{print $2}' | grep -E "^(172\.|10\.)" | head -1 || echo "")
+    if [ -n "$DOCKER_SUBNET" ]; then
+        if iptables -C FORWARD -s "$DOCKER_SUBNET" ! -d "$DOCKER_SUBNET" -j DROP 2>/dev/null; then
+            log_info "  Règle FORWARD DROP $DOCKER_SUBNET : présente (défense en profondeur)"
+        else
+            log_info "  Règle FORWARD DROP $DOCKER_SUBNET : absente (iptables-lot05.sh non exécuté ?)"
+        fi
+    fi
     if [ -z "$GW4" ]; then
-        log_indet "V-04-G4-5 : Passerelle IPv4 Docker non trouvée dans target"
+        # Mécanisme (A) : pas de route par défaut — isolation par architecture (internal:true)
+        log_pass "V-04-G4-5 : target → Internet IPv4 : pas de route par défaut (réseau internal:true) — isolation garantie par architecture"
     else
-        log_info "  Étape 1 : passerelle Docker target = $GW4"
-        # Étape 2 : remise à zéro des compteurs FORWARD
+        # Mécanisme (B) : route présente → preuve causale iptables (4 étapes)
         iptables -Z FORWARD 2>/dev/null || true
-        log_info "  Étape 2 : compteurs iptables FORWARD remis à zéro"
-        # Étape 3 : tentative curl target → passerelle (joignable naturellement sans règle)
-        docker exec "$TARGET_CTR" curl -s --max-time 3 "http://$GW4/" >/dev/null 2>&1 || true
-        log_info "  Étape 3 : curl target → $GW4 tenté"
-        # Étape 4 : vérifier que le compteur DROP a augmenté
+        log_info "  Compteurs FORWARD remis à zéro"
+        docker exec "$TARGET_CTR" curl -s --max-time 3 "http://$HOST_ONLY_IP/" >/dev/null 2>&1 || true
+        log_info "  curl target → $HOST_ONLY_IP tenté"
         DROP4=$(iptables -L FORWARD -n -v 2>/dev/null \
             | awk '/DROP/{sum+=$1} END{print sum+0}')
-        log_info "  Étape 4 : compteur DROP FORWARD = $DROP4"
+        log_info "  Compteur DROP FORWARD = $DROP4"
         if [ "$DROP4" -gt 0 ]; then
-            log_pass "V-04-G4-5 : target → Internet IPv4 bloqué par iptables (DROP=$DROP4)"
+            log_pass "V-04-G4-5 : target → Internet IPv4 bloqué par iptables FORWARD (DROP=$DROP4, cible=$HOST_ONLY_IP)"
         else
-            log_fail "V-04-G4-5 : compteur DROP FORWARD reste à 0 — règle absente ou inefficace"
+            log_fail "V-04-G4-5 : route présente + compteur DROP FORWARD reste à 0 — règle iptables absente ou inefficace"
         fi
     fi
 fi
