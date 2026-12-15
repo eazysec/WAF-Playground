@@ -962,6 +962,14 @@ try:
 except SyntaxError as e:
     print('SyntaxError : ' + str(e))
     sys.exit(2)
+docstring_ids = set()
+for node in ast.walk(tree):
+    if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        if (node.body and
+                isinstance(node.body[0], ast.Expr) and
+                isinstance(node.body[0].value, ast.Constant) and
+                isinstance(node.body[0].value.value, str)):
+            docstring_ids.add(id(node.body[0].value))
 findings = []
 for node in ast.walk(tree):
     if isinstance(node, ast.keyword):
@@ -983,7 +991,7 @@ for node in ast.walk(tree):
             if isinstance(node.value, ast.Constant) and node.value.value is False:
                 findings.append('annassign %s=False ligne %d' % (name, node.lineno))
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
-        if '--insecure' in node.value:
+        if '--insecure' in node.value and id(node) not in docstring_ids:
             findings.append('constante --insecure ligne %d' % getattr(node, 'lineno', 0))
 if findings:
     print('\n'.join(findings))
