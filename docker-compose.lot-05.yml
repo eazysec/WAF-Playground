@@ -1,6 +1,6 @@
 # docker-compose.lot-05.yml — Profil RUNTIME LOT-05
 #
-# Surcharge les services runner, backend et frontend-nginx de docker-compose.lot-04.yml.
+# Surcharge les services runner, backend, frontend-nginx et target de docker-compose.lot-04.yml.
 # Conformité : ADR-001, B2, D-36, D-37, D-39.
 # Le runner LOT-05 remplace le runner LOT-04 (Dockerfile.lot05, runner_lot05.py).
 # D-37 : liaison runner→backend via TLS directe sur backend:8000 (Option B, C-05).
@@ -8,6 +8,9 @@
 #   - Runner valide la CA locale, envoie le Bearer token sur HTTPS.
 #   - Chemin runner→frontend-nginx interdit (G3-6, Règle 4 iptables-lot05.sh).
 #   - Chemin nginx→backend:8000 : HTTPS, proxy_ssl_verify off (réseau interne Docker).
+# TLS rechiffrement WAF→target (G8-5, chemins A et B, LOT-05/README.md §Flux expérimental) :
+#   - Target sert TLS sur :8001 (cert target/server.crt, CA T-04-B).
+#   - Healthcheck target passé en HTTPS.
 #
 # Usage : docker compose -f docker-compose.lot-04.yml -f docker-compose.lot-05.yml up -d
 
@@ -113,6 +116,19 @@ services:
       # nginx.conf.template mis à jour LOT-05 : proxy_pass https:// + proxy_read_timeout 35s.
       # L'image embarque l'ancienne version (http, 30s) — ce bind-mount écrase au démarrage.
       - ./infra/frontend-nginx/nginx.conf.template:/etc/nginx/nginx.conf.template:ro
+
+  target:
+    # TLS rechiffrement WAF→target (G8-5) : uvicorn démarre avec --ssl-certfile/--ssl-keyfile.
+    # WAF_TLS_CERT et WAF_TLS_KEY sont définis dans docker-compose.lot-04.yml (service target).
+    command: ["sh", "-c", "exec python -m uvicorn target.app:create_app --factory --host 0.0.0.0 --port 8001 --ssl-certfile $$WAF_TLS_CERT --ssl-keyfile $$WAF_TLS_KEY --log-level info"]
+    healthcheck:
+      # Healthcheck HTTPS : remplace le healthcheck HTTP de docker-compose.lot-04.yml.
+      # Chemin CA hardcodé (/etc/waf-tls/ca/ca.crt) : les ENV vars ne sont pas expansées en mode CMD.
+      test: ["CMD", "python", "-c", "import ssl,urllib.request; ctx=ssl.create_default_context(); ctx.load_verify_locations('/etc/waf-tls/ca/ca.crt'); urllib.request.urlopen('https://localhost:8001/health', context=ctx)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
 
 networks:
   waf-lab-management:
