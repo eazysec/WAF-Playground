@@ -19,7 +19,11 @@
 # Conformité : non-root (nginx:nginx), pas de socket Docker.
 # Activation : WAF_ADAPTER=modsecurity dans Compose (ou override).
 
-FROM owasp/modsecurity-crs:4.9.0-nginx-alpine
+FROM owasp/modsecurity-crs:4.9.0-nginx-alpine-202412120712
+
+# L'image de base tourne en tant que nginx (uid=101) : on repasse root pour toutes
+# les opérations qui nécessitent des droits élevés (mkdir, chmod, chown).
+USER root
 
 # Répertoires de logs et TLS créés par l'image de base, on ajoute ce qui manque.
 RUN mkdir -p /var/log/waf /run/nginx && \
@@ -31,6 +35,8 @@ COPY nginx-modsec.conf /etc/nginx/templates/conf.d/default.conf.template
 # Entrypoint personnalisé : génère cert auto-signé si CA absente, puis délègue à l'image de base.
 COPY modsec-entrypoint.sh /docker-entrypoint.d/01-waf-tls.sh
 RUN chmod +x /docker-entrypoint.d/01-waf-tls.sh
+
+USER nginx
 
 EXPOSE 443
 
