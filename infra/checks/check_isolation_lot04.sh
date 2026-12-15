@@ -949,15 +949,54 @@ else
         log_indet "V-04-G8-6 : /app/runner_lot05.py absent de l'image runner"
     else
         _GREP_RC=0
-        INSECURE=$(docker exec "$RUNNER_CTR" \
-            grep -nE "\-\-insecure|verify\s*=\s*[Ff]alse|ssl_verify\s*=\s*[Ff]alse|VERIFY\s*=\s*[Ff]alse" \
-            /app/runner_lot05.py 2>/dev/null) || _GREP_RC=$?
+        INSECURE=$(docker exec -i "$RUNNER_CTR" python3 - 2>/dev/null <<'PYEOF'
+import ast, sys
+try:
+    with open('/app/runner_lot05.py', 'rb') as f:
+        src = f.read()
+except OSError as e:
+    print('lecture impossible : ' + str(e))
+    sys.exit(2)
+try:
+    tree = ast.parse(src, filename='/app/runner_lot05.py')
+except SyntaxError as e:
+    print('SyntaxError : ' + str(e))
+    sys.exit(2)
+findings = []
+for node in ast.walk(tree):
+    if isinstance(node, ast.keyword):
+        if node.arg in ('verify', 'ssl_verify', 'VERIFY'):
+            if isinstance(node.value, ast.Constant) and node.value.value is False:
+                findings.append('keyword %s=False ligne %d' % (node.arg, getattr(node.value, 'lineno', 0)))
+    if isinstance(node, ast.Assign):
+        for target in node.targets:
+            name = (target.id if isinstance(target, ast.Name)
+                    else target.attr if isinstance(target, ast.Attribute) else None)
+            if name in ('verify', 'ssl_verify', 'VERIFY'):
+                if isinstance(node.value, ast.Constant) and node.value.value is False:
+                    findings.append('assign %s=False ligne %d' % (name, node.lineno))
+    if isinstance(node, ast.AnnAssign) and node.value:
+        target = node.target
+        name = (target.id if isinstance(target, ast.Name)
+                else target.attr if isinstance(target, ast.Attribute) else None)
+        if name in ('verify', 'ssl_verify', 'VERIFY'):
+            if isinstance(node.value, ast.Constant) and node.value.value is False:
+                findings.append('annassign %s=False ligne %d' % (name, node.lineno))
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        if '--insecure' in node.value:
+            findings.append('constante --insecure ligne %d' % getattr(node, 'lineno', 0))
+if findings:
+    print('\n'.join(findings))
+    sys.exit(0)
+sys.exit(1)
+PYEOF
+) || _GREP_RC=$?
         if [ "$_GREP_RC" -eq 0 ]; then
             log_fail "V-04-G8-6 : Désactivation TLS détectée dans /app/runner_lot05.py : $INSECURE"
         elif [ "$_GREP_RC" -eq 1 ]; then
             log_pass "V-04-G8-6 : Aucune désactivation TLS dans /app/runner_lot05.py (image ${_RUNNER_IMAGE})"
         else
-            log_indet "V-04-G8-6 : grep rc=${_GREP_RC} — lecture impossible dans le conteneur runner"
+            log_indet "V-04-G8-6 : analyse Python rc=${_GREP_RC} — ${INSECURE:-fichier illisible}"
         fi
     fi
 fi
