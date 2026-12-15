@@ -948,13 +948,16 @@ else
     if ! docker exec "$RUNNER_CTR" test -f /app/runner_lot05.py 2>/dev/null; then
         log_indet "V-04-G8-6 : /app/runner_lot05.py absent de l'image runner"
     else
+        _GREP_RC=0
         INSECURE=$(docker exec "$RUNNER_CTR" \
             grep -nE "\-\-insecure|verify\s*=\s*[Ff]alse|ssl_verify\s*=\s*[Ff]alse|VERIFY\s*=\s*[Ff]alse" \
-            /app/runner_lot05.py 2>/dev/null || echo "")
-        if [ -z "$INSECURE" ]; then
+            /app/runner_lot05.py 2>/dev/null) || _GREP_RC=$?
+        if [ "$_GREP_RC" -eq 0 ]; then
+            log_fail "V-04-G8-6 : Désactivation TLS détectée dans /app/runner_lot05.py : $INSECURE"
+        elif [ "$_GREP_RC" -eq 1 ]; then
             log_pass "V-04-G8-6 : Aucune désactivation TLS dans /app/runner_lot05.py (image ${_RUNNER_IMAGE})"
         else
-            log_fail "V-04-G8-6 : Désactivation TLS détectée dans /app/runner_lot05.py : $INSECURE"
+            log_indet "V-04-G8-6 : grep rc=${_GREP_RC} — lecture impossible dans le conteneur runner"
         fi
     fi
 fi
