@@ -933,36 +933,29 @@ else
     log_indet "V-04-G8-5 : waf → target TLS non établi"
 fi
 
-# V-04-G8-6 : Pas de désactivation TLS dans le fichier runner effectivement livré.
-# LOT-05 embarque runner_lot05.py ; LOT-04 embarque runner.py.
-# On tente runner_lot05.py en premier, puis runner.py.
-log_info "V-04-G8-6 : Pas de --insecure / verify=False dans le runner livré"
-RUNNER_PY=""
-for _runner_fname in runner_lot05.py runner.py; do
-    _runner_candidate="${SCRIPT_DIR}/../../runner/${_runner_fname}"
-    if [ -f "$_runner_candidate" ]; then RUNNER_PY="$_runner_candidate"; break; fi
-done
-if [ -z "$RUNNER_PY" ]; then
-    _PROJECT_ROOT=$(cd "$SCRIPT_DIR/../.." 2>/dev/null && pwd || echo "")
-    if [ -n "$_PROJECT_ROOT" ]; then
-        for _runner_fname in runner_lot05.py runner.py; do
-            _runner_found=$(find "$_PROJECT_ROOT" -maxdepth 3 -name "$_runner_fname" \
-                -path "*/runner/*" -not -path "*/.*" \
-                -not -path "*venv*" -not -path "*site-packages*" \
-                2>/dev/null | head -1 || echo "")
-            if [ -n "$_runner_found" ]; then RUNNER_PY="$_runner_found"; break; fi
-        done
-    fi
-fi
-if [ -z "$RUNNER_PY" ] || [ ! -f "$RUNNER_PY" ]; then
-    log_indet "V-04-G8-6 : runner.py introuvable — grep non exécutable"
+# V-04-G8-6 : Pas de désactivation TLS dans le fichier runner effectivement déployé.
+# Le runner LOT-05 embarque /app/runner_lot05.py dans son image (Dockerfile.lot05 ligne 37).
+# On inspecte le fichier directement dans le conteneur runner ; l'image est consignée.
+log_info "V-04-G8-6 : Pas de --insecure / verify=False dans /app/runner_lot05.py (conteneur runner)"
+if [ -z "$RUNNER_CTR" ]; then
+    log_indet "V-04-G8-6 : conteneur runner introuvable"
 else
-    INSECURE=$(grep -nE "\-\-insecure|verify\s*=\s*[Ff]alse|ssl_verify\s*=\s*[Ff]alse|VERIFY\s*=\s*[Ff]alse" \
-        "$RUNNER_PY" 2>/dev/null || echo "")
-    if [ -z "$INSECURE" ]; then
-        log_pass "V-04-G8-6 : Aucune désactivation TLS dans runner.py"
+    _RUNNER_IMAGE=$(docker inspect "$RUNNER_CTR" \
+        --format '{{.Config.Image}}' 2>/dev/null || echo "")
+    _RUNNER_IMAGE_ID=$(docker inspect "$RUNNER_CTR" \
+        --format '{{.Image}}' 2>/dev/null | cut -c1-19 || echo "")
+    log_info "V-04-G8-6 : image runner = ${_RUNNER_IMAGE} (${_RUNNER_IMAGE_ID})"
+    if ! docker exec "$RUNNER_CTR" test -f /app/runner_lot05.py 2>/dev/null; then
+        log_indet "V-04-G8-6 : /app/runner_lot05.py absent de l'image runner"
     else
-        log_fail "V-04-G8-6 : Désactivation TLS détectée dans runner.py : $INSECURE"
+        INSECURE=$(docker exec "$RUNNER_CTR" \
+            grep -nE "\-\-insecure|verify\s*=\s*[Ff]alse|ssl_verify\s*=\s*[Ff]alse|VERIFY\s*=\s*[Ff]alse" \
+            /app/runner_lot05.py 2>/dev/null || echo "")
+        if [ -z "$INSECURE" ]; then
+            log_pass "V-04-G8-6 : Aucune désactivation TLS dans /app/runner_lot05.py (image ${_RUNNER_IMAGE})"
+        else
+            log_fail "V-04-G8-6 : Désactivation TLS détectée dans /app/runner_lot05.py : $INSECURE"
+        fi
     fi
 fi
 
