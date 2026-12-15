@@ -1153,16 +1153,21 @@ except urllib.error.HTTPError as e:
 except Exception as e:
     print('ERR:' + str(e)[:80])
 " 2>&1 || echo "EXEC_ERR")
-    # Corps attendu de la cible : contient "endpoint" et "benign".
-    # 502/504 = WAF ne joignait pas la cible ; 403 sans ce corps = ModSecurity a bloqué.
-    if echo "$E2E" | grep -q '"endpoint"' && echo "$E2E" | grep -q '"benign"'; then
-        log_pass "V-04-G10-5 : runner→WAF→target OK (réponse identifiable de la cible reçue)"
-    elif echo "$E2E" | grep -qE '^HTTP:50[24]:'; then
-        log_indet "V-04-G10-5 : WAF ne joignait pas la cible (502/504) : ${E2E:0:120}"
-    elif echo "$E2E" | grep -qE '^HTTP:403:'; then
-        log_indet "V-04-G10-5 : ModSecurity a bloqué /lab/benign/ — réponse cible non reçue : ${E2E:0:120}"
+    # Extraire le code HTTP (préfixe "HTTP:NNN:" ou "OK:NNN:") et le corps séparément.
+    # PASS exige HTTP 501 ET endpoint=="benign" dans le JSON (valeur exacte, pas grep).
+    _E2E_CODE=$(echo "$E2E" | grep -oE '^(OK|HTTP):[0-9]+' | grep -oE '[0-9]+$' || echo "")
+    _E2E_BODY=$(echo "$E2E" | sed 's/^[^:]*:[0-9]*://' 2>/dev/null || echo "")
+    if [ "$_E2E_CODE" = "501" ] && \
+       echo "$_E2E_BODY" | python3 -c \
+           "import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get('endpoint')=='benign' else 1)" \
+           2>/dev/null; then
+        log_pass "V-04-G10-5 : runner→WAF→target OK (HTTP 501, endpoint=benign confirmé)"
+    elif [ "$_E2E_CODE" = "502" ] || [ "$_E2E_CODE" = "504" ]; then
+        log_indet "V-04-G10-5 : WAF ne joignait pas la cible (HTTP $_E2E_CODE) : ${E2E:0:120}"
+    elif [ "$_E2E_CODE" = "403" ]; then
+        log_indet "V-04-G10-5 : ModSecurity a bloqué /lab/benign/ (HTTP 403) : ${E2E:0:120}"
     else
-        log_indet "V-04-G10-5 : réponse inattendue (ni cible ni blocage identifiés) : ${E2E:0:120}"
+        log_indet "V-04-G10-5 : réponse inattendue (code=$_E2E_CODE) : ${E2E:0:120}"
     fi
 fi
 
