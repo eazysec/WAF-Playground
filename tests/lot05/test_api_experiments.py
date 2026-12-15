@@ -823,3 +823,82 @@ async def test_stale_env_status_accepted_after_re_verification(app_with_db, vali
             "set_env_status healthy→healthy doit rafraîchir updated_at."
         )
         assert r_ar2.json()["status"] == "ADAPTER_READY"
+
+
+# ── Test long-polling event loop ──────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_independent_request_responds_during_long_polling(app_with_db, valid_token, monkeypatch):
+    """Une requête indépendante répond pendant GET /api/jobs — event loop non bloquée.
+
+    Principe du test :
+    - On injecte une pause synchrone de 300ms dans get_env_status_row pour simuler
+      un accès SQLite lent (SQLite locked + busy_timeout sous charge).
+    - Sans asyncio.to_thread : cette pause bloque le thread event loop. Le poll task
+      s'exécute jusqu'à sa première suspension naturelle (après la 1ère itération
+      complète), soit > 300ms. L'event loop ne reprend la coroutine principale qu'après.
+    - Avec asyncio.to_thread : le poll task suspend immédiatement sur le premier await
+      to_thread. L'event loop reprend la coroutine principale en < 10ms.
+
+    Mesure : t0 est pris AVANT que le poll démarre. elapsed couvre le retour de
+    asyncio.sleep(0) + GET /api/campaigns, ce qui révèle si l'event loop a été bloqué.
+    asyncio.sleep est patché pour accélérer la boucle de long-polling (évite 30s).
+    """
+    import time
+    import backend.api.routers.experiments as exp_module
+    import backend.infrastructure.repositories.checkpoint_repository as repo_module
+
+    # Accélère la boucle (deadline=30, sleep 2s → 15 itérations sans patch).
+    # Capturer la référence originale AVANT le patch pour éviter la récursion.
+    _real_sleep = exp_module.asyncio.sleep
+
+    async def instant_sleep(_):
+        await _real_sleep(0)
+
+    monkeypatch.setattr(exp_module.asyncio, "sleep", instant_sleep)
+
+    # Simule un accès DB lent : 300ms, proxy du SQLite busy_timeout sous charge.
+    _original_get = repo_module.CheckpointRepository.get_env_status_row
+    call_count = []
+
+    def slow_get_env_status_row(self):
+        call_count.append(1)
+        time.sleep(0.3)
+        return _original_get(self)
+
+    monkeypatch.setattr(repo_module.CheckpointRepository, "get_env_status_row", slow_get_env_status_row)
+
+    headers = {"Authorization": f"Bearer {valid_token}"}
+    loop = asyncio.get_event_loop()
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app_with_db),
+        base_url="http://test",
+        timeout=60.0,
+    ) as client:
+        # t0 mesuré AVANT que le poll démarre.
+        # Sans fix : le poll bloque l'event loop dès le premier appel DB (300ms), et
+        # l'event loop ne reprend la coroutine principale qu'après cette pause.
+        # Avec fix : le poll suspend immédiatement sur await asyncio.to_thread et
+        # l'event loop reprend la coroutine principale en < 10ms.
+        t0 = loop.time()
+        poll_task = asyncio.create_task(
+            client.get("/api/jobs", headers=headers)
+        )
+        await asyncio.sleep(0)  # Yield → event loop exécute poll jusqu'à sa première suspension
+
+        # GET /api/campaigns : requête indépendante, sans accès DB lent
+        r_campaigns = await client.get("/api/campaigns")
+        elapsed = loop.time() - t0
+
+        assert r_campaigns.status_code == 200
+        assert elapsed < 0.2, (
+            f"Requête indépendante bloquée : elapsed={elapsed * 1000:.0f}ms "
+            f"(seuil 200ms < pause DB injectée=300ms). "
+            "Sans asyncio.to_thread dans poll_jobs, l'event loop est bloqué "
+            "pendant slow_get_env_status_row."
+        )
+
+        poll_resp = await poll_task
+        assert poll_resp.status_code == 204  # Aucun run disponible
+        assert len(call_count) > 0  # Confirme que slow_get_env_status_row a été appelée

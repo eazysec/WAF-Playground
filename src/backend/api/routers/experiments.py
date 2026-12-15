@@ -280,7 +280,8 @@ async def poll_jobs(db: Session = Depends(get_db)):
     from datetime import datetime, timezone as _tz
     from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
     _MAX_ENV_AGE_JOBS = int(_os.environ.get("MAX_ENV_STATUS_AGE_SECONDS", "300"))
-    _env_row = CheckpointRepository(db).get_env_status_row()
+    # asyncio.to_thread : évite de bloquer le thread event loop sur les accès SQLite synchrones.
+    _env_row = await asyncio.to_thread(CheckpointRepository(db).get_env_status_row)
     if _env_row is None or _env_row.status != "healthy":
         _st = _env_row.status if _env_row else "needs-verification"
         return JSONResponse(
@@ -321,7 +322,7 @@ async def poll_jobs(db: Session = Depends(get_db)):
     run_repo = RunRepository(db)
 
     # Essai immédiat
-    run = run_repo.claim_next_adapter_ready(heartbeat_expiry_seconds=expiry)
+    run = await asyncio.to_thread(run_repo.claim_next_adapter_ready, heartbeat_expiry_seconds=expiry)
     if run is not None:
         db.commit()
         return RunResponse(
@@ -347,7 +348,7 @@ async def poll_jobs(db: Session = Depends(get_db)):
     while elapsed < deadline:
         await asyncio.sleep(2)
         elapsed += 2
-        _loop_row = CheckpointRepository(db).get_env_status_row()
+        _loop_row = await asyncio.to_thread(CheckpointRepository(db).get_env_status_row)
         if _loop_row is None or _loop_row.status != "healthy":
             _st = _loop_row.status if _loop_row else "absent"
             return JSONResponse(
@@ -384,7 +385,7 @@ async def poll_jobs(db: Session = Depends(get_db)):
                     "detail": "Preuve env_status invalide en cours de long-polling.",
                 },
             )
-        run = run_repo.claim_next_adapter_ready(heartbeat_expiry_seconds=expiry)
+        run = await asyncio.to_thread(run_repo.claim_next_adapter_ready, heartbeat_expiry_seconds=expiry)
         if run is not None:
             db.commit()
             return RunResponse(
