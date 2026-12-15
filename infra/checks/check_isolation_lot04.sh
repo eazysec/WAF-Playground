@@ -1129,55 +1129,40 @@ else
     log_indet "V-04-G10-4 : GV-11 — conteneurs inattendus : $UNEXPECTED_CTR"
 fi
 
-# V-04-G10-5 : Contrôle positif global — 2 legs : runner→WAF puis WAF→target.
-# Le /health du WAF (nginx) est servi localement (modsecurity off; return 200)
-# et ne proxie pas vers la cible. Les 2 legs sont donc vérifiés séparément :
-#   Leg 1 (runner→WAF)    : python3 depuis le runner → https://waf:$WAF_PORT/health
-#   Leg 2 (WAF→target)    : python3 depuis le WAF    → https://target:$TARGET_PORT/health
-# La cible répond {"status":"ok","service":"playground-target"} sur /health.
-# python3 est utilisé dans le runner (curl absent) ; curl reste le fallback pour le WAF.
-log_info "V-04-G10-5 : Contrôle positif global — runner→WAF (leg 1) + WAF→target (leg 2)"
+# V-04-G10-5 : Contrôle positif global — flux runner→WAF→target de bout en bout.
+# Une seule requête depuis le runner, relayée par nginx (location /), reçue par la cible.
+# Chemin : GET /lab/benign/ → stub target (stubs.py) → HTTP 501 + JSON :
+#   {"status":501,"endpoint":"benign","capabilities":["baseline-request",...]}
+# Ce corps est identifiable : ni nginx (stub /health local) ni ModSecurity (HTML 403)
+# ne peuvent le produire. python3 est utilisé (curl absent de l'image runner LOT-05).
+log_info "V-04-G10-5 : Contrôle positif global — runner→WAF→target (GET /lab/benign/)"
 if [ -z "$RUNNER_CTR" ] || [ -z "$WAF_CTR" ] || [ -z "$TARGET_CTR" ]; then
     log_indet "V-04-G10-5 : runner, WAF ou target introuvable — test bout en bout impossible"
 else
-    # Leg 1 — runner → WAF /health (stub nginx, session TLS 1)
-    E2E_WAF=$(docker exec "$RUNNER_CTR" python3 -c "
+    E2E=$(docker exec "$RUNNER_CTR" python3 -c "
 import urllib.request, urllib.error, ssl
 ctx = ssl.create_default_context()
 ctx.load_verify_locations('/etc/waf-tls/ca.crt')
 try:
-    r = urllib.request.urlopen('https://waf:$WAF_PORT/health', context=ctx, timeout=10)
-    print('OK:' + str(r.status))
+    r = urllib.request.urlopen('https://waf:$WAF_PORT/lab/benign/', context=ctx, timeout=10)
+    body = r.read(512).decode('utf-8', errors='replace')
+    print('OK:' + str(r.status) + ':' + body)
 except urllib.error.HTTPError as e:
-    print('HTTP:' + str(e.code))
+    body = e.read(512).decode('utf-8', errors='replace')
+    print('HTTP:' + str(e.code) + ':' + body)
 except Exception as e:
     print('ERR:' + str(e)[:80])
 " 2>&1 || echo "EXEC_ERR")
-
-    # Leg 2 — WAF → target /health (direct, session TLS 2)
-    # python3 en premier, curl en fallback si absent de l'image WAF.
-    E2E_TARGET=$(docker exec "$WAF_CTR" python3 -c "
-import urllib.request, urllib.error, ssl
-ctx = ssl.create_default_context()
-ctx.load_verify_locations('/etc/waf-tls/ca.crt')
-try:
-    r = urllib.request.urlopen('https://target:$TARGET_PORT/health', context=ctx, timeout=10)
-    print('OK:' + str(r.status))
-except urllib.error.HTTPError as e:
-    print('HTTP:' + str(e.code))
-except Exception as e:
-    print('ERR:' + str(e)[:80])
-" 2>&1) || \
-    E2E_TARGET=$(docker exec "$WAF_CTR" \
-        curl -sf --max-time 10 --cacert /etc/waf-tls/ca.crt \
-        "https://target:$TARGET_PORT/health" 2>/dev/null \
-        && echo "OK:200" || echo "ERR:curl")
-
-    if echo "$E2E_WAF" | grep -qE '^OK:200$' && \
-       echo "$E2E_TARGET" | grep -qE '^OK:200$'; then
-        log_pass "V-04-G10-5 : runner→WAF et WAF→target OK (200/200)"
+    # Corps attendu de la cible : contient "endpoint" et "benign".
+    # 502/504 = WAF ne joignait pas la cible ; 403 sans ce corps = ModSecurity a bloqué.
+    if echo "$E2E" | grep -q '"endpoint"' && echo "$E2E" | grep -q '"benign"'; then
+        log_pass "V-04-G10-5 : runner→WAF→target OK (réponse identifiable de la cible reçue)"
+    elif echo "$E2E" | grep -qE '^HTTP:50[24]:'; then
+        log_indet "V-04-G10-5 : WAF ne joignait pas la cible (502/504) : ${E2E:0:120}"
+    elif echo "$E2E" | grep -qE '^HTTP:403:'; then
+        log_indet "V-04-G10-5 : ModSecurity a bloqué /lab/benign/ — réponse cible non reçue : ${E2E:0:120}"
     else
-        log_indet "V-04-G10-5 : flux bout en bout non établi (leg1=$E2E_WAF / leg2=$E2E_TARGET)"
+        log_indet "V-04-G10-5 : réponse inattendue (ni cible ni blocage identifiés) : ${E2E:0:120}"
     fi
 fi
 
