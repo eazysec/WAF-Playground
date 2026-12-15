@@ -117,6 +117,12 @@ services:
       # L'image embarque l'ancienne version (http, 30s) — ce bind-mount écrase au démarrage.
       - ./infra/frontend-nginx/nginx.conf.template:/etc/nginx/nginx.conf.template:ro
 
+  waf:
+    # Chemin B (LOT-05) : nginx-no-waf-tls.conf remplace nginx-skeleton.conf.
+    # Pass-through sans filtrage + proxy_pass https://target:8001 (session TLS 2).
+    volumes:
+      - ./waf/nginx-no-waf-tls.conf:/etc/nginx/nginx.conf:ro
+
   target:
     # TLS rechiffrement WAF→target (G8-5) : uvicorn démarre avec --ssl-certfile/--ssl-keyfile.
     # WAF_TLS_CERT et WAF_TLS_KEY sont définis dans docker-compose.lot-04.yml (service target).
