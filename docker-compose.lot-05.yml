@@ -1,16 +1,13 @@
 # docker-compose.lot-05.yml — Profil RUNTIME LOT-05
 #
-# Surcharge le service runner de docker-compose.lot-04.yml.
+# Surcharge les services runner, backend et frontend-nginx de docker-compose.lot-04.yml.
 # Conformité : ADR-001, B2, D-36, D-37, D-39.
 # Le runner LOT-05 remplace le runner LOT-04 (Dockerfile.lot05, runner_lot05.py).
-# D-37 : liaison runner→backend via TLS (frontend-nginx:443), jamais HTTP direct.
-#
-# Frontière TLS (note architecture) :
-#   D-37 prescrit un cert serveur côté backend. L'implémentation actuelle termine TLS
-#   au frontend-nginx (proxy_pass HTTP interne vers backend:8000). Cette frontière
-#   est documentée et doit être validée explicitement par l'humain (C-05 ou ADR dédié).
-#   Le réseau waf-lab-management est interne Docker (jamais exposé à l'hôte), ce qui
-#   atténue le risque. Référence : nginx.conf.template L73-74.
+# D-37 : liaison runner→backend via TLS directe sur backend:8000 (Option B, C-05).
+#   - Backend porte le cert serveur signé par la CA T-04-B.
+#   - Runner valide la CA locale, envoie le Bearer token sur HTTPS.
+#   - Chemin runner→frontend-nginx interdit (G3-6, Règle 4 iptables-lot05.sh).
+#   - Chemin nginx→backend:8000 : HTTPS, proxy_ssl_verify off (réseau interne Docker).
 #
 # Usage : docker compose -f docker-compose.lot-04.yml -f docker-compose.lot-05.yml up -d
 
@@ -22,7 +19,7 @@ services:
     image: waf-playground/runner-lot05:latest
     restart: unless-stopped
     environment:
-      - BACKEND_URL=https://frontend-nginx:443
+      - BACKEND_URL=https://backend:8000
       - WAF_URL=https://waf:443
       - BASELINE_URL=https://target-baseline:8001
       - TLS_CA=/etc/waf-tls/ca/ca.crt
@@ -49,6 +46,9 @@ services:
       waf-playground.service: "runner"
 
   backend:
+    # command : démarre uvicorn en HTTPS si BACKEND_TLS_CERT/KEY sont définis (D-37 Option B).
+    # L'image lot-05 embarque l'ancien CMD (plain uvicorn) — cet override active le TLS.
+    command: ["sh", "-c", "exec python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000 --ssl-certfile $$BACKEND_TLS_CERT --ssl-keyfile $$BACKEND_TLS_KEY --log-level info"]
     environment:
       # WAF_RUNNER_API_TOKEN : jeton Bearer runner→backend (D-37, settings.runner_api_token).
       # Le préfixe WAF_ correspond à env_prefix="WAF_" dans Settings (settings.py).
@@ -61,12 +61,39 @@ services:
       - WAF_ADAPTER_TYPE=${WAF_ADAPTER_TYPE:-}
       # EXTERNAL_CHECK_TOKEN : jeton pour POST /api/env/external-pv (check script externe PV-7/11/12).
       - EXTERNAL_CHECK_TOKEN=${EXTERNAL_CHECK_TOKEN:-}
+      # MAX_ENV_STATUS_AGE_SECONDS : durée de validité de env_status=healthy (défaut 300s).
+      # 600s donne assez de marge pour le check complet (~3-4 min) sans re-verify mid-run.
+      - MAX_ENV_STATUS_AGE_SECONDS=600
+      # Métadonnées de qualification requises par POST /api/runs/{id}/adapter-ready (G13-4).
+      # WAF_ADAPTER_VERSION / WAF_CRS_VERSION / RUNTIME_PROFILE : injectées par le déploiement.
+      - WAF_ADAPTER_VERSION=${WAF_ADAPTER_VERSION:-}
+      - WAF_CRS_VERSION=${WAF_CRS_VERSION:-}
+      - RUNTIME_PROFILE=${RUNTIME_PROFILE:-}
       # TLS_CA : CA du labo pour les sondes HTTPS backend→WAF (GET /api/waf/health proxy, C6).
       # Doit correspondre au volume waf-tls-lot04 monté ci-dessous.
       - TLS_CA=/etc/waf-tls/ca/ca.crt
+      # BACKEND_TLS_CERT / BACKEND_TLS_KEY : cert serveur backend (D-37 Option B).
+      # Générés par gen-ca-and-certs.sh (section 7), chargés depuis le volume waf-tls-lot04.
+      - BACKEND_TLS_CERT=/etc/waf-tls/backend/server.crt
+      - BACKEND_TLS_KEY=/etc/waf-tls/backend/server.key
+    healthcheck:
+      # Healthcheck HTTPS explicite — remplace le healthcheck HTTP de docker-compose.lot-04.yml.
+      test: ["CMD", "python", "-c", "import ssl,urllib.request; ctx=ssl._create_unverified_context(); urllib.request.urlopen('https://localhost:8000/api/health', context=ctx)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
     volumes:
       # waf-tls-lot04 : CA et certificats du labo, requis pour les sondes TLS backend→WAF (C6).
       - waf-tls-lot04:/etc/waf-tls:ro
+      # session.py avec busy_timeout=5000 pour éviter les "database is locked" sous charge.
+      - ./src/backend/infrastructure/db/session.py:/app/backend/infrastructure/db/session.py:ro
+      # run_repository.py avec threading.Lock sur claim_next_adapter_ready pour sérialiser
+      # les appels concurrents runner+qualification (évite SQLITE_BUSY simultané).
+      - ./src/backend/infrastructure/repositories/run_repository.py:/app/backend/infrastructure/repositories/run_repository.py:ro
+      # checkpoint_repository.py avec set_env_status forcant updated_at=utcnow() même si
+      # status=healthy→healthy (fix f92d9d0 : sans ça, updated_at reste figé et env_status expire).
+      - ./src/backend/infrastructure/repositories/checkpoint_repository.py:/app/backend/infrastructure/repositories/checkpoint_repository.py:ro
     networks:
       # waf-lab-ingress ajouté en LOT-05 : permet au backend de sonder GET {WAF_URL}/health
       # via GET /api/waf/health (proxy backend→WAF). Exception justifiée : sonde santé
@@ -77,14 +104,28 @@ services:
       # sonde healthcheck uniquement, pas de flux de données expérimentaux.
       - waf-lab-baseline
 
+  frontend-nginx:
+    environment:
+      # NGINX_BACKEND_SCHEME=https : proxy_pass vers le backend HTTPS (D-37 Option B).
+      # proxy_ssl_verify off dans nginx.conf.template (réseau waf-lab-management interne Docker).
+      - NGINX_BACKEND_SCHEME=https
+    volumes:
+      # nginx.conf.template mis à jour LOT-05 : proxy_pass https:// + proxy_read_timeout 35s.
+      # L'image embarque l'ancienne version (http, 30s) — ce bind-mount écrase au démarrage.
+      - ./infra/frontend-nginx/nginx.conf.template:/etc/nginx/nginx.conf.template:ro
+
 networks:
   waf-lab-management:
     external: true
+    name: waf_waf-lab-management
   waf-lab-ingress:
     external: true
+    name: waf_waf-lab-ingress
   waf-lab-baseline:
     external: true
+    name: waf_waf-lab-baseline
 
 volumes:
   waf-tls-lot04:
     external: true
+    name: waf-playground_waf-tls-lot04

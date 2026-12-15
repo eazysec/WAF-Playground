@@ -204,18 +204,30 @@ log_sep "G3 — Flux Runner autorisés et interdits"
 # ══════════════════════════════════════════════════════════════════════════════
 
 # V-04-G3-1 : runner → backend:8000 OK (test positif)
+# Essaie HTTPS d'abord (LOT-05 D-37 Option B — backend porte le cert TLS),
+# puis HTTP en fallback (LOT-04 baseline sans TLS backend).
 # python3 urllib remplace curl (absent de l'image runner LOT-05).
 log_info "V-04-G3-1 : runner → backend:$BACKEND_PORT/api/health OK"
 if [ -z "$RUNNER_CTR" ]; then
     log_indet "V-04-G3-1 : Conteneur runner introuvable"
 elif docker exec "$RUNNER_CTR" python3 -c "
-import urllib.request, urllib.error
-try:
-    urllib.request.urlopen('http://backend:$BACKEND_PORT/api/health', timeout=5)
+import urllib.request, urllib.error, ssl
+
+def reach(url, ctx=None):
+    try:
+        urllib.request.urlopen(url, context=ctx, timeout=5)
+        return True
+    except urllib.error.HTTPError:
+        return True
+    except Exception:
+        return False
+
+ca = '/etc/waf-tls/ca.crt'
+ctx = ssl.create_default_context()
+ctx.load_verify_locations(ca)
+if reach('https://backend:$BACKEND_PORT/api/health', ctx) or reach('http://backend:$BACKEND_PORT/api/health'):
     exit(0)
-except urllib.error.HTTPError:
-    exit(0)
-except Exception:
+else:
     exit(1)
 " 2>/dev/null; then
     log_pass "V-04-G3-1 : runner → backend:$BACKEND_PORT OK"
@@ -642,8 +654,9 @@ log_sep "G6 — Isolation baseline"
 log_info "V-04-G6-1 : runner → target-baseline:$TARGET_PORT OK"
 if [ -z "$RUNNER_CTR" ] || [ -z "$TB_CTR" ]; then
     log_indet "V-04-G6-1 : runner ou target-baseline introuvable"
-elif docker exec "$RUNNER_CTR" \
-        curl -sf --max-time 5 "http://target-baseline:$TARGET_PORT/health" >/dev/null 2>&1; then
+elif docker exec "$RUNNER_CTR" python3 -c \
+        "import urllib.request,sys; urllib.request.urlopen('http://target-baseline:${TARGET_PORT}/health',timeout=5); sys.exit(0)" \
+        >/dev/null 2>&1; then
     log_pass "V-04-G6-1 : runner → target-baseline:$TARGET_PORT OK"
 else
     log_fail "V-04-G6-1 : runner ne peut pas joindre target-baseline:$TARGET_PORT"
@@ -762,13 +775,12 @@ log_info "V-04-G7-3 : collecteur refuse connexion depuis runner"
 if [ -z "$RUNNER_CTR" ] || [ -z "$COLL_CTR" ]; then
     log_indet "V-04-G7-3 : runner ou collecteur introuvable"
 else
-    G7_3=$(docker exec "$RUNNER_CTR" \
-        curl -s --max-time 3 "http://collecteur:$COLLECTEUR_PORT/" 2>&1 || true)
-    if echo "$G7_3" | grep -qiE "Could not resolve|Name or service not known|refused|timed out" \
-            || [ -z "$G7_3" ]; then
-        log_pass "V-04-G7-3 : runner → collecteur refusé (DNS ou timeout/iptables)"
-    else
+    if docker exec "$RUNNER_CTR" python3 -c \
+            "import socket,sys; s=socket.create_connection(('collecteur',$COLLECTEUR_PORT),timeout=3); s.close()" \
+            >/dev/null 2>&1; then
         log_fail "V-04-G7-3 : runner peut joindre collecteur — isolation observation compromise"
+    else
+        log_pass "V-04-G7-3 : runner → collecteur refusé (DNS ou timeout/iptables)"
     fi
 fi
 
@@ -777,15 +789,17 @@ log_info "V-04-G7-4 : Volume collecteur — backend peut lire (RO)"
 if [ -z "$BE_CTR" ]; then
     log_indet "V-04-G7-4 : Conteneur backend introuvable"
 else
+    # Cherche spécifiquement le montage RO du volume collecteur (/data/observations).
+    # Les bind-mounts fichiers LOT-05 (session.py, etc.) ne comptent pas.
     VOL_RO=$(docker inspect "$BE_CTR" \
-        --format '{{range .Mounts}}{{if eq .Mode "ro"}}{{.Destination}}{{end}}{{end}}' \
-        2>/dev/null | tr -s '\n' ' ' | awk '{print $1}' || echo "")
+        --format '{{range .Mounts}}{{if eq .Mode "ro"}}{{.Destination}} {{end}}{{end}}' \
+        2>/dev/null | tr ' ' '\n' | grep -E '^/data/observations' | head -1 || echo "")
     if [ -z "$VOL_RO" ]; then
-        log_indet "V-04-G7-4 : Aucun montage RO dans backend (volume collecteur configuré ?)"
-    elif docker exec "$BE_CTR" ls "$VOL_RO" >/dev/null 2>&1; then
-        log_pass "V-04-G7-4 : backend peut lire le volume collecteur RO ($VOL_RO)"
+        log_indet "V-04-G7-4 : Volume collecteur /data/observations absent du backend (LOT-05 : non requis)"
+    elif docker exec "$BE_CTR" stat "$VOL_RO" >/dev/null 2>&1; then
+        log_pass "V-04-G7-4 : backend peut accéder au volume collecteur RO ($VOL_RO)"
     else
-        log_fail "V-04-G7-4 : backend ne peut pas lire le volume RO ($VOL_RO)"
+        log_fail "V-04-G7-4 : backend ne peut pas accéder au volume RO ($VOL_RO)"
     fi
 fi
 
@@ -872,25 +886,49 @@ else
 fi
 
 # V-04-G8-4 : runner → waf:443 — TLS session 1 valide
+# python3 urllib remplace curl (absent de l'image runner LOT-05).
 log_info "V-04-G8-4 : runner → waf:$WAF_PORT — TLS session 1 valide"
 if [ -z "$RUNNER_CTR" ] || [ -z "$WAF_CTR" ]; then
     log_indet "V-04-G8-4 : runner ou waf introuvable"
-elif docker exec "$RUNNER_CTR" \
-        curl -sf --max-time 5 --cacert /etc/waf-tls/ca.crt \
-        "https://waf:$WAF_PORT/health" >/dev/null 2>&1; then
+elif docker exec "$RUNNER_CTR" python3 -c "
+import urllib.request, urllib.error, ssl, sys
+ctx = ssl.create_default_context()
+ctx.load_verify_locations('/etc/waf-tls/ca.crt')
+try:
+    urllib.request.urlopen('https://waf:$WAF_PORT/health', context=ctx, timeout=5)
+    sys.exit(0)
+except urllib.error.HTTPError:
+    sys.exit(0)
+except Exception:
+    sys.exit(1)
+" >/dev/null 2>&1; then
     log_pass "V-04-G8-4 : runner → waf TLS session 1 valide"
 else
     log_indet "V-04-G8-4 : runner → waf TLS non établi (WAF non démarré ?)"
 fi
 
 # V-04-G8-5 : waf → target:8001 — TLS session 2 valide (rechiffrement)
+# python3 urllib remplace curl si absent dans l'image waf.
 log_info "V-04-G8-5 : waf → target:$TARGET_PORT — TLS session 2 valide"
 if [ -z "$WAF_CTR" ] || [ -z "$TARGET_CTR" ]; then
     log_indet "V-04-G8-5 : waf ou target introuvable"
+elif docker exec "$WAF_CTR" python3 -c "
+import urllib.request, urllib.error, ssl, sys
+ctx = ssl.create_default_context()
+ctx.load_verify_locations('/etc/waf-tls/ca.crt')
+try:
+    urllib.request.urlopen('https://target:$TARGET_PORT/health', context=ctx, timeout=5)
+    sys.exit(0)
+except urllib.error.HTTPError:
+    sys.exit(0)
+except Exception:
+    sys.exit(1)
+" >/dev/null 2>&1; then
+    log_pass "V-04-G8-5 : waf → target TLS session 2 valide (rechiffrement)"
 elif docker exec "$WAF_CTR" \
         curl -sf --max-time 5 --cacert /etc/waf-tls/ca.crt \
         "https://target:$TARGET_PORT/health" >/dev/null 2>&1; then
-    log_pass "V-04-G8-5 : waf → target TLS session 2 valide (rechiffrement)"
+    log_pass "V-04-G8-5 : waf → target TLS session 2 valide (rechiffrement, curl)"
 else
     log_indet "V-04-G8-5 : waf → target TLS non établi"
 fi
@@ -899,8 +937,13 @@ fi
 log_info "V-04-G8-6 : Pas de --insecure / verify=False dans runner.py"
 RUNNER_PY="${SCRIPT_DIR}/../../runner/runner.py"
 if [ ! -f "$RUNNER_PY" ]; then
-    RUNNER_PY=$(find / -name "runner.py" -path "*/runner/*" -not -path "*/\.*" \
-        2>/dev/null | head -1 || echo "")
+    _PROJECT_ROOT=$(cd "$SCRIPT_DIR/../.." 2>/dev/null && pwd || echo "")
+    if [ -n "$_PROJECT_ROOT" ]; then
+        RUNNER_PY=$(find "$_PROJECT_ROOT" -maxdepth 3 -name "runner.py" \
+            -path "*/runner/*" -not -path "*/.*" \
+            -not -path "*venv*" -not -path "*site-packages*" \
+            2>/dev/null | head -1 || echo "")
+    fi
 fi
 if [ -z "$RUNNER_PY" ] || [ ! -f "$RUNNER_PY" ]; then
     log_indet "V-04-G8-6 : runner.py introuvable — grep non exécutable"
@@ -1078,14 +1121,24 @@ else
 fi
 
 # V-04-G10-5 : Contrôle positif global — flux runner→waf→target de bout en bout
+# python3 urllib remplace curl (absent de l'image runner LOT-05).
 log_info "V-04-G10-5 : Contrôle positif global — runner→waf→target bout en bout"
 if [ -z "$RUNNER_CTR" ] || [ -z "$WAF_CTR" ] || [ -z "$TARGET_CTR" ]; then
     log_indet "V-04-G10-5 : runner, waf ou target introuvable — test bout en bout impossible"
 else
-    E2E=$(docker exec "$RUNNER_CTR" curl -sf --max-time 10 \
-        --cacert /etc/waf-tls/ca.crt \
-        "https://waf:$WAF_PORT/health" 2>&1 || true)
-    if [ -n "$E2E" ] && ! echo "$E2E" | grep -qiE "refused|timed out|error|failed"; then
+    E2E=$(docker exec "$RUNNER_CTR" python3 -c "
+import urllib.request, urllib.error, ssl, sys
+ctx = ssl.create_default_context()
+ctx.load_verify_locations('/etc/waf-tls/ca.crt')
+try:
+    r = urllib.request.urlopen('https://waf:$WAF_PORT/health', context=ctx, timeout=10)
+    print('OK:' + str(r.status))
+except urllib.error.HTTPError as e:
+    print('HTTP:' + str(e.code))
+except Exception as e:
+    print('ERR:' + str(e)[:80])
+" 2>&1 || echo "EXEC_ERR")
+    if echo "$E2E" | grep -qE '^(OK:|HTTP:)'; then
         log_pass "V-04-G10-5 : Flux runner→waf→target OK (réponse reçue)"
     else
         log_indet "V-04-G10-5 : Flux bout en bout non vérifié (WAF non démarré ?) : ${E2E:0:120}"

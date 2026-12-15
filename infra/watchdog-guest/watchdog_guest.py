@@ -236,8 +236,14 @@ def _gv1(cfg: Config) -> tuple[str, str]:
     rc, out, err = _run(["ip", "route", "get", "198.51.100.1"], timeout=cfg.timeout_s)
     if rc == -1:
         return UNKNOWN, f"Timeout ip route get : {err}"
-    if rc not in (0, 1):
+    if rc not in (0, 1, 2):
         return UNKNOWN, f"Erreur ip route get (rc={rc}) : {err}"
+    if rc == 2:
+        # rc=2 est ENETUNREACH seulement si le noyau l'indique explicitement.
+        # Tout autre rc=2 (erreur de diagnostic) renvoie UNKNOWN.
+        if "unreachable" in err.lower() or "unreachable" in out.lower():
+            return PASS, "Réseau injoignable (rc=2) — pas de route IPv4 externe."
+        return UNKNOWN, f"ip route get rc=2 sans 'unreachable' (err={err!r})"
 
     # Si la commande réussit (rc=0), une route active existe → FAIL.
     if rc == 0 and "unreachable" not in out.lower():
@@ -270,6 +276,10 @@ def _gv2(cfg: Config) -> tuple[str, str]:
         return UNKNOWN, f"Timeout ip -6 route : {err}"
     if rc == 0 and "unreachable" not in out.lower():
         return FAIL, f"Route IPv6 active vers Internet : {out.strip()[:200]}"
+    if rc == 2:
+        if "unreachable" in err.lower() or "unreachable" in out.lower():
+            return PASS, "IPv6 injoignable (rc=2) — pas de route IPv6 externe."
+        return UNKNOWN, f"ip -6 route get rc=2 sans 'unreachable' (err={err!r})"
 
     rc_ipt6, out_ipt6, _ = _run(["ip6tables", "-S", "OUTPUT"], timeout=cfg.timeout_s)
     if rc_ipt6 == 0:

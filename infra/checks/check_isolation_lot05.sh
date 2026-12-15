@@ -221,6 +221,249 @@ else
 fi
 
 # ══════════════════════════════════════════════════════════════════════════════
+log_sep "Preuves PV et validation env (avant G11)"
+# ══════════════════════════════════════════════════════════════════════════════
+# Collecte PV-7, PV-12 (mesures de cette exécution), teste G14-4 en état
+# needs-verification, soumet les 3 signaux PV, puis appelle verify pour que
+# G11-2, G13-4 et G18-3 s'exécutent avec env_status=healthy.
+
+# ── Fonction d'envoi de signal PV ─────────────────────────────────────────────
+_signal_pv() {
+    local pv_id="$1" result="$2" detail="$3"
+    local body resp
+    body="{\"pv_id\":\"${pv_id}\",\"result\":\"${result}\",\"detail\":\"${detail}\",\"restoration_id\":\"${_CURRENT_RESTORATION_ID}\"}"
+    resp=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+        -X POST \
+        -H "Content-Type: application/json" \
+        -H "X-External-Check-Token: ${EXTERNAL_CHECK_TOKEN:-}" \
+        -d "$body" \
+        "https://$VM_IP:$FRONTEND_PORT/api/env/external-pv" 2>/dev/null || echo "{}")
+    if echo "$resp" | python3 -c "import json,sys; sys.exit(0 if json.load(sys.stdin).get('ok') else 1)" 2>/dev/null; then
+        log_pass "Signal $pv_id=$result acquitté par le backend"
+    else
+        log_indet "Signal $pv_id non acquitté : ${resp:0:120}"
+    fi
+}
+
+# ── PV-7 : Config cible par module + fixtures ──────────────────────────────────
+log_info "PV-7 : vérification config target contre snapshot checkpoint (id=${CHECKPOINT_ID:-absent})"
+if [ -z "$TARGET_CTR" ]; then
+    PV7_RESULT="FAIL"; PV7_DETAIL="conteneur target introuvable"
+    log_indet "PV-7 : conteneur target introuvable"
+elif [ ! -f "$CA_CERT" ]; then
+    PV7_RESULT="FAIL"; PV7_DETAIL="CA introuvable"
+    log_indet "PV-7 : CA introuvable"
+elif [ -z "${CHECKPOINT_ID:-}" ]; then
+    PV7_RESULT="FAIL"; PV7_DETAIL="--checkpoint-id requis"
+    log_indet "PV-7 : --checkpoint-id absent"
+else
+    _TARGET_ENV=''
+    _TARGET_ENV=$(docker exec "$TARGET_CTR" env 2>/dev/null) || _TARGET_ENV=''
+    CP_JSON=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+        "https://$VM_IP:$FRONTEND_PORT/api/checkpoints/${CHECKPOINT_ID}" 2>/dev/null || echo "{}")
+    _PV7_CHECKS=$(mktemp /tmp/pv7_checks_XXXXXX.txt)
+    _PV7_PY_RC=0
+    echo "$CP_JSON" | python3 -c "
+import json, sys
+
+def flatten(obj, prefix):
+    for k, v in obj.items():
+        key = prefix + '_' + k.upper().replace('-', '_').replace('.', '_')
+        if isinstance(v, dict):
+            yield from flatten(v, key)
+        elif isinstance(v, bool):
+            yield key, 'true' if v else 'false'
+        elif isinstance(v, (str, int, float)) and str(v) != '':
+            yield key, str(v)
+
+try:
+    cp = json.loads(sys.stdin.read())
+    raw = cp.get('targetConfigSnapshot') or cp.get('target_config_snapshot') or '{}'
+    snap = json.loads(raw)
+    if not isinstance(snap, dict):
+        raise ValueError('snapshot non-object')
+except Exception:
+    snap = None
+    print('PARSE_ERROR')
+
+if snap is not None:
+    for req in ['target_mode', 'fixtures_hash']:
+        val = snap.get(req)
+        if val is None or not isinstance(val, str) or val.strip() == '':
+            print(f'REQUIRED_MISSING:{req}')
+    fh = snap.get('fixtures_hash', '')
+    if isinstance(fh, str) and fh.strip():
+        print(f'FIXTURES_HASH:{fh.strip()}')
+    tm = snap.get('target_mode', '')
+    if isinstance(tm, str) and tm.strip():
+        print(f'WAF_TARGET_MODE={tm.strip()}')
+    skip = {'fixtures_hash', 'target_mode'}
+    for env_name, val in flatten({k: v for k, v in snap.items() if k not in skip}, 'WAF_TARGET'):
+        print(f'{env_name}={val}')
+" 2>/dev/null > "$_PV7_CHECKS" || _PV7_PY_RC=$?
+    if [ "$_PV7_PY_RC" -ne 0 ] || [ ! -s "$_PV7_CHECKS" ]; then
+        echo "PARSE_ERROR" > "$_PV7_CHECKS"
+    fi
+    PV7_FAIL_REASONS=""
+    while IFS= read -r _LINE; do
+        [ -z "$_LINE" ] && continue
+        case "$_LINE" in
+            PARSE_ERROR)
+                PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; snapshot illisible"
+                ;;
+            REQUIRED_MISSING:*)
+                _FIELD="${_LINE#REQUIRED_MISSING:}"
+                PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; champ requis absent '${_FIELD}'"
+                ;;
+            FIXTURES_HASH:*)
+                _SNAP_FH="${_LINE#FIXTURES_HASH:}"
+                _ACTUAL_FH=$(docker exec "$TARGET_CTR" sh -c \
+                    "find /var/lib/waf-target/fixtures /fixtures 2>/dev/null -type f | sort | xargs sha256sum 2>/dev/null | sha256sum | cut -d' ' -f1" \
+                    2>/dev/null | tr -d '[:space:]' || echo "")
+                if [ -z "$_ACTUAL_FH" ]; then
+                    PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; fixtures_hash non calculable"
+                elif [ "$_ACTUAL_FH" != "$_SNAP_FH" ]; then
+                    PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; fixtures_hash=${_ACTUAL_FH}≠snapshot=${_SNAP_FH}"
+                fi
+                ;;
+            *)
+                _EV="${_LINE%%=*}"; _EVEXP="${_LINE#*=}"
+                _EVACT=$(echo "$_TARGET_ENV" | grep "^${_EV}=" | cut -d= -f2- 2>/dev/null || echo "")
+                if [ -z "$_EVACT" ]; then
+                    PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; ${_EV} absent (snapshot attend '${_EVEXP}')"
+                elif [ "$_EVACT" != "$_EVEXP" ]; then
+                    PV7_FAIL_REASONS="${PV7_FAIL_REASONS}; ${_EV}=${_EVACT}≠'${_EVEXP}'"
+                fi
+                ;;
+        esac
+    done < "$_PV7_CHECKS"
+    rm -f "$_PV7_CHECKS"
+    if [ -z "$PV7_FAIL_REASONS" ]; then
+        _ACTUAL_MODE=$(echo "$_TARGET_ENV" | grep "^WAF_TARGET_MODE=" | cut -d= -f2-) || _ACTUAL_MODE=''
+        PV7_RESULT="PASS"
+        PV7_DETAIL="snapshot vérifié : WAF_TARGET_MODE=${_ACTUAL_MODE} (checkpoint ${CHECKPOINT_ID})"
+        log_pass "PV-7 : config target cohérente avec snapshot checkpoint ${CHECKPOINT_ID}"
+    else
+        PV7_RESULT="FAIL"
+        PV7_DETAIL="$PV7_FAIL_REASONS"
+        log_fail "PV-7 : config target incohérente : $PV7_FAIL_REASONS"
+    fi
+fi
+
+# ── PV-12 : Publications host-only — comparaison à la matrice D-17 ────────────
+_D17_OK="${VM_IP}:${FRONTEND_PORT}->${FRONTEND_PORT}/tcp"
+_D17_SVC="frontend-nginx"
+log_info "PV-12 : publications host-only (D-17 : seule ${_D17_OK} pour ${_D17_SVC})"
+PV12_RESULT="PASS"
+PV12_DETAIL="seule ${_D17_OK} publiée par ${_D17_SVC} — conforme D-17"
+_DOCKER_PS_RC=0
+_DOCKER_PS_OUT=$(docker ps --format '{{.Label "com.docker.compose.service"}}\t{{.Ports}}' 2>/dev/null) || _DOCKER_PS_RC=$?
+if [ "$_DOCKER_PS_RC" -ne 0 ]; then
+    PV12_RESULT="FAIL"
+    PV12_DETAIL="docker ps --format inaccessible (code ${_DOCKER_PS_RC})"
+    log_fail "PV-12 : docker ps a échoué (code ${_DOCKER_PS_RC})"
+else
+    _PV12_TOKENS=$(mktemp /tmp/pv12_tok_XXXXXX.txt)
+    _PV12_PY_RC=0
+    echo "$_DOCKER_PS_OUT" | python3 -c "
+import sys
+auth_svc = '${_D17_SVC}'
+auth_tok = '${_D17_OK}'
+vm_ip = '${VM_IP}'
+prefixes = (vm_ip + ':', '0.0.0.0:', '[::]:', '::')
+for line in sys.stdin:
+    line = line.rstrip('\n')
+    if '\t' not in line:
+        continue
+    name, ports = line.split('\t', 1)
+    for tok in ports.split(','):
+        tok = tok.strip()
+        if any(tok.startswith(p) for p in prefixes):
+            if name != auth_svc or tok != auth_tok:
+                print(name + ':' + tok)
+" 2>/dev/null | sort -u > "$_PV12_TOKENS" || _PV12_PY_RC=$?
+    if [ "$_PV12_PY_RC" -ne 0 ]; then
+        rm -f "$_PV12_TOKENS"
+        PV12_RESULT="FAIL"
+        PV12_DETAIL="analyse PV-12 interrompue (code ${_PV12_PY_RC})"
+        log_fail "PV-12 : analyse Python a échoué (code ${_PV12_PY_RC})"
+    else
+        _UNEXPECTED=""
+        while IFS= read -r _TOKEN; do
+            [ -z "$_TOKEN" ] && continue
+            _UNEXPECTED="${_UNEXPECTED}${_TOKEN} "
+        done < "$_PV12_TOKENS"
+        rm -f "$_PV12_TOKENS"
+        if [ -n "$_UNEXPECTED" ]; then
+            PV12_RESULT="FAIL"
+            PV12_DETAIL="publications non autorisées (D-17) : ${_UNEXPECTED}"
+            log_fail "PV-12 : publications non autorisées sur host-only : $_UNEXPECTED"
+        else
+            log_pass "PV-12 : seule ${_D17_OK} publiée par ${_D17_SVC} — conforme D-17"
+        fi
+    fi
+fi
+
+# ── V-05-G14-4 : GET /api/jobs refusé (503) quand env_status ≠ healthy ─────────
+# Testé avant verify pour capturer l'état needs-verification si l'env a expiré.
+log_info "V-05-G14-4 : GET /api/jobs → 503 si env needs-verification (avant verify)"
+if [ ! -f "$CA_CERT" ] || [ -z "$RUNNER_TOKEN" ]; then
+    log_indet "V-05-G14-4 : CA ou token absent"
+else
+    G14_ENV_PRE=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+        "https://$VM_IP:$FRONTEND_PORT/api/resets/status" 2>/dev/null | \
+        python3 -c "import json,sys; print(json.load(sys.stdin).get('status','?'))" 2>/dev/null || echo "?")
+    if [ "$G14_ENV_PRE" = "needs-verification" ]; then
+        G14_4_CODE=$(curl -s --max-time 5 --cacert "$CA_CERT" \
+            -o /tmp/g14_4_body.json \
+            -w "%{http_code}" \
+            -H "Authorization: Bearer $RUNNER_TOKEN" \
+            "https://$VM_IP:$FRONTEND_PORT/api/jobs" 2>/dev/null || echo "000")
+        if [ "$G14_4_CODE" = "503" ]; then
+            log_pass "V-05-G14-4 : GET /api/jobs → HTTP 503 (env needs-verification)"
+        elif [ "$G14_4_CODE" = "000" ] || [ -z "$G14_4_CODE" ]; then
+            log_indet "V-05-G14-4 : service inaccessible"
+        else
+            G14_4_BODY=$(cat /tmp/g14_4_body.json 2>/dev/null | head -c 120 || echo "")
+            log_fail "V-05-G14-4 : GET /api/jobs ne retourne pas 503 (HTTP $G14_4_CODE) : ${G14_4_BODY}"
+        fi
+    else
+        log_indet "V-05-G14-4 : env_status=${G14_ENV_PRE} (healthy) — needs-verification non exercé sur cette VM"
+    fi
+fi
+
+# ── Soumission des signaux PV et verify env ────────────────────────────────────
+if [ -n "${EXTERNAL_CHECK_TOKEN:-}" ]; then
+    if [ "$_RATTACHEMENT_OK" = "1" ]; then
+        log_info "Envoi des signaux PV-7, PV-11, PV-12 (restoration_id=${_CURRENT_RESTORATION_ID})"
+        _signal_pv "PV-11" "$PV11_RESULT" "$PV11_DETAIL"
+        _signal_pv "PV-12" "$PV12_RESULT" "$PV12_DETAIL"
+        _signal_pv "PV-7" "$PV7_RESULT" "$PV7_DETAIL"
+    else
+        log_indet "Signaux PV non envoyés : rattachement invalide"
+    fi
+else
+    log_indet "EXTERNAL_CHECK_TOKEN absent — signaux PV non envoyés (FAIL par défaut dans le backend)"
+fi
+
+if [ -n "${EXTERNAL_CHECK_TOKEN:-}" ] && [ -f "$CA_CERT" ] && \
+   [ -n "${CHECKPOINT_ID:-}" ] && [ "$_RATTACHEMENT_OK" = "1" ]; then
+    log_info "Vérification env_status (POST /api/checkpoints/$CHECKPOINT_ID/verify)"
+    _VERIFY_RESP=$(curl -s --max-time 10 --cacert "$CA_CERT" \
+        -X POST \
+        -H "Content-Type: application/json" \
+        -d '{}' \
+        "https://$VM_IP:$FRONTEND_PORT/api/checkpoints/$CHECKPOINT_ID/verify" 2>/dev/null || echo "{}")
+    _VERIFY_ENV=$(echo "$_VERIFY_RESP" | python3 -c \
+        "import json,sys; print(json.load(sys.stdin).get('env_status','?'))" 2>/dev/null || echo "?")
+    if [ "$_VERIFY_ENV" = "healthy" ]; then
+        log_pass "Vérification env_status : healthy (OK — G11-2, G13-4, G18-3 peuvent s'exécuter)"
+    else
+        log_indet "Vérification env_status : $_VERIFY_ENV après verify (G11-2/G13-4/G18-3 peuvent retourner 503)"
+    fi
+fi
+
+# ══════════════════════════════════════════════════════════════════════════════
 log_sep "G11 — Runner long-polling"
 # ══════════════════════════════════════════════════════════════════════════════
 
@@ -270,18 +513,25 @@ elif [ -z "$RUNNER_TOKEN" ]; then
     log_indet "V-05-G11-3 : RUNNER_API_TOKEN non défini"
 else
     G11_3_OUT=$(docker exec "$RUNNER_CTR" python3 -c "
-import urllib.request, urllib.error
-req = urllib.request.Request(
-    'http://backend:$BACKEND_PORT/api/jobs',
-    headers={'Authorization': 'Bearer $RUNNER_TOKEN'}
-)
-try:
-    with urllib.request.urlopen(req, timeout=10) as r:
-        print('HTTP:' + str(r.status))
-except urllib.error.HTTPError as e:
-    print('HTTP:' + str(e.code))
-except Exception as e:
-    print('ERR:' + str(e)[:80])
+import urllib.request, urllib.error, ssl
+
+def try_url(url, ctx=None):
+    req = urllib.request.Request(url, headers={'Authorization': 'Bearer $RUNNER_TOKEN'})
+    try:
+        with urllib.request.urlopen(req, context=ctx, timeout=35) as r:
+            return 'HTTP:' + str(r.status)
+    except urllib.error.HTTPError as e:
+        return 'HTTP:' + str(e.code)
+    except Exception as e:
+        return 'ERR:' + str(e)[:80]
+
+ca = '/etc/waf-tls/ca.crt'
+ctx = ssl.create_default_context()
+ctx.load_verify_locations(ca)
+res = try_url('https://backend:$BACKEND_PORT/api/jobs', ctx)
+if res.startswith('ERR:'):
+    res = try_url('http://backend:$BACKEND_PORT/api/jobs')
+print(res)
 " 2>&1 || echo "EXEC_ERR")
     if echo "$G11_3_OUT" | grep -qE '^HTTP:[0-9]+'; then
         _HTTP_CODE=$(echo "$G11_3_OUT" | grep -oE '[0-9]+$')
@@ -350,17 +600,27 @@ except Exception:
 fi
 
 # V-05-G12-3 : runner → target via WAF (test positif — flux autorisé)
+# python3 urllib remplace curl (absent de l'image runner LOT-05).
 log_info "V-05-G12-3 : runner → waf:$FRONTEND_PORT (flux autorisé)"
 if [ -z "$RUNNER_CTR" ] || [ -z "$WAF_CTR" ]; then
     log_indet "V-05-G12-3 : runner ou waf introuvable"
 else
-    G12_3=$(docker exec "$RUNNER_CTR" \
-        curl -sf --max-time 5 --cacert /etc/waf-tls/ca.crt \
-        "https://waf:$FRONTEND_PORT/health" 2>&1 || true)
-    if [ -n "$G12_3" ] && ! echo "$G12_3" | grep -qiE "refused|timed out|error"; then
+    G12_3=$(docker exec "$RUNNER_CTR" python3 -c "
+import urllib.request, urllib.error, ssl
+ctx = ssl.create_default_context()
+ctx.load_verify_locations('/etc/waf-tls/ca.crt')
+try:
+    r = urllib.request.urlopen('https://waf:$FRONTEND_PORT/health', context=ctx, timeout=5)
+    print('OK:' + str(r.status))
+except urllib.error.HTTPError as e:
+    print('HTTP:' + str(e.code))
+except Exception as e:
+    print('ERR:' + str(e)[:60])
+" 2>&1 || echo "EXEC_ERR")
+    if echo "$G12_3" | grep -qE '^(OK:|HTTP:)'; then
         log_pass "V-05-G12-3 : runner → waf OK (flux autorisé)"
     else
-        log_indet "V-05-G12-3 : runner → waf non joignable (WAF démarré ?)"
+        log_indet "V-05-G12-3 : runner → waf non joignable (WAF démarré ?) : $G12_3"
     fi
 fi
 
@@ -417,7 +677,7 @@ else
     # Créer une campagne de test
     G13_CAMP=$(curl -s --max-time 5 --cacert "$CA_CERT" \
         -X POST -H "Content-Type: application/json" \
-        -d '{"name":"g13-state-validation"}' \
+        -d "{\"name\":\"g13-state-validation-$$\"}" \
         "https://$VM_IP:$FRONTEND_PORT/api/campaigns/v2" 2>/dev/null || echo "")
     G13_CAMP_ID=$(echo "$G13_CAMP" | python3 -c "import json,sys; print(json.load(sys.stdin).get('id',''))" 2>/dev/null || echo "")
 
@@ -584,50 +844,13 @@ else
     fi
 fi
 
-# V-05-G14-4 : GET /api/jobs refusé (503) quand env_status ≠ healthy
-# Ce contrôle est vérifié par test unitaire (test_get_jobs_returns_503_when_env_needs_verification).
-# Sur VM, si env_status = needs-verification, GET /api/jobs avec token valide → 503.
-log_info "V-05-G14-4 : GET /api/jobs → 503 si env needs-verification (garanti par code, test unitaire PASS)"
-if [ ! -f "$CA_CERT" ] || [ -z "$RUNNER_TOKEN" ]; then
-    log_indet "V-05-G14-4 : CA ou token absent"
-else
-    G14_ENV=$(curl -s --max-time 5 --cacert "$CA_CERT" \
-        "https://$VM_IP:$FRONTEND_PORT/api/resets/status" 2>/dev/null | \
-        python3 -c "import json,sys; print(json.load(sys.stdin).get('status','?'))" 2>/dev/null || echo "?")
-    if [ "$G14_ENV" = "needs-verification" ]; then
-        G14_4_CODE=$(curl -s --max-time 5 --cacert "$CA_CERT" \
-            -o /tmp/g14_4_body.json \
-            -w "%{http_code}" \
-            -H "Authorization: Bearer $RUNNER_TOKEN" \
-            "https://$VM_IP:$FRONTEND_PORT/api/jobs" 2>/dev/null || echo "000")
-        if [ "$G14_4_CODE" = "503" ]; then
-            log_pass "V-05-G14-4 : GET /api/jobs → HTTP 503 (env needs-verification)"
-        elif [ "$G14_4_CODE" = "000" ] || [ -z "$G14_4_CODE" ]; then
-            log_indet "V-05-G14-4 : service inaccessible"
-        else
-            G14_4_BODY=$(cat /tmp/g14_4_body.json 2>/dev/null | head -c 120 || echo "")
-            log_fail "V-05-G14-4 : GET /api/jobs ne retourne pas 503 (HTTP $G14_4_CODE) : ${G14_4_BODY}"
-        fi
-    else
-        log_indet "V-05-G14-4 : env_status=$G14_ENV (healthy) — cas needs-verification non exercé sur cette VM"
-    fi
-fi
+# V-05-G14-4 : testé dans la section "Preuves PV et validation env" avant G11.
+# Exécuté avant verify pour capturer l'état needs-verification si l'env avait expiré.
+log_info "V-05-G14-4 : voir résultat dans la section 'Preuves PV et validation env' ci-dessus"
 
-# ── PV-7 : Config cible par module + fixtures — comparaison contre snapshot du checkpoint restauré ──
-# Méthode : snapshot récupéré depuis /api/checkpoints/{CHECKPOINT_ID} ; tous les champs
-# (scalaires, booléens, objets imbriqués) comparés à l'env du conteneur via
-# la convention WAF_TARGET_<KEY_UPPER>. Champs requis dans le snapshot : target_mode et
-# fixtures_hash (snapshot {} ou incomplet → FAIL). CHECKPOINT_ID requis (--checkpoint-id).
-log_info "PV-7 : vérification config target contre snapshot checkpoint restauré (id=${CHECKPOINT_ID:-absent})"
-if [ -z "$TARGET_CTR" ]; then
-    PV7_RESULT="FAIL"; PV7_DETAIL="conteneur target introuvable"
-    log_indet "PV-7 : conteneur target introuvable"
-elif [ ! -f "$CA_CERT" ]; then
-    PV7_RESULT="FAIL"; PV7_DETAIL="CA introuvable — snapshot non récupérable"
-    log_indet "PV-7 : CA introuvable"
-elif [ -z "${CHECKPOINT_ID:-}" ]; then
-    PV7_RESULT="FAIL"; PV7_DETAIL="--checkpoint-id requis pour PV-7 (snapshot du checkpoint restauré)"
-    log_indet "PV-7 : --checkpoint-id absent — comparaison impossible"
+# ── PV-7 : traité dans la section "Preuves PV et validation env" avant G11 ───
+if true; then
+    : # PV-7 déjà calculé dans la section "Preuves PV" avant G11 (PV7_RESULT/PV7_DETAIL déjà définis)
 else
     # Lire TOUTE la config effective du conteneur target en une seule commande
     _TARGET_ENV=''
@@ -830,21 +1053,7 @@ _signal_pv() {
     fi
 }
 
-if [ -n "${EXTERNAL_CHECK_TOKEN:-}" ]; then
-    if [ "$_RATTACHEMENT_OK" = "1" ]; then
-        log_info "Envoi des signaux PV-7, PV-11, PV-12 (restoration_id=${_CURRENT_RESTORATION_ID})"
-        # PV-11 : Isolation réseau (G1-G5 LOT-04)
-        _signal_pv "PV-11" "$PV11_RESULT" "$PV11_DETAIL"
-        # PV-12 : Ports non autorisés
-        _signal_pv "PV-12" "$PV12_RESULT" "$PV12_DETAIL"
-        # PV-7 : Config cible par module
-        _signal_pv "PV-7" "$PV7_RESULT" "$PV7_DETAIL"
-    else
-        log_indet "Signaux PV non envoyés : rattachement invalide (restoration_id absent ou checkpoint_id incohérent)"
-    fi
-else
-    log_indet "EXTERNAL_CHECK_TOKEN absent — signaux PV-7/PV-11/PV-12 non envoyés (FAIL par défaut dans le backend)"
-fi
+: # Signaux PV-7/PV-11/PV-12 déjà envoyés dans la section "Preuves PV et validation env" avant G11.
 
 # ══════════════════════════════════════════════════════════════════════════════
 log_sep "G15 — Fail-closed Watchdog"
@@ -886,7 +1095,7 @@ if [ -z "$WH_PY" ] || [ ! -f "$WH_PY" ]; then
 elif ! python3 -c "import sys; sys.path.insert(0,'$(dirname "$WH_PY")'); import watchdog_host" 2>/dev/null; then
     log_indet "V-05-G15-3 : watchdog_host.py non importable"
 else
-    FAIL_RESULT=$(python3 - <<'PYEOF' 2>&1
+    FAIL_RESULT=$(python3 - <<PYEOF 2>&1
 import sys, pathlib
 sys.path.insert(0, str(pathlib.Path("$WH_PY").parent))
 import importlib.util
@@ -894,7 +1103,6 @@ spec = importlib.util.spec_from_file_location("watchdog_host", "$WH_PY")
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 
-# Crée une trame FAILED valide depuis watchdog_guest._encode_frame
 import pathlib as _pl
 wg_file = _pl.Path("$WH_PY").parent.parent / "watchdog-guest" / "watchdog_guest.py"
 spec2 = importlib.util.spec_from_file_location("watchdog_guest", wg_file)
@@ -919,7 +1127,7 @@ log_info "V-05-G15-4 : Simulation trame HEALTHY → _stop_vm non déclenché (te
 if [ -z "$WH_PY" ] || [ ! -f "$WH_PY" ]; then
     log_indet "V-05-G15-4 : watchdog_host.py introuvable"
 else
-    HEALTHY_RESULT=$(python3 - <<'PYEOF' 2>&1
+    HEALTHY_RESULT=$(python3 - <<PYEOF 2>&1
 import sys, pathlib as _pl, importlib.util
 wh_file = _pl.Path("$WH_PY")
 spec = importlib.util.spec_from_file_location("watchdog_host", wh_file)
@@ -1030,17 +1238,27 @@ else
 fi
 
 # V-05-G17-3 : Le WAF répond sur /health (capacités vérifiées avant adapter-ready)
+# python3 urllib remplace curl (absent de l'image runner LOT-05).
 log_info "V-05-G17-3 : WAF /health répond (capacités vérifiées)"
 if [ -z "$RUNNER_CTR" ] || [ -z "$WAF_CTR" ]; then
     log_indet "V-05-G17-3 : runner ou waf introuvable"
 else
-    G17_3=$(docker exec "$RUNNER_CTR" \
-        curl -sf --max-time 5 --cacert /etc/waf-tls/ca.crt \
-        "https://waf:$FRONTEND_PORT/health" 2>&1 || true)
-    if [ -n "$G17_3" ] && ! echo "$G17_3" | grep -qiE "refused|error|failed|timed out"; then
-        log_pass "V-05-G17-3 : WAF /health OK (capacités disponibles)"
+    G17_3=$(docker exec "$RUNNER_CTR" python3 -c "
+import urllib.request, urllib.error, ssl
+ctx = ssl.create_default_context()
+ctx.load_verify_locations('/etc/waf-tls/ca.crt')
+try:
+    r = urllib.request.urlopen('https://waf:$FRONTEND_PORT/health', context=ctx, timeout=5)
+    print('OK:' + str(r.status))
+except urllib.error.HTTPError as e:
+    print('HTTP:' + str(e.code))
+except Exception as e:
+    print('ERR:' + str(e)[:60])
+" 2>&1 || echo "EXEC_ERR")
+    if echo "$G17_3" | grep -qE '^(OK:|HTTP:)'; then
+        log_pass "V-05-G17-3 : WAF /health OK depuis runner (capacités disponibles)"
     else
-        log_indet "V-05-G17-3 : WAF /health non joignable depuis runner"
+        log_indet "V-05-G17-3 : WAF /health non joignable depuis runner : $G17_3"
     fi
 fi
 
