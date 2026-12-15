@@ -228,6 +228,7 @@ log_sep "Preuves PV et validation env (avant G11)"
 # G11-2, G13-4 et G18-3 s'exécutent avec env_status=healthy.
 
 # ── Fonction d'envoi de signal PV ─────────────────────────────────────────────
+# Retourne 0 si le backend acquitte ("ok":true), 1 sinon.
 _signal_pv() {
     local pv_id="$1" result="$2" detail="$3"
     local body resp
@@ -240,8 +241,10 @@ _signal_pv() {
         "https://$VM_IP:$FRONTEND_PORT/api/env/external-pv" 2>/dev/null || echo "{}")
     if echo "$resp" | python3 -c "import json,sys; sys.exit(0 if json.load(sys.stdin).get('ok') else 1)" 2>/dev/null; then
         log_pass "Signal $pv_id=$result acquitté par le backend"
+        return 0
     else
         log_indet "Signal $pv_id non acquitté : ${resp:0:120}"
+        return 1
     fi
 }
 
@@ -433,34 +436,43 @@ else
 fi
 
 # ── Soumission des signaux PV et verify env ────────────────────────────────────
+# Les 3 signaux doivent être acquittés avant d'appeler /verify.
+# _ENV_HEALTHY=1 conditionne G11-2, G13-4 et G18-3.
+_ENV_HEALTHY=0
 if [ -n "${EXTERNAL_CHECK_TOKEN:-}" ]; then
     if [ "$_RATTACHEMENT_OK" = "1" ]; then
         log_info "Envoi des signaux PV-7, PV-11, PV-12 (restoration_id=${_CURRENT_RESTORATION_ID})"
-        _signal_pv "PV-11" "$PV11_RESULT" "$PV11_DETAIL"
-        _signal_pv "PV-12" "$PV12_RESULT" "$PV12_DETAIL"
-        _signal_pv "PV-7" "$PV7_RESULT" "$PV7_DETAIL"
+        _PV_ACKED=0
+        _signal_pv "PV-11" "$PV11_RESULT" "$PV11_DETAIL" && _PV_ACKED=$((_PV_ACKED+1)) || true
+        _signal_pv "PV-12" "$PV12_RESULT" "$PV12_DETAIL" && _PV_ACKED=$((_PV_ACKED+1)) || true
+        _signal_pv "PV-7"  "$PV7_RESULT"  "$PV7_DETAIL"  && _PV_ACKED=$((_PV_ACKED+1)) || true
+        if [ "$_PV_ACKED" -eq 3 ]; then
+            if [ -f "$CA_CERT" ] && [ -n "${CHECKPOINT_ID:-}" ]; then
+                log_info "Vérification env_status (POST /api/checkpoints/$CHECKPOINT_ID/verify)"
+                _VERIFY_RESP=$(curl -s --max-time 10 --cacert "$CA_CERT" \
+                    -X POST \
+                    -H "Content-Type: application/json" \
+                    -d '{}' \
+                    "https://$VM_IP:$FRONTEND_PORT/api/checkpoints/$CHECKPOINT_ID/verify" 2>/dev/null || echo "{}")
+                _VERIFY_ENV=$(echo "$_VERIFY_RESP" | python3 -c \
+                    "import json,sys; print(json.load(sys.stdin).get('env_status','?'))" 2>/dev/null || echo "?")
+                if [ "$_VERIFY_ENV" = "healthy" ]; then
+                    _ENV_HEALTHY=1
+                    log_pass "Vérification env_status : healthy (OK — G11-2, G13-4, G18-3 peuvent s'exécuter)"
+                else
+                    log_indet "Vérification env_status : $_VERIFY_ENV après verify (G11-2/G13-4/G18-3 retourneront INDET)"
+                fi
+            else
+                log_indet "Verify non exécuté : CA ou checkpoint-id absent"
+            fi
+        else
+            log_indet "Verify non exécuté : $_PV_ACKED/3 signaux acquittés — G11-2/G13-4/G18-3 retourneront INDET"
+        fi
     else
         log_indet "Signaux PV non envoyés : rattachement invalide"
     fi
 else
     log_indet "EXTERNAL_CHECK_TOKEN absent — signaux PV non envoyés (FAIL par défaut dans le backend)"
-fi
-
-if [ -n "${EXTERNAL_CHECK_TOKEN:-}" ] && [ -f "$CA_CERT" ] && \
-   [ -n "${CHECKPOINT_ID:-}" ] && [ "$_RATTACHEMENT_OK" = "1" ]; then
-    log_info "Vérification env_status (POST /api/checkpoints/$CHECKPOINT_ID/verify)"
-    _VERIFY_RESP=$(curl -s --max-time 10 --cacert "$CA_CERT" \
-        -X POST \
-        -H "Content-Type: application/json" \
-        -d '{}' \
-        "https://$VM_IP:$FRONTEND_PORT/api/checkpoints/$CHECKPOINT_ID/verify" 2>/dev/null || echo "{}")
-    _VERIFY_ENV=$(echo "$_VERIFY_RESP" | python3 -c \
-        "import json,sys; print(json.load(sys.stdin).get('env_status','?'))" 2>/dev/null || echo "?")
-    if [ "$_VERIFY_ENV" = "healthy" ]; then
-        log_pass "Vérification env_status : healthy (OK — G11-2, G13-4, G18-3 peuvent s'exécuter)"
-    else
-        log_indet "Vérification env_status : $_VERIFY_ENV après verify (G11-2/G13-4/G18-3 peuvent retourner 503)"
-    fi
 fi
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -484,8 +496,12 @@ else
 fi
 
 # V-05-G11-2 : GET /api/jobs avec token valide → 200 ou 204 (test positif)
+# Conditionné à env_status=healthy (_ENV_HEALTHY=1) : si verify n'a pas passé,
+# l'appel retournerait 503 et ne prouverait pas l'authentification.
 log_info "V-05-G11-2 : GET /api/jobs avec token valide → 200 ou 204"
-if [ ! -f "$CA_CERT" ]; then
+if [ "${_ENV_HEALTHY:-0}" != "1" ]; then
+    log_indet "V-05-G11-2 : env_status non healthy (verify non passé) — test ignoré"
+elif [ ! -f "$CA_CERT" ]; then
     log_indet "V-05-G11-2 : CA introuvable"
 elif [ -z "$RUNNER_TOKEN" ]; then
     log_indet "V-05-G11-2 : RUNNER_API_TOKEN non défini"
@@ -528,9 +544,9 @@ def try_url(url, ctx=None):
 ca = '/etc/waf-tls/ca.crt'
 ctx = ssl.create_default_context()
 ctx.load_verify_locations(ca)
+# D-37 : TLS direct obligatoire — pas de repli HTTP (le jeton Bearer
+# ne doit jamais transiter en clair).
 res = try_url('https://backend:$BACKEND_PORT/api/jobs', ctx)
-if res.startswith('ERR:'):
-    res = try_url('http://backend:$BACKEND_PORT/api/jobs')
 print(res)
 " 2>&1 || echo "EXEC_ERR")
     if echo "$G11_3_OUT" | grep -qE '^HTTP:[0-9]+'; then
@@ -729,8 +745,11 @@ fi
 
 # V-05-G13-4 : Interrupt d'un run RUNNING → 200 (preuve distincte interruption run actif)
 # Prend le même run_id que G13-3 (toujours en PENDING), le passe à ADAPTER_READY → RUNNING, puis l'interrompt.
+# Conditionné à env_status=healthy : adapter-ready est rejeté si env needs-verification.
 log_info "V-05-G13-4 : interrupt run RUNNING → 200 (preuve interruption run actif)"
-if [ ! -f "$CA_CERT" ] || [ -z "$RUNNER_TOKEN" ] || [ -z "$G13_RUN_ID" ]; then
+if [ "${_ENV_HEALTHY:-0}" != "1" ]; then
+    log_indet "V-05-G13-4 : env_status non healthy (verify non passé) — test ignoré"
+elif [ ! -f "$CA_CERT" ] || [ -z "$RUNNER_TOKEN" ] || [ -z "$G13_RUN_ID" ]; then
     log_indet "V-05-G13-4 : CA, token ou run_id absent"
 else
     # Vérifier que env_status est healthy (requis pour adapter-ready)
@@ -1302,8 +1321,12 @@ else
 fi
 
 # V-05-G18-3 : runner avec token valide → 200 ou 204 (test positif)
+# Conditionné à env_status=healthy : un 503 (env needs-verification) ne prouve
+# pas que l'authentification fonctionne.
 log_info "V-05-G18-3 : GET /api/jobs avec token valide → 200 ou 204"
-if [ ! -f "$CA_CERT" ]; then
+if [ "${_ENV_HEALTHY:-0}" != "1" ]; then
+    log_indet "V-05-G18-3 : env_status non healthy (verify non passé) — test ignoré"
+elif [ ! -f "$CA_CERT" ]; then
     log_indet "V-05-G18-3 : CA introuvable"
 elif [ -z "$RUNNER_TOKEN" ]; then
     log_indet "V-05-G18-3 : RUNNER_API_TOKEN non défini"

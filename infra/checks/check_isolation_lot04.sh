@@ -933,16 +933,25 @@ else
     log_indet "V-04-G8-5 : waf → target TLS non établi"
 fi
 
-# V-04-G8-6 : Pas de désactivation TLS dans runner.py (grep statique)
-log_info "V-04-G8-6 : Pas de --insecure / verify=False dans runner.py"
-RUNNER_PY="${SCRIPT_DIR}/../../runner/runner.py"
-if [ ! -f "$RUNNER_PY" ]; then
+# V-04-G8-6 : Pas de désactivation TLS dans le fichier runner effectivement livré.
+# LOT-05 embarque runner_lot05.py ; LOT-04 embarque runner.py.
+# On tente runner_lot05.py en premier, puis runner.py.
+log_info "V-04-G8-6 : Pas de --insecure / verify=False dans le runner livré"
+RUNNER_PY=""
+for _runner_fname in runner_lot05.py runner.py; do
+    _runner_candidate="${SCRIPT_DIR}/../../runner/${_runner_fname}"
+    if [ -f "$_runner_candidate" ]; then RUNNER_PY="$_runner_candidate"; break; fi
+done
+if [ -z "$RUNNER_PY" ]; then
     _PROJECT_ROOT=$(cd "$SCRIPT_DIR/../.." 2>/dev/null && pwd || echo "")
     if [ -n "$_PROJECT_ROOT" ]; then
-        RUNNER_PY=$(find "$_PROJECT_ROOT" -maxdepth 3 -name "runner.py" \
-            -path "*/runner/*" -not -path "*/.*" \
-            -not -path "*venv*" -not -path "*site-packages*" \
-            2>/dev/null | head -1 || echo "")
+        for _runner_fname in runner_lot05.py runner.py; do
+            _runner_found=$(find "$_PROJECT_ROOT" -maxdepth 3 -name "$_runner_fname" \
+                -path "*/runner/*" -not -path "*/.*" \
+                -not -path "*venv*" -not -path "*site-packages*" \
+                2>/dev/null | head -1 || echo "")
+            if [ -n "$_runner_found" ]; then RUNNER_PY="$_runner_found"; break; fi
+        done
     fi
 fi
 if [ -z "$RUNNER_PY" ] || [ ! -f "$RUNNER_PY" ]; then
@@ -1138,10 +1147,12 @@ except urllib.error.HTTPError as e:
 except Exception as e:
     print('ERR:' + str(e)[:80])
 " 2>&1 || echo "EXEC_ERR")
-    if echo "$E2E" | grep -qE '^(OK:|HTTP:)'; then
+    # Accepter uniquement 1xx-4xx : un 5xx (notamment 502) signale que le WAF
+    # n'a pas atteint la cible et ne constitue pas une preuve de bout en bout.
+    if echo "$E2E" | grep -qE '^(OK:[0-9]|HTTP:[1-4][0-9][0-9])$'; then
         log_pass "V-04-G10-5 : Flux runner→waf→target OK (réponse reçue)"
     else
-        log_indet "V-04-G10-5 : Flux bout en bout non vérifié (WAF non démarré ?) : ${E2E:0:120}"
+        log_indet "V-04-G10-5 : Flux bout en bout non vérifié (WAF non démarré ou cible injoignable ?) : ${E2E:0:120}"
     fi
 fi
 
