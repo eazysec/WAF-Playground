@@ -767,3 +767,59 @@ async def test_get_jobs_stale_env_status_returns_503(app_with_db, valid_token, m
     ) as client:
         r = await client.get("/api/jobs", headers={"Authorization": f"Bearer {valid_token}"})
     assert r.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_stale_env_status_accepted_after_re_verification(app_with_db, valid_token, monkeypatch):
+    """Preuve expirée → 503 ; set_env_status réussie → preuve fraîche → run réservé (200).
+
+    Couvre le cycle complet du bug updated_at :
+    healthy→healthy sans rafraîchissement forçait une preuve perpétuellement expirée.
+    """
+    import backend.infrastructure.db.session as db_session_module
+    from backend.infrastructure.db.models import EnvStatus
+    from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
+
+    headers = {"Authorization": f"Bearer {valid_token}"}
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app_with_db),
+        base_url="http://test",
+        timeout=5.0,
+    ) as client:
+        # Prépare un run ADAPTER_READY pour que GET /api/jobs retourne 200 dès que la preuve est fraîche
+        camp = await _create_campaign(client)
+        r_exp = await client.post("/api/experiments", json={
+            "name": "exp-stale-reverify-test",
+            "campaignId": camp["id"],
+            "runs": [{"adapterType": "modsecurity-crs", "executionPath": "A"}],
+        })
+        assert r_exp.status_code == 201
+        r_get = await client.get(f"/api/experiments/{r_exp.json()['id']}")
+        run_id = r_get.json()["runs"][0]["id"]
+
+        # Expire la preuve AVANT adapter-ready (adapter-ready lit aussi updated_at)
+        _sess = db_session_module.SessionLocal()
+        row = _sess.get(EnvStatus, 1)
+        if row:
+            row.updated_at = "2000-01-01T00:00:00+00:00"
+            _sess.commit()
+        _sess.close()
+
+        # adapter-ready doit retourner 503 : preuve expirée
+        r_ar = await client.post(f"/api/runs/{run_id}/adapter-ready", headers=headers)
+        assert r_ar.status_code == 503, f"Attendu 503 (preuve expirée), obtenu {r_ar.status_code}"
+
+        # Re-vérification réussie : healthy → healthy avec updated_at rafraîchi
+        _sess2 = db_session_module.SessionLocal()
+        CheckpointRepository(_sess2).set_env_status("healthy")
+        _sess2.commit()
+        _sess2.close()
+
+        # adapter-ready doit maintenant réussir : preuve fraîche
+        r_ar2 = await client.post(f"/api/runs/{run_id}/adapter-ready", headers=headers)
+        assert r_ar2.status_code == 200, (
+            f"Attendu 200 après re-vérification, obtenu {r_ar2.status_code}. "
+            "set_env_status healthy→healthy doit rafraîchir updated_at."
+        )
+        assert r_ar2.json()["status"] == "ADAPTER_READY"

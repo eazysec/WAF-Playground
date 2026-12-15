@@ -990,3 +990,88 @@ async def test_verify_checkpoint_endpoint(app_client, monkeypatch):
     assert "reset_waf" not in reset_calls
     # La réponse doit exister (200 ou 422 selon l'état des PVs en dry-run)
     assert resp.status_code in (200, 422)
+
+
+# ── Tests env_status updated_at ──────────────────────────────────────────────
+
+def test_set_env_status_healthy_to_healthy_refreshes_timestamp(db_session):
+    """set_env_status healthy → healthy doit toujours rafraîchir updated_at.
+
+    Régression couverte : SQLAlchemy onupdate ne se déclenche pas quand la
+    valeur de status ne change pas.  Le fix explicite row.updated_at = utcnow().
+    """
+    import time
+    from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
+
+    repo = CheckpointRepository(db_session)
+
+    # Premier appel : crée la ligne
+    repo.set_env_status("healthy")
+    db_session.commit()
+    row = repo.get_env_status_row()
+    assert row is not None
+    ts1 = row.updated_at
+
+    # Pause de 20ms pour que les timestamps ISO diffèrent
+    time.sleep(0.02)
+
+    # Deuxième appel healthy → healthy : updated_at doit changer
+    repo.set_env_status("healthy")
+    db_session.commit()
+    db_session.expire(row)
+    row2 = repo.get_env_status_row()
+    ts2 = row2.updated_at
+
+    assert ts2 > ts1, (
+        f"updated_at non rafraîchi : avant={ts1} après={ts2}. "
+        "set_env_status healthy→healthy doit forcer la mise à jour de l'horodatage."
+    )
+
+
+def test_expired_env_status_proof_refused_until_re_verified(db_session):
+    """Preuve expirée → refusée ; set_env_status réussie → preuve fraîche acceptée.
+
+    Vérifié au niveau repository + fraîcheur calculée directement,
+    sans passer par l'endpoint HTTP (qui attendrait 30s).
+    """
+    import time
+    from datetime import datetime, timezone, timedelta
+    from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
+
+    repo = CheckpointRepository(db_session)
+    max_age = 300  # valeur par défaut MAX_ENV_STATUS_AGE_SECONDS
+
+    # Crée une preuve healthy expirée
+    repo.set_env_status("healthy")
+    db_session.commit()
+    row = repo.get_env_status_row()
+    old_ts = (datetime.now(timezone.utc) - timedelta(seconds=max_age + 60)).isoformat()
+    row.updated_at = old_ts
+    db_session.commit()
+    db_session.expire(row)
+
+    # Vérifie que la preuve est bien expirée
+    row = repo.get_env_status_row()
+    upd = datetime.fromisoformat(row.updated_at)
+    if upd.tzinfo is None:
+        upd = upd.replace(tzinfo=timezone.utc)
+    assert (datetime.now(timezone.utc) - upd).total_seconds() > max_age, (
+        "Précondition : preuve doit être expirée pour ce test"
+    )
+
+    # Pause de 20ms, puis re-vérification réussie
+    time.sleep(0.02)
+    repo.set_env_status("healthy")
+    db_session.commit()
+    db_session.expire(row)
+
+    # La preuve est maintenant fraîche
+    row_fresh = repo.get_env_status_row()
+    upd_fresh = datetime.fromisoformat(row_fresh.updated_at)
+    if upd_fresh.tzinfo is None:
+        upd_fresh = upd_fresh.replace(tzinfo=timezone.utc)
+    age_after = (datetime.now(timezone.utc) - upd_fresh).total_seconds()
+    assert age_after < max_age, (
+        f"updated_at non rafraîchi : âge après re-vérification = {age_after:.1f}s > {max_age}s. "
+        "Une preuve expirée doit être réacceptée après set_env_status réussie."
+    )

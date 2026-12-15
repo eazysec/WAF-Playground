@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from typing import Optional
 from sqlalchemy.orm import Session
-from backend.infrastructure.db.models import LabCheckpoint, EnvStatus, Run as RunModel
+from backend.infrastructure.db.models import LabCheckpoint, EnvStatus, Run as RunModel, utcnow
 
 
 class CheckpointRepository:
@@ -89,6 +89,7 @@ class CheckpointRepository:
             self.db.add(row)
         else:
             row.status = status
+            row.updated_at = utcnow()  # Forcer le rafraîchissement même si status inchangé (healthy → healthy)
         self.db.flush()
 
     def get_env_status_row(self):
