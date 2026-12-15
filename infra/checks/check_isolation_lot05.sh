@@ -261,20 +261,33 @@ else
 fi
 
 # V-05-G11-3 : runner → backend:8000/api/jobs (réseau interne)
+# Sonde python3 (curl absent de l'image runner LOT-05) : distingue réponse HTTP,
+# refus réseau et erreur d'exécution ; conserve le code HTTP observé.
 log_info "V-05-G11-3 : runner → backend:$BACKEND_PORT/api/jobs (réseau interne)"
 if [ -z "$RUNNER_CTR" ]; then
     log_indet "V-05-G11-3 : Conteneur runner introuvable"
 elif [ -z "$RUNNER_TOKEN" ]; then
     log_indet "V-05-G11-3 : RUNNER_API_TOKEN non défini"
 else
-    G11_3=$(docker exec "$RUNNER_CTR" \
-        curl -s --max-time 10 \
-        -H "Authorization: Bearer $RUNNER_TOKEN" \
-        "http://backend:$BACKEND_PORT/api/jobs" 2>&1 || true)
-    if echo "$G11_3" | grep -qiE "refused|could not resolve|timed out" || [ -z "$G11_3" ]; then
-        log_indet "V-05-G11-3 : runner → backend:$BACKEND_PORT/api/jobs inaccessible (aucun run ?)"
+    G11_3_OUT=$(docker exec "$RUNNER_CTR" python3 -c "
+import urllib.request, urllib.error
+req = urllib.request.Request(
+    'http://backend:$BACKEND_PORT/api/jobs',
+    headers={'Authorization': 'Bearer $RUNNER_TOKEN'}
+)
+try:
+    with urllib.request.urlopen(req, timeout=10) as r:
+        print('HTTP:' + str(r.status))
+except urllib.error.HTTPError as e:
+    print('HTTP:' + str(e.code))
+except Exception as e:
+    print('ERR:' + str(e)[:80])
+" 2>&1 || echo "EXEC_ERR")
+    if echo "$G11_3_OUT" | grep -qE '^HTTP:[0-9]+'; then
+        _HTTP_CODE=$(echo "$G11_3_OUT" | grep -oE '[0-9]+$')
+        log_pass "V-05-G11-3 : runner → backend:$BACKEND_PORT/api/jobs joignable (HTTP $_HTTP_CODE)"
     else
-        log_pass "V-05-G11-3 : runner → backend:$BACKEND_PORT/api/jobs joignable"
+        log_indet "V-05-G11-3 : runner → backend:$BACKEND_PORT/api/jobs inaccessible ($G11_3_OUT)"
     fi
 fi
 
@@ -287,17 +300,26 @@ log_info "V-05-G12-1 : runner → target:$TARGET_PORT direct refusé (DNS)"
 if [ -z "$RUNNER_CTR" ]; then
     log_indet "V-05-G12-1 : Conteneur runner introuvable"
 else
-    G12_1=$(docker exec "$RUNNER_CTR" \
-        curl --max-time 3 "http://target:$TARGET_PORT/" 2>&1 || true)
-    if echo "$G12_1" | grep -qiE "Could not resolve|Name or service not known"; then
-        log_pass "V-05-G12-1 : runner → target refusé (erreur DNS — target non visible)"
-    elif echo "$G12_1" | grep -qiE "Connection refused|timed out|No route"; then
-        log_pass "V-05-G12-1 : runner → target refusé/timeout (connexion refusée)"
-    elif [ -z "$G12_1" ]; then
-        log_indet "V-05-G12-1 : runner → target : sortie vide (docker exec silencieux ?)"
-    else
-        log_fail "V-05-G12-1 : runner peut joindre target par DNS : $G12_1"
-    fi
+    # python3 urllib remplace curl (absent de l'image runner LOT-05).
+    # Distingue erreur DNS (DNS_ERROR), refus/timeout (CONN_REFUSED), connexion établie (CONNECTED).
+    G12_1=$(docker exec "$RUNNER_CTR" python3 -c "
+import urllib.request, urllib.error, socket
+try:
+    urllib.request.urlopen('http://target:$TARGET_PORT/', timeout=3)
+    print('CONNECTED')
+except urllib.error.HTTPError:
+    print('CONNECTED')
+except socket.gaierror:
+    print('DNS_ERROR')
+except Exception:
+    print('CONN_REFUSED')
+" 2>&1 || echo "EXEC_ERR")
+    case "$G12_1" in
+        DNS_ERROR)   log_pass "V-05-G12-1 : runner → target refusé (erreur DNS — target non visible)" ;;
+        CONN_REFUSED) log_pass "V-05-G12-1 : runner → target refusé/timeout (connexion refusée)" ;;
+        CONNECTED)   log_fail "V-05-G12-1 : runner peut joindre target par DNS" ;;
+        *)           log_indet "V-05-G12-1 : runner → target résultat inattendu ($G12_1)" ;;
+    esac
 fi
 
 # V-05-G12-2 : runner → target:8001 direct refusé (IP directe — test négatif)
@@ -309,15 +331,21 @@ else
     if [ -z "$TARGET_IP" ]; then
         log_indet "V-05-G12-2 : IP target non déterminable"
     else
-        G12_2=$(docker exec "$RUNNER_CTR" \
-            curl --max-time 3 "http://$TARGET_IP:$TARGET_PORT/" 2>&1 || true)
-        if echo "$G12_2" | grep -qiE "refused|No route|timed out|unreachable"; then
-            log_pass "V-05-G12-2 : runner → target IP ($TARGET_IP) refusé/timeout"
-        elif [ -z "$G12_2" ]; then
-            log_indet "V-05-G12-2 : runner → target IP : sortie vide (docker exec silencieux ?)"
-        else
-            log_fail "V-05-G12-2 : runner peut joindre target par IP $TARGET_IP"
-        fi
+        # python3 socket TCP remplace curl (absent de l'image runner LOT-05).
+        G12_2=$(docker exec "$RUNNER_CTR" python3 -c "
+import socket
+try:
+    s = socket.create_connection(('$TARGET_IP', $TARGET_PORT), timeout=3)
+    s.close()
+    print('CONNECTED')
+except Exception:
+    print('REFUSED_OR_TIMEOUT')
+" 2>&1 || echo "EXEC_ERR")
+        case "$G12_2" in
+            REFUSED_OR_TIMEOUT) log_pass "V-05-G12-2 : runner → target IP ($TARGET_IP) refusé/timeout" ;;
+            CONNECTED)          log_fail "V-05-G12-2 : runner peut joindre target par IP $TARGET_IP" ;;
+            *)                  log_indet "V-05-G12-2 : runner → target IP résultat inattendu ($G12_2)" ;;
+        esac
     fi
 fi
 

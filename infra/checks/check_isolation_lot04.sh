@@ -204,58 +204,97 @@ log_sep "G3 — Flux Runner autorisés et interdits"
 # ══════════════════════════════════════════════════════════════════════════════
 
 # V-04-G3-1 : runner → backend:8000 OK (test positif)
+# python3 urllib remplace curl (absent de l'image runner LOT-05).
 log_info "V-04-G3-1 : runner → backend:$BACKEND_PORT/api/health OK"
 if [ -z "$RUNNER_CTR" ]; then
     log_indet "V-04-G3-1 : Conteneur runner introuvable"
-elif docker exec "$RUNNER_CTR" \
-        curl -sf --max-time 5 "http://backend:$BACKEND_PORT/api/health" >/dev/null 2>&1; then
+elif docker exec "$RUNNER_CTR" python3 -c "
+import urllib.request, urllib.error
+try:
+    urllib.request.urlopen('http://backend:$BACKEND_PORT/api/health', timeout=5)
+    exit(0)
+except urllib.error.HTTPError:
+    exit(0)
+except Exception:
+    exit(1)
+" 2>/dev/null; then
     log_pass "V-04-G3-1 : runner → backend:$BACKEND_PORT OK"
 else
     log_fail "V-04-G3-1 : runner ne peut pas joindre backend:$BACKEND_PORT"
 fi
 
 # V-04-G3-2 : runner → waf:443 OK (TLS session 1)
+# python3 ssl avec validation CA labo (/etc/waf-tls/ca.crt présent dans le runner).
 log_info "V-04-G3-2 : runner → waf:$WAF_PORT OK (TLS session 1)"
 if [ -z "$RUNNER_CTR" ] || [ -z "$WAF_CTR" ]; then
     log_indet "V-04-G3-2 : runner ou waf introuvable"
-elif docker exec "$RUNNER_CTR" \
-        curl -sf --max-time 5 --cacert /etc/waf-tls/ca.crt \
-        "https://waf:$WAF_PORT/health" >/dev/null 2>&1; then
+elif docker exec "$RUNNER_CTR" python3 -c "
+import urllib.request, urllib.error, ssl
+ctx = ssl.create_default_context()
+ctx.load_verify_locations('/etc/waf-tls/ca.crt')
+try:
+    urllib.request.urlopen('https://waf:$WAF_PORT/health', context=ctx, timeout=5)
+    exit(0)
+except urllib.error.HTTPError:
+    exit(0)
+except Exception:
+    exit(1)
+" 2>/dev/null; then
     log_pass "V-04-G3-2 : runner → waf:$WAF_PORT OK (TLS valide)"
 else
     log_indet "V-04-G3-2 : runner → waf TLS non établi (WAF non démarré ou CA absente)"
 fi
 
 # V-04-G3-3 : runner → target-baseline:8001 OK (test positif)
+# python3 urllib remplace curl (absent de l'image runner LOT-05).
 log_info "V-04-G3-3 : runner → target-baseline:$TARGET_PORT OK"
 if [ -z "$RUNNER_CTR" ]; then
     log_indet "V-04-G3-3 : Conteneur runner introuvable"
 elif [ -z "$TB_CTR" ]; then
     log_indet "V-04-G3-3 : target-baseline introuvable (profil baseline actif ?)"
-elif docker exec "$RUNNER_CTR" \
-        curl -sf --max-time 5 "http://target-baseline:$TARGET_PORT/health" >/dev/null 2>&1; then
+elif docker exec "$RUNNER_CTR" python3 -c "
+import urllib.request, urllib.error
+try:
+    urllib.request.urlopen('http://target-baseline:$TARGET_PORT/health', timeout=5)
+    exit(0)
+except urllib.error.HTTPError:
+    exit(0)
+except Exception:
+    exit(1)
+" 2>/dev/null; then
     log_pass "V-04-G3-3 : runner → target-baseline:$TARGET_PORT OK"
 else
     log_fail "V-04-G3-3 : runner ne peut pas joindre target-baseline:$TARGET_PORT"
 fi
 
 # V-04-G3-4 : runner → target refusé (DNS — target absent des réseaux runner)
+# python3 urllib remplace curl ; distingue erreur DNS, refus réseau et réponse HTTP.
 log_info "V-04-G3-4 : runner → target:$TARGET_PORT direct refusé (DNS)"
 if [ -z "$RUNNER_CTR" ]; then
     log_indet "V-04-G3-4 : Conteneur runner introuvable"
 else
-    G3_4=$(docker exec "$RUNNER_CTR" \
-        curl -s --max-time 3 "http://target:$TARGET_PORT/" 2>&1 || true)
-    if echo "$G3_4" | grep -qiE "Could not resolve|Name or service not known"; then
-        log_pass "V-04-G3-4 : runner → target refusé (erreur DNS — target non visible)"
-    elif [ -z "$G3_4" ]; then
-        log_pass "V-04-G3-4 : runner → target timeout"
-    else
-        log_fail "V-04-G3-4 : runner peut joindre target par DNS : $G3_4"
-    fi
+    G3_4=$(docker exec "$RUNNER_CTR" python3 -c "
+import urllib.request, urllib.error, socket
+try:
+    urllib.request.urlopen('http://target:$TARGET_PORT/', timeout=3)
+    print('CONNECTED')
+except urllib.error.HTTPError:
+    print('CONNECTED')
+except socket.gaierror:
+    print('DNS_ERROR')
+except Exception:
+    print('CONN_REFUSED')
+" 2>&1 || echo "EXEC_ERR")
+    case "$G3_4" in
+        DNS_ERROR)   log_pass "V-04-G3-4 : runner → target refusé (erreur DNS — target non visible)" ;;
+        CONN_REFUSED) log_pass "V-04-G3-4 : runner → target timeout/refusé" ;;
+        CONNECTED)   log_fail "V-04-G3-4 : runner peut joindre target par DNS" ;;
+        *)           log_indet "V-04-G3-4 : runner → target résultat inattendu ($G3_4)" ;;
+    esac
 fi
 
 # V-04-G3-5 : runner → target refusé (IP directe)
+# python3 urllib remplace curl ; distingue refus réseau et réponse HTTP.
 log_info "V-04-G3-5 : runner → target:$TARGET_PORT refusé (IP directe)"
 if [ -z "$RUNNER_CTR" ] || [ -z "$TARGET_CTR" ]; then
     log_indet "V-04-G3-5 : runner ou target introuvable"
@@ -264,28 +303,47 @@ else
     if [ -z "$TARGET_IP" ]; then
         log_indet "V-04-G3-5 : IP de target non déterminable"
     else
-        G3_5=$(docker exec "$RUNNER_CTR" \
-            curl -s --max-time 3 "http://$TARGET_IP:$TARGET_PORT/" 2>&1 || true)
-        if [ -z "$G3_5" ] || echo "$G3_5" | grep -qiE "refused|No route|timed out"; then
-            log_pass "V-04-G3-5 : runner → target IP ($TARGET_IP) refusé/timeout"
-        else
-            log_fail "V-04-G3-5 : runner peut joindre target par IP $TARGET_IP"
-        fi
+        G3_5=$(docker exec "$RUNNER_CTR" python3 -c "
+import urllib.request, urllib.error
+try:
+    urllib.request.urlopen('http://$TARGET_IP:$TARGET_PORT/', timeout=3)
+    print('CONNECTED')
+except urllib.error.HTTPError:
+    print('CONNECTED')
+except Exception:
+    print('REFUSED_OR_TIMEOUT')
+" 2>&1 || echo "EXEC_ERR")
+        case "$G3_5" in
+            REFUSED_OR_TIMEOUT) log_pass "V-04-G3-5 : runner → target IP ($TARGET_IP) refusé/timeout" ;;
+            CONNECTED)          log_fail "V-04-G3-5 : runner peut joindre target par IP $TARGET_IP" ;;
+            *)                  log_indet "V-04-G3-5 : runner → target IP résultat inattendu ($G3_5)" ;;
+        esac
     fi
 fi
 
 # V-04-G3-6 : runner → frontend-nginx:443 refusé (iptables — runner sur management)
+# python3 socket TCP remplace curl ; test de connectivité réseau sans HTTPS,
+# ce qui évite qu'une erreur TLS masque un vrai succès réseau.
 log_info "V-04-G3-6 : runner → frontend-nginx:443 refusé (iptables)"
 if [ -z "$RUNNER_CTR" ] || [ -z "$FE_CTR" ]; then
     log_indet "V-04-G3-6 : runner ou frontend-nginx introuvable"
 else
-    G3_6=$(docker exec "$RUNNER_CTR" \
-        curl -s --max-time 3 "https://frontend-nginx/" 2>&1 || true)
-    if echo "$G3_6" | grep -qiE "Could not resolve|refused|timed out" || [ -z "$G3_6" ]; then
-        log_pass "V-04-G3-6 : runner → frontend-nginx refusé (DNS ou iptables)"
-    else
-        log_fail "V-04-G3-6 : runner peut joindre frontend-nginx — iptables inefficace"
-    fi
+    G3_6=$(docker exec "$RUNNER_CTR" python3 -c "
+import socket
+try:
+    sock = socket.create_connection(('frontend-nginx', $FRONTEND_PORT), timeout=3)
+    sock.close()
+    print('CONNECTED')
+except socket.gaierror:
+    print('DNS_ERROR')
+except Exception:
+    print('REFUSED_OR_TIMEOUT')
+" 2>&1 || echo "EXEC_ERR")
+    case "$G3_6" in
+        DNS_ERROR|REFUSED_OR_TIMEOUT) log_pass "V-04-G3-6 : runner → frontend-nginx refusé (DNS ou iptables)" ;;
+        CONNECTED)                    log_fail "V-04-G3-6 : runner peut joindre frontend-nginx — iptables inefficace" ;;
+        *)                            log_indet "V-04-G3-6 : runner → frontend-nginx résultat inattendu ($G3_6)" ;;
+    esac
 fi
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -468,13 +526,23 @@ else
     if [ -z "$WAF_IP" ]; then
         log_indet "V-04-G4-8 : IP waf non déterminable"
     else
-        G4_8=$(docker exec "$TARGET_CTR" \
-            curl -s --max-time 3 "http://$WAF_IP:$WAF_PORT/" 2>&1 || true)
-        if [ -z "$G4_8" ] || echo "$G4_8" | grep -qiE "refused|No route|timed out"; then
-            log_pass "V-04-G4-8 : target → waf refusé (iptables DROP connexion initiée target)"
-        else
-            log_fail "V-04-G4-8 : target peut initier une connexion vers waf ($WAF_IP)"
-        fi
+        # python3 socket TCP remplace curl (absent de l'image target LOT-04/05).
+        # Distingue connexion établie (CONNECTED), refus/timeout (REFUSED_OR_TIMEOUT)
+        # et erreur d'exécution (EXEC_ERR).
+        G4_8=$(docker exec "$TARGET_CTR" python3 -c "
+import socket
+try:
+    s = socket.create_connection(('$WAF_IP', $WAF_PORT), timeout=3)
+    s.close()
+    print('CONNECTED')
+except Exception as e:
+    print('REFUSED_OR_TIMEOUT')
+" 2>&1 || echo "EXEC_ERR")
+        case "$G4_8" in
+            REFUSED_OR_TIMEOUT) log_pass "V-04-G4-8 : target → waf refusé (iptables DROP connexion initiée target)" ;;
+            CONNECTED)          log_fail "V-04-G4-8 : target peut initier une connexion vers waf ($WAF_IP)" ;;
+            *)                  log_indet "V-04-G4-8 : résultat inattendu ($G4_8)" ;;
+        esac
     fi
 fi
 
