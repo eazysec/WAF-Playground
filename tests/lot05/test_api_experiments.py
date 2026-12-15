@@ -902,3 +902,56 @@ async def test_independent_request_responds_during_long_polling(app_with_db, val
         poll_resp = await poll_task
         assert poll_resp.status_code == 204  # Aucun run disponible
         assert len(call_count) > 0  # Confirme que slow_get_env_status_row a été appelée
+
+
+@pytest.mark.asyncio
+async def test_independent_write_succeeds_during_long_polling_empty_queue(app_with_db, valid_token, monkeypatch):
+    """Un POST /api/campaigns réussit pendant GET /api/jobs à file vide.
+
+    Régression pour le verrou d'écriture SQLite : avant le correctif, claim_next_adapter_ready
+    laissait une transaction d'écriture ouverte (UPDATE + flush sans commit). Cette transaction
+    bloquait tout INSERT concurrent — le verrou SQLite non libéré retournait une erreur 500
+    au lieu de 201.
+
+    Mécanisme du test :
+    - Le patch de asyncio.sleep signale poll_entered_loop AVANT de céder l'event loop.
+    - poll_entered_loop ne peut être atteint qu'après le db.commit() initial (correctif).
+    - Dès que poll_entered_loop est déclenché, la transaction est libérée : le POST doit
+      retourner 201.
+    """
+    import backend.api.routers.experiments as exp_module
+
+    _real_sleep = exp_module.asyncio.sleep
+    poll_entered_loop = asyncio.Event()
+
+    async def signaling_sleep(seconds):
+        poll_entered_loop.set()   # Atteint seulement après le commit initial (correctif)
+        await _real_sleep(0)      # Accélère la boucle pour éviter 30s d'attente
+
+    monkeypatch.setattr(exp_module.asyncio, "sleep", signaling_sleep)
+
+    headers = {"Authorization": f"Bearer {valid_token}"}
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app_with_db),
+        base_url="http://test",
+        timeout=60.0,
+    ) as client:
+        poll_task = asyncio.create_task(client.get("/api/jobs", headers=headers))
+
+        # Attendre que le poll entre dans sa boucle (après le db.commit() initial)
+        await poll_entered_loop.wait()
+
+        # Écriture indépendante : doit retourner 201 maintenant que le verrou est libéré.
+        # Sans le correctif : verrou SQLite ouvert → OperationalError → 500.
+        r_write = await client.post(
+            "/api/campaigns",
+            json={"name": "concurrent-write-test", "description": ""},
+        )
+        assert r_write.status_code == 201, (
+            f"POST /api/campaigns bloqué pendant le long-polling : statut {r_write.status_code}. "
+            "Sans db.commit() après claim None, le verrou SQLite bloque les INSERTs."
+        )
+
+        poll_resp = await poll_task
+        assert poll_resp.status_code == 204

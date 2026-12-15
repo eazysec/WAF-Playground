@@ -340,6 +340,10 @@ async def poll_jobs(db: Session = Depends(get_db)):
             experiment_id=run.experiment_id,
             experiment_order=run.experiment_order,
         )
+    # Ferme la transaction ouverte par claim_next_adapter_ready (UPDATE + flush) avant
+    # d'entrer dans la boucle. Sans ce commit, le verrou d'écriture SQLite reste ouvert
+    # pendant tout le long-polling et bloque tout autre INSERT.
+    db.commit()
 
     # Long-polling : polling toutes les 2s jusqu'à 30s
     # env_status (statut + fraîcheur) est re-vérifié à chaque itération.
@@ -403,6 +407,8 @@ async def poll_jobs(db: Session = Depends(get_db)):
                 experiment_id=run.experiment_id,
                 experiment_order=run.experiment_order,
             )
+        # Libère le verrou d'écriture avant le prochain sleep.
+        db.commit()
 
     return Response(status_code=204)
 
