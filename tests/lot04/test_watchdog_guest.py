@@ -343,6 +343,35 @@ class TestWatchdogStateMachine:
 
 # ── T-04-J : Écriture d'état ──────────────────────────────────────────────────
 
+@pytest.mark.parametrize("serial_ok", [True, False])
+def test_failed_notifies_n1_before_stopping_control_plane(monkeypatch, tmp_path, serial_ok):
+    events = []
+
+    def docker(*args):
+        if args[0] == "ps":
+            return 0, "b\tbackend\nf\tfrontend-nginx\nr\trunner\nt\ttarget\n", ""
+        events.append(("stop", *args[3:]))
+        return 0, "\n".join(args[3:]), ""
+
+    def heartbeat(_device, _session, _seq, state, _age, _controls):
+        events.append(("heartbeat", state))
+        return serial_ok
+
+    monkeypatch.setattr(_wd, "_docker", docker)
+    monkeypatch.setattr(_wd, "_send_heartbeat", heartbeat)
+    monkeypatch.setattr(_wd.time, "sleep", lambda seconds: events.append(("wait", seconds)))
+    monkeypatch.setattr(_wd.signal, "signal", lambda *_: None)
+    guest = _wd.WatchdogGuest(_wd.Config(state_file=tmp_path / "state.json"))
+    monkeypatch.setattr(guest, "_run_all_controls", lambda: ({"GV-1": _wd.FAIL}, []))
+
+    guest._do_cycle()
+
+    expected = [("stop", "r", "t"), ("heartbeat", "FAILED")]
+    if serial_ok:
+        expected.append(("wait", 3.0))
+    assert events == expected + [("stop", "b", "f")]
+
+
 @pytest.mark.skipif(not _wd_available, reason="watchdog_guest.py absent")
 class TestWatchdogStateFile:
     """_write_state() : format, champs requis, écriture atomique."""

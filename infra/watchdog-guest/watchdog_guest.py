@@ -54,6 +54,10 @@ CRITICAL_CONTROLS = {"GV-1", "GV-2", "GV-3", "GV-4", "GV-5", "GV-6", "GV-7",
                      "GV-8", "GV-9", "GV-11"}
 NON_CRITICAL_CONTROLS = {"GV-10"}
 
+# 2 s d'attente HTTP côté N1 et 1 s pour la transmission et l'ordonnancement.
+N1_ALERT_GRACE_SECONDS = 3.0
+ALERT_PATH_SERVICES = {"backend", "frontend-nginx"}
+
 # Protocole heartbeat série (§11 du design).
 HEARTBEAT_MAGIC = b"WAF"
 HEARTBEAT_VERSION = 0x01
@@ -566,10 +570,13 @@ def _send_heartbeat(
     frame = _encode_frame(session_id, seq, state_name, age_last_cycle, controls)
     assert len(frame) == HEARTBEAT_FRAME_SIZE, f"Trame {len(frame)} octets (attendu 26)"
     try:
-        import os as _os, termios
-        with open(serial_path, "wb", buffering=0) as fobj:
+        import termios
+        def nonblocking_open(path, flags):
+            return os.open(path, flags | os.O_NONBLOCK | os.O_NOCTTY)
+
+        with open(serial_path, "wb", buffering=0, opener=nonblocking_open) as fobj:
             fd = fobj.fileno()
-            if _os.isatty(fd):
+            if os.isatty(fd):
                 # TTY détecté : désactiver OPOST obligatoire pour préserver les 26 octets.
                 try:
                     attrs = termios.tcgetattr(fd)
@@ -582,7 +589,7 @@ def _send_heartbeat(
                     )
                     return False
             # Chemin non-TTY (socket, FIFO) : pas d'OPOST, écriture directe.
-            written = fobj.write(frame)
+            written = fobj.write(frame) or 0
             if written != HEARTBEAT_FRAME_SIZE:
                 log.warning(
                     "Heartbeat tronqué (%s) : %d/%d octets émis.",
@@ -641,23 +648,32 @@ def _write_state(
 
 # ── Action fail-closed ────────────────────────────────────────────────────────
 
-def _stop_experimental_containers(label: str) -> list[str]:
-    """Arrête les conteneurs expérimentaux (filtrés par label).
+def _experimental_containers(labels: list[str]) -> dict[str, str]:
+    containers = {}
+    for label in labels:
+        rc, output, error = _docker(
+            "ps", "--filter", f"label={label}",
+            "--format", '{{.ID}}\t{{.Label "waf-playground.service"}}',
+        )
+        if rc != 0:
+            log.error("Inventaire fail-closed indisponible (%s) : %s", label, error[:100])
+            continue
+        for line in output.splitlines():
+            container, _, service = line.partition("\t")
+            if container:
+                containers[container] = service.strip()
+    return containers
 
-    Retourne la liste des conteneurs arrêtés.
-    """
-    rc, out, _ = _docker("ps", "-q", "--filter", f"label={label}")
-    if rc != 0 or not out.strip():
+
+def _stop_containers(containers: list[str]) -> list[str]:
+    if not containers:
         return []
-    ids = out.strip().splitlines()
-    stopped = []
-    for cid in ids:
-        rc2, _, err2 = _docker("stop", "-t", "10", cid)
-        if rc2 == 0:
-            stopped.append(cid)
-            log.warning("Fail-closed : conteneur %s arrêté.", cid)
-        else:
-            log.error("Échec arrêt conteneur %s : %s", cid, err2[:100])
+    rc, output, error = _docker("stop", "-t", "10", *containers)
+    if rc != 0:
+        log.error("Échec arrêt conteneur(s) %s : %s", ", ".join(containers), error[:100])
+    stopped = output.splitlines()
+    for container in stopped:
+        log.warning("Fail-closed : conteneur %s arrêté.", container)
     return stopped
 
 
@@ -783,14 +799,23 @@ class WatchdogGuest:
         self._cycle_count += 1
         self._controls, actions = self._run_all_controls()
 
+        previous_state = self.sm.state
         new_state = self.sm.transition(self._controls, actions)
 
         # Fail-closed : arrêter les conteneurs expérimentaux si FAILED.
         if new_state == STATE_FAILED:
-            for label in self.cfg.experimental_labels:
-                stopped = _stop_experimental_containers(label)
-                if stopped:
-                    actions.append(f"docker stop {', '.join(stopped)}")
+            containers = _experimental_containers(self.cfg.experimental_labels)
+            experimental = [cid for cid, role in containers.items() if role not in ALERT_PATH_SERVICES]
+            alert_path = [cid for cid, role in containers.items() if role in ALERT_PATH_SERVICES]
+            stopped = _stop_containers(experimental)
+            try:
+                sent = self._publish_heartbeat()
+                if sent and alert_path and previous_state != STATE_FAILED:
+                    time.sleep(N1_ALERT_GRACE_SECONDS)
+            finally:
+                stopped.extend(_stop_containers(alert_path))
+            if stopped:
+                actions.append(f"docker stop {', '.join(stopped)}")
 
         # Âge du dernier cycle complet (en secondes depuis la fin du cycle).
         age = int(time.monotonic() - self._last_cycle_time) if self._last_cycle_time else 0
@@ -812,11 +837,10 @@ class WatchdogGuest:
             {k: v for k, v in self._controls.items() if v != PASS},
         )
 
-    def _do_heartbeat(self) -> None:
-        """Émet un heartbeat série."""
+    def _publish_heartbeat(self) -> bool:
         age = int(time.monotonic() - self._last_cycle_time) if self._last_cycle_time else 255
         self.seq += 1
-        _send_heartbeat(
+        return _send_heartbeat(
             self.cfg.serial_dev,
             self.session_id,
             self.seq,
@@ -824,6 +848,10 @@ class WatchdogGuest:
             age,
             self._controls,
         )
+
+    def _do_heartbeat(self) -> None:
+        """Émet le heartbeat série et rafraîchit le fichier d'état."""
+        self._publish_heartbeat()
         # Heartbeat : mise à jour partielle du fichier d'état (timestamp seulement).
         _write_state(
             self.cfg.state_file,

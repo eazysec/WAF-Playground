@@ -59,6 +59,7 @@ services:
       # WATCHDOG_ALERT_TOKEN : jeton partagé watchdog→backend pour POST /api/watchdog/alert.
       # Injecté ici pour que le backend puisse valider les alertes N1.
       - WATCHDOG_ALERT_TOKEN=${WATCHDOG_ALERT_TOKEN:-}
+      - WATCHDOG_VERIFY_ON_STARTUP=1
       # WAF_ADAPTER_TYPE : type d'adaptateur actif, positionné par .waf-adapter.env via Compose.
       # Transmis au backend pour cross-validation avec l'identité auto-reportée par le WAF.
       - WAF_ADAPTER_TYPE=${WAF_ADAPTER_TYPE:-}
@@ -109,6 +110,7 @@ services:
       - ./src/backend/infrastructure/db/models.py:/app/backend/infrastructure/db/models.py:ro
       # experiments.py : extension watchdog_alert (incident_id, interruption runs, sans commit anticipé).
       - ./src/backend/api/routers/experiments.py:/app/backend/api/routers/experiments.py:ro
+      - ./src/backend/main.py:/app/backend/main.py:ro
       # Migration watchdog_incidents : appliquée au démarrage via alembic upgrade head.
       - ./src/backend/infrastructure/db/migrations/versions/f8b9c0d1e2f3_watchdog_incidents.py:/app/backend/infrastructure/db/migrations/versions/f8b9c0d1e2f3_watchdog_incidents.py:ro
     networks:

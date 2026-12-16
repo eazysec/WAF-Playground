@@ -9,9 +9,11 @@ Périmètre :
 from __future__ import annotations
 
 import importlib.util
+import json
 import pathlib
 import struct
 import subprocess
+import threading
 import time
 import uuid
 
@@ -256,6 +258,62 @@ class TestEscaladeDockerStop:
         host._handle_frame(frame)
         assert host._vm_stopped is False
 
+    def test_delai_alerte_conserve_incident_et_permet_arret(self, monkeypatch, tmp_path):
+        release = threading.Event()
+        monkeypatch.setattr(_wh, "_INCIDENT_DIR", tmp_path)
+        monkeypatch.setattr(_wh, "_WATCHDOG_BACKEND_URL", "https://localhost")
+        monkeypatch.setattr(_wh, "_WATCHDOG_ALERT_TOKEN", "test-token")
+        monkeypatch.setattr(_wh, "_post_watchdog_alert", lambda *_: release.wait(5))
+        notify = _wh._notify_incident_before_stop
+        monkeypatch.setattr(
+            _wh, "_notify_incident_before_stop",
+            lambda *args, **kwargs: notify(*args, budget_s=0.01),
+        )
+        stopped = []
+        monkeypatch.setattr(_wh, "_stop_vm", lambda name, dry_run: stopped.append(name) or True)
+        host = _wh.WatchdogHost(dry_run=False)
+        try:
+            host._handle_frame(_make_valid_frame("FAILED"))
+            assert stopped == [host.vm_name]
+            journal = json.loads((tmp_path / f"{host._incident_id}.json").read_text())
+            assert journal["status"] == "alert_failed"
+            assert journal["alert_error"] == "Délai de l'alerte dépassé"
+        finally:
+            release.set()
+
+    def test_journal_indisponible_ne_supprime_pas_alerte(self, monkeypatch, tmp_path):
+        invalid_dir = tmp_path / "journal"
+        invalid_dir.touch()
+        monkeypatch.setattr(_wh, "_INCIDENT_DIR", invalid_dir)
+        monkeypatch.setattr(_wh, "_WATCHDOG_BACKEND_URL", "https://localhost")
+        monkeypatch.setattr(_wh, "_WATCHDOG_ALERT_TOKEN", "test-token")
+        from unittest.mock import Mock
+
+        alert = Mock(return_value=200)
+        monkeypatch.setattr(_wh, "_post_watchdog_alert", alert)
+        _wh._notify_incident_before_stop("test-incident", "GV-1 FAIL", "test-vm", False)
+        alert.assert_called_once_with({"incident_id": "test-incident", "reason": "GV-1 FAIL"}, 2.0)
+
+    def test_rejeu_garde_identifiant_et_acquitte_le_journal(self, monkeypatch, tmp_path):
+        from unittest.mock import Mock
+
+        incident_id = str(uuid.uuid4())
+        monkeypatch.setattr(_wh, "_INCIDENT_DIR", tmp_path)
+        monkeypatch.setattr(_wh, "_WATCHDOG_BACKEND_URL", "https://localhost")
+        monkeypatch.setattr(_wh, "_WATCHDOG_ALERT_TOKEN", "test-token")
+        _wh._write_incident_journal(incident_id, "GV-1 FAIL", "test-vm", False, "alert_failed")
+        alert = Mock(return_value=200)
+        monkeypatch.setattr(_wh, "_post_watchdog_alert", alert)
+
+        with pytest.raises(ValueError):
+            _wh._replay_incident(incident_id, "other-vm")
+        _wh._replay_incident(incident_id, "test-vm")
+        _wh._replay_incident(incident_id, "test-vm")
+
+        alert.assert_called_once_with({"incident_id": incident_id, "reason": "GV-1 FAIL"}, timeout=5)
+        record = json.loads((tmp_path / f"{incident_id}.json").read_text())
+        assert record["status"] == "alert_sent"
+
 
 # ── Q-WD-C4 et Q-WD-C8 : endpoint /api/runs/{id}/interrupt ──────────────────
 
@@ -334,7 +392,7 @@ def valid_token():
     return "test-secret-token"
 
 
-async def _setup_run(client, valid_token: str) -> str:
+async def _setup_run(client, valid_token: str, *, reserve: bool = True) -> str:
     """Crée une campagne, une expérience, démarre, passe en ADAPTER_READY, claim → run RUNNING."""
     from httpx import AsyncClient
     camp = (await client.post("/api/campaigns/v2", json={"name": f"c-{uuid.uuid4().hex[:6]}"})).json()
@@ -351,7 +409,9 @@ async def _setup_run(client, valid_token: str) -> str:
         headers={"Authorization": f"Bearer {valid_token}"},
     )
     # Claim → RUNNING
-    await client.get("/api/jobs", headers={"Authorization": f"Bearer {valid_token}"})
+    if reserve:
+        response = await client.get("/api/jobs", headers={"Authorization": f"Bearer {valid_token}"})
+        assert response.status_code == 200 and response.json()["id"] == run_id
     return run_id
 
 
@@ -371,9 +431,20 @@ async def test_q_wd_c4_interrupt_run_running(app_with_db, valid_token):
 
 
 @pytest.mark.asyncio
-async def test_q_wd_c4_scenario_results_conserves(app_with_db, valid_token):
-    """Q-WD-C4 : après interrupt, les ScenarioResults existants sont lisibles."""
+async def test_q_wd_c4_c8_alerte_conserve_resultat_et_exclut_run_du_poll(
+    app_with_db, valid_token, db_engine, monkeypatch,
+):
     from httpx import AsyncClient, ASGITransport
+    from sqlalchemy.orm import Session
+    from backend.api.routers import experiments
+    from backend.infrastructure.db.models import Run, ScenarioResult, WatchdogIncident
+    from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
+    from backend.main import lifespan
+
+    monkeypatch.setattr(experiments, "_WATCHDOG_ALERT_TOKEN", "test-watchdog-token")
+    monkeypatch.setenv("WATCHDOG_VERIFY_ON_STARTUP", "1")
+    incident_id = str(uuid.uuid4())
+    runner_headers = {"Authorization": f"Bearer {valid_token}"}
     async with AsyncClient(transport=ASGITransport(app=app_with_db), base_url="http://test") as client:
         run_id = await _setup_run(client, valid_token)
 
@@ -387,28 +458,41 @@ async def test_q_wd_c4_scenario_results_conserves(app_with_db, valid_token):
                 "scenarioClassification": "TP",
                 "wafDecisionObserved": "BLOCK",
             },
-            headers={"Authorization": f"Bearer {valid_token}"},
+            headers=runner_headers,
         )
         assert r_res.status_code == 200, r_res.text
 
-        # Interrompt le run.
-        await client.post(
-            f"/api/runs/{run_id}/interrupt",
-            json={"reason": "watchdog-failed"},
-            headers={"Authorization": f"Bearer {valid_token}"},
-        )
+        # Le backend redémarre avec une preuve healthy encore fraîche en base.
+        # Le runner attend l'interruption puis une nouvelle qualification.
+        async with lifespan(app_with_db):
+            blocked = await client.get("/api/jobs", headers=runner_headers)
+            assert blocked.status_code == 503
+        with Session(db_engine) as db:
+            assert db.get(Run, run_id).status == "RUNNING"
 
-        # Les résultats sont toujours lisibles.
-        r_jobs = await client.get(
-            f"/api/jobs/{run_id}/results",
-            headers={"Authorization": f"Bearer {valid_token}"},
+        alert = await client.post(
+            "/api/watchdog/alert",
+            json={"reason": "GV-1 FAIL", "incident_id": incident_id},
+            headers={"X-Watchdog-Token": "test-watchdog-token"},
         )
-    # GET /api/jobs/{id}/results n'existe pas encore (sera T-05-X) ;
-    # on vérifie via GET /api/campaigns/{id}/results si disponible,
-    # sinon via la réponse d'interrupt qui conserve le run.
-    assert r_jobs.status_code in (200, 404, 405), (
-        "Le résultat partiel ne doit pas être détruit par l'interruption"
-    )
+        assert alert.status_code == 200
+        assert alert.json()["env_status"] == "needs-verification"
+
+        with Session(db_engine) as db:
+            assert db.get(WatchdogIncident, incident_id).runs_interrupted == 1
+            assert db.get(Run, run_id).status == "INTERRUPTED"
+            result = db.query(ScenarioResult).filter_by(run_id=run_id).one()
+            assert (result.scenario_id, result.execution_id, result.waf_decision_observed) == (
+                "s-001", exec_id, "BLOCK",
+            )
+            CheckpointRepository(db).set_env_status("healthy")
+            db.commit()
+
+        next_run_id = await _setup_run(client, valid_token, reserve=False)
+        polled = await client.get("/api/jobs", headers=runner_headers)
+        assert polled.status_code == 200 and polled.json()["id"] == next_run_id
+        with Session(db_engine) as db:
+            assert db.get(Run, run_id).status == "INTERRUPTED"
 
 
 @pytest.mark.asyncio
@@ -508,6 +592,7 @@ def test_watchdog_run_pipe_not_found_all_retries_fail_exits():
     with patch.object(wdh, "_do_stop_vm", side_effect=_fake_do_stop_vm), \
          patch.object(_wh, "time") as mock_time, \
          pytest.raises(SystemExit) as exc_info:
+        mock_time.time.side_effect = [0, 31]
         mock_time.sleep = lambda _: None
         wdh.run()
 
@@ -559,6 +644,7 @@ def test_watchdog_pipe_not_found_exit2_even_if_notify_raises(tmp_path):
          patch.object(_wh, "_notify_backend_stop_failed", side_effect=_notify_raises), \
          patch.object(_wh, "time") as mock_time, \
          pytest.raises(SystemExit) as exc_info:
+        mock_time.time.side_effect = [0, 31]
         mock_time.sleep = lambda _: None
         host.run()
     assert exc_info.value.code == 2

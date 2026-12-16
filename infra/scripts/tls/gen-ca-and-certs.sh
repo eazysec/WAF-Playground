@@ -14,6 +14,7 @@
 #   target/client.{crt,key}              Cert client target (mTLS target→collecteur)
 #   target-baseline/server.{crt,key}     Cert serveur target-baseline (runner→baseline)
 #   collecteur/server.{crt,key}          Cert serveur collecteur (mTLS, valide certs clients)
+#   backend/server.{crt,key}             Cert serveur backend (D-37 LOT-05, session runner→backend)
 #
 # La clé CA privée est conservée séparément (CA_KEY_DIR, par défaut /tmp/waf-ca-lot04/).
 # Elle n'est PAS copiée dans <out-dir> et n'est JAMAIS distribuée aux conteneurs.
@@ -101,8 +102,8 @@ else
     openssl req -new -x509 -key "${CA_KEY}" -out "${CA_CRT}" \
         -days "${DAYS_CA}" \
         -subj "/CN=WAF-Playground-CA/O=WAF-Playground/OU=LOT-04" \
-        -addext "basicConstraints=CA:TRUE,pathlen:0" \
-        -addext "keyUsage=keyCertSign,cRLSign" \
+        -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
+        -addext "keyUsage=critical,keyCertSign,cRLSign" \
         2>/dev/null
     echo "[TLS] CA générée."
 fi
@@ -181,6 +182,20 @@ gen_cert "collecteur" \
     "${OUT_DIR}/collecteur/server.crt" \
     "DNS:collecteur,DNS:localhost" \
     "${CA_CRT}" "${CA_KEY}"
+
+# ── 7. backend : cert serveur TLS (D-37 LOT-05 Option B) ────────────────────
+echo ""
+echo "── 7. backend (serveur TLS LOT-05) ──"
+make_dir "${OUT_DIR}/backend"
+gen_cert "backend" \
+    "${OUT_DIR}/backend/server.key" \
+    "${OUT_DIR}/backend/server.csr" \
+    "${OUT_DIR}/backend/server.crt" \
+    "DNS:backend,DNS:localhost" \
+    "${CA_CRT}" "${CA_KEY}"
+# La clé doit être lisible par l'utilisateur backend (uid 1000, non-root).
+# 0644 est acceptable : la clé est dans un volume Docker interne (jamais publié sur l'hôte).
+chmod 0644 "${OUT_DIR}/backend/server.key"
 
 # ── Résumé ───────────────────────────────────────────────────────────────────
 echo ""

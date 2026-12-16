@@ -1,4 +1,5 @@
 """WAF Playground Backend — LOT-02"""
+from contextlib import asynccontextmanager
 import os
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -10,6 +11,7 @@ from backend.api.middleware.audit import AuditMiddleware
 import backend.infrastructure.db.session as _session_module
 from backend.infrastructure.db.session import engine
 from backend.infrastructure.db.models import Base
+from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
 from backend.api.routers import health, campaigns, adapters, dashboard, stubs, observations, experiments, checkpoints
 
 APP_VERSION = settings.app_version
@@ -18,12 +20,24 @@ APP_VERSION = settings.app_version
 docs_url = "/docs" if settings.env == "development" else None
 redoc_url = "/redoc" if settings.env == "development" else None
 
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Une preuve validée avant un arrêt du backend ne peut pas autoriser
+    # le runner à reprendre des réservations au démarrage suivant.
+    if os.environ.get("WATCHDOG_VERIFY_ON_STARTUP") == "1":
+        with _session_module.SessionLocal() as db, db.begin():
+            CheckpointRepository(db).set_env_status("needs-verification")
+    yield
+
+
 app = FastAPI(
     title="WAF Playground API",
     version=APP_VERSION,
     docs_url=docs_url,
     redoc_url=redoc_url,
     openapi_url="/api/openapi.json",
+    lifespan=lifespan,
 )
 
 # Middlewares (le dernier ajouté est le premier exécuté)
