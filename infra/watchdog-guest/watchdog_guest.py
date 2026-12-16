@@ -566,8 +566,29 @@ def _send_heartbeat(
     frame = _encode_frame(session_id, seq, state_name, age_last_cycle, controls)
     assert len(frame) == HEARTBEAT_FRAME_SIZE, f"Trame {len(frame)} octets (attendu 26)"
     try:
-        with open(serial_path, "wb") as fobj:
-            fobj.write(frame)
+        import os as _os, termios
+        with open(serial_path, "wb", buffering=0) as fobj:
+            fd = fobj.fileno()
+            if _os.isatty(fd):
+                # TTY détecté : désactiver OPOST obligatoire pour préserver les 26 octets.
+                try:
+                    attrs = termios.tcgetattr(fd)
+                    attrs[1] &= ~termios.OPOST
+                    termios.tcsetattr(fd, termios.TCSANOW, attrs)
+                except termios.error as exc:
+                    log.warning(
+                        "Impossible de désactiver OPOST sur %s (%s) — émission annulée.",
+                        serial_path, exc,
+                    )
+                    return False
+            # Chemin non-TTY (socket, FIFO) : pas d'OPOST, écriture directe.
+            written = fobj.write(frame)
+            if written != HEARTBEAT_FRAME_SIZE:
+                log.warning(
+                    "Heartbeat tronqué (%s) : %d/%d octets émis.",
+                    serial_path, written, HEARTBEAT_FRAME_SIZE,
+                )
+                return False
             fobj.flush()
         return True
     except OSError as exc:

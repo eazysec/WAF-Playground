@@ -55,8 +55,9 @@ _WATCHDOG_BACKEND_URL = os.environ.get("WATCHDOG_BACKEND_URL", "")
 _WATCHDOG_ALERT_TOKEN = os.environ.get("WATCHDOG_ALERT_TOKEN", "")
 
 # Logging
+_log_level = getattr(logging, os.environ.get("LOGLEVEL", "INFO").upper(), logging.INFO)
 logging.basicConfig(
-    level=logging.INFO,
+    level=_log_level,
     format="%(asctime)s [watchdog-host] %(levelname)s %(message)s",
     datefmt="%Y-%m-%dT%H:%M:%S",
 )
@@ -275,7 +276,7 @@ class WatchdogHost:
         self._last_heartbeat_ts = time.time()
 
         state = frame["state"]
-        log.debug("Heartbeat N2 : état=%s seq=%d", state, frame["seq"])
+        log.info("Heartbeat N2 : état=%s seq=%d", state, frame["seq"])
 
         if should_stop_vm(state):
             log.error("Heartbeat N2 : état FAILED → arrêt VM.")
@@ -329,16 +330,38 @@ class WatchdogHost:
             )
             self._do_stop_vm("heartbeat timeout")
 
-    def run(self) -> None:
-        """Boucle principale : lit le pipe et vérifie la fraîcheur toutes les secondes."""
-        log.info(
-            "Watchdog hôte v%s démarré (pipe=%s, vm=%s, interval=%ds).",
-            VERSION, self.serial_pipe, self.vm_name, int(self.heartbeat_interval),
+    def _fail_closed(self, reason: str) -> None:
+        """Arrête la VM avec retries. sys.exit(2) si toutes les tentatives échouent.
+
+        Utilisé par _run_pipe() et _run_socket() pour centraliser la logique
+        fail-closed sans dupliquer le code de retry.
+        """
+        for _attempt in range(_MAX_STOP_RETRIES + 1):
+            self._do_stop_vm(
+                reason if _attempt == 0 else f"{reason}-retry-{_attempt}"
+            )
+            if self._vm_stopped:
+                return
+            if _attempt < _MAX_STOP_RETRIES:
+                time.sleep(1)
+        log.critical(
+            "VM non arrêtée après %d tentatives (%s). Intervention manuelle requise.",
+            _MAX_STOP_RETRIES + 1,
+            reason,
         )
+        try:
+            _notify_backend_stop_failed(f"{reason}-echec-arret")
+        except Exception:
+            pass
+        import sys
+        sys.exit(2)
+
+    def _run_pipe(self) -> None:
+        """Lit depuis un FIFO ou fichier (open/select). Comportement fail-closed."""
+        import select
         try:
             with open(self.serial_pipe, "rb") as pipe:
                 pipe_fd = pipe.fileno()
-                import select
                 while self._running:
                     ready, _, _ = select.select([pipe_fd], [], [], 1.0)
                     if ready:
@@ -348,44 +371,105 @@ class WatchdogHost:
                     self._check_freshness()
         except FileNotFoundError:
             log.error(
-                "Pipe série introuvable : %s. Arrêt VM (fail-closed).", self.serial_pipe
+                "Pipe série introuvable : %s → arrêt VM (fail-closed).", self.serial_pipe
             )
-            for _attempt in range(_MAX_STOP_RETRIES + 1):
-                self._do_stop_vm("pipe-indisponible" if _attempt == 0 else f"pipe-indisponible-retry-{_attempt}")
-                if self._vm_stopped:
-                    break
-                if _attempt < _MAX_STOP_RETRIES:
-                    time.sleep(1)
-            if not self._vm_stopped:
-                log.critical(
-                    "VM non arrêtée après %d tentatives (pipe introuvable). Intervention manuelle requise.",
-                    _MAX_STOP_RETRIES + 1,
-                )
-                try:
-                    _notify_backend_stop_failed("pipe-indisponible-echec-arret")
-                except Exception:
-                    pass
-                import sys
-                sys.exit(2)
+            self._fail_closed("pipe-indisponible")
         except Exception as exc:
-            log.error("Erreur fatale dans la boucle N1 : %s", exc)
-            for _attempt in range(_MAX_STOP_RETRIES + 1):
-                self._do_stop_vm("erreur-fatale-boucle" if _attempt == 0 else f"erreur-fatale-retry-{_attempt}")
-                if self._vm_stopped:
-                    break
-                if _attempt < _MAX_STOP_RETRIES:
-                    time.sleep(1)
-            if not self._vm_stopped:
-                log.critical(
-                    "VM non arrêtée après %d tentatives (erreur fatale). Intervention manuelle requise.",
-                    _MAX_STOP_RETRIES + 1,
+            log.error("Erreur fatale boucle pipe : %s → arrêt VM (fail-closed).", exc)
+            self._fail_closed("erreur-fatale-pipe")
+
+    def _run_socket(self) -> None:
+        """Lit depuis un socket Unix (VirtualBox mode serveur).
+
+        VirtualBox crée le socket et N1 s'y connecte en tant que client.
+        recv() peut livrer des trames partielles ou groupées : un buffer accumule
+        les octets jusqu'à complétion d'une trame de 26 octets avant de l'envoyer
+        à _handle_frame(). Fail-closed sur perte de connexion ou expiration heartbeat.
+        """
+        import select
+        import socket as _socket
+
+        sock = _socket.socket(_socket.AF_UNIX, _socket.SOCK_STREAM)
+        try:
+            sock.connect(self.serial_pipe)
+        except (ConnectionRefusedError, FileNotFoundError) as exc:
+            log.error(
+                "Connexion socket refusée : %s → arrêt VM (fail-closed).", exc
+            )
+            sock.close()
+            self._fail_closed("socket-connexion-refusee")
+            return
+        except OSError as exc:
+            log.error(
+                "Erreur socket à la connexion : %s → arrêt VM (fail-closed).", exc
+            )
+            sock.close()
+            self._fail_closed("socket-erreur-connexion")
+            return
+
+        log.info("Connecté au socket VirtualBox %s.", self.serial_pipe)
+        buf = b""
+        sock_fd = sock.fileno()
+
+        try:
+            while self._running:
+                ready, _, _ = select.select([sock_fd], [], [], 1.0)
+                if ready:
+                    chunk = sock.recv(256)
+                    if not chunk:
+                        # EOF : VirtualBox a fermé la connexion (VM éteinte ou crash).
+                        log.error(
+                            "Socket fermé par VirtualBox (EOF) → arrêt VM (fail-closed)."
+                        )
+                        self._fail_closed("socket-ferme-eof")
+                        return
+                    buf += chunk
+                    # Extraire toutes les trames complètes de 26 octets du buffer.
+                    while len(buf) >= HEARTBEAT_FRAME_SIZE:
+                        frame_data, buf = buf[:HEARTBEAT_FRAME_SIZE], buf[HEARTBEAT_FRAME_SIZE:]
+                        self._handle_frame(frame_data)
+                self._check_freshness()
+        except OSError as exc:
+            log.error(
+                "Erreur fatale socket : %s → arrêt VM (fail-closed).", exc
+            )
+            self._fail_closed("socket-erreur-fatale")
+        finally:
+            try:
+                sock.close()
+            except Exception:
+                pass
+
+    def run(self) -> None:
+        """Boucle principale : attend la ressource série, détecte son type, délègue."""
+        import stat as _stat
+
+        log.info(
+            "Watchdog hôte v%s démarré (pipe=%s, vm=%s, interval=%ds).",
+            VERSION, self.serial_pipe, self.vm_name, int(self.heartbeat_interval),
+        )
+
+        # Attendre que la ressource série soit disponible.
+        # VirtualBox (mode serveur) crée le socket après le démarrage de la VM,
+        # ce qui peut survenir après le démarrage de N1.
+        deadline = time.time() + 30
+        while not os.path.exists(self.serial_pipe):
+            if time.time() > deadline:
+                log.error(
+                    "Ressource série absente : %s (> 30s) → arrêt VM (fail-closed).",
+                    self.serial_pipe,
                 )
-                try:
-                    _notify_backend_stop_failed("erreur-fatale-echec-arret")
-                except Exception:
-                    pass
-                import sys
-                sys.exit(2)
+                self._fail_closed("ressource-serie-absente")
+                return
+            time.sleep(0.5)
+
+        is_socket = _stat.S_ISSOCK(os.stat(self.serial_pipe).st_mode)
+        if is_socket:
+            log.info("Ressource série : socket Unix (VirtualBox mode serveur).")
+            self._run_socket()
+        else:
+            log.info("Ressource série : FIFO/fichier.")
+            self._run_pipe()
 
 
 # ── Point d'entrée ────────────────────────────────────────────────────────────

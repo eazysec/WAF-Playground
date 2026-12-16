@@ -1114,7 +1114,7 @@ if [ -z "$WH_PY" ] || [ ! -f "$WH_PY" ]; then
 elif ! python3 -c "import sys; sys.path.insert(0,'$(dirname "$WH_PY")'); import watchdog_host" 2>/dev/null; then
     log_indet "V-05-G15-3 : watchdog_host.py non importable"
 else
-    FAIL_RESULT=$(python3 - <<PYEOF 2>&1
+    FAIL_RESULT=$(python3 - <<PYEOF
 import sys, pathlib
 sys.path.insert(0, str(pathlib.Path("$WH_PY").parent))
 import importlib.util
@@ -1134,7 +1134,7 @@ host._handle_frame(frame)
 print("STOPPED" if host._vm_stopped else "NOT_STOPPED")
 PYEOF
     )
-    if echo "$FAIL_RESULT" | grep -q "STOPPED"; then
+    if [ "$(echo "$FAIL_RESULT" | tr -d '[:space:]')" = "STOPPED" ]; then
         log_pass "V-05-G15-3 : Trame FAILED → WatchdogHost._vm_stopped=True (dry_run)"
     else
         log_fail "V-05-G15-3 : Trame FAILED n'a pas déclenché l'arrêt : $FAIL_RESULT"
