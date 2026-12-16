@@ -24,6 +24,8 @@ TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 
 # Paramètres configurables
 VM_IP="${WAF_VM_IP:-192.168.56.101}"
+HOST_IP="${WAF_HOST_IP:-192.168.56.1}"
+HOST_STATUS_PORT="${WAF_HOST_STATUS_PORT:-9090}"
 CHECKPOINT_ID="${WAF_CHECKPOINT_ID:-}"
 CA_CERT="${WAF_CA_CERT:-/etc/waf-tls/ca.crt}"
 COMPOSE_PROJECT="${WAF_COMPOSE_PROJECT:-waf-playground}"
@@ -838,12 +840,19 @@ else
     log_indet "V-05-G14-1 : state.json absent (/var/run/waf-watchdog-guest/state.json) — Watchdog démarré ?"
 fi
 
-# V-05-G14-2 : Watchdog host (N1) — processus actif
-log_info "V-05-G14-2 : Watchdog hôte (N1) — processus watchdog_host.py présent"
-if pgrep -f "watchdog_host.py" >/dev/null 2>&1; then
-    log_pass "V-05-G14-2 : watchdog_host.py actif sur l'hôte"
+# V-05-G14-2 : Watchdog host (N1) — serveur statut HTTP accessible depuis la VM
+# N1 s'exécute sur l'hôte physique : pgrep ne peut pas le détecter depuis la VM.
+# N1 expose GET /status sur HOST_IP:HOST_STATUS_PORT (défaut 192.168.56.1:9090).
+log_info "V-05-G14-2 : Watchdog hôte (N1) — GET http://$HOST_IP:$HOST_STATUS_PORT/status"
+G14_2_BODY=$(curl -s --max-time 5 "http://$HOST_IP:$HOST_STATUS_PORT/status" 2>/dev/null || echo "")
+if echo "$G14_2_BODY" | python3 -c \
+    "import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get('status')=='running' else 1)" \
+    2>/dev/null; then
+    log_pass "V-05-G14-2 : watchdog_host.py actif (HTTP /status → running)"
+elif [ -z "$G14_2_BODY" ]; then
+    log_indet "V-05-G14-2 : $HOST_IP:$HOST_STATUS_PORT injoignable (N1 non démarré ou HOST_STATUS_PORT erroné ?)"
 else
-    log_indet "V-05-G14-2 : watchdog_host.py non détecté (N1 non démarré ?)"
+    log_indet "V-05-G14-2 : réponse inattendue de $HOST_IP:$HOST_STATUS_PORT : ${G14_2_BODY:0:80}"
 fi
 
 # V-05-G14-3 : API env_status accessible via GET /api/resets/status

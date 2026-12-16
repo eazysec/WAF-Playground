@@ -25,11 +25,16 @@ Configuration :
 """
 from __future__ import annotations
 
+import http.server
+import json as _json
 import logging
 import os
+import pathlib
 import struct
 import subprocess
+import threading
 import time
+import uuid
 from typing import Optional
 
 # ── Constantes ────────────────────────────────────────────────────────────────
@@ -54,6 +59,13 @@ _MAX_STOP_RETRIES = int(os.environ.get("WATCHDOG_STOP_RETRIES", "3"))
 _WATCHDOG_BACKEND_URL = os.environ.get("WATCHDOG_BACKEND_URL", "")
 _WATCHDOG_ALERT_TOKEN = os.environ.get("WATCHDOG_ALERT_TOKEN", "")
 
+# Port du serveur HTTP de statut N1 (0 = désactivé).
+# Sert au check_isolation_lot05.sh pour détecter N1 depuis la VM via GET /status.
+HOST_STATUS_PORT = int(os.environ.get("HOST_STATUS_PORT", "9090"))
+# Interface d'écoute du serveur statut : restreinte à l'interface host-only par défaut.
+# 0.0.0.0 expose le port sur toutes les interfaces ; utiliser l'IP host-only uniquement.
+HOST_STATUS_BIND = os.environ.get("HOST_STATUS_BIND", "192.168.56.1")
+
 # Logging
 _log_level = getattr(logging, os.environ.get("LOGLEVEL", "INFO").upper(), logging.INFO)
 logging.basicConfig(
@@ -62,6 +74,51 @@ logging.basicConfig(
     datefmt="%Y-%m-%dT%H:%M:%S",
 )
 log = logging.getLogger("watchdog-host")
+
+
+# ── Serveur HTTP statut N1 ────────────────────────────────────────────────────
+
+class _StatusHandler(http.server.BaseHTTPRequestHandler):
+    """Handler HTTP minimal : GET /status → {"status": "running"}."""
+
+    def do_GET(self) -> None:
+        if self.path == "/status":
+            body = _json.dumps({"status": "running"}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+    def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+        pass  # silence les logs HTTP dans la sortie watchdog
+
+
+def _start_status_server(port: int, bind: str = "192.168.56.1") -> None:
+    """Démarre le serveur HTTP de statut N1 sur bind:port dans un thread daemon.
+
+    PORT=0 désactive le serveur (pas de socket ouvert).
+    BIND est restreint à l'interface host-only (192.168.56.1) par défaut :
+    le port n'est pas exposé sur les interfaces publiques ou le loopback.
+    Les erreurs de bind sont loggées en WARNING et n'arrêtent pas N1.
+    """
+    if port == 0:
+        return
+    try:
+        server = http.server.HTTPServer((bind, port), _StatusHandler)
+        t = threading.Thread(target=server.serve_forever, daemon=True, name="n1-status")
+        t.start()
+        log.info("Serveur statut N1 démarré sur %s:%d (GET /status).", bind, port)
+    except OSError as exc:
+        log.warning(
+            "Impossible de démarrer le serveur statut N1 sur %s:%d : %s — vérification G14-2 désactivée.",
+            bind,
+            port,
+            exc,
+        )
 
 
 # ── CRC-16/CCITT (même algo que watchdog_guest.py) ────────────────────────────
@@ -232,6 +289,115 @@ def _notify_backend_stop_failed(reason: str) -> None:
         log.error("Impossible de notifier le backend (%s) : %s", reason, exc)
 
 
+# ── Journal d'incidents hôte ──────────────────────────────────────────────────
+
+_INCIDENT_DIR = pathlib.Path(
+    os.environ.get(
+        "WATCHDOG_INCIDENT_DIR",
+        pathlib.Path.home() / ".local" / "state" / "waf-playground" / "watchdog" / "incidents",
+    )
+)
+
+
+def _ensure_incident_dir() -> bool:
+    """Crée le répertoire de journaux si nécessaire (mode 0o700).
+
+    Retourne True si le répertoire est utilisable, False en cas d'erreur.
+    """
+    try:
+        _INCIDENT_DIR.mkdir(parents=True, exist_ok=True)
+        _INCIDENT_DIR.chmod(0o700)
+        return True
+    except OSError as exc:
+        log.warning("Impossible de créer le répertoire d'incidents %s : %s", _INCIDENT_DIR, exc)
+        return False
+
+
+def _write_incident_journal(
+    incident_id: str,
+    reason: str,
+    vm_name: str,
+    dry_run: bool,
+    status: str,
+    alert_status_code: Optional[int] = None,
+    alert_error: Optional[str] = None,
+) -> None:
+    """Écrit ou met à jour atomiquement le fichier JSON de l'incident.
+
+    - Écriture initiale avec status='pending' avant la tentative d'alerte.
+    - Mise à jour avec le résultat réel après la tentative.
+    - dry_run=True : marqué dans le fichier, exclu du rejeu manuel.
+    - Écriture atomique via fichier temporaire + os.replace.
+    """
+    target = _INCIDENT_DIR / f"{incident_id}.json"
+    tmp = _INCIDENT_DIR / f"{incident_id}.tmp"
+    record = {
+        "incident_id": incident_id,
+        "timestamp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "reason": reason,
+        "vm_name": vm_name,
+        "dry_run": dry_run,
+        "status": status,
+        "alert_status_code": alert_status_code,
+        "alert_error": alert_error,
+    }
+    try:
+        tmp.write_text(_json.dumps(record, indent=2))
+        os.replace(tmp, target)
+    except OSError as exc:
+        log.warning("Écriture journal incident %s : %s", incident_id, exc)
+
+
+def _notify_incident_before_stop(
+    incident_id: str,
+    reason: str,
+    vm_name: str,
+    dry_run: bool,
+    budget_s: float = 2.0,
+) -> None:
+    """Notifie le backend et journalise l'incident avant le poweroff.
+
+    Budget total (journal + tentative HTTP) : budget_s secondes.
+    L'arrêt de la VM est déclenché à l'issue, quel que soit le résultat.
+    En mode dry_run : journal écrit, pas d'appel HTTP.
+    """
+    if not _ensure_incident_dir():
+        return
+
+    _write_incident_journal(incident_id, reason, vm_name, dry_run, "pending")
+
+    if dry_run or not _WATCHDOG_BACKEND_URL or not _WATCHDOG_ALERT_TOKEN:
+        status = "dry_run" if dry_run else "no_backend"
+        _write_incident_journal(incident_id, reason, vm_name, dry_run, status)
+        return
+
+    deadline = time.monotonic() + budget_s
+    # Réserver ~0.1 s pour la mise à jour du journal après l'appel.
+    http_timeout = max(0.1, deadline - time.monotonic() - 0.1)
+
+    try:
+        import urllib.request
+        body = _json.dumps({"incident_id": incident_id, "reason": reason}).encode()
+        req = urllib.request.Request(
+            f"{_WATCHDOG_BACKEND_URL}/api/watchdog/alert",
+            data=body,
+            headers={
+                "Content-Type": "application/json",
+                "X-Watchdog-Token": _WATCHDOG_ALERT_TOKEN,
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=http_timeout) as resp:
+            code = resp.status
+        log.info("Alerte incident %s → backend HTTP %d.", incident_id, code)
+        _write_incident_journal(incident_id, reason, vm_name, dry_run, "alert_sent", code)
+    except Exception as exc:
+        err_str = str(exc)[:120]
+        log.warning("Alerte incident %s échouée : %s", incident_id, err_str)
+        _write_incident_journal(incident_id, reason, vm_name, dry_run, "alert_failed",
+                                alert_error=err_str)
+
+
 # ── Boucle principale N1 ──────────────────────────────────────────────────────
 
 class WatchdogHost:
@@ -253,6 +419,9 @@ class WatchdogHost:
         self._invalid_frame_count: int = 0
         self._vm_stopped: bool = False
         self._running: bool = True
+        # Identifiant d'incident généré au 1er déclenchement d'arrêt ; stable
+        # sur toutes les tentatives de la même mise en sécurité (retries inclus).
+        self._incident_id: Optional[str] = None
 
     def _handle_frame(self, data: bytes) -> None:
         """Traite une trame reçue du pipe série."""
@@ -293,7 +462,16 @@ class WatchdogHost:
         if self._vm_stopped:
             return
         self._vm_stopped = True
-        log.warning("Arrêt VM déclenché (raison : %s).", reason)
+        # Générer l'incident_id une seule fois par mise en sécurité.
+        # _vm_stopped peut être remis à False sur échec de poweroff (retry) ;
+        # _incident_id reste fixe pour que les retries utilisent le même identifiant.
+        if self._incident_id is None:
+            self._incident_id = str(uuid.uuid4())
+        log.warning("Arrêt VM déclenché (raison : %s, incident=%s).", reason, self._incident_id)
+        # Notifier le backend et journaliser avant le poweroff (budget 2 s).
+        _notify_incident_before_stop(
+            self._incident_id, reason, self.vm_name, self.dry_run, budget_s=2.0
+        )
         success = _stop_vm(self.vm_name, dry_run=self.dry_run)
         if success:
             self._running = False
@@ -486,6 +664,7 @@ def main() -> None:
         heartbeat_interval=interval,
         dry_run=dry_run,
     )
+    _start_status_server(HOST_STATUS_PORT, HOST_STATUS_BIND)
     host.run()
 
 

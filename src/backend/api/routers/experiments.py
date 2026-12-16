@@ -741,9 +741,24 @@ async def interrupt_run(
 _WATCHDOG_ALERT_TOKEN = os.environ.get("WATCHDOG_ALERT_TOKEN", "")
 
 
+class _WatchdogAlertPayload(_PydanticBase):
+    incident_id: str = ""   # UUID N1 — vide pour les appels hors-incident (compat. existante)
+    reason: str = ""
+
+
 @router.post("/watchdog/alert", status_code=200)
-async def watchdog_alert(db: Session = Depends(get_db), request: Request = None):
-    """Reçoit une alerte du watchdog hôte : force env_status=needs-verification.
+async def watchdog_alert(
+    payload: _WatchdogAlertPayload = _WatchdogAlertPayload(),
+    db: Session = Depends(get_db),
+    request: Request = None,
+):
+    """Reçoit une alerte du watchdog hôte.
+
+    Sans incident_id : force env_status=needs-verification (comportement existant).
+    Avec incident_id  : idempotent via registre watchdog_incidents.
+      - Premier appel  : interrompt les runs RUNNING, force needs-verification,
+                         enregistre l'incident. Transaction unique (middleware).
+      - Appels suivants avec le même incident_id : sans effet, retourne 200.
 
     Authentification : header X-Watchdog-Token = WATCHDOG_ALERT_TOKEN (si configuré).
     Sans token configuré, l'endpoint refuse toutes les requêtes (fail-secure).
@@ -753,8 +768,51 @@ async def watchdog_alert(db: Session = Depends(get_db), request: Request = None)
     token = (request.headers.get("X-Watchdog-Token") or "")
     if token != _WATCHDOG_ALERT_TOKEN:
         return JSONResponse(status_code=401, content={"detail": "Token watchdog invalide"})
+
     from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
+    from backend.infrastructure.db.models import Run as RunModel, Experiment as ExpModel
+    from backend.infrastructure.db.models import WatchdogIncident
+
     repo = CheckpointRepository(db)
+
+    # ── Chemin sans incident_id : comportement existant ──────────────────────
+    if not payload.incident_id:
+        repo.set_env_status("needs-verification")
+        # Pas de db.commit() : le middleware AuditMiddleware commit la transaction.
+        return {"ok": True, "env_status": "needs-verification"}
+
+    # ── Chemin avec incident_id : idempotence via registre ───────────────────
+    existing = db.get(WatchdogIncident, payload.incident_id)
+    if existing is not None:
+        # Incident déjà traité — retourner sans aucune mutation.
+        return {"ok": True, "env_status": repo.get_env_status()}
+
+    # Premier traitement : interrompre les runs RUNNING.
+    running_runs = (
+        db.query(RunModel).filter(RunModel.status == "RUNNING").all()
+    )
+    interrupted_count = 0
+    for run in running_runs:
+        run.status = "INTERRUPTED"
+        db.flush()
+        # Interrompre l'expérience parente si elle est RUNNING.
+        if run.experiment_id:
+            exp = db.get(ExpModel, run.experiment_id)
+            if exp is not None and exp.status == "RUNNING":
+                exp.status = "INTERRUPTED"
+                db.flush()
+        interrupted_count += 1
+
+    # Forcer needs-verification.
     repo.set_env_status("needs-verification")
-    db.commit()
+
+    # Enregistrer l'incident (contrainte PRIMARY KEY garantit l'unicité).
+    db.add(WatchdogIncident(
+        incident_id=payload.incident_id,
+        reason=payload.reason or "",
+        runs_interrupted=interrupted_count,
+    ))
+    db.flush()
+
+    # Pas de db.commit() : le middleware AuditMiddleware commit la transaction.
     return {"ok": True, "env_status": "needs-verification"}

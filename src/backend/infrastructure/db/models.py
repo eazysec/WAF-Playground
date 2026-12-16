@@ -421,3 +421,16 @@ class EnvStatus(Base):
     id = Column(Integer, primary_key=True, default=1)
     status = Column(Text, nullable=False, default="healthy")  # healthy | needs-verification | restoring
     updated_at = Column(Text, nullable=False, default=utcnow, onupdate=utcnow)
+
+
+class WatchdogIncident(Base):
+    """Registre des incidents Watchdog traités par le backend.
+
+    Contrainte d'unicité sur incident_id : garantit qu'un incident donné
+    n'interrompt les runs concernés qu'une seule fois, même en cas de rejeu tardif.
+    """
+    __tablename__ = "watchdog_incidents"
+    incident_id = Column(Text, primary_key=True)   # UUID généré par N1
+    created_at = Column(Text, nullable=False, default=utcnow)
+    reason = Column(Text, nullable=False, default="")
+    runs_interrupted = Column(Integer, nullable=False, default=0)

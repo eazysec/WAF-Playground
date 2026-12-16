@@ -68,10 +68,18 @@ services:
       # 600s donne assez de marge pour le check complet (~3-4 min) sans re-verify mid-run.
       - MAX_ENV_STATUS_AGE_SECONDS=600
       # Métadonnées de qualification requises par POST /api/runs/{id}/adapter-ready (G13-4).
-      # WAF_ADAPTER_VERSION / WAF_CRS_VERSION / RUNTIME_PROFILE : injectées par le déploiement.
-      - WAF_ADAPTER_VERSION=${WAF_ADAPTER_VERSION:-}
-      - WAF_CRS_VERSION=${WAF_CRS_VERSION:-}
-      - RUNTIME_PROFILE=${RUNTIME_PROFILE:-}
+      # Valeurs déclarées pour le déploiement LOT-05 (coraza, CRS 3.3.5, profil equilibre).
+      - WAF_ADAPTER_VERSION=1.0.0
+      - WAF_CRS_VERSION=3.3.5
+      - RUNTIME_PROFILE=equilibre
+      # Pré-validations restore_checkpoint (PV-pre-2/3/4) : digests requis pour cohérence fail-closed.
+      # Valeurs déclarées dans le checkpoint cp-lot05-qualification (4f5afbaa).
+      - SCENARIO_CORPUS_HASH=sha256:lot05-corpus
+      - TARGET_IMAGE_DIGEST=sha256:lot05-target
+      - WAF_IMAGE_DIGEST=sha256:lot05-waf
+      # PV-2 : healthcheck target via target-baseline (HTTP, pas TLS).
+      # target-baseline est le service HTTP de référence (lot-04) accessible depuis waf-lab-baseline.
+      - TARGET_URL=http://target-baseline:8001
       # TLS_CA : CA du labo pour les sondes HTTPS backend→WAF (GET /api/waf/health proxy, C6).
       # Doit correspondre au volume waf-tls-lot04 monté ci-dessous.
       - TLS_CA=/etc/waf-tls/ca/ca.crt
@@ -97,6 +105,12 @@ services:
       # checkpoint_repository.py avec set_env_status forcant updated_at=utcnow() même si
       # status=healthy→healthy (fix f92d9d0 : sans ça, updated_at reste figé et env_status expire).
       - ./src/backend/infrastructure/repositories/checkpoint_repository.py:/app/backend/infrastructure/repositories/checkpoint_repository.py:ro
+      # models.py avec WatchdogIncident (C4/C8) : registre d'incidents idempotent.
+      - ./src/backend/infrastructure/db/models.py:/app/backend/infrastructure/db/models.py:ro
+      # experiments.py : extension watchdog_alert (incident_id, interruption runs, sans commit anticipé).
+      - ./src/backend/api/routers/experiments.py:/app/backend/api/routers/experiments.py:ro
+      # Migration watchdog_incidents : appliquée au démarrage via alembic upgrade head.
+      - ./src/backend/infrastructure/db/migrations/versions/f8b9c0d1e2f3_watchdog_incidents.py:/app/backend/infrastructure/db/migrations/versions/f8b9c0d1e2f3_watchdog_incidents.py:ro
     networks:
       # waf-lab-ingress ajouté en LOT-05 : permet au backend de sonder GET {WAF_URL}/health
       # via GET /api/waf/health (proxy backend→WAF). Exception justifiée : sonde santé
@@ -116,6 +130,9 @@ services:
       # nginx.conf.template mis à jour LOT-05 : proxy_pass https:// + proxy_read_timeout 35s.
       # L'image embarque l'ancienne version (http, 30s) — ce bind-mount écrase au démarrage.
       - ./infra/frontend-nginx/nginx.conf.template:/etc/nginx/nginx.conf.template:ro
+      # entrypoint.sh mis à jour LOT-05 : substitue NGINX_BACKEND_SCHEME (D-37).
+      # L'image embarque l'ancienne version — ce bind-mount écrase au démarrage.
+      - ./infra/frontend-nginx/entrypoint.sh:/entrypoint.sh:ro
 
   waf:
     # Chemin B (LOT-05) : nginx-no-waf-tls.conf remplace nginx-skeleton.conf.
