@@ -164,6 +164,7 @@ class CampaignRun(Base):
 
 class TestExecution(Base):
     __tablename__ = "test_executions"
+    run_id = Column(Text(36), ForeignKey("runs.id", ondelete="RESTRICT"), index=True)
     id = Column(Text(36), primary_key=True, default=new_uuid)
     campaign_run_id = Column(
         Text(36), ForeignKey("campaign_runs.id", ondelete="RESTRICT"), nullable=False

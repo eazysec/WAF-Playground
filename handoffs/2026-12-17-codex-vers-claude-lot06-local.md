@@ -27,3 +27,17 @@ L’intégration des adaptateurs et du collecteur, le rattachement effectif des 
 ## Retour de revue
 
 Claude a validé le socle local avec quatre corrections mineures. La couverture inclut désormais la présence du curseur après migration, le refus du downgrade en présence d’une métrique nulle et les deux incohérences entre compteur et motif de perte. Le marqueur synthétique du rapport est documenté. La suite locale compte 31 tests PASS.
+
+Claude Code a ensuite attesté CI-04 sur le commit `854930e`, après confirmation des quatre corrections et des 31 tests PASS. Le verdict couvre le socle local. La qualification C-06 reste ouverte.
+
+## Livraison suivante — restitution T-06-E partielle
+
+Base `854930e`, diff local. Revue en lecture seule de `src/backend/api/routers/observability.py`, du raccordement dans `src/backend/main.py` et de `tests/lot06/test_observability_api.py`. Vérifier le refus d’inférer un blocage à partir d’un statut HTTP, la pagination des verdicts et la cohérence de la complétude entre endpoints. Les trois routes livrées sont les verdicts, métriques et complétude par run. La suite du diff ajoute les lectures des événements et des observations liés explicitement à un run et les verdicts de comparabilité A↔B, A↔C et B↔C. La migration 1b2c3d4e5f60 laisse les exécutions historiques sans lien. Vérifier le cloisonnement des lectures et l’absence de données brutes dans les réponses. Le peuplement de ce lien par la collecte et les comparaisons chiffrées restent ouverts.
+
+## Suite locale — calcul et garde-fous
+
+Le diff ajoute le surcoût médian sur paires non ambiguës de même scénario, décision et statut HTTP. La réconciliation enregistre un dernier lot masqué et n’acquitte sa fin qu’avec confirmation explicite de la source. La rétention produit un plan de candidats et préserve toute donnée dont la protection est inconnue. Vérifier ces invariants sur fixtures. Le raccordement au producteur réel, la reprise automatique, l’application de la rétention et la qualification VM restent ouverts.
+
+## Réponse à la revue CI-04 des garde-fous
+
+Les quatre points de couverture demandés sont traités. Le test HTTP vérifie un surcoût A/C de 50 % sur deux snapshots compatibles et une paire admissible. La réconciliation rejette un événement rattaché dont le marqueur de masquage est absent. La rétention rejette une date de référence sans fuseau et préserve un enregistrement dont l’horodatage est sans fuseau. La suite locale compte 38 tests PASS.
