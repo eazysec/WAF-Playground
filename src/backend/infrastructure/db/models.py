@@ -241,6 +241,16 @@ class NormalizedEvent(Base):
     rule_id_normalized = Column(Text)
     severity_normalized = Column(Text)
     normalized_at = Column(Text, nullable=False)
+    schema_version = Column(Text)
+    adapter_id = Column(Text)
+    engine_version = Column(Text)
+    detection_status = Column(Text)
+    action = Column(Text)
+    provenance = Column(Text)
+    correlation_quality = Column(Text)
+    waf_mode = Column(Text)
+    masked_at = Column(Text)
+    impact_simulated = Column(Boolean)
     test_execution = relationship("TestExecution", back_populates="normalized_events")
     raw_waf_event = relationship("RawWafEvent", back_populates="normalized_events")
 
@@ -269,11 +279,35 @@ class MetricResult(Base):
         Text(36), ForeignKey("evaluation_results.id", ondelete="RESTRICT"), nullable=False
     )
     metric_name = Column(Text, nullable=False)
-    metric_value = Column(Float, nullable=False)
+    metric_value = Column(Float)
+    na_reason = Column(Text)
+    numerator = Column(Integer)
+    denominator = Column(Integer)
+    metric_category = Column(Text)
     unit = Column(Text)
     computed_at = Column(Text, nullable=False)
-    __table_args__ = (UniqueConstraint("evaluation_result_id", "metric_name"),)
+    __table_args__ = (
+        UniqueConstraint("evaluation_result_id", "metric_name"),
+        CheckConstraint("metric_value IS NOT NULL OR na_reason IS NOT NULL",
+                        name="ck_metric_results_value_or_reason"),
+    )
     evaluation_result = relationship("EvaluationResult", back_populates="metric_results")
+
+
+class CollectorCursor(Base):
+    __tablename__ = "collector_cursors"
+    id = Column(Text(36), primary_key=True, default=new_uuid)
+    run_id = Column(Text(36), ForeignKey("runs.id", ondelete="RESTRICT"), nullable=False)
+    adapter_instance_id = Column(Text, nullable=False)
+    source_name = Column(Text, nullable=False)
+    cursor_value = Column(Text, nullable=False)
+    dropped_count = Column(Integer, nullable=False, server_default=text("0"))
+    drop_reason = Column(Text)
+    updated_at = Column(Text, nullable=False, default=utcnow)
+    finalized = Column(Boolean, nullable=False, server_default=text("0"))
+    __table_args__ = (
+        UniqueConstraint("run_id", "adapter_instance_id", "source_name", name="uq_collector_cursor_source"),
+    )
 
 
 class Report(Base):
