@@ -4,7 +4,7 @@ category: sqli
 owasp_top10: A03-Injection
 cwe: CWE-89
 difficulty: 4
-classification: ambiguous
+classification: malicious
 capabilities_required:
   - detect
   - block
@@ -55,4 +55,5 @@ notes: >
      ou obfusqué (ex. SL/**/EEP(5)).
   3. Le délai de réponse n'est pas observable par le WAF lui-même.
   Le comportement effectif dépend du moteur de règles et de sa version.
-  Ce scénario est classé ambiguous car le résultat varie selon le WAF testé.
+  La classification malicious décrit l’intention du scénario. Le résultat
+  unknown décrit l’incertitude de l’observation sur le profil.

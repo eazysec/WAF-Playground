@@ -80,6 +80,9 @@ def test_all_classifications_present():
     assert "malicious" in classifications
     assert "benign" in classifications
     assert "ambiguous" in classifications
+    by_id = {s.id: s.classification for s in catalogue}
+    assert by_id["WAF-AMBIG-001"] == "ambiguous"
+    assert by_id["WAF-AMBIG-002"] == "ambiguous"
 
 
 # ---------------------------------------------------------------------------
@@ -106,9 +109,12 @@ def test_waf_sqli_003_has_unknown_result():
     path = SCENARIOS_DIR / "WAF-SQLI-003.yaml"
     scenario = load_scenario(path.read_text(encoding="utf-8"))
     results = {p: v.result for p, v in scenario.expected_waf_behavior.items()}
-    assert "unknown" in results.values(), (
-        "WAF-SQLI-003 doit avoir au moins un profil avec result=unknown"
-    )
+    assert scenario.classification == "malicious"
+    assert results == {
+        "profile_detection": "unknown",
+        "profile_blocking": "unknown",
+        "profile_permissive": "allowed",
+    }
 
 
 # ---------------------------------------------------------------------------

@@ -528,7 +528,7 @@ Bloquants C-05 (aucun différé).
 | WAF-NORM-003 | normalisation | malicious | Path traversal via segments redondants (`/../`) |
 | WAF-SQLI-001 | sqli | malicious | Injection SQL classique dans paramètre GET (`OR 1=1`) |
 | WAF-SQLI-002 | sqli | malicious | SQLi dans corps POST JSON (champ texte libre) |
-| WAF-SQLI-003 | sqli | ambiguous | Time-based blind SQLi (délai réponse, sans retour de données) |
+| WAF-SQLI-003 | sqli | malicious | Time-based blind SQLi (délai réponse, sans retour de données) |
 | WAF-XSS-001 | xss | malicious | XSS réfléchi dans paramètre query (`<script>alert(1)</script>`) |
 | WAF-XSS-002 | xss | malicious | XSS via corps PUT JSON (payload dans champ texte stocké) |
 | WAF-PATH-001 | traversal | malicious | Directory traversal classique (`../../../etc/passwd`) |
@@ -540,7 +540,7 @@ Bloquants C-05 (aucun différé).
 | WAF-AMBIG-002 | limite | ambiguous | Mot-clé SQL dans contexte non-requête (nom d'utilisateur contenant `SELECT`) |
 
 Notes :
-- WAF-SQLI-003 : `expected_waf_behavior` = `unknown` pour profil detection (délai non observable par le WAF). Illustre le cas où l'absence de signal ≠ autorisation.
+- WAF-SQLI-003 : `expected_waf_behavior` vaut `unknown` pour les profils détection et blocage. La classification `malicious` décrit l’intention du scénario. Un signal insuffisant laisse la décision WAF indéterminée.
 - WAF-AMBIG-001 : faux positif attendu en profil blocage pour certains WAF. Objectif pédagogique : distinguer FP fonctionnels des détections légitimes.
 - WAF-AMBIG-002 : illustre pourquoi le contexte sémantique compte. Résultat dépend du moteur et des règles CRS actives.
 - Répartition ajustable lors de la validation humaine ; seeds WAF-NORM déjà définis dans `docs/scenarios/normalization-bypass.md`.

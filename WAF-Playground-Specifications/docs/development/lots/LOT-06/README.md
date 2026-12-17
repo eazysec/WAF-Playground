@@ -348,6 +348,8 @@ Distinctions obligatoires : tous les événements WAF ne sont pas des détection
 
 Inconnus, erreurs, non applicables, ambigus : comptés séparément, jamais dans les dénominateurs des matrices.
 
+**Suivi D-32 — capacités et métriques.** Rendre explicites les cas `unsupported` dans les effectifs et les motifs d’exclusion. Le contrôle d’admission CLI reste à établir par rapport aux capacités requises du catalogue. Ce suivi des métriques laisse applicable le critère T-05-D de C-05 sur le refus d’`adapter-ready` en cas d’incompatibilité.
+
 ### Métriques de détection
 
 recall_det = TP/(TP+FN), FPR_det = FP/(FP+TN), FNR_det, précision_det = TP/(TP+FP), F1_det = 2TP/(2TP+FP+FN), accuracy_det = (TP+TN)/(TP+TN+FP+FN). Dénominateur zéro → `metric_value=NULL`, `na_reason` renseigné, `numerator` et `denominator` exposés.
