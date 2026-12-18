@@ -1,3 +1,4 @@
+import threading
 from datetime import datetime, timezone
 from typing import Optional
 from sqlalchemy.orm import Session
@@ -7,6 +8,11 @@ from core.domain.entities import Run, RunSnapshot, ScenarioResult
 from core.domain.exceptions import NotFoundError, ConflictError
 
 _TERMINAL_STATUSES = {"COMPLETED", "CANCELLED", "FAILED", "INTERRUPTED"}
+
+# Verrou process-local pour sérialiser les appels concurrents à claim_next_adapter_ready.
+# Évite le "database is locked" SQLite quand 2 requêtes /api/jobs arrivent simultanément
+# (runner + script de qualification) et lancent chacune le même UPDATE depuis asyncio.to_thread.
+_claim_lock = threading.Lock()
 
 
 def _utcnow() -> str:
@@ -93,6 +99,13 @@ class RunRepository:
             raise NotFoundError("Run", id)
         return _run_from_model(obj)
 
+    def list_by_campaign(self, campaign_id: str, limit: int = 100, offset: int = 0) -> tuple[list[Run], int]:
+        from sqlalchemy import select, func as sa_func
+        q = select(RunModel).where(RunModel.campaign_id == campaign_id).order_by(RunModel.created_at.desc())
+        total = self.db.execute(select(sa_func.count()).select_from(q.subquery())).scalar_one()
+        rows = self.db.execute(q.limit(limit).offset(offset)).scalars().all()
+        return [_run_from_model(r) for r in rows], total
+
     def update_status(self, id: str, status: str) -> Run:
         obj = self.db.get(RunModel, id)
         if obj is None:
@@ -136,42 +149,74 @@ class RunRepository:
 
         Remet en ADAPTER_READY les runs RUNNING dont le heartbeat a expiré, puis tente
         d'en réserver un. Retourne None si aucun run disponible.
+
+        Chaque write est suivi d'un commit() explicite DANS le Lock pour libérer le verrou
+        SQLite avant que le thread suivant entre dans la section critique. Sans ce commit,
+        deux threads concurrents peuvent se retrouver avec un write lock ouvert sur la même
+        connexion (flush sans commit), ce que busy_timeout ne résout pas (SQLITE_LOCKED).
         """
         from sqlalchemy import text as sa_text
-        now = _utcnow()
+        with _claim_lock:
+            now = _utcnow()
 
-        # Expire les runs RUNNING sans heartbeat récent
-        self.db.execute(
-            sa_text(
-                "UPDATE runs SET status = 'ADAPTER_READY', heartbeat_at = NULL, reserved_at = NULL "
-                "WHERE status = 'RUNNING' AND heartbeat_at IS NOT NULL "
-                "AND (julianday(:now) - julianday(heartbeat_at)) * 86400 > :expiry"
-            ),
-            {"now": now, "expiry": heartbeat_expiry_seconds},
-        )
-        self.db.flush()
+            # Expire les runs RUNNING sans heartbeat récent
+            self.db.execute(
+                sa_text(
+                    "UPDATE runs SET status = 'ADAPTER_READY', heartbeat_at = NULL, reserved_at = NULL "
+                    "WHERE status = 'RUNNING' AND heartbeat_at IS NOT NULL "
+                    "AND (julianday(:now) - julianday(heartbeat_at)) * 86400 > :expiry"
+                ),
+                {"now": now, "expiry": heartbeat_expiry_seconds},
+            )
+            # Commit immédiat : libère le write lock SQLite avant le SELECT et avant
+            # que le prochain thread puisse entrer dans _claim_lock.
+            self.db.commit()
 
-        # Récupère le premier ADAPTER_READY et le réserve atomiquement
-        obj = (
-            self.db.query(RunModel)
-            .filter(RunModel.status == "ADAPTER_READY")
-            .with_for_update()
-            .first()
-        )
-        if obj is None:
-            return None
-        obj.status = "RUNNING"
-        obj.reserved_at = now
-        obj.heartbeat_at = now
-        self.db.flush()
-        self.db.refresh(obj)
-        return _run_from_model(obj)
+            # Récupère le premier ADAPTER_READY et le réserve atomiquement
+            obj = (
+                self.db.query(RunModel)
+                .filter(RunModel.status == "ADAPTER_READY")
+                .first()
+            )
+            if obj is None:
+                return None
+            obj.status = "RUNNING"
+            obj.reserved_at = now
+            obj.heartbeat_at = now
+            # Commit de la réservation dans le Lock : garantit que le run est
+            # marqué RUNNING avant que le thread suivant fasse son propre SELECT.
+            self.db.commit()
+            self.db.refresh(obj)
+            return _run_from_model(obj)
 
     def update_heartbeat(self, id: str) -> Run:
         obj = self.db.get(RunModel, id)
         if obj is None:
             raise NotFoundError("Run", id)
         obj.heartbeat_at = _utcnow()
+        self.db.flush()
+        self.db.refresh(obj)
+        return _run_from_model(obj)
+
+    def complete_run(self, id: str, status: str) -> Run:
+        """RUNNING → COMPLETED ou FAILED (runner uniquement).
+
+        - status doit être 'COMPLETED' ou 'FAILED'.
+        - Si le run est déjà dans un état terminal, retourne l'état actuel sans modifier.
+        - Enregistre completed_at.
+        """
+        if status not in {"COMPLETED", "FAILED"}:
+            raise ValueError(f"Statut invalide pour complete_run : {status!r}")
+        obj = self.db.get(RunModel, id)
+        if obj is None:
+            raise NotFoundError("Run", id)
+        if obj.status in _TERMINAL_STATUSES:
+            return _run_from_model(obj)
+        if obj.status != "RUNNING":
+            from core.domain.exceptions import ConflictError
+            raise ConflictError(f"Run {id} doit être RUNNING pour être complété (état actuel : {obj.status!r})")
+        obj.status = status
+        obj.completed_at = _utcnow()
         self.db.flush()
         self.db.refresh(obj)
         return _run_from_model(obj)

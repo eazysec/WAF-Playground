@@ -4,6 +4,8 @@ import os
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy.orm import Session
+from backend.api.routers.campaigns import require_observability_capacity
+from backend.api.storage_guard import require_run_storage
 from backend.infrastructure.db.session import get_db
 from backend.infrastructure.repositories.run_repository import RunRepository
 from backend.infrastructure.repositories.experiment_repository import ExperimentRepository
@@ -58,7 +60,8 @@ def _not_found_response(entity: str, id: str, path: str):
 
 # ── Campaigns (extensions LOT-05) ───────────────────────────────────────────
 
-@router.post("/campaigns/v2", response_model=CampaignResponse, status_code=201)
+@router.post("/campaigns/v2", response_model=CampaignResponse, status_code=201,
+             dependencies=[Depends(require_observability_capacity)])
 async def create_campaign_v2(payload: CampaignCreateV2, db: Session = Depends(get_db)):
     """Crée une campagne avec status PENDING (LOT-05)."""
     repo = CampaignRepository(db)
@@ -271,11 +274,12 @@ async def run_adapter_ready(run_id: str, db: Session = Depends(get_db)):
 # ── Jobs runner ──────────────────────────────────────────────────────────────
 
 @router.get("/jobs", dependencies=[Depends(require_runner_token)])
-async def poll_jobs(db: Session = Depends(get_db)):
+async def poll_jobs(request: Request, db: Session = Depends(get_db)):
     """Long-polling (timeout 30s) : retourne un run ADAPTER_READY ou 204.
 
     Bloqué si l'environnement n'est pas en état 'healthy' (C7 / I5).
     """
+    require_run_storage(request)
     import os as _os
     from datetime import datetime, timezone as _tz
     from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
@@ -324,6 +328,7 @@ async def poll_jobs(db: Session = Depends(get_db)):
     # Essai immédiat
     run = await asyncio.to_thread(run_repo.claim_next_adapter_ready, heartbeat_expiry_seconds=expiry)
     if run is not None:
+        require_run_storage(request)
         db.commit()
         return RunResponse(
             id=run.id,
@@ -351,6 +356,7 @@ async def poll_jobs(db: Session = Depends(get_db)):
     elapsed = 0
     while elapsed < deadline:
         await asyncio.sleep(2)
+        require_run_storage(request)
         elapsed += 2
         _loop_row = await asyncio.to_thread(CheckpointRepository(db).get_env_status_row)
         if _loop_row is None or _loop_row.status != "healthy":
@@ -391,6 +397,7 @@ async def poll_jobs(db: Session = Depends(get_db)):
             )
         run = await asyncio.to_thread(run_repo.claim_next_adapter_ready, heartbeat_expiry_seconds=expiry)
         if run is not None:
+            require_run_storage(request)
             db.commit()
             return RunResponse(
                 id=run.id,
@@ -413,7 +420,8 @@ async def poll_jobs(db: Session = Depends(get_db)):
     return Response(status_code=204)
 
 
-@router.post("/jobs/{run_id}/heartbeat", dependencies=[Depends(require_runner_token)])
+@router.post("/jobs/{run_id}/heartbeat",
+             dependencies=[Depends(require_runner_token), Depends(require_run_storage)])
 async def job_heartbeat(run_id: str, db: Session = Depends(get_db)):
     """Réinitialise heartbeat_at."""
     run_repo = RunRepository(db)
@@ -428,7 +436,7 @@ async def job_heartbeat(run_id: str, db: Session = Depends(get_db)):
 @router.post(
     "/jobs/{run_id}/results",
     response_model=ScenarioResultResponse,
-    dependencies=[Depends(require_runner_token)],
+    dependencies=[Depends(require_runner_token), Depends(require_run_storage)],
 )
 async def post_job_results(
     run_id: str,
@@ -501,7 +509,8 @@ async def create_experiment(payload: ExperimentCreate, db: Session = Depends(get
     )
 
 
-@router.post("/experiments/{experiment_id}/start", response_model=ExperimentDetailResponse)
+@router.post("/experiments/{experiment_id}/start", response_model=ExperimentDetailResponse,
+             dependencies=[Depends(require_observability_capacity)])
 async def start_experiment(experiment_id: str, db: Session = Depends(get_db)):
     """Passe l'expérience en RUNNING, premier run en PENDING."""
     exp_repo = ExperimentRepository(db)
@@ -662,6 +671,83 @@ from pydantic import BaseModel as _PydanticBase  # noqa: E402
 
 class _InterruptPayload(_PydanticBase):
     reason: str = "watchdog-failed"
+
+
+class _CompletePayload(_PydanticBase):
+    status: str = "COMPLETED"   # "COMPLETED" ou "FAILED"
+
+
+@router.post(
+    "/runs/{run_id}/complete",
+    response_model=RunResponse,
+    dependencies=[Depends(require_runner_token)],
+)
+async def complete_run(
+    run_id: str,
+    payload: _CompletePayload,
+    db: Session = Depends(get_db),
+):
+    """RUNNING → COMPLETED ou FAILED (runner uniquement, bearer token requis).
+
+    - payload.status : "COMPLETED" (défaut) ou "FAILED".
+    - Si le run est déjà dans un état terminal, retourne 409.
+    - L'expérience parente passe en COMPLETED si tous ses runs sont terminaux.
+    """
+    if payload.status not in {"COMPLETED", "FAILED"}:
+        raise HTTPException(status_code=422, detail="status doit être 'COMPLETED' ou 'FAILED'")
+
+    run_repo = RunRepository(db)
+    exp_repo = ExperimentRepository(db)
+
+    try:
+        run = run_repo.get(run_id)
+    except NotFoundError:
+        return _not_found_response("Run", run_id, f"/api/runs/{run_id}/complete")
+
+    if run.status != "RUNNING":
+        return JSONResponse(
+            status_code=409,
+            media_type="application/problem+json",
+            content={
+                "type": "https://waf-playground.local/errors/conflict",
+                "title": "Conflict",
+                "status": 409,
+                "detail": (
+                    f"Run {run_id} ne peut pas être complété : "
+                    f"état actuel '{run.status}', état requis 'RUNNING'"
+                ),
+            },
+        )
+
+    updated = run_repo.complete_run(run_id, payload.status)
+    db.flush()
+
+    # Passe l'expérience parente en COMPLETED si elle est RUNNING.
+    if updated.experiment_id:
+        try:
+            exp = exp_repo.get(updated.experiment_id)
+            if exp.status == "RUNNING":
+                exp_repo.update_status(updated.experiment_id, "COMPLETED")
+        except NotFoundError:
+            pass
+
+    db.commit()
+
+    return RunResponse(
+        id=updated.id,
+        campaign_id=updated.campaign_id,
+        execution_path=updated.execution_path,
+        adapter_type=updated.adapter_type,
+        status=updated.status,
+        execution_id=updated.execution_id,
+        heartbeat_at=updated.heartbeat_at,
+        reserved_at=updated.reserved_at,
+        completed_at=updated.completed_at,
+        created_at=updated.created_at,
+        run_snapshot_id=updated.run_snapshot_id,
+        experiment_id=updated.experiment_id,
+        experiment_order=updated.experiment_order,
+    )
 
 
 @router.post(
