@@ -101,7 +101,7 @@ async function apiGet(browser, path, { baseURL = REAL_BASE } = {}) {
   } catch (e) {
     return { status: -1, body: null, error: e.message }
   } finally {
-    await context.dispose()
+    await context.close()
   }
 }
 
@@ -594,6 +594,10 @@ async function testG39(browser) {
     for (const screen of screensToTest) {
       const { page, context } = await newPage(browser, { locale })
       try {
+        // Forcer la langue via localStorage AVANT le chargement de la page.
+        // L'app lit localStorage['waf-lang'] à l'init (FR par défaut si absent).
+        // addInitScript s'exécute avant les scripts de la page.
+        await page.addInitScript((lng) => { localStorage.setItem('waf-lang', lng) }, lang)
         await page.goto(screen.path, { waitUntil: 'load', timeout: 12000 })
         await page.waitForTimeout(1500)
 
