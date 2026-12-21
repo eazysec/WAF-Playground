@@ -162,6 +162,14 @@ export const simulatedMetrics = {
   unknowns: { count: 1, reasons: ['partial_telemetry'] },
   coverage: { covered: 24, total: 25 },
   data_completeness: 'complete',
+  comparability: { status: 'comparable', reasons: [] as string[] },
+} as const
+
+// Variante : runs non comparables (corpus différent, version adaptateur différente)
+export const simulatedMetricsNotComparable = {
+  ...simulatedMetrics,
+  data_completeness: 'partial',
+  comparability: { status: 'not_comparable', reasons: ['different_corpus', 'different_adapter_version'] },
 } as const
 
 // ── Événements Studio D5 ───────────────────────────────────────────────────────
@@ -269,6 +277,26 @@ export const simulatedWorkshops = {
       duration_min: 60,
       prerequisites: ['W-01'],
       required_capabilities: ['detection'],
+    },
+  ],
+} as const
+
+// ── Rapports ───────────────────────────────────────────────────────────────────
+
+export const simulatedReports = {
+  _simulated: _SIMULATED,
+  items: [
+    {
+      run_id: 'run-demo-01',
+      data_completeness: 'complete',
+      html_content: '<h1>Rapport de démonstration</h1><p>Run : run-demo-01. Résultats complets. Recall détection : 92 %. TFP : 4 %.</p>',
+      json_available: true,
+    },
+    {
+      run_id: 'run-demo-02',
+      data_completeness: 'partial',
+      html_content: '<h1>Rapport partiel</h1><p>Run : run-demo-02. Données partielles — collecte interrompue.</p>',
+      json_available: true,
     },
   ],
 } as const
