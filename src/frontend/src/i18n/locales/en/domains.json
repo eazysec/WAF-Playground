@@ -1,0 +1,62 @@
+{
+  "waf": {
+    "status_healthy": "Healthy",
+    "status_failed": "Failed",
+    "status_unknown": "Unknown",
+    "status_stale": "Stale",
+    "decision_allow": "Allowed",
+    "decision_block": "Blocked",
+    "decision_detect": "Detected",
+    "decision_unknown": "Unknown",
+    "run_pending": "Pending",
+    "run_adapter_ready": "Adapter ready",
+    "run_running": "Running",
+    "run_completed": "Completed",
+    "run_failed": "Failed",
+    "run_interrupted": "Interrupted",
+    "run_cancelled": "Cancelled",
+    "mode_enforcement": "Enforcement",
+    "mode_detection_only": "Detection only",
+    "mode_unknown": "Unknown",
+    "adapter_active": "Active",
+    "adapter_available": "Available",
+    "capabilities": "Declared capabilities"
+  },
+  "metrics": {
+    "recall_det": "Recall (detection)",
+    "fpr_det": "FPR (detection)",
+    "recall_prev": "Recall (prevention)",
+    "fpr_prev": "FPR (prevention)",
+    "na_reason": "Unavailability reason",
+    "not_comparable": "Not comparable",
+    "low_sample": "Low sample",
+    "partial_completeness": "Partial completeness",
+    "p50": "P50",
+    "p95": "P95",
+    "p99": "P99",
+    "percentile_method": "Percentile method"
+  },
+  "studio": {
+    "provenance_observed": "Observed",
+    "provenance_inferred": "Inferred",
+    "provenance_simulated": "Simulated",
+    "provenance_unknown": "Unknown",
+    "correlation_direct": "Direct",
+    "correlation_indirect": "Indirect",
+    "correlation_none": "None"
+  },
+  "scenarios": {
+    "classification_malicious": "Malicious",
+    "classification_benign": "Benign",
+    "classification_ambiguous": "Ambiguous",
+    "classification_unknown": "Unclassified",
+    "validated": "Validated (D-32)",
+    "not_validated": "Not validated",
+    "outside_matrices": "Outside matrices"
+  },
+  "isolation": {
+    "healthy": "HEALTHY",
+    "failed": "FAILED",
+    "unknown": "UNKNOWN"
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "waf": {
+    "status_healthy": "Sain",
+    "status_failed": "En échec",
+    "status_unknown": "Inconnu",
+    "status_stale": "Périmé",
+    "decision_allow": "Autorisé",
+    "decision_block": "Bloqué",
+    "decision_detect": "Détecté",
+    "decision_unknown": "Inconnu",
+    "run_pending": "En attente",
+    "run_adapter_ready": "Adaptateur prêt",
+    "run_running": "En cours",
+    "run_completed": "Terminé",
+    "run_failed": "Échoué",
+    "run_interrupted": "Interrompu",
+    "run_cancelled": "Annulé",
+    "mode_enforcement": "Application",
+    "mode_detection_only": "Détection seule",
+    "mode_unknown": "Inconnu",
+    "adapter_active": "Actif",
+    "adapter_available": "Disponible",
+    "capabilities": "Capacités déclarées"
+  },
+  "metrics": {
+    "recall_det": "Rappel (détection)",
+    "fpr_det": "TFP (détection)",
+    "recall_prev": "Rappel (prévention)",
+    "fpr_prev": "TFP (prévention)",
+    "na_reason": "Raison indisponible",
+    "not_comparable": "Non comparable",
+    "low_sample": "Échantillon faible",
+    "partial_completeness": "Complétude partielle",
+    "p50": "P50",
+    "p95": "P95",
+    "p99": "P99",
+    "percentile_method": "Méthode percentile"
+  },
+  "studio": {
+    "provenance_observed": "Observé",
+    "provenance_inferred": "Inféré",
+    "provenance_simulated": "Simulé",
+    "provenance_unknown": "Inconnu",
+    "correlation_direct": "Directe",
+    "correlation_indirect": "Indirecte",
+    "correlation_none": "Aucune"
+  },
+  "scenarios": {
+    "classification_malicious": "Malveillant",
+    "classification_benign": "Bénin",
+    "classification_ambiguous": "Ambigu",
+    "classification_unknown": "Non classifié",
+    "validated": "Validé (D-32)",
+    "not_validated": "Non validé",
+    "outside_matrices": "Hors matrices"
+  },
+  "isolation": {
+    "healthy": "HEALTHY",
+    "failed": "FAILED",
+    "unknown": "UNKNOWN"
+  }
+}

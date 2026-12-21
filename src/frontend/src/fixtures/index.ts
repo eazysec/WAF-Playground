@@ -1,0 +1,274 @@
+// src/frontend/src/fixtures/index.ts — Données synthétiques mode démonstration (T-07-A)
+//
+// Toutes les structures portent { _simulated: true } (D-29-C, A-07-1).
+// Ces fixtures sont utilisées uniquement quand VITE_DATA_MODE=simulated.
+// Aucun appel réseau réel n'est effectué en mode simulated.
+
+export const _SIMULATED = true as const
+
+// ── Santé et état système ─────────────────────────────────────────────────────
+
+export const simulatedHealth = {
+  _simulated: _SIMULATED,
+  status: 'healthy',
+  waf_adapter: 'modsecurity',
+  waf_version: '3.0.12',
+  vm_profile: 'recommended',
+  watchdog: {
+    status: 'HEALTHY',
+    last_heartbeat: '2026-12-21T10:00:00Z',
+    causes: [],
+  },
+  isolation: {
+    status: 'HEALTHY',
+    last_check: '2026-12-21T10:00:00Z',
+  },
+} as const
+
+export const simulatedHealthWatchdogFailed = {
+  ...simulatedHealth,
+  watchdog: {
+    status: 'FAILED',
+    last_heartbeat: '2026-12-21T09:50:00Z',
+    causes: ['network_isolation_failed'],
+  },
+} as const
+
+// ── Adaptateurs ────────────────────────────────────────────────────────────────
+
+export const simulatedAdapters = {
+  _simulated: _SIMULATED,
+  active: {
+    id: 'modsecurity',
+    name: 'ModSecurity',
+    version: '3.0.12',
+    mode: 'enforcement',
+    status: 'healthy',
+    capabilities: ['detection', 'prevention', 'logging'],
+  },
+  available: [
+    { id: 'modsecurity', name: 'ModSecurity', version: '3.0.12' },
+    { id: 'coraza', name: 'Coraza', version: '3.1.0' },
+  ],
+} as const
+
+// ── Scénarios ──────────────────────────────────────────────────────────────────
+
+export const simulatedScenarios = {
+  _simulated: _SIMULATED,
+  items: [
+    {
+      id: 'WAF-SQLI-001',
+      name: 'WAF-SQLI-001',
+      classification: 'malicious',
+      validated: true,
+      description: 'Injection SQL basique via paramètre GET',
+    },
+    {
+      id: 'WAF-XSS-001',
+      name: 'WAF-XSS-001',
+      classification: 'malicious',
+      validated: true,
+      description: 'XSS réfléchi dans un en-tête HTTP',
+    },
+    {
+      id: 'WAF-BENIGN-001',
+      name: 'WAF-BENIGN-001',
+      classification: 'benign',
+      validated: true,
+      description: 'Requête légitime de référence',
+    },
+    {
+      id: 'WAF-SQLI-003',
+      name: 'WAF-SQLI-003',
+      classification: 'unknown',
+      validated: false,
+      description: 'Charge malicious/unknown — validation humaine requise',
+    },
+    {
+      id: 'WAF-AMBIG-001',
+      name: 'WAF-AMBIG-001',
+      classification: 'ambiguous',
+      validated: false,
+      description: 'Charge ambiguë — hors matrices de détection/prévention',
+    },
+  ],
+} as const
+
+// ── Campagnes ──────────────────────────────────────────────────────────────────
+
+export const simulatedCampaigns = {
+  _simulated: _SIMULATED,
+  items: [
+    {
+      id: 'camp-demo-01',
+      name: 'Campagne démonstration A',
+      status: 'COMPLETED',
+      created_at: '2026-12-20T14:00:00Z',
+      runs: [
+        {
+          id: 'run-demo-01',
+          adapter: 'modsecurity',
+          status: 'COMPLETED',
+          metrics: {
+            recall_det: 0.92,
+            fpr_det: 0.04,
+            na_reason: null,
+          },
+          data_completeness: 'complete',
+        },
+      ],
+    },
+    {
+      id: 'camp-demo-02',
+      name: 'Campagne démonstration B',
+      status: 'COMPLETED',
+      created_at: '2026-12-21T09:00:00Z',
+      runs: [
+        {
+          id: 'run-demo-02',
+          adapter: 'coraza',
+          status: 'COMPLETED',
+          metrics: {
+            recall_det: 0.88,
+            fpr_det: 0.02,
+            na_reason: null,
+          },
+          data_completeness: 'complete',
+        },
+      ],
+    },
+  ],
+} as const
+
+// ── Métriques run ──────────────────────────────────────────────────────────────
+
+export const simulatedMetrics = {
+  _simulated: _SIMULATED,
+  run_id: 'run-demo-01',
+  detection: {
+    recall: { value: 0.92, numerator: 23, denominator: 25, na_reason: null },
+    fpr: { value: 0.04, numerator: 2, denominator: 50, na_reason: null },
+  },
+  prevention: {
+    recall: { value: 0.88, numerator: 22, denominator: 25, na_reason: null },
+    fpr: { value: 0.02, numerator: 1, denominator: 50, na_reason: null },
+  },
+  latencies: {
+    blocked: { p50: 12, p95: 45, p99: 120, sample_size: 22, low_sample: false, percentile_method: 'nearest' },
+    passing: { p50: 8, p95: 30, p99: 85, sample_size: 50, low_sample: false, percentile_method: 'nearest' },
+    error: { p50: null, p95: null, p99: null, sample_size: 0, low_sample: true, percentile_method: 'nearest' },
+  },
+  unknowns: { count: 1, reasons: ['partial_telemetry'] },
+  coverage: { covered: 24, total: 25 },
+  data_completeness: 'complete',
+} as const
+
+// ── Événements Studio D5 ───────────────────────────────────────────────────────
+
+export const simulatedEvents = {
+  _simulated: _SIMULATED,
+  run_id: 'run-demo-01',
+  events: [
+    {
+      id: 'evt-001',
+      correlation_id: 'corr-abc-001',
+      source: 'runner',
+      component_id: 'runner-01',
+      event_type: 'REQUEST_SENT',
+      direction: 'outbound',
+      processing_stage: 'pre_waf',
+      detection_status: null,
+      action: null,
+      provenance: 'OBSERVED',
+      correlation_quality: 'direct',
+      masked_at: null,
+      timestamp: '2026-12-21T10:01:00.100Z',
+      observation_limits: null,
+    },
+    {
+      id: 'evt-002',
+      correlation_id: 'corr-abc-001',
+      source: 'waf',
+      component_id: 'modsecurity-01',
+      event_type: 'RULE_MATCH',
+      direction: 'inbound',
+      processing_stage: 'inspection',
+      detection_status: 'detected',
+      action: 'block',
+      provenance: 'OBSERVED',
+      correlation_quality: 'direct',
+      masked_at: null,
+      timestamp: '2026-12-21T10:01:00.145Z',
+      observation_limits: null,
+    },
+    {
+      id: 'evt-003',
+      correlation_id: 'corr-abc-001',
+      source: 'target',
+      component_id: 'target-01',
+      event_type: 'REQUEST_NOT_RECEIVED',
+      direction: null,
+      processing_stage: null,
+      detection_status: null,
+      action: null,
+      provenance: 'INFERRED',
+      correlation_quality: 'indirect',
+      masked_at: null,
+      timestamp: '2026-12-21T10:01:00.150Z',
+      observation_limits: 'Non-réception inférée depuis la décision WAF',
+    },
+  ],
+} as const
+
+// ── Checkpoints ────────────────────────────────────────────────────────────────
+
+export const simulatedCheckpoints = {
+  _simulated: _SIMULATED,
+  items: [
+    {
+      id: 'ckpt-factory-01',
+      name: 'factory-baseline',
+      role: 'factory',
+      created_at: '2026-12-01T00:00:00Z',
+      corpus_hash: 'sha256:abc123def456',
+      image_digest: 'sha256:789aabbcc',
+    },
+    {
+      id: 'ckpt-instructor-01',
+      name: 'instructor-waf101',
+      role: 'instructor',
+      created_at: '2026-12-15T10:00:00Z',
+      corpus_hash: 'sha256:abc123def456',
+      image_digest: 'sha256:789aabbcc',
+    },
+  ],
+} as const
+
+// ── Ateliers pédagogiques ──────────────────────────────────────────────────────
+
+export const simulatedWorkshops = {
+  _simulated: _SIMULATED,
+  items: [
+    {
+      id: 'W-01',
+      title: 'Introduction au WAF Playground',
+      status: 'READY',
+      min_lot: 1,
+      level: 'débutant',
+      duration_min: 30,
+      prerequisites: [],
+      required_capabilities: [],
+    },
+    {
+      id: 'W-05',
+      title: 'Analyse des décisions WAF avec le Studio D5',
+      status: 'PLANNED',
+      min_lot: 7,
+      level: 'intermédiaire',
+      duration_min: 60,
+      prerequisites: ['W-01'],
+      required_capabilities: ['detection'],
+    },
+  ],
+} as const

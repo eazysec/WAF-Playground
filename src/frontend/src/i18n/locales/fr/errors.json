@@ -1,0 +1,12 @@
+{
+  "backend_unavailable": "Le backend est inaccessible. Vérifiez que le service est démarré.",
+  "api_error": "Erreur API ({{status}} {{statusText}}) : {{path}}",
+  "no_fallback": "Mode réel : aucune donnée synthétique disponible. Backend requis.",
+  "checkpoint_hash_mismatch": "Le hash du corpus diverge. Restauration bloquée.",
+  "run_active_no_checkpoint": "Un run est en cours. Création de point de contrôle impossible.",
+  "scenario_not_validated": "Ce scénario n'est pas validé (D-32). Création de campagne impossible.",
+  "path_traversal": "Chemin invalide. Accès refusé.",
+  "adapter_switch_ui_forbidden": "La bascule d'adaptateur est réservée à la CLI : waf adapter switch",
+  "simulated_api_call": "apiFetch interdit en mode simulated. Utilisez getFixture() pour : {{path}}",
+  "unknown": "Une erreur inattendue s'est produite."
+}

@@ -1,4 +1,5 @@
 import { NavLink } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import {
   type LucideIcon,
   LayoutDashboard,
@@ -20,25 +21,25 @@ import {
 import { cn } from '@/lib/utils'
 
 interface NavItem {
-  label: string
+  labelKey: string
   to: string
   icon: LucideIcon
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { label: 'Dashboard',    to: '/',            icon: LayoutDashboard },
-  { label: 'WAF Engines',  to: '/engines',     icon: Shield },
-  { label: 'Scenarios',    to: '/scenarios',   icon: FlaskConical },
-  { label: 'Campaigns',    to: '/campaigns',   icon: Rocket },
-  { label: 'Live Monitor', to: '/monitor',     icon: Activity },
-  { label: 'Events',       to: '/events',      icon: List },
-  { label: 'Investigation',to: '/investigation', icon: Search },
-  { label: 'Benchmark',    to: '/benchmark',   icon: BarChart2 },
-  { label: 'Rule Lab',     to: '/rule-lab',    icon: Code2 },
-  { label: 'Learning',     to: '/learning',    icon: BookOpen },
-  { label: 'Reports',      to: '/reports',     icon: FileText },
-  { label: 'Adapters',     to: '/adapters',    icon: Plug },
-  { label: 'Settings',     to: '/settings',    icon: Settings },
+  { labelKey: 'nav.dashboard',     to: '/',              icon: LayoutDashboard },
+  { labelKey: 'nav.waf_engines',   to: '/engines',       icon: Shield },
+  { labelKey: 'nav.scenarios',     to: '/scenarios',     icon: FlaskConical },
+  { labelKey: 'nav.campaigns',     to: '/campaigns',     icon: Rocket },
+  { labelKey: 'nav.live_monitor',  to: '/monitor',       icon: Activity },
+  { labelKey: 'nav.events',        to: '/events',        icon: List },
+  { labelKey: 'nav.investigation', to: '/investigation', icon: Search },
+  { labelKey: 'nav.benchmark',     to: '/benchmark',     icon: BarChart2 },
+  { labelKey: 'nav.rule_lab',      to: '/rule-lab',      icon: Code2 },
+  { labelKey: 'nav.learning',      to: '/learning',      icon: BookOpen },
+  { labelKey: 'nav.reports',       to: '/reports',       icon: FileText },
+  { labelKey: 'nav.adapters',      to: '/adapters',      icon: Plug },
+  { labelKey: 'nav.settings',      to: '/settings',      icon: Settings },
 ]
 
 interface SidebarProps {
@@ -47,10 +48,11 @@ interface SidebarProps {
 }
 
 export function Sidebar({ collapsed, onToggle }: SidebarProps) {
+  const { t } = useTranslation('ui')
 
   return (
     <nav
-      aria-label="Navigation principale"
+      aria-label={t('nav.dashboard')}
       className={cn(
         'fixed left-0 top-0 z-40 flex h-screen flex-col border-r border-[var(--color-border)] bg-[var(--color-bg-surface)]',
         'motion-safe:transition-[width] duration-200',
@@ -66,7 +68,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
         )}
         <button
           onClick={onToggle}
-          aria-label={collapsed ? 'Déplier la navigation' : 'Réduire la navigation'}
+          aria-label={collapsed ? t('nav.dashboard') : t('nav.dashboard')}
           className="ml-auto rounded p-1 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-elevated)]"
         >
           {collapsed
@@ -77,7 +79,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
 
       {/* Liens */}
       <ul className="flex-1 overflow-y-auto py-2" role="list">
-        {NAV_ITEMS.map(({ label, to, icon: Icon }) => (
+        {NAV_ITEMS.map(({ labelKey, to, icon: Icon }) => (
           <li key={to}>
             <NavLink
               to={to}
@@ -92,7 +94,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
               aria-current={undefined}
             >
               <Icon size={16} aria-hidden={true} className="shrink-0" />
-              {!collapsed && <span className="truncate">{label}</span>}
+              {!collapsed && <span className="truncate">{t(labelKey)}</span>}
             </NavLink>
           </li>
         ))}

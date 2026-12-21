@@ -1,0 +1,12 @@
+{
+  "backend_unavailable": "Backend is unreachable. Check that the service is running.",
+  "api_error": "API error ({{status}} {{statusText}}): {{path}}",
+  "no_fallback": "Real mode: no simulated data available. Backend required.",
+  "checkpoint_hash_mismatch": "Corpus hash mismatch. Restore blocked.",
+  "run_active_no_checkpoint": "A run is active. Checkpoint creation not allowed.",
+  "scenario_not_validated": "This scenario is not validated (D-32). Campaign creation not allowed.",
+  "path_traversal": "Invalid path. Access denied.",
+  "adapter_switch_ui_forbidden": "Adapter switching is CLI-only: waf adapter switch",
+  "simulated_api_call": "apiFetch not allowed in simulated mode. Use getFixture() for: {{path}}",
+  "unknown": "An unexpected error occurred."
+}
