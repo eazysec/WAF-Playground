@@ -159,7 +159,7 @@
     "title": "Checkpoints",
     "create": "Create checkpoint",
     "create_name": "Checkpoint name",
-    "create_cli_only": "CLI only: waf checkpoint create. Lab metadata (mode, digests, corpus hash) is not available via the API.",
+    "create_cli_only": "CLI only: waf checkpoint save. Lab metadata (mode, digests, corpus hash) is not available via the API.",
     "restore": "Restore",
     "confirm_restore": "Enter the checkpoint name to confirm",
     "factory_protected": "Factory checkpoint: modification and deletion are CLI-only.",

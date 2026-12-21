@@ -213,11 +213,12 @@ describe('usePolling — backoff exponentiel', () => {
 
   it('réinitialise le backoffDelay à 0 après erreur puis succès', async () => {
     // Fake timers pour contrôler le délai de backoff sans attendre 2 s en temps réel.
-    // Séquence :
-    //   renderHook → fetch(1) rejeté (état pending après render)
-    //   act 1 : draine les microtâches de fetch(1) + avance le timer backoff (2 s)
-    //           → cycle 2 démarre, fetch(2) = pending → pollingStatus 'backoff'
-    //   résolution de fetch(2) + act 2 : succès → pollingStatus 'active', backoffDelay 0
+    // Séquence explicite :
+    //   renderHook → fetch(1) rejeté (microtâches pendantes)
+    //   act(Promise.resolve) : draine les microtâches de fetch(1) → backoff enregistré
+    //   advanceTimersByTimeAsync(BACKOFF_INITIAL_MS) : avance l'horloge → reprise déclenchée
+    //   vérification que fetch a bien été appelé 2 fois
+    //   résolution de fetch(2) → reset backoff
     vi.useFakeTimers()
     try {
       let resolveSecondFetch!: (v: { ok: boolean; json: () => Promise<unknown> }) => void
@@ -232,22 +233,31 @@ describe('usePolling — backoff exponentiel', () => {
         return new Promise(() => {}) // cycle 3 jamais résolu
       }))
 
+      // onData doit être une référence stable : une nouvelle fonction à chaque
+      // render invaliderait useCallback([onData]) → recréerait poll → useEffect
+      // se redéclenche → fetch supplémentaire hors séquence.
+      const onData = vi.fn()
       const { result } = renderHook(() =>
-        usePolling({ url: '/api/test', isRunning: false, onData: vi.fn() }),
+        usePolling({ url: '/api/test', isRunning: false, onData }),
       )
+      // Juste après renderHook : fetch(1) a été appelé, la promesse de rejet
+      // est dans la file des microtâches mais pas encore traitée.
+      expect(calls).toBe(1)
 
-      // Drainer cycle 1 (erreur) et avancer le timer backoff → cycle 2 démarre
-      await act(async () => { await Promise.resolve() })
+      // Étape 1 : avancer l'horloge de BACKOFF_INITIAL_MS.
+      // advanceTimersByTimeAsync draine d'abord les microtâches pendantes
+      // (rejet de fetch(1) → handler d'erreur → setTimeout(poll, BACKOFF_INITIAL_MS))
+      // puis avance le temps, ce qui déclenche le setTimeout → fetch(2) appelé.
+      await act(async () => { await vi.advanceTimersByTimeAsync(BACKOFF_INITIAL_MS) })
+      expect(calls).toBe(2) // reprise effectivement déclenchée au délai attendu
 
-      // cycle 2 a démarré (fetch pending) → pollingStatus = 'backoff'
+      // cycle 2 a démarré (fetch(2) pending) → pollingStatus = 'backoff'
       expect(result.current.pollingStatus).toBe('backoff')
       expect(result.current.backoffDelay).toBe(BACKOFF_INITIAL_MS)
 
-      // Résoudre fetch(2) avec succès
+      // Étape 2 : résoudre fetch(2) avec succès → reset backoff
       resolveSecondFetch({ ok: true, json: () => Promise.resolve({}) })
       await act(async () => { await Promise.resolve() })
-
-      // Après succès : backoffDelay = 0, pollingStatus = 'active'
       expect(result.current.pollingStatus).toBe('active')
       expect(result.current.backoffDelay).toBe(0)
     } finally {

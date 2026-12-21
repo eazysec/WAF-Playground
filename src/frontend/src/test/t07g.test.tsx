@@ -223,11 +223,17 @@ describe('T-07-G — checkpoint factory/instructor : boutons Supprimer et Modifi
 })
 
 // ── Item : création checkpoint — CLI uniquement (métadonnées lab indisponibles) ──
-// Le bouton est définitivement désactivé : POST /api/checkpoints exige target_mode
-// IN ('observe','simulate','secure'), target_image_digest et scenario_corpus_hash
-// — valeurs issues des env vars backend (TARGET_IMAGE_DIGEST, SCENARIO_CORPUS_HASH).
-// Aucun endpoint du backend livré ne les expose au frontend (A-07-2 non livrée).
+// Le bouton est désactivé à titre conservatoire : POST /api/checkpoints exige
+// target_mode IN ('observe','simulate','secure'), target_image_digest et
+// scenario_corpus_hash — valeurs issues des env vars backend
+// (TARGET_IMAGE_DIGEST, SCENARIO_CORPUS_HASH). Aucun endpoint du backend livré
+// ne les expose au frontend (A-07-2 non livrée).
+//
+// CRITÈRE OUVERT (LOT-07/README.md l.359) : « Création checkpoint user hors run
+// actif uniquement. Confirmation explicite. » Ce critère sera satisfait lors de
+// la livraison de A-07-2 ou clôturé par arbitrage humain explicite (CLI only).
 // La garde activeRuns reste active en tant que belt-and-suspenders.
+// Instruction CLI : waf checkpoint save.
 
 describe('T-07-G — création checkpoint : bouton désactivé + instruction CLI', () => {
   it('le bouton create-checkpoint-btn est toujours désactivé', async () => {

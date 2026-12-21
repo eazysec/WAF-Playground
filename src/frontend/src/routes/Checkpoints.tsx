@@ -18,7 +18,7 @@
 // (TARGET_IMAGE_DIGEST, SCENARIO_CORPUS_HASH). Aucun endpoint du backend livré
 // n'expose ces métadonnées au frontend. La création depuis l'UI enverrait des
 // valeurs invalides qui violeraient la contrainte SQL et empêcheraient toute
-// restauration ultérieure. Instruction opérationnelle : waf checkpoint create.
+// restauration ultérieure. Instruction opérationnelle : waf checkpoint save.
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
