@@ -1,12 +1,12 @@
 {
-  "timestamp": "2026-12-21T21-02-43Z",
+  "timestamp": "2026-12-21T21-58-12Z",
   "vm_ip": "192.168.56.101",
   "real_url": "https://192.168.56.101",
   "simulated_url": "https://192.168.56.101:8080",
   "summary": {
-    "pass": 24,
+    "pass": 26,
     "fail": 0,
-    "indet": 10
+    "indet": 8
   },
   "results": [
     {
@@ -18,7 +18,7 @@
     {
       "id": "G27-2",
       "verdict": "PASS",
-      "detail": "Page renderisée (190 caractères de contenu)",
+      "detail": "Page renderisée (549 caractères de contenu)",
       "extra": ""
     },
     {
@@ -30,13 +30,13 @@
     {
       "id": "G27-watchdog",
       "verdict": "INDET",
-      "detail": "Sélecteur watchdog-status absent dans l'UI; config série: aucune ligne Serial Port trouvée",
+      "detail": "État watchdog observé=\"État du Watchdog : UNKNOWN\" — HEALTHY non vérifiable; config série: aucune ligne Serial Port trouvée",
       "extra": ""
     },
     {
       "id": "G28",
       "verdict": "INDET",
-      "detail": "Watchdog status observé=\"non lisible\" — FAILED non observable, critère G28 non applicable",
+      "detail": "Watchdog status observé=\"État du Watchdog : UNKNOWN\" — FAILED non observable, critère G28 non applicable",
       "extra": ""
     },
     {
@@ -137,14 +137,14 @@
     },
     {
       "id": "G37-no-fatal",
-      "verdict": "INDET",
-      "detail": "workshops-error visible : endpoint A-07-2 absent (404) — frontend correct, backend non déployé",
+      "verdict": "PASS",
+      "detail": "Page /learning chargée sans erreur fatale",
       "extra": ""
     },
     {
       "id": "G37-start",
       "verdict": "INDET",
-      "detail": "Démarrage atelier non testable : /api/learning/workshops non implémenté (A-07-2)",
+      "detail": "Bouton démarrer cliqué mais vue checkpoint non détectée",
       "extra": ""
     },
     {
@@ -161,8 +161,8 @@
     },
     {
       "id": "G38-3",
-      "verdict": "INDET",
-      "detail": "Badge data-simulated non trouvé — données peuvent être identifiées autrement",
+      "verdict": "PASS",
+      "detail": "Libellé mode simulé visible : \"Simulation\" (.d5-simulation présent)",
       "extra": ""
     },
     {

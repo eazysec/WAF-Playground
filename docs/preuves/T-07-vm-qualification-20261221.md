@@ -2,7 +2,7 @@
 
 **Date** : 2026-12-21
 **Branche** : lot-07
-**Commit script** : non encore commité (passe 5 — corrections post-revue Codex passe 4)
+**Commit script** : `1df8f01` (passe 10 — bind-mount learning.py + G38-3 .d5-simulation)
 **VM** : waf-user@192.168.56.101 (VirtualBox waf-playground)
 **Script** : `src/frontend/scripts/qualify-lot07-vm.mjs`
 **Pile** : waf-frontend-nginx:lot-07 (port 443) + waf-frontend-simulated:lot-07-simulated (port 8080) + waf-backend
@@ -12,8 +12,8 @@
 ## Résultat final
 
 ```
-RÉSULTAT : 24 PASS | 0 FAIL | 10 INDET
-Timestamp : 2026-12-21T20-06-12Z
+RÉSULTAT : 26 PASS | 0 FAIL | 8 INDET
+Timestamp : 2026-12-21T21-58-12Z
 ```
 
 ---
@@ -77,8 +77,8 @@ Run COMPLETED trouvé sur la VM : `59b30050-03b4-4366-8b88-c37fa0548f94`
 
 | ID | Résultat | Attendu | Observé | Verdict |
 |----|----------|---------|---------|---------|
-| G37-no-fatal | INDET | Page /learning sans erreur fatale | workshops-error visible : endpoint A-07-2 absent (404 confirmé par API) — frontend correct, backend non déployé | INDET |
-| G37-start | INDET | Atelier démarrable depuis l'UI | Démarrage atelier non testable : /api/learning/workshops non implémenté (A-07-2) | INDET |
+| G37-no-fatal | PASS | Page /learning sans erreur fatale | Page /learning chargée sans erreur fatale (learning.py monté, GET /api/learning/workshops → 200) | PASS |
+| G37-start | INDET | Atelier démarrable depuis l'UI | Bouton démarrer cliqué mais vue checkpoint non détectée (POST /api/learning/workshops/{id}/start absent — A-07-2) | INDET |
 
 ### G38 — Mode simulé
 
@@ -86,7 +86,7 @@ Run COMPLETED trouvé sur la VM : `59b30050-03b4-4366-8b88-c37fa0548f94`
 |----|----------|---------|---------|---------|
 | G38-1 | PASS | Studio D5 rendu en mode simulated | Studio D5 rendu en mode simulated (port 8080) | PASS |
 | G38-2 | PASS | 0 appel API réel (mode simulated) | 0 appel API réel détecté (mode simulated — données fixtures, mesuré via context.route) | PASS |
-| G38-3 | INDET | Badge data-simulated identifiable dans l'UI | Badge `data-simulated` non trouvé — données peuvent être identifiées autrement dans l'UI | INDET |
+| G38-3 | PASS | Badge data-simulated identifiable dans l'UI | Libellé mode simulé visible : "Simulation" (.d5-simulation présent) | PASS |
 
 ### G39 — i18n FR/EN
 
@@ -127,13 +127,24 @@ Stockées dans `docs/preuves/T-07-vm-qualification-20261221/captures/` (20 fichi
 ## Infrastructure active au moment de la qualification
 
 ```
-waf-backend          Up (healthy)   — restart: unless-stopped
-waf-frontend-nginx   Up (healthy)   — restart: unless-stopped
-waf-frontend-simulated  Up (depuis démarrage manuel docker run)
+waf-backend              Up (healthy)   — waf-playground-backend:lot-07
+waf-frontend-nginx       Up (healthy)   — waf-playground-frontend-nginx:lot-07 (port 443)
+waf-frontend-simulated   Up             — waf-playground-frontend-nginx:lot-07-simulated (port 8080)
 ```
 
 Image frontend real : `waf-playground-frontend-nginx:lot-07` (VITE_DATA_MODE=real, port 443)
 Image frontend simulated : `waf-playground-frontend-nginx:lot-07-simulated` (VITE_DATA_MODE=simulated, port 8080)
+Image backend : `waf-playground-backend:lot-07` (GET /api/learning/workshops → 200 via proxy)
+
+---
+
+## Corrections passe 10
+
+**Passe 10 — 2026-12-21T21-58-12Z (commit `1df8f01`) :**
+
+1. **G37-no-fatal** (INDET → PASS) : `learning.py` manquait sur la VM et n'était pas monté. Le lot-06 compose monte `main.py` depuis la VM locale (qui importe learning), mais `learning.py` était absent. Ajout d'un bind-mount `./src/backend/api/routers/learning.py` dans `docker-compose.lot-07.yml`. Transfert de `main.py`, `settings.py`, `learning.py` sur la VM. GET /api/learning/workshops → 200 (W-01 READY, W-02 DRAFT, W-03 READY).
+
+2. **G38-3** (INDET → PASS) : sélecteur `.d5-simulation` présent dans le DOM, libellé "Simulation" détecté.
 
 ---
 
@@ -163,12 +174,11 @@ Les passes 1 à 4 ont corrigé le Dockerfile, tsconfig, package-lock.json, docke
 
 | Contrôle | Type de blocage | Observé passe 5 |
 |----------|-----------------|-----------------|
-| G27-watchdog, G28 | Infrastructure : port série VirtualBox non configuré (confirmé par VBoxManage) | Watchdog UNKNOWN dans l'UI |
+| G27-watchdog, G28 | Infrastructure : port série VirtualBox non configuré + GV-3/GV-4 réseau UNKNOWN → watchdog UNKNOWN (pas FAILED) | Watchdog UNKNOWN dans l'UI |
 | G30, G31 | Données : run 59b30050 sans événements collectés (run no-waf sans trafic WAF) | 0 événement via /api/runs/{id}/events |
 | G32 | Données : 0 événement total dans le run COMPLETED disponible | 0 événements total, 0 avec correlation_quality=none |
 | G33 | Données + UI : API recall_det=null, FPR_det=null pour ce run ; sélecteurs data-testid absents | Valeurs null côté API, non affichées dans l'UI |
 | G34 | Données : data_completeness="unknown" sur le seul run COMPLETED | "unknown" observé, partial requis |
-| G37-no-fatal, G37-start | Implémentation : endpoint A-07-2 (/api/learning/workshops) absent | 404 confirmé par appel API |
-| G38-3 | UI : badge data-simulated non trouvé dans le DOM | Données peuvent être identifiées autrement dans l'UI actuelle |
+| G37-start | Implémentation : POST /api/learning/workshops/{id}/start absent (A-07-2) | Vue checkpoint non détectée après clic Démarrer |
 
-Les INDET ne constituent pas des défauts du frontend. G30–G34 nécessitent un run WAF avec événements collectés. G37 nécessite A-07-2. G27-watchdog et G28 nécessitent la configuration du port série VirtualBox.
+Les INDET ne constituent pas des défauts du frontend. G30–G34 nécessitent un run WAF avec événements collectés. G37-start nécessite A-07-2. G27-watchdog et G28 nécessitent la configuration du port série VirtualBox (GV-3/GV-4 restent UNKNOWN).
