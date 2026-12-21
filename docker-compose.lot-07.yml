@@ -22,6 +22,7 @@ services:
       dockerfile: ../Dockerfile.backend
     volumes:
       - ./learning:/data/learning:ro
+      - ./src/backend/api/routers/learning.py:/app/backend/api/routers/learning.py:ro
     environment:
       WAF_LEARNING_ROOT: /data/learning
     labels:
