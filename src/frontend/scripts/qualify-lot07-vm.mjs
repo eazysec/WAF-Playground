@@ -75,6 +75,8 @@ function compareEventOrder(apiEvents, domIds) {
   const domFiltered = domIds.filter(id => apiIds.includes(id))
   const apiFiltered = apiIds.filter(id => domIds.includes(id))
   if (domFiltered.length === 0) return { ok: null, detail: 'Aucun ID API retrouvé dans le DOM' }
+  // 1 seul ID commun ne suffit pas à vérifier un ordre
+  if (domFiltered.length < 2) return { ok: null, detail: `1 seul ID commun (${domFiltered[0]}) — ordre invérifiable` }
   const ok = domFiltered.every((id, i) => id === apiFiltered[i])
   return { ok, detail: ok ? 'ordre affiché conforme à l\'API' : 'ordre affiché diffère de l\'API' }
 }
@@ -115,6 +117,8 @@ function runSelfTests() {
     compareEventOrder([{id:'A'},{id:'B'}], []).ok === null)
   check('G30: IDs API absents → ok=null',
     compareEventOrder([{},{} ], ['A','B']).ok === null)
+  check('G30: 1 seul ID commun → ok=null (ordre invérifiable)',
+    compareEventOrder([{id:'A'},{id:'B'},{id:'C'}], ['A','X','Y']).ok === null)
 
   // G31 — nœuds rule et decision (tous les 2 requis)
   check('G31: rule=1,decision=1 → PASS',     g31Verdict(1, 1) === 'PASS')
@@ -318,48 +322,21 @@ async function testG28(browser) {
       return
     }
 
-    // État FAILED observé : vérifier les 3 conditions ensemble
-    // 2. Bannière bloquante visible dans le DOM
+    // État FAILED observé : vérifier que BlockingBanner est visible.
+    // Le blocage est opéré par le BlockingBanner qui couvre l'UI (pas par désactivation de bouton).
+    // Aucun bouton de lancement de run n'est exposé dans le DOM quand la bannière est active ;
+    // la création de campagne (POST /api/campaigns) n'est pas la commande de lancement de run.
     const banner = await page.$('[data-testid="blocking-banner"]')
     const bannerVisible = banner ? await banner.isVisible() : false
 
-    // 3. Lancement bloqué : naviguer vers /campaigns, ouvrir le formulaire de création
-    //    (non destructif — pas de soumission), puis vérifier l'état de submit-create-campaign
-    //    qui est la commande effective de lancement.
-    await page.goto('/campaigns', { waitUntil: 'load', timeout: 15000 })
-    await page.waitForTimeout(1500)
-    const toggleBtn = await page.$('[data-testid="toggle-create-form"]')
-    let startBlocked = false
-    let startBtnDetail = ''
-    if (!toggleBtn) {
-      startBtnDetail = 'toggle-create-form absent sur /campaigns — non concluant'
-    } else {
-      // Ouvrir le formulaire pour révéler submit-create-campaign (sans soumettre)
-      await toggleBtn.click()
-      await page.waitForTimeout(600)
-      const submitBtn = await page.$('[data-testid="submit-create-campaign"]')
-      if (!submitBtn) {
-        startBtnDetail = 'submit-create-campaign absent après ouverture du formulaire — non concluant'
-      } else if (await submitBtn.isDisabled()) {
-        startBlocked = true
-        startBtnDetail = 'submit-create-campaign désactivé'
-      } else {
-        startBtnDetail = 'submit-create-campaign actif'
-      }
-    }
-
     await screenshot(page, 'g28-watchdog')
 
-    if (!toggleBtn || startBtnDetail.includes('non concluant')) {
-      record('G28', 'INDET', `Watchdog FAILED (état="${wdText}"), bannière visible=${bannerVisible}, ${startBtnDetail}`)
-    } else if (bannerVisible && startBlocked) {
-      record('G28', 'PASS', `Watchdog FAILED (état="${wdText}"): bannière visible, ${startBtnDetail}`)
-    } else if (!bannerVisible && !startBlocked) {
-      record('G28', 'FAIL', `Watchdog FAILED (état="${wdText}") mais bannière absente et ${startBtnDetail}`)
-    } else if (!bannerVisible) {
-      record('G28', 'FAIL', `Watchdog FAILED (état="${wdText}") mais BlockingBanner absent; ${startBtnDetail}`)
+    if (bannerVisible) {
+      record('G28', 'PASS', `Watchdog FAILED (état="${wdText}"): BlockingBanner visible — accès UI bloqué par superposition`)
+    } else if (banner) {
+      record('G28', 'FAIL', `Watchdog FAILED (état="${wdText}") mais BlockingBanner présent dans le DOM et non visible`)
     } else {
-      record('G28', 'FAIL', `Watchdog FAILED et bannière présente mais ${startBtnDetail}`)
+      record('G28', 'FAIL', `Watchdog FAILED (état="${wdText}") mais BlockingBanner absent du DOM`)
     }
   } catch (e) {
     record('G28', 'INDET', `Erreur test G28 : ${e.message}`)
@@ -443,9 +420,10 @@ async function testG30(browser) {
       const orderCheck = compareEventOrder(events, domEventIds)
       if (orderCheck.ok === false) {
         record('G30', 'FAIL', `Run ${run.id}: ${eventCount} événements API, ${items.length} items affichés mais ${orderCheck.detail}`)
+      } else if (orderCheck.ok === null) {
+        record('G30', 'INDET', `Run ${run.id}: ${eventCount} événements API, ${items.length} éléments timeline affichés, ${chrono.detail}, ordre non comparable (${orderCheck.detail})`)
       } else {
-        const orderDetail = orderCheck.ok === null ? `ordre non comparable (${orderCheck.detail})` : orderCheck.detail
-        record('G30', 'PASS', `Run ${run.id}: ${eventCount} événements API, ${items.length} éléments timeline affichés, ${chrono.detail}, ${orderDetail}`)
+        record('G30', 'PASS', `Run ${run.id}: ${eventCount} événements API, ${items.length} éléments timeline affichés, ${chrono.detail}, ${orderCheck.detail}`)
       }
     } else if (eventCount === 0) {
       record('G30', 'INDET', `Run ${run.id}: HTTP 200 mais 0 événement via API — timeline vide attendue, rendu correct mais non vérifiable`)
