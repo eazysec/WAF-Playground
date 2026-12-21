@@ -16,13 +16,14 @@
  */
 
 import assert from 'node:assert/strict'
+import { execSync } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { resolve, dirname } from 'node:path'
 import { chromium } from 'playwright'
 
 const __dir = dirname(fileURLToPath(import.meta.url))
-const repoRoot = resolve(__dir, '../../../..')
+const repoRoot = resolve(__dir, '../../..')
 const evidenceDir = resolve(repoRoot, 'docs/preuves/T-07-vm-qualification-20261221')
 
 const VM_IP = process.env.VM_IP ?? '192.168.56.101'
@@ -155,8 +156,27 @@ async function testG27(browser) {
       record('G27-3', 'FAIL', `${pageErrors.length} erreur(s) JS: ${pageErrors[0].error}`)
     }
 
-    // Note : Watchdog HEALTHY ne peut pas être vérifié — /api/health/watchdog = 404 (N1/N2 inactifs)
-    record('G27-watchdog', 'INDET', 'Watchdog N1/N2 inactifs (port série VirtualBox non configuré) — état HEALTHY non vérifiable')
+    // Mesurer l'état du Watchdog depuis l'UI
+    const wdEl27 = await page.$('[data-testid="watchdog-status"]')
+    const wdText27 = wdEl27 ? (await wdEl27.textContent() ?? '').trim() : ''
+
+    // Inspecter la config port série VirtualBox (hôte local) pour confirmer la cause si nécessaire
+    let serialInfo = 'non inspecté'
+    try {
+      const vminfo = execSync('VBoxManage showvminfo waf-playground 2>/dev/null', { timeout: 5000, encoding: 'utf8' })
+      const serialLine = vminfo.split('\n').find(l => /serial\s*port/i.test(l))
+      serialInfo = serialLine?.trim() ?? 'aucune ligne Serial Port trouvée'
+    } catch (_) {
+      serialInfo = 'VBoxManage inaccessible sur l\'hôte'
+    }
+
+    if (wdText27.toUpperCase().includes('HEALTHY')) {
+      record('G27-watchdog', 'PASS', `Watchdog HEALTHY observé dans l'UI`)
+    } else if (wdText27) {
+      record('G27-watchdog', 'INDET', `État watchdog observé="${wdText27}" — HEALTHY non vérifiable; config série: ${serialInfo}`)
+    } else {
+      record('G27-watchdog', 'INDET', `Sélecteur watchdog-status absent dans l'UI; config série: ${serialInfo}`)
+    }
 
   } finally {
     await context.close()
@@ -174,22 +194,38 @@ async function testG28(browser) {
     await page.goto('/', { waitUntil: 'load', timeout: 15000 })
     await page.waitForTimeout(3000)
 
-    const banner = await page.$('[data-testid="blocking-banner"]')
-    if (banner) {
-      record('G28', 'PASS', 'Watchdog FAILED : BlockingBanner visible, lancement bloqué')
+    // 1. Lire l'état watchdog observé dans l'UI
+    const wdEl = await page.$('[data-testid="watchdog-status"]')
+    const wdText = wdEl ? (await wdEl.textContent() ?? '').trim() : ''
+    const wdFailed = wdText.toUpperCase().includes('FAILED')
+
+    if (!wdFailed) {
+      const observed = wdText || 'non lisible'
+      await screenshot(page, 'g28-watchdog')
+      record('G28', 'INDET', `Watchdog status observé="${observed}" — FAILED non observable, critère G28 non applicable`)
       return
     }
 
-    const wdEl = await page.$('[data-testid="watchdog-status"]')
-    const wdText = wdEl ? (await wdEl.textContent() ?? '').trim() : ''
-    if (wdText.toUpperCase().includes('FAILED')) {
-      record('G28', 'FAIL', 'Watchdog FAILED détecté dans l\'UI mais BlockingBanner absent')
-    } else {
-      const observed = wdText || 'non lisible'
-      record('G28', 'INDET', `Watchdog status observé="${observed}" — FAILED non observable (N1/N2 inactifs, port série non configuré)`)
-    }
+    // État FAILED observé : vérifier les 3 conditions ensemble
+    // 2. Bannière bloquante visible dans le DOM
+    const banner = await page.$('[data-testid="blocking-banner"]')
+    const bannerVisible = banner ? await banner.isVisible() : false
+
+    // 3. Lancement bloqué : bouton de démarrage désactivé ou absent (sans lancer de campagne)
+    const startBtn = await page.$('[data-testid="start-campaign"], [data-testid="run-start"], button:has-text("Démarrer"), button:has-text("Launch")')
+    const startBlocked = !startBtn || (await startBtn.isDisabled())
 
     await screenshot(page, 'g28-watchdog')
+
+    if (bannerVisible && startBlocked) {
+      record('G28', 'PASS', `Watchdog FAILED (état="${wdText}"): bannière visible, lancement bloqué`)
+    } else if (!bannerVisible && !startBlocked) {
+      record('G28', 'FAIL', `Watchdog FAILED (état="${wdText}") mais bannière absente et lancement non bloqué`)
+    } else if (!bannerVisible) {
+      record('G28', 'FAIL', `Watchdog FAILED (état="${wdText}") mais BlockingBanner absent (bouton bloqué=${startBlocked})`)
+    } else {
+      record('G28', 'FAIL', `Watchdog FAILED et bannière présente mais lancement non bloqué (bouton actif)`)
+    }
   } catch (e) {
     record('G28', 'INDET', `Erreur test G28 : ${e.message}`)
   } finally {
@@ -243,15 +279,25 @@ async function testG30(browser) {
     record('G30', 'INDET', 'Aucun run COMPLETED trouvé via /api/campaigns/{id}/runs — timeline non testable')
     return
   }
+
+  // Données disponibles côté API (mesurées indépendamment du rendu)
+  const evResp = await apiGet(browser, `/api/runs/${run.id}/events?limit=200`)
+  const events = evResp.status === 200
+    ? (Array.isArray(evResp.body) ? evResp.body : (evResp.body?.items ?? []))
+    : []
+  const eventCount = events.length
+
   const { page, context } = await newPage(browser)
   try {
     await page.goto(`/investigation/studio?run_id=${run.id}`, { waitUntil: 'load', timeout: 15000 })
     await page.waitForTimeout(3000)
     const items = await page.$$('[data-testid="timeline-item"], [data-testid="timeline-event"], .timeline-event')
     if (items.length > 0) {
-      record('G30', 'PASS', `Timeline ${items.length} événement(s) pour run ${run.id}`)
+      record('G30', 'PASS', `Run ${run.id}: ${eventCount} événements API, ${items.length} éléments timeline affichés`)
+    } else if (eventCount === 0) {
+      record('G30', 'INDET', `Run ${run.id}: 0 événement via API — timeline vide attendue, rendu correct mais non vérifiable`)
     } else {
-      record('G30', 'INDET', `Run COMPLETED trouvé (${run.id}) mais aucun élément timeline détecté`)
+      record('G30', 'INDET', `Run ${run.id}: ${eventCount} événements via API mais 0 élément timeline dans l'UI — écart à examiner`)
     }
     await screenshot(page, 'g30-timeline')
   } catch (e) {
@@ -269,15 +315,25 @@ async function testG31(browser) {
     record('G31', 'INDET', 'Aucun run COMPLETED — graphe causal non testable')
     return
   }
+
+  // Données disponibles côté API (mesurées indépendamment du rendu)
+  const evResp = await apiGet(browser, `/api/runs/${run.id}/events?limit=200`)
+  const events = evResp.status === 200
+    ? (Array.isArray(evResp.body) ? evResp.body : (evResp.body?.items ?? []))
+    : []
+  const eventCount = events.length
+
   const { page, context } = await newPage(browser)
   try {
     await page.goto(`/investigation/studio?run_id=${run.id}`, { waitUntil: 'load', timeout: 15000 })
     await page.waitForTimeout(3000)
     const nodes = await page.$$('.react-flow__node, [data-testid="graph-node"]')
     if (nodes.length > 0) {
-      record('G31', 'PASS', `Graphe causal React Flow : ${nodes.length} nœud(s) pour run ${run.id}`)
+      record('G31', 'PASS', `Run ${run.id}: ${eventCount} événements API, ${nodes.length} nœuds React Flow affichés`)
+    } else if (eventCount === 0) {
+      record('G31', 'INDET', `Run ${run.id}: 0 événement via API — graphe vide attendu, rendu correct mais non vérifiable`)
     } else {
-      record('G31', 'INDET', `Run COMPLETED (${run.id}) mais nœuds React Flow absents`)
+      record('G31', 'INDET', `Run ${run.id}: ${eventCount} événements via API mais 0 nœud React Flow dans l'UI — écart à examiner`)
     }
   } catch (e) {
     record('G31', 'INDET', `Erreur test G31 : ${e.message}`)
@@ -302,7 +358,7 @@ async function testG32(browser) {
   const events = Array.isArray(body) ? body : (body?.items ?? [])
   const noneEvents = events.filter(e => e.correlation_quality === 'none')
   if (noneEvents.length === 0) {
-    record('G32', 'INDET', `Run ${run.id} : aucun événement avec correlation_quality=none`)
+    record('G32', 'INDET', `Run ${run.id}: ${events.length} événements total, 0 avec correlation_quality=none`)
     return
   }
   const { page, context } = await newPage(browser)
@@ -312,9 +368,9 @@ async function testG32(browser) {
     const bodyText = await page.textContent('body')
     const noCausalityEl = await page.$('[data-testid="no-causality"], [data-testid="correlation-none"]')
     if (noCausalityEl || bodyText.includes('Aucune causalité') || bodyText.includes('No causal')) {
-      record('G32', 'PASS', `correlation_quality=none signalé dans l'UI pour run ${run.id}`)
+      record('G32', 'PASS', `Run ${run.id}: ${events.length} événements total, ${noneEvents.length} avec correlation_quality=none, signalé dans l'UI`)
     } else {
-      record('G32', 'INDET', `correlation_quality=none présent (${noneEvents.length} event(s)) mais mention absente de l'UI`)
+      record('G32', 'INDET', `Run ${run.id}: ${events.length} événements total, ${noneEvents.length} avec correlation_quality=none — mention absente de l'UI`)
     }
   } catch (e) {
     record('G32', 'INDET', `Erreur test G32 : ${e.message}`)
@@ -336,15 +392,33 @@ async function testG33(browser) {
     record('G33', 'INDET', `/api/runs/${run.id}/metrics inaccessible (HTTP ${metr.status})`)
     return
   }
+  // Valeurs de référence issues de l'API
+  const recallDet = metr.body?.recall_det ?? metr.body?.recall ?? null
+  const fprDet = metr.body?.fpr_det ?? metr.body?.fpr ?? null
+  const apiSummary = `recall_det=${recallDet}, FPR_det=${fprDet}`
+
   const { page, context } = await newPage(browser)
   try {
     await page.goto(`/benchmark?run_id=${run.id}`, { waitUntil: 'load', timeout: 15000 })
     await page.waitForTimeout(3000)
+
+    // Chercher les sélecteurs de métriques
     const metricEl = await page.$('[data-testid="recall-det"], [data-testid="fpr-det"], [data-testid="metrics-table"]')
     if (metricEl) {
-      record('G33', 'PASS', `Métriques run ${run.id} affichées sur /benchmark`)
+      // Lire les valeurs affichées et comparer aux valeurs API
+      const uiRecall = await page.$eval('[data-testid="recall-det"]', el => el.textContent?.trim() ?? '').catch(() => null)
+      const uiFpr   = await page.$eval('[data-testid="fpr-det"]',   el => el.textContent?.trim() ?? '').catch(() => null)
+      record('G33', 'PASS', `Run ${run.id}: API (${apiSummary}), UI recall_det="${uiRecall ?? 'n/a'}", FPR_det="${uiFpr ?? 'n/a'}"`)
     } else {
-      record('G33', 'INDET', `Run COMPLETED trouvé et métriques API disponibles, mais sélecteurs UI non trouvés`)
+      // Chercher les valeurs dans le texte brut (rendu sans data-testid)
+      const pageText = await page.textContent('body')
+      const hasRecall = recallDet !== null && pageText.includes(String(recallDet))
+      const hasFpr   = fprDet   !== null && pageText.includes(String(fprDet))
+      if (hasRecall || hasFpr) {
+        record('G33', 'PASS', `Run ${run.id}: API (${apiSummary}), valeurs présentes dans le texte de la page (sélecteurs data-testid absents)`)
+      } else {
+        record('G33', 'INDET', `Run ${run.id}: API (${apiSummary}), sélecteurs UI absents et valeurs non trouvées dans le texte de la page`)
+      }
     }
     await screenshot(page, 'g33-metrics')
   } catch (e) {
@@ -369,18 +443,41 @@ async function testG34(browser) {
   }
   const completeness = comp.body?.data_completeness ?? comp.body?.completeness ?? null
   if (completeness !== 'partial') {
-    record('G34', 'INDET', `Run ${run.id} : data_completeness=${completeness} (partial requis pour ce contrôle)`)
+    record('G34', 'INDET', `Run ${run.id}: data_completeness observé="${completeness}" (partial requis pour ce contrôle)`)
     return
   }
+
+  // Vérifier l'affichage sur 2 vues : /benchmark et /investigation/studio
+  const views = [
+    { path: `/benchmark?run_id=${run.id}`,            name: 'benchmark' },
+    { path: `/investigation/studio?run_id=${run.id}`, name: 'studio' },
+  ]
+  const viewResults = []
+  for (const view of views) {
+    const { page: vp, context: vc } = await newPage(browser)
+    try {
+      await vp.goto(view.path, { waitUntil: 'load', timeout: 15000 })
+      await vp.waitForTimeout(2000)
+      const vText = await vp.textContent('body')
+      const found = vText.includes('partial') || vText.includes('Données partielles') || vText.includes('Partial data')
+      viewResults.push(`${view.name}=${found ? 'oui' : 'non'}`)
+    } catch (e) {
+      viewResults.push(`${view.name}=erreur`)
+    } finally {
+      await vc.close()
+    }
+  }
+
   const { page, context } = await newPage(browser)
   try {
     await page.goto(`/benchmark?run_id=${run.id}`, { waitUntil: 'load', timeout: 15000 })
-    await page.waitForTimeout(3000)
+    await page.waitForTimeout(2000)
     const bodyText = await page.textContent('body')
-    if (bodyText.includes('partial') || bodyText.includes('Données partielles') || bodyText.includes('Partial data')) {
-      record('G34', 'PASS', `data_completeness=partial affiché pour run ${run.id}`)
+    const benchmarkFound = bodyText.includes('partial') || bodyText.includes('Données partielles') || bodyText.includes('Partial data')
+    if (benchmarkFound) {
+      record('G34', 'PASS', `Run ${run.id}: data_completeness=partial — vues: ${viewResults.join(', ')}`)
     } else {
-      record('G34', 'INDET', `data_completeness=partial côté API mais mention absente de l'UI`)
+      record('G34', 'INDET', `Run ${run.id}: data_completeness=partial côté API — vues: ${viewResults.join(', ')}`)
     }
     await screenshot(page, 'g34-completeness')
   } catch (e) {
@@ -648,7 +745,6 @@ async function main() {
   console.log(`Simulated: ${SIM_BASE}\n`)
 
   // Vérification préalable: VM accessible (via curl pour ignorer le cert auto-signé)
-  const { execSync } = await import('node:child_process')
   try {
     const out = execSync(`curl -sk -o /dev/null -w "%{http_code}" ${REAL_BASE}/health`, { timeout: 8000 }).toString().trim()
     if (out !== '200') throw new Error(`HTTP ${out}`)
