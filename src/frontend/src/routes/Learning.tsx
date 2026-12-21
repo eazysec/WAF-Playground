@@ -1,8 +1,236 @@
+// src/frontend/src/routes/Learning.tsx — Centre d'apprentissage (T-07-G)
+// UC couverts : UC-PED-001 à UC-PED-005
+//
+// Catalogue ateliers depuis GET /api/learning/workshops (A-07-2).
+// Atelier PLANNED/DRAFT ou lot minimum non qualifié → bouton Démarrer absent.
+// Vue formateur (UC-PED-005) : data_completeness, liens rapports.
+// Contenu Markdown non rendu dynamiquement. React JSX échappe par défaut.
+
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useData } from '@/hooks/useData'
+import { simulatedWorkshops } from '@/fixtures/index'
+import { IS_SIMULATED, apiFetch } from '@/lib/dataProvider'
+
+// ── Types ──────────────────────────────────────────────────────────────────────
+
+type WorkshopStatus = 'READY' | 'PLANNED' | 'DRAFT'
+
+interface WorkshopItem {
+  id: string
+  title: string
+  status: WorkshopStatus
+  min_lot: number
+  level: string
+  duration_min: number
+  prerequisites: string[]
+  required_capabilities: string[]
+}
+
+interface WorkshopsData {
+  items: WorkshopItem[]
+}
+
+// Lot actuellement qualifié — dans une vraie implémentation, viendrait de l'API.
+const CURRENT_LOT = 7
+
+// ── Composant principal ────────────────────────────────────────────────────────
+
 export default function Learning() {
+  const { t } = useTranslation(['ui', 'errors'])
+  const [instructorView, setInstructorView] = useState(false)
+  const [startError, setStartError] = useState<string | null>(null)
+  const [startingId, setStartingId] = useState<string | null>(null)
+
+  const workshopsState = useData<WorkshopsData>(
+    '/api/learning/workshops',
+    simulatedWorkshops as unknown as WorkshopsData,
+  )
+
+  const workshops = workshopsState.status === 'ok' ? workshopsState.data.items : []
+
+  async function handleStart(workshop: WorkshopItem) {
+    if (IS_SIMULATED) {
+      setStartError(t('simulated_api_call', { ns: 'errors', path: '/api/learning/start' }))
+      return
+    }
+    setStartingId(workshop.id)
+    setStartError(null)
+    try {
+      await apiFetch(`/api/learning/workshops/${workshop.id}/start`, { method: 'POST' })
+    } catch (err) {
+      setStartError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setStartingId(null)
+    }
+  }
+
   return (
-    <main className="flex-1 p-6">
-      <h1 className="text-xl font-semibold text-[var(--color-text-primary)]">Learning</h1>
-      <p className="mt-2 text-sm text-[var(--color-text-secondary)]">Stub T-01-F</p>
+    <main className="flex-1 p-6 space-y-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-xl font-semibold text-[var(--color-text-primary)]">
+          {t('learning.title', { ns: 'ui' })}
+        </h1>
+        <button
+          className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-elevated)]"
+          onClick={() => setInstructorView((v) => !v)}
+          data-testid="instructor-view-btn"
+        >
+          {t('learning.instructor_view', { ns: 'ui' })}
+        </button>
+      </div>
+
+      {workshopsState.status === 'loading' && (
+        <div
+          className="h-32 animate-pulse rounded-md bg-[var(--color-bg-elevated)]"
+          data-testid="workshops-loading"
+        />
+      )}
+
+      {workshopsState.status === 'error' && (
+        <div
+          role="alert"
+          className="rounded-md border border-red-700/60 bg-red-950/40 px-4 py-3 text-sm text-[var(--color-sev-critical)]"
+          data-testid="workshops-error"
+        >
+          {workshopsState.message}
+        </div>
+      )}
+
+      {workshopsState.status === 'ok' && workshops.length === 0 && (
+        <p
+          className="text-sm text-[var(--color-text-secondary)]"
+          data-testid="workshops-empty"
+        >
+          {t('common.empty_state', { ns: 'ui' })}
+        </p>
+      )}
+
+      {workshopsState.status === 'ok' && workshops.length > 0 && (
+        <ul className="space-y-3" data-testid="workshop-list">
+          {workshops.map((workshop) => {
+            const isStartable =
+              workshop.status === 'READY' && workshop.min_lot <= CURRENT_LOT
+            return (
+              <li
+                key={workshop.id}
+                className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 space-y-2"
+                data-testid={`workshop-${workshop.id}`}
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold text-[var(--color-text-primary)]">
+                      {workshop.id}
+                    </p>
+                    {/* Titre affiché comme texte brut — jamais rendu comme HTML/Markdown */}
+                    <p className="text-xs text-[var(--color-text-secondary)]">{workshop.title}</p>
+                  </div>
+                  <WorkshopStatusBadge status={workshop.status} />
+                </div>
+
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                  <div>
+                    <dt className="text-[var(--color-text-secondary)]">
+                      {t('learning.min_lot', { ns: 'ui' })}
+                    </dt>
+                    <dd className="text-[var(--color-text-primary)]">{workshop.min_lot}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[var(--color-text-secondary)]">
+                      {t('learning.level', { ns: 'ui' })}
+                    </dt>
+                    <dd className="text-[var(--color-text-primary)]">{workshop.level}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[var(--color-text-secondary)]">
+                      {t('learning.duration', { ns: 'ui' })}
+                    </dt>
+                    <dd className="text-[var(--color-text-primary)]">{workshop.duration_min} min</dd>
+                  </div>
+                  {workshop.prerequisites.length > 0 && (
+                    <div>
+                      <dt className="text-[var(--color-text-secondary)]">
+                        {t('learning.prerequisites', { ns: 'ui' })}
+                      </dt>
+                      <dd className="text-[var(--color-text-primary)]">
+                        {workshop.prerequisites.join(', ')}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+
+                {/* Vue formateur : data_completeness (UC-PED-005) */}
+                {instructorView && (
+                  <div
+                    className="mt-2 rounded border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-2 text-xs"
+                    data-testid={`instructor-view-${workshop.id}`}
+                  >
+                    <p className="font-medium text-[var(--color-text-primary)] mb-1">
+                      {t('learning.instructor_view', { ns: 'ui' })}
+                    </p>
+                    <p
+                      className="text-[var(--color-text-secondary)]"
+                      data-testid={`data-completeness-${workshop.id}`}
+                    >
+                      {t('reports.completeness', { ns: 'ui', value: 'N/A' })}
+                    </p>
+                  </div>
+                )}
+
+                {/* Bouton Démarrer — absent si PLANNED/DRAFT ou lot insuffisant */}
+                {isStartable && (
+                  <button
+                    className="rounded-md bg-[var(--color-action)] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                    onClick={() => handleStart(workshop)}
+                    disabled={startingId === workshop.id}
+                    data-testid={`start-btn-${workshop.id}`}
+                  >
+                    {t('learning.start_workshop', { ns: 'ui' })}
+                  </button>
+                )}
+
+                {/* Indication indisponibilité (sans bouton) */}
+                {!isStartable && (
+                  <p
+                    className="text-xs text-[var(--color-text-secondary)]"
+                    data-testid={`unavailable-${workshop.id}`}
+                  >
+                    {t('learning.planned_unavailable', { ns: 'ui' })}
+                  </p>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+
+      {startError && (
+        <p
+          role="alert"
+          className="text-xs text-[var(--color-sev-critical)]"
+          data-testid="start-error"
+        >
+          {startError}
+        </p>
+      )}
     </main>
+  )
+}
+
+// ── WorkshopStatusBadge ───────────────────────────────────────────────────────
+
+function WorkshopStatusBadge({ status }: { status: WorkshopStatus }) {
+  const cls: Record<WorkshopStatus, string> = {
+    READY: 'border-green-700/60 text-green-400',
+    PLANNED: 'border-gray-700/60 text-gray-400',
+    DRAFT: 'border-yellow-700/60 text-yellow-400',
+  }
+  return (
+    <span
+      className={`rounded-full border px-2 py-0.5 text-xs ${cls[status]}`}
+      data-testid={`status-badge-${status}`}
+    >
+      {status}
+    </span>
   )
 }

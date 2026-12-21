@@ -15,6 +15,7 @@ import Learning      from '@/routes/Learning'
 import Reports       from '@/routes/Reports'
 import Adapters      from '@/routes/Adapters'
 import Settings      from '@/routes/Settings'
+import Checkpoints   from '@/routes/Checkpoints'
 
 const InvestigationStudio = lazy(() => import('@/routes/InvestigationStudio'))
 
@@ -46,6 +47,7 @@ export default function App() {
           <Route path="/reports"      element={<Reports />} />
           <Route path="/adapters"     element={<Adapters />} />
           <Route path="/settings"     element={<Settings />} />
+          <Route path="/checkpoints"  element={<Checkpoints />} />
         </Routes>
       </div>
     </div>
