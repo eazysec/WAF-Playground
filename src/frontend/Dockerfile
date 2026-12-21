@@ -5,10 +5,9 @@
 # Injecté au build uniquement — pas de runtime switch, pas de fallback silencieux.
 #
 # Build offline sur VM : pré-charger le cache npm avec offline/npm-cache avant le build.
-# Exemple : docker build --build-arg NPM_CACHE=/tmp/npm-cache ...
 # La qualification T-07-A vérifie npm ci --prefer-offline sur VM.
 #
-# Contexte de build attendu : racine du dépôt (pour accéder à infra/ et offline/).
+# Contexte de build attendu : racine du dépôt (pour accéder à infra/).
 
 # ── Stage 1 : build Node.js ───────────────────────────────────────────────────
 FROM node:20-alpine AS builder
@@ -17,14 +16,11 @@ ARG VITE_DATA_MODE=real
 
 WORKDIR /app
 
-# Copie du cache npm pré-chargé pour build hors ligne (offline/npm-cache du dépôt)
-# Si absent du contexte de build, npm téléchargera normalement.
-COPY offline/npm-cache /root/.npm-offline-cache 2>/dev/null || true
-
 COPY src/frontend/package.json src/frontend/package-lock.json ./
 
 # --prefer-offline : utilise le cache si disponible, télécharge sinon
-RUN npm ci --prefer-offline --cache /root/.npm-offline-cache --no-fund --no-audit
+# --legacy-peer-deps : TypeScript 7 est compatible avec react-i18next 15 (peerDep ^5 non bloquant)
+RUN npm ci --prefer-offline --legacy-peer-deps --no-fund --no-audit
 
 COPY src/frontend/ .
 
@@ -34,6 +30,10 @@ RUN npm run build
 
 # ── Stage 2 : nginx:1.27-alpine ──────────────────────────────────────────────
 FROM nginx:1.27-alpine
+
+# openssl : génération du cert auto-signé (entrypoint.sh T-04-B fallback)
+# gettext : envsubst pour substituer les variables dans nginx.conf.template
+RUN apk add --no-cache openssl gettext
 
 # Copie du bundle Vite
 COPY --from=builder /app/dist /usr/share/nginx/html
