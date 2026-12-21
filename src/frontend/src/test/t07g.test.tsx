@@ -222,12 +222,40 @@ describe('T-07-G — checkpoint factory/instructor : boutons Supprimer et Modifi
   })
 })
 
-// ── Item : création checkpoint — garde GET /api/resets/status ─────────────────
-// La garde repose sur activeRuns > 0 (endpoint réel du backend LOT-05).
-// Le bouton est désactivé tant que la réponse n'est pas confirmée.
+// ── Item : création checkpoint — CLI uniquement (métadonnées lab indisponibles) ──
+// Le bouton est définitivement désactivé : POST /api/checkpoints exige target_mode
+// IN ('observe','simulate','secure'), target_image_digest et scenario_corpus_hash
+// — valeurs issues des env vars backend (TARGET_IMAGE_DIGEST, SCENARIO_CORPUS_HASH).
+// Aucun endpoint du backend livré ne les expose au frontend (A-07-2 non livrée).
+// La garde activeRuns reste active en tant que belt-and-suspenders.
 
-describe('T-07-G — création checkpoint : garde activeRuns sur /api/resets/status', () => {
-  it('bouton désactivé et run-active-error affiché quand activeRuns=1', async () => {
+describe('T-07-G — création checkpoint : bouton désactivé + instruction CLI', () => {
+  it('le bouton create-checkpoint-btn est toujours désactivé', async () => {
+    mockFetchMulti({
+      '/api/checkpoints': baseCheckpoints,
+      '/api/resets/status': statusNoRun,
+    })
+    renderCheckpoints()
+
+    await waitFor(() => screen.getByTestId('checkpoint-list'))
+
+    const btn = screen.getByTestId('create-checkpoint-btn') as HTMLButtonElement
+    expect(btn.disabled).toBe(true)
+  })
+
+  it('le message CLI create-cli-required est toujours affiché', async () => {
+    mockFetchMulti({
+      '/api/checkpoints': baseCheckpoints,
+      '/api/resets/status': statusNoRun,
+    })
+    renderCheckpoints()
+
+    await waitFor(() => screen.getByTestId('checkpoint-list'))
+
+    expect(screen.getByTestId('create-cli-required')).toBeTruthy()
+  })
+
+  it('run-active-error affiché en plus quand activeRuns=1 (belt-and-suspenders)', async () => {
     mockFetchMulti({
       '/api/checkpoints': baseCheckpoints,
       '/api/resets/status': statusWithRun,
@@ -241,7 +269,7 @@ describe('T-07-G — création checkpoint : garde activeRuns sur /api/resets/sta
     expect(screen.getByTestId('run-active-error')).toBeTruthy()
   })
 
-  it('bouton actif quand activeRuns=0 (absence confirmée)', async () => {
+  it('run-active-error absent quand activeRuns=0', async () => {
     mockFetchMulti({
       '/api/checkpoints': baseCheckpoints,
       '/api/resets/status': statusNoRun,
@@ -250,13 +278,10 @@ describe('T-07-G — création checkpoint : garde activeRuns sur /api/resets/sta
 
     await waitFor(() => screen.getByTestId('checkpoint-list'))
 
-    const btn = screen.getByTestId('create-checkpoint-btn') as HTMLButtonElement
-    expect(btn.disabled).toBe(false)
     expect(screen.queryByTestId('run-active-error')).toBeNull()
   })
 
   it('bouton désactivé pendant le chargement de /api/resets/status', async () => {
-    // /api/resets/status reste en pending → useData reste loading
     let resolveStatus!: (v: unknown) => void
     const statusPending = new Promise((r) => { resolveStatus = r })
 
@@ -276,11 +301,9 @@ describe('T-07-G — création checkpoint : garde activeRuns sur /api/resets/sta
 
     await waitFor(() => screen.getByTestId('checkpoint-list'))
 
-    // Status toujours en loading → bouton désactivé
     const btn = screen.getByTestId('create-checkpoint-btn') as HTMLButtonElement
     expect(btn.disabled).toBe(true)
 
-    // Libère la promesse pour ne pas laisser de fuite
     resolveStatus(statusNoRun)
   })
 
@@ -324,53 +347,6 @@ describe('T-07-G — création checkpoint : garde activeRuns sur /api/resets/sta
 
     const btn = screen.getByTestId('create-checkpoint-btn') as HTMLButtonElement
     expect(btn.disabled).toBe(true)
-  })
-})
-
-// ── Item : POST /api/checkpoints avec corps CheckpointCreate ─────────────────
-
-describe('T-07-G — création checkpoint : POST avec corps JSON', () => {
-  it('un clic sur Créer puis Confirmer envoie POST avec name et role dans le corps', async () => {
-    const user = userEvent.setup()
-    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
-      if (url.includes('/api/checkpoints') && (!init || init.method !== 'POST')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(baseCheckpoints) })
-      }
-      if (url.includes('/api/resets/status')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(statusNoRun) })
-      }
-      if (url.includes('/api/checkpoints') && init?.method === 'POST') {
-        return Promise.resolve({
-          ok: true,
-          status: 201,
-          json: () => Promise.resolve({ id: 'ckpt-new-01', name: 'mon-snapshot', role: 'user', protected: false, createdAt: '', targetMode: '', targetConfigSnapshot: '{}', targetImageDigest: '', scenarioCorpusHash: '' }),
-        })
-      }
-      return Promise.reject(new Error(`Unexpected URL: ${url}`))
-    })
-    vi.stubGlobal('fetch', fetchMock)
-
-    renderCheckpoints()
-    await waitFor(() => screen.getByTestId('checkpoint-list'))
-
-    // Ouvre le formulaire
-    await user.click(screen.getByTestId('create-checkpoint-btn'))
-    expect(screen.getByTestId('create-form')).toBeTruthy()
-
-    // Saisit un nom
-    await user.type(screen.getByTestId('create-name-input'), 'mon-snapshot')
-
-    // Confirme
-    await user.click(screen.getByTestId('create-confirm-btn'))
-
-    // Vérifie que le POST a été appelé avec un corps JSON contenant name et role
-    const postCall = fetchMock.mock.calls.find(
-      ([url, init]) => url.includes('/api/checkpoints') && init?.method === 'POST',
-    )
-    expect(postCall).toBeTruthy()
-    const body = JSON.parse(postCall![1].body as string)
-    expect(body.name).toBe('mon-snapshot')
-    expect(body.role).toBe('user')
   })
 })
 

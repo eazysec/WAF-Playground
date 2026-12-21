@@ -212,23 +212,47 @@ describe('usePolling — backoff exponentiel', () => {
   })
 
   it('réinitialise le backoffDelay à 0 après erreur puis succès', async () => {
-    // Cycle 1 : rejet → backoff
-    // Cycle 2 : succès → reset backoffDelay = 0
-    // Cycle 3 : jamais résolu → arrêt du drain act()
-    let calls = 0
-    vi.stubGlobal('fetch', vi.fn().mockImplementation(() => {
-      calls++
-      if (calls === 1) return Promise.reject(new Error('err'))
-      if (calls === 2) return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
-      return new Promise(() => {}) // bloque le drain act() après 2 cycles
-    }))
+    // Fake timers pour contrôler le délai de backoff sans attendre 2 s en temps réel.
+    // Séquence :
+    //   renderHook → fetch(1) rejeté (état pending après render)
+    //   act 1 : draine les microtâches de fetch(1) + avance le timer backoff (2 s)
+    //           → cycle 2 démarre, fetch(2) = pending → pollingStatus 'backoff'
+    //   résolution de fetch(2) + act 2 : succès → pollingStatus 'active', backoffDelay 0
+    vi.useFakeTimers()
+    try {
+      let resolveSecondFetch!: (v: { ok: boolean; json: () => Promise<unknown> }) => void
+      const secondFetchPromise = new Promise<{ ok: boolean; json: () => Promise<unknown> }>(
+        (resolve) => { resolveSecondFetch = resolve },
+      )
+      let calls = 0
+      vi.stubGlobal('fetch', vi.fn().mockImplementation(() => {
+        calls++
+        if (calls === 1) return Promise.reject(new Error('err'))
+        if (calls === 2) return secondFetchPromise // pending → bloque l'avancée des timers
+        return new Promise(() => {}) // cycle 3 jamais résolu
+      }))
 
-    const { result } = renderHook(() =>
-      usePolling({ url: '/api/test', isRunning: false, onData: vi.fn() }),
-    )
+      const { result } = renderHook(() =>
+        usePolling({ url: '/api/test', isRunning: false, onData: vi.fn() }),
+      )
 
-    await waitFor(() => expect(result.current.pollingStatus).toBe('active'), { timeout: 3500 })
-    expect(result.current.backoffDelay).toBe(0)
+      // Drainer cycle 1 (erreur) et avancer le timer backoff → cycle 2 démarre
+      await act(async () => { await Promise.resolve() })
+
+      // cycle 2 a démarré (fetch pending) → pollingStatus = 'backoff'
+      expect(result.current.pollingStatus).toBe('backoff')
+      expect(result.current.backoffDelay).toBe(BACKOFF_INITIAL_MS)
+
+      // Résoudre fetch(2) avec succès
+      resolveSecondFetch({ ok: true, json: () => Promise.resolve({}) })
+      await act(async () => { await Promise.resolve() })
+
+      // Après succès : backoffDelay = 0, pollingStatus = 'active'
+      expect(result.current.pollingStatus).toBe('active')
+      expect(result.current.backoffDelay).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
   }, 5000)
 })
 

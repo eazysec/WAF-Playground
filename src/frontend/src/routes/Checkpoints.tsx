@@ -5,11 +5,20 @@
 //   GET  /api/checkpoints        → CheckpointItem[]  (tableau JSON — pas d'enveloppe items)
 //   POST /api/checkpoints        → 201 CheckpointItem — corps CheckpointCreate requis
 //   POST /api/checkpoints/{id}/restore → restauration avec confirmation saisie (D-38)
-//   GET  /api/resets/status      → { status, activeRuns } — garde de création
+//   GET  /api/resets/status      → { status, activeRuns } — garde active-run
 //
 // Champs camelCase : alias_generator=to_camel dans le schéma Pydantic (LOT-05).
 // factory / instructor : protected=true → boutons Supprimer et Modifier absents (D-38).
 // --force absent de l'UI.
+//
+// CRÉATION CHECKPOINT USER — CLI uniquement (D-38 / A-07-2) :
+// Le bouton est présent mais définitivement désactivé. POST /api/checkpoints exige
+// target_mode (IN 'observe'|'simulate'|'secure'), target_image_digest et
+// scenario_corpus_hash — valeurs issues des variables d'environnement backend
+// (TARGET_IMAGE_DIGEST, SCENARIO_CORPUS_HASH). Aucun endpoint du backend livré
+// n'expose ces métadonnées au frontend. La création depuis l'UI enverrait des
+// valeurs invalides qui violeraient la contrainte SQL et empêcheraient toute
+// restauration ultérieure. Instruction opérationnelle : waf checkpoint create.
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -50,9 +59,6 @@ export default function Checkpoints() {
   const [restoreTarget, setRestoreTarget] = useState<CheckpointItem | null>(null)
   const [restoreConfirmName, setRestoreConfirmName] = useState('')
   const [restoreError, setRestoreError] = useState<string | null>(null)
-  const [createError, setCreateError] = useState<string | null>(null)
-  const [showCreateForm, setShowCreateForm] = useState(false)
-  const [createName, setCreateName] = useState('')
 
   // GET /api/checkpoints → CheckpointItem[] (tableau direct, pas d'enveloppe)
   const checkpointsState = useData<CheckpointItem[]>(
@@ -71,43 +77,10 @@ export default function Checkpoints() {
 
   const checkpoints = checkpointsState.status === 'ok' ? checkpointsState.data : []
 
-  // Bouton activé uniquement après confirmation explicite de l'absence de run actif.
-  const createAllowed =
-    statusState.status === 'ok' && statusState.data.activeRuns === 0
+  // La garde active-run reste utile pour informer l'utilisateur (belt-and-suspenders).
+  // Le bouton est définitivement désactivé (voir commentaire en tête de fichier).
   const hasActiveRun =
     statusState.status === 'ok' && statusState.data.activeRuns > 0
-
-  async function handleCreate() {
-    if (!createAllowed || hasActiveRun) return
-    if (IS_SIMULATED) {
-      setCreateError(t('simulated_api_call', { ns: 'errors', path: '/api/checkpoints' }))
-      return
-    }
-    if (!createName.trim()) return
-    try {
-      // Corps requis par CheckpointCreate (LOT-05).
-      // targetMode, targetImageDigest, scenarioCorpusHash : valeurs à récupérer
-      // depuis un endpoint d'état du lab (A-07-2 — à implémenter côté backend).
-      await apiFetch('/api/checkpoints', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: createName.trim(),
-          role: 'user',
-          targetMode: '',
-          targetConfigSnapshot: '{}',
-          targetImageDigest: '',
-          scenarioCorpusHash: '',
-        }),
-      })
-      setShowCreateForm(false)
-      setCreateName('')
-      setCreateError(null)
-      window.location.reload()
-    } catch (err) {
-      setCreateError(err instanceof Error ? err.message : String(err))
-    }
-  }
 
   async function handleRestore() {
     if (!restoreTarget) return
@@ -136,16 +109,21 @@ export default function Checkpoints() {
           {t('checkpoints.title', { ns: 'ui' })}
         </h1>
 
-        {/* Création checkpoint user — désactivée si run actif ou état non confirmé */}
+        {/* Création checkpoint user — CLI uniquement (métadonnées lab indisponibles via API) */}
         <div>
           <button
-            className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-bg-elevated)] disabled:opacity-50"
-            onClick={() => { setShowCreateForm(true); setCreateError(null) }}
-            disabled={!createAllowed}
+            className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-primary)] disabled:opacity-50"
+            disabled
             data-testid="create-checkpoint-btn"
           >
             {t('checkpoints.create', { ns: 'ui' })}
           </button>
+          <p
+            className="mt-1 text-xs text-[var(--color-text-secondary)]"
+            data-testid="create-cli-required"
+          >
+            {t('checkpoints.create_cli_only', { ns: 'ui' })}
+          </p>
           {hasActiveRun && (
             <p
               role="alert"
@@ -155,54 +133,8 @@ export default function Checkpoints() {
               {t('checkpoints.run_active_blocked', { ns: 'ui' })}
             </p>
           )}
-          {createError && (
-            <p
-              role="alert"
-              className="mt-1 text-xs text-[var(--color-sev-critical)]"
-              data-testid="create-error"
-            >
-              {createError}
-            </p>
-          )}
         </div>
       </div>
-
-      {/* Mini-formulaire de création (nom + confirmation) */}
-      {showCreateForm && (
-        <section
-          className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 space-y-3"
-          data-testid="create-form"
-        >
-          <h2 className="text-sm font-semibold text-[var(--color-text-primary)]">
-            {t('checkpoints.create', { ns: 'ui' })}
-          </h2>
-          <input
-            type="text"
-            className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2 py-1 text-xs text-[var(--color-text-primary)]"
-            value={createName}
-            onChange={(e) => setCreateName(e.target.value)}
-            placeholder={t('checkpoints.create_name', { ns: 'ui' })}
-            data-testid="create-name-input"
-          />
-          <div className="flex gap-2">
-            <button
-              className="rounded-md bg-[var(--color-action)] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
-              onClick={handleCreate}
-              disabled={!createName.trim()}
-              data-testid="create-confirm-btn"
-            >
-              {t('common.confirm', { ns: 'ui' })}
-            </button>
-            <button
-              className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs text-[var(--color-text-secondary)]"
-              onClick={() => { setShowCreateForm(false); setCreateName(''); setCreateError(null) }}
-              data-testid="create-cancel-btn"
-            >
-              {t('common.cancel', { ns: 'ui' })}
-            </button>
-          </div>
-        </section>
-      )}
 
       {checkpointsState.status === 'loading' && (
         <div

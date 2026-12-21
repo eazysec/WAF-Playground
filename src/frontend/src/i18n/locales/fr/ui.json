@@ -159,6 +159,7 @@
     "title": "Points de contrôle",
     "create": "Créer un point de contrôle",
     "create_name": "Nom du point de contrôle",
+    "create_cli_only": "Création via CLI uniquement : waf checkpoint create. Les métadonnées du lab (mode, digests, hash corpus) ne sont pas disponibles via l'API.",
     "restore": "Restaurer",
     "confirm_restore": "Saisissez le nom du point de contrôle pour confirmer",
     "factory_protected": "Point de contrôle factory : modification et suppression réservées à la CLI.",
