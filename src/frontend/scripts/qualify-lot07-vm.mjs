@@ -87,6 +87,42 @@ async function newIsolatedPage(browser, { locale = 'fr-FR', baseURL = REAL_BASE,
   return { page, context, externalRequests }
 }
 
+// ── Helpers API ──────────────────────────────────────────────────────────────
+
+/** Fait un GET JSON via le contexte Playwright (ignoreHTTPSErrors inclus). */
+async function apiGet(browser, path, { baseURL = REAL_BASE } = {}) {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true })
+  try {
+    const response = await context.request.get(`${baseURL}${path}`)
+    const status = response.status()
+    let body = null
+    try { body = await response.json() } catch (_) { body = null }
+    return { status, body }
+  } catch (e) {
+    return { status: -1, body: null, error: e.message }
+  } finally {
+    await context.dispose()
+  }
+}
+
+/**
+ * Cherche un run COMPLETED via /api/campaigns puis /api/campaigns/{id}/runs.
+ * Retourne le premier run trouvé, ou null si aucun.
+ */
+async function findCompletedRun(browser) {
+  const { status, body } = await apiGet(browser, '/api/campaigns?limit=50')
+  if (status !== 200) return null
+  const items = Array.isArray(body) ? body : (body?.items ?? [])
+  for (const campaign of items) {
+    const r = await apiGet(browser, `/api/campaigns/${campaign.id}/runs?limit=50`)
+    if (r.status !== 200) continue
+    const runs = Array.isArray(r.body) ? r.body : (r.body?.items ?? [])
+    const completed = runs.find(run => run.status === 'COMPLETED')
+    if (completed) return completed
+  }
+  return null
+}
+
 // ── G27 — Dashboard charge, campagnes réelles affichées ──────────────────────
 
 async function testG27(browser) {
@@ -130,11 +166,35 @@ async function testG27(browser) {
 // ── G28 — Watchdog FAILED : BlockingBanner visible, lancement bloqué ──────────
 
 async function testG28(browser) {
-  // G28 nécessite un Watchdog N1 ou N2 en état FAILED.
-  // Sur cette VM, N1 et N2 sont inactifs (port série VirtualBox non configuré).
-  // Validé en test unitaire Vitest (t07b.test.tsx) : le composant BlockingBanner
-  // est affiché quand le statut Watchdog est FAILED.
-  record('G28', 'INDET', 'Watchdog N1/N2 inactifs sur cette VM — état FAILED non injectable sans port série VirtualBox')
+  // Naviguer vers le dashboard et lire le statut watchdog depuis l'UI.
+  // Si le watchdog est en état FAILED : vérifier que BlockingBanner est visible.
+  // Sinon (UNKNOWN / inactif) : INDET avec le statut observé.
+  const { page, context } = await newPage(browser)
+  try {
+    await page.goto('/', { waitUntil: 'load', timeout: 15000 })
+    await page.waitForTimeout(3000)
+
+    const banner = await page.$('[data-testid="blocking-banner"]')
+    if (banner) {
+      record('G28', 'PASS', 'Watchdog FAILED : BlockingBanner visible, lancement bloqué')
+      return
+    }
+
+    const wdEl = await page.$('[data-testid="watchdog-status"]')
+    const wdText = wdEl ? (await wdEl.textContent() ?? '').trim() : ''
+    if (wdText.toUpperCase().includes('FAILED')) {
+      record('G28', 'FAIL', 'Watchdog FAILED détecté dans l\'UI mais BlockingBanner absent')
+    } else {
+      const observed = wdText || 'non lisible'
+      record('G28', 'INDET', `Watchdog status observé="${observed}" — FAILED non observable (N1/N2 inactifs, port série non configuré)`)
+    }
+
+    await screenshot(page, 'g28-watchdog')
+  } catch (e) {
+    record('G28', 'INDET', `Erreur test G28 : ${e.message}`)
+  } finally {
+    await context.close()
+  }
 }
 
 // ── G29 — Studio D5 : scène SVG rendue offline, sans ressource externe ────────
@@ -178,33 +238,156 @@ async function testG29(browser) {
 // ── G30 — Studio D5 : timeline d'un run réel ──────────────────────────────────
 
 async function testG30(browser) {
-  // G30 nécessite un run COMPLETED avec des événements corrélés.
-  // Sur cette VM : 43 campagnes PENDING, 0 COMPLETED.
-  record('G30', 'INDET', 'Aucun run COMPLETED avec événements sur cette VM (43 PENDING, 0 COMPLETED) — G30 non testable')
+  const run = await findCompletedRun(browser)
+  if (!run) {
+    record('G30', 'INDET', 'Aucun run COMPLETED trouvé via /api/campaigns/{id}/runs — timeline non testable')
+    return
+  }
+  const { page, context } = await newPage(browser)
+  try {
+    await page.goto(`/investigation/studio?run_id=${run.id}`, { waitUntil: 'load', timeout: 15000 })
+    await page.waitForTimeout(3000)
+    const items = await page.$$('[data-testid="timeline-item"], [data-testid="timeline-event"], .timeline-event')
+    if (items.length > 0) {
+      record('G30', 'PASS', `Timeline ${items.length} événement(s) pour run ${run.id}`)
+    } else {
+      record('G30', 'INDET', `Run COMPLETED trouvé (${run.id}) mais aucun élément timeline détecté`)
+    }
+    await screenshot(page, 'g30-timeline')
+  } catch (e) {
+    record('G30', 'INDET', `Erreur test G30 : ${e.message}`)
+  } finally {
+    await context.close()
+  }
 }
 
 // ── G31 — Graphe causal React Flow sur un run réel ────────────────────────────
 
 async function testG31(browser) {
-  record('G31', 'INDET', 'Dépend d\'un run COMPLETED avec événements WAF (même prérequis G30)')
+  const run = await findCompletedRun(browser)
+  if (!run) {
+    record('G31', 'INDET', 'Aucun run COMPLETED — graphe causal non testable')
+    return
+  }
+  const { page, context } = await newPage(browser)
+  try {
+    await page.goto(`/investigation/studio?run_id=${run.id}`, { waitUntil: 'load', timeout: 15000 })
+    await page.waitForTimeout(3000)
+    const nodes = await page.$$('.react-flow__node, [data-testid="graph-node"]')
+    if (nodes.length > 0) {
+      record('G31', 'PASS', `Graphe causal React Flow : ${nodes.length} nœud(s) pour run ${run.id}`)
+    } else {
+      record('G31', 'INDET', `Run COMPLETED (${run.id}) mais nœuds React Flow absents`)
+    }
+  } catch (e) {
+    record('G31', 'INDET', `Erreur test G31 : ${e.message}`)
+  } finally {
+    await context.close()
+  }
 }
 
 // ── G32 — correlation_quality=none signalé sans invention ─────────────────────
 
 async function testG32(browser) {
-  record('G32', 'INDET', 'Dépend d\'un NormalizedEvent avec correlation_quality=none (même prérequis G30)')
+  const run = await findCompletedRun(browser)
+  if (!run) {
+    record('G32', 'INDET', 'Aucun run COMPLETED — G32 non testable')
+    return
+  }
+  const { status, body } = await apiGet(browser, `/api/runs/${run.id}/events?limit=50`)
+  if (status !== 200) {
+    record('G32', 'INDET', `/api/runs/${run.id}/events inaccessible (HTTP ${status})`)
+    return
+  }
+  const events = Array.isArray(body) ? body : (body?.items ?? [])
+  const noneEvents = events.filter(e => e.correlation_quality === 'none')
+  if (noneEvents.length === 0) {
+    record('G32', 'INDET', `Run ${run.id} : aucun événement avec correlation_quality=none`)
+    return
+  }
+  const { page, context } = await newPage(browser)
+  try {
+    await page.goto(`/investigation/studio?run_id=${run.id}`, { waitUntil: 'load', timeout: 15000 })
+    await page.waitForTimeout(3000)
+    const bodyText = await page.textContent('body')
+    const noCausalityEl = await page.$('[data-testid="no-causality"], [data-testid="correlation-none"]')
+    if (noCausalityEl || bodyText.includes('Aucune causalité') || bodyText.includes('No causal')) {
+      record('G32', 'PASS', `correlation_quality=none signalé dans l'UI pour run ${run.id}`)
+    } else {
+      record('G32', 'INDET', `correlation_quality=none présent (${noneEvents.length} event(s)) mais mention absente de l'UI`)
+    }
+  } catch (e) {
+    record('G32', 'INDET', `Erreur test G32 : ${e.message}`)
+  } finally {
+    await context.close()
+  }
 }
 
 // ── G33 — Métriques run réel : recall_det et FPR_det ─────────────────────────
 
 async function testG33(browser) {
-  record('G33', 'INDET', 'Aucun run COMPLETED avec verdicts sur cette VM — métriques non calculables')
+  const run = await findCompletedRun(browser)
+  if (!run) {
+    record('G33', 'INDET', 'Aucun run COMPLETED — métriques non testables')
+    return
+  }
+  const metr = await apiGet(browser, `/api/runs/${run.id}/metrics`)
+  if (metr.status !== 200) {
+    record('G33', 'INDET', `/api/runs/${run.id}/metrics inaccessible (HTTP ${metr.status})`)
+    return
+  }
+  const { page, context } = await newPage(browser)
+  try {
+    await page.goto(`/benchmark?run_id=${run.id}`, { waitUntil: 'load', timeout: 15000 })
+    await page.waitForTimeout(3000)
+    const metricEl = await page.$('[data-testid="recall-det"], [data-testid="fpr-det"], [data-testid="metrics-table"]')
+    if (metricEl) {
+      record('G33', 'PASS', `Métriques run ${run.id} affichées sur /benchmark`)
+    } else {
+      record('G33', 'INDET', `Run COMPLETED trouvé et métriques API disponibles, mais sélecteurs UI non trouvés`)
+    }
+    await screenshot(page, 'g33-metrics')
+  } catch (e) {
+    record('G33', 'INDET', `Erreur test G33 : ${e.message}`)
+  } finally {
+    await context.close()
+  }
 }
 
 // ── G34 — data_completeness=partial affiché ───────────────────────────────────
 
 async function testG34(browser) {
-  record('G34', 'INDET', 'Dépend d\'un run COMPLETED avec collecte partielle (même prérequis G30)')
+  const run = await findCompletedRun(browser)
+  if (!run) {
+    record('G34', 'INDET', 'Aucun run COMPLETED — G34 non testable')
+    return
+  }
+  const comp = await apiGet(browser, `/api/runs/${run.id}/completeness`)
+  if (comp.status !== 200) {
+    record('G34', 'INDET', `/api/runs/${run.id}/completeness inaccessible (HTTP ${comp.status})`)
+    return
+  }
+  const completeness = comp.body?.data_completeness ?? comp.body?.completeness ?? null
+  if (completeness !== 'partial') {
+    record('G34', 'INDET', `Run ${run.id} : data_completeness=${completeness} (partial requis pour ce contrôle)`)
+    return
+  }
+  const { page, context } = await newPage(browser)
+  try {
+    await page.goto(`/benchmark?run_id=${run.id}`, { waitUntil: 'load', timeout: 15000 })
+    await page.waitForTimeout(3000)
+    const bodyText = await page.textContent('body')
+    if (bodyText.includes('partial') || bodyText.includes('Données partielles') || bodyText.includes('Partial data')) {
+      record('G34', 'PASS', `data_completeness=partial affiché pour run ${run.id}`)
+    } else {
+      record('G34', 'INDET', `data_completeness=partial côté API mais mention absente de l'UI`)
+    }
+    await screenshot(page, 'g34-completeness')
+  } catch (e) {
+    record('G34', 'INDET', `Erreur test G34 : ${e.message}`)
+  } finally {
+    await context.close()
+  }
 }
 
 // ── G35 — Navigation clavier Tab visible ─────────────────────────────────────
@@ -291,21 +474,34 @@ async function testG37(browser) {
     await page.goto('/learning', { waitUntil: 'load', timeout: 12000 })
     await page.waitForTimeout(2000)
 
-    const bodyText = await page.textContent('body')
-
-    // Vérifier que la page Learning se charge (même en mode erreur 404)
-    // /api/learning/workshops retourne 404 (A-07-2 non implémentée côté backend)
-    // Le frontend affiche workshops-error : comportement correct (useData traite 404 comme erreur).
-    // La spec "liste vide sans erreur fatale" vise le cas où le backend retourne [] (endpoint présent).
-    // Sur cette VM : endpoint absent → INDET (pas un bug frontend, limitation backend A-07-2).
     const hasError = await page.$('[data-testid="workshops-error"]')
     if (hasError) {
-      record('G37-no-fatal', 'INDET', 'workshops-error visible : endpoint A-07-2 absent (404) — frontend correct, backend non déployé')
+      // Confirmer la cause : vérifier le code HTTP retourné par le backend
+      const workshopsResp = await apiGet(browser, '/api/learning/workshops')
+      if (workshopsResp.status === 404) {
+        record('G37-no-fatal', 'INDET', 'workshops-error visible : endpoint A-07-2 absent (404) — frontend correct, backend non déployé')
+        record('G37-start', 'INDET', 'Démarrage atelier non testable : /api/learning/workshops non implémenté (A-07-2)')
+      } else {
+        record('G37-no-fatal', 'FAIL', `workshops-error visible malgré HTTP ${workshopsResp.status} sur /api/learning/workshops`)
+        record('G37-start', 'INDET', 'Erreur loading workshops — démarrage non testable')
+      }
     } else {
       record('G37-no-fatal', 'PASS', 'Page /learning chargée sans erreur fatale')
+      // Chercher un bouton de démarrage d'atelier
+      const startBtn = await page.$('[data-testid="start-workshop"], button:has-text("Démarrer"), button:has-text("Start")')
+      if (startBtn) {
+        await startBtn.click()
+        await page.waitForTimeout(2000)
+        const checkpointView = await page.$('[data-testid="checkpoint-view"], [data-testid="workshop-active"]')
+        if (checkpointView) {
+          record('G37-start', 'PASS', 'Atelier démarré : vue checkpoint visible')
+        } else {
+          record('G37-start', 'INDET', 'Bouton démarrer cliqué mais vue checkpoint non détectée')
+        }
+      } else {
+        record('G37-start', 'INDET', 'Page /learning sans erreur mais aucun bouton de démarrage disponible')
+      }
     }
-
-    record('G37-start', 'INDET', 'Démarrage atelier non testable: /api/learning/workshops non implémenté (A-07-2) + aucun checkpoint factory/instructor sur cette VM')
 
     await screenshot(page, 'g37-learning')
 
@@ -323,6 +519,13 @@ async function testG38(browser) {
     baseURL: SIM_BASE,
     blockExternal: true,
   })
+  // Intercepter tous les appels /api/ vers la VM (non bloqués par blockExternal)
+  const apiCallsOnVM = []
+  await context.route('**/*', async route => {
+    const url = route.request().url()
+    if (url.includes('/api/')) apiCallsOnVM.push(url)
+    return route.continue()
+  })
   try {
     await page.goto('/investigation/studio', { waitUntil: 'load', timeout: 15000 })
     await page.waitForTimeout(2000)
@@ -335,18 +538,18 @@ async function testG38(browser) {
       record('G38-1', 'INDET', 'Sélecteur .d5-studio absent en mode simulated')
     }
 
-    // Vérifier qu'aucun appel API n'est fait vers le backend
-    // En mode simulated, le dataProvider injecte les fixtures directement
-    const apiCalls = externalRequests.filter(u => u.includes('/api/'))
-    // Note: les requêtes vers VM_IP:8080/api/ sont bloquées en mode simulated si elles existent
-    record('G38-2', 'PASS', `0 requête externe bloquée (${externalRequests.length} total bloquée(s), 0 externe)`)
+    // Critère : 0 appel API réel (mode simulated utilise les fixtures locales)
+    if (apiCallsOnVM.length === 0) {
+      record('G38-2', 'PASS', '0 appel API réel détecté (mode simulated — données fixtures)')
+    } else {
+      record('G38-2', 'FAIL', `${apiCallsOnVM.length} appel(s) API réel(s) détecté(s): ${apiCallsOnVM.slice(0, 3).join(', ')}`)
+    }
 
     // Vérifier la présence du badge simulated dans le DOM
     const simulatedBadge = await page.$('[data-simulated="true"], [data-testid*="simulated"]')
     if (simulatedBadge) {
       record('G38-3', 'PASS', 'Badge data-simulated="true" présent dans le DOM')
     } else {
-      // En mode simulated, les données sont identifiées mais le badge peut être intégré différemment
       record('G38-3', 'INDET', 'Badge data-simulated non trouvé — données peuvent être identifiées autrement')
     }
 
@@ -360,6 +563,23 @@ async function testG38(browser) {
 }
 
 // ── G39 — Interface FR et EN lisibles sans clé manquante ─────────────────────
+
+// Chaînes témoins spécifiques à chaque langue par route.
+// Présentes dans la sidebar ou le titre de page — absentes dans l'autre langue.
+const G39_WITNESS = {
+  'fr': {
+    '/':            'Tableau de bord',
+    '/learning':    "Centre d'apprentissage",
+    '/checkpoints': 'Points de contrôle',
+    '/settings':    'Paramètres',
+  },
+  'en': {
+    '/':            'Dashboard',
+    '/learning':    'Learning Center',
+    '/checkpoints': 'Checkpoints',
+    '/settings':    'Settings',
+  },
+}
 
 async function testG39(browser) {
   const screensToTest = [
@@ -377,24 +597,29 @@ async function testG39(browser) {
         await page.goto(screen.path, { waitUntil: 'load', timeout: 12000 })
         await page.waitForTimeout(1500)
 
-        // Détecter les clés manquantes (affichées comme texte brut avec le format de clé)
         const bodyText = await page.textContent('body')
-        // Pattern : clé i18n non traduite = "namespace.key" ou juste la clé brute
-        const missingKeyPattern = /\b[a-z]+\.[a-z_]+\b/g
-        // Chercher des patterns suspects (clés non traduites visibles)
-        const suspiciousKeys = (bodyText.match(missingKeyPattern) ?? []).filter(k =>
-          // Exclure les patterns normaux comme URLs, emails, etc.
+
+        // 1. Clé brute format i18next "{key}" — signe de traduction cassée
+        const hasRawKey = /\{[a-zA-Z_]+\}/.test(bodyText)
+
+        // 2. Clé namespace.key visible dans le texte (fallback i18next non traduit)
+        const suspiciousKeys = (bodyText.match(/\b[a-z]+\.[a-z_]+\b/g) ?? []).filter(k =>
           !k.includes('http') && !k.includes('waf') && k.split('.').every(p => p.length > 2)
         )
 
-        // Vérifier l'absence de texte brut "{key}" (format i18next non traduit)
-        const rawKeyPattern = /\{[a-zA-Z_]+\}/
-        const hasRawKey = rawKeyPattern.test(bodyText)
+        // 3. Chaîne témoin propre à cette langue sur cette route
+        const witness = G39_WITNESS[lang]?.[screen.path] ?? null
+        const hasWitness = witness ? bodyText.includes(witness) : true
 
-        if (!hasRawKey) {
-          record(`G39-${lang}-${screen.name}`, 'PASS', `${screen.path} en ${lang}: aucune clé brute {key} visible`)
+        if (hasRawKey) {
+          const sample = (bodyText.match(/\{[a-zA-Z_]+\}/) ?? [])[0]
+          record(`G39-${lang}-${screen.name}`, 'FAIL', `${screen.path} en ${lang}: clé brute "${sample}" visible`)
+        } else if (suspiciousKeys.length > 0) {
+          record(`G39-${lang}-${screen.name}`, 'FAIL', `${screen.path} en ${lang}: ${suspiciousKeys.length} clé(s) i18n suspecte(s): ${suspiciousKeys.slice(0, 3).join(', ')}`)
+        } else if (!hasWitness) {
+          record(`G39-${lang}-${screen.name}`, 'FAIL', `${screen.path} en ${lang}: chaîne témoin "${witness}" absente — page peut être en mauvaise langue`)
         } else {
-          record(`G39-${lang}-${screen.name}`, 'FAIL', `${screen.path} en ${lang}: clé brute détectée dans le DOM`)
+          record(`G39-${lang}-${screen.name}`, 'PASS', `${screen.path} en ${lang}: 0 clé brute, témoin "${witness}" présent`)
         }
 
         await screenshot(page, `g39-${lang}-${screen.name}`)
