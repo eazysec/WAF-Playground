@@ -51,12 +51,40 @@ function computeChronoCheck(events) {
  * L'UI affiche "{(v*100).toFixed(1)} % (…)" — ex. 0.857 → "85.7 %".
  * Utilise une comparaison numérique (tolérance 0.15 %) pour éviter
  * le faux positif de String.includes avec 0 qui concorde avec "100", "10", etc.
+ * apiValue doit être un nombre (pas un objet MetricValue) — extraire .value en amont.
  */
 function compareMetric(apiValue, uiText) {
-  if (apiValue === null || uiText === null) return false
+  if (apiValue === null || apiValue === undefined || uiText === null) return false
+  const v = Number(apiValue)
+  if (isNaN(v)) return false
   const m = uiText.match(/(\d+(?:\.\d+)?)\s*%/)
   if (!m) return false
-  return Math.abs(parseFloat(m[1]) - apiValue * 100) < 0.15
+  return Math.abs(parseFloat(m[1]) - v * 100) < 0.15
+}
+
+/**
+ * Compare l'ordre des événements entre l'API et les identifiants lus dans le DOM.
+ * apiEvents : événements API dans leur ordre API (champs id ou event_id requis).
+ * domIds    : identifiants des éléments DOM dans leur ordre d'affichage.
+ * Retourne { ok, detail } pour conditionner le verdict G30.
+ */
+function compareEventOrder(apiEvents, domIds) {
+  if (domIds.length === 0) return { ok: null, detail: 'IDs événements non lisibles dans le DOM' }
+  const apiIds = apiEvents.map(e => String(e.id ?? e.event_id ?? '')).filter(Boolean)
+  if (apiIds.length === 0) return { ok: null, detail: 'IDs événements absents de la réponse API' }
+  const domFiltered = domIds.filter(id => apiIds.includes(id))
+  const apiFiltered = apiIds.filter(id => domIds.includes(id))
+  if (domFiltered.length === 0) return { ok: null, detail: 'Aucun ID API retrouvé dans le DOM' }
+  const ok = domFiltered.every((id, i) => id === apiFiltered[i])
+  return { ok, detail: ok ? 'ordre affiché conforme à l\'API' : 'ordre affiché diffère de l\'API' }
+}
+
+/**
+ * Détermine le verdict G31 selon les comptages de nœuds rule et decision.
+ * Les deux types sont requis pour PASS.
+ */
+function g31Verdict(ruleCount, decisionCount) {
+  return ruleCount > 0 && decisionCount > 0 ? 'PASS' : 'FAIL'
 }
 
 /**
@@ -71,14 +99,36 @@ function runSelfTests() {
     if (condition) { console.log(`[✓] ${label}`) } else { console.error(`[✗] ÉCHEC: ${label}`); failures++ }
   }
 
-  // G30 — ordre chronologique
+  // G30 — ordre chronologique (timestamps API)
   check('G30: 1 événement → ok=true',       computeChronoCheck([{ timestamp: 'T1' }]).ok === true)
   check('G30: ordre correct → ok=true',      computeChronoCheck([{ timestamp: 'T1' }, { timestamp: 'T2' }]).ok === true)
   check('G30: ordre inversé → ok=false',     computeChronoCheck([{ timestamp: 'T2' }, { timestamp: 'T1' }]).ok === false)
   check('G30: timestamps manquants → ok=false',
     computeChronoCheck([{ timestamp: 'T1' }, {}]).ok === false)
 
-  // G33 — comparaison métrique
+  // G30 — ordre affiché dans le DOM vs ordre API
+  check('G30: DOM correct → ok=true',
+    compareEventOrder([{id:'A'},{id:'B'},{id:'C'}], ['A','B','C']).ok === true)
+  check('G30: DOM inversé → ok=false',
+    compareEventOrder([{id:'A'},{id:'B'},{id:'C'}], ['C','B','A']).ok === false)
+  check('G30: DOM vide → ok=null',
+    compareEventOrder([{id:'A'},{id:'B'}], []).ok === null)
+  check('G30: IDs API absents → ok=null',
+    compareEventOrder([{},{} ], ['A','B']).ok === null)
+
+  // G31 — nœuds rule et decision (tous les 2 requis)
+  check('G31: rule=1,decision=1 → PASS',     g31Verdict(1, 1) === 'PASS')
+  check('G31: rule=1,decision=0 → FAIL',     g31Verdict(1, 0) === 'FAIL')
+  check('G31: rule=0,decision=1 → FAIL',     g31Verdict(0, 1) === 'FAIL')
+  check('G31: rule=0,decision=0 → FAIL',     g31Verdict(0, 0) === 'FAIL')
+  check('G31: rule=3,decision=2 → PASS',     g31Verdict(3, 2) === 'PASS')
+
+  // G33 — format complet Benchmark (MetricValue object)
+  const fullResp = { detection: { recall: { value: 0.857, numerator: 12, denominator: 14 }, fpr: { value: 0.1, numerator: 2, denominator: 20 } } }
+  const extractedRecall = fullResp?.detection?.recall?.value ?? null
+  const wrongExtract    = fullResp?.detection?.recall        ?? null   // objet entier
+  check('G33: extraction .value depuis format complet → 0.857',  extractedRecall === 0.857)
+  check('G33: objet entier passé à compareMetric → false (NaN)', !compareMetric(wrongExtract, '85.7 % (12/14)'))
   check('G33: 0.857 ↔ "85.7 % (12/14)" → true',  compareMetric(0.857, '85.7 % (12/14)'))
   check('G33: 1.0 ↔ "100.0 % (20/20)" → true',   compareMetric(1.0, '100.0 % (20/20)'))
   check('G33: 0.0 ↔ "0.0 % (0/5)" → true',       compareMetric(0.0, '0.0 % (0/5)'))
@@ -273,29 +323,34 @@ async function testG28(browser) {
     const banner = await page.$('[data-testid="blocking-banner"]')
     const bannerVisible = banner ? await banner.isVisible() : false
 
-    // 3. Lancement bloqué : naviguer vers /campaigns (écran normal de création),
-    //    identifier le bouton toggle-create-form par son data-testid stable,
-    //    puis vérifier son état (désactivé = bloqué, actif = non bloqué, absent = non concluant).
+    // 3. Lancement bloqué : naviguer vers /campaigns, ouvrir le formulaire de création
+    //    (non destructif — pas de soumission), puis vérifier l'état de submit-create-campaign
+    //    qui est la commande effective de lancement.
     await page.goto('/campaigns', { waitUntil: 'load', timeout: 15000 })
     await page.waitForTimeout(1500)
     const toggleBtn = await page.$('[data-testid="toggle-create-form"]')
     let startBlocked = false
     let startBtnDetail = ''
     if (!toggleBtn) {
-      // Le bouton est normalement toujours présent sur /campaigns —
-      // son absence est non concluante (sélecteur inattendu ou page non chargée).
       startBtnDetail = 'toggle-create-form absent sur /campaigns — non concluant'
-    } else if (await toggleBtn.isDisabled()) {
-      startBlocked = true
-      startBtnDetail = 'toggle-create-form désactivé sur /campaigns'
     } else {
-      startBtnDetail = 'toggle-create-form actif sur /campaigns'
+      // Ouvrir le formulaire pour révéler submit-create-campaign (sans soumettre)
+      await toggleBtn.click()
+      await page.waitForTimeout(600)
+      const submitBtn = await page.$('[data-testid="submit-create-campaign"]')
+      if (!submitBtn) {
+        startBtnDetail = 'submit-create-campaign absent après ouverture du formulaire — non concluant'
+      } else if (await submitBtn.isDisabled()) {
+        startBlocked = true
+        startBtnDetail = 'submit-create-campaign désactivé'
+      } else {
+        startBtnDetail = 'submit-create-campaign actif'
+      }
     }
 
     await screenshot(page, 'g28-watchdog')
 
-    if (!toggleBtn) {
-      // Impossible de conclure sur le blocage du lancement : INDET
+    if (!toggleBtn || startBtnDetail.includes('non concluant')) {
       record('G28', 'INDET', `Watchdog FAILED (état="${wdText}"), bannière visible=${bannerVisible}, ${startBtnDetail}`)
     } else if (bannerVisible && startBlocked) {
       record('G28', 'PASS', `Watchdog FAILED (état="${wdText}"): bannière visible, ${startBtnDetail}`)
@@ -380,7 +435,18 @@ async function testG30(browser) {
     if (items.length > 0 && !chrono.ok) {
       record('G30', 'FAIL', `Run ${run.id}: ${eventCount} événements API mais ${chrono.detail} — timeline affichée (${items.length} items) mais ordre non garanti`)
     } else if (items.length > 0) {
-      record('G30', 'PASS', `Run ${run.id}: ${eventCount} événements API, ${items.length} éléments timeline affichés, ${chrono.detail}`)
+      // Comparer l'ordre affiché (IDs dans le DOM) avec l'ordre API
+      const domEventIds = await page.$$eval(
+        '[data-testid="timeline-item"], [data-testid="timeline-event"], .timeline-event',
+        els => els.map(el => el.dataset.eventId ?? el.dataset.id ?? el.getAttribute('data-event-id') ?? '').filter(Boolean)
+      )
+      const orderCheck = compareEventOrder(events, domEventIds)
+      if (orderCheck.ok === false) {
+        record('G30', 'FAIL', `Run ${run.id}: ${eventCount} événements API, ${items.length} items affichés mais ${orderCheck.detail}`)
+      } else {
+        const orderDetail = orderCheck.ok === null ? `ordre non comparable (${orderCheck.detail})` : orderCheck.detail
+        record('G30', 'PASS', `Run ${run.id}: ${eventCount} événements API, ${items.length} éléments timeline affichés, ${chrono.detail}, ${orderDetail}`)
+      }
     } else if (eventCount === 0) {
       record('G30', 'INDET', `Run ${run.id}: HTTP 200 mais 0 événement via API — timeline vide attendue, rendu correct mais non vérifiable`)
     } else {
@@ -418,13 +484,15 @@ async function testG31(browser) {
     await page.waitForTimeout(3000)
     const nodes = await page.$$('.react-flow__node, [data-testid="graph-node"]')
     if (nodes.length > 0) {
-      // Compter séparément les nœuds de règle et de décision — tous 2 requis pour PASS
+      // Compter séparément les nœuds de règle et de décision — les 2 types requis pour PASS
       const ruleNodes     = await page.$$('[data-node-type="rule"],     [data-testid="rule-node"],     .rule-node')
       const decisionNodes = await page.$$('[data-node-type="decision"], [data-testid="decision-node"], .decision-node')
-      if (ruleNodes.length === 0 && decisionNodes.length === 0) {
-        record('G31', 'FAIL', `Run ${run.id}: ${nodes.length} nœuds React Flow présents mais 0 rule, 0 decision — graphe causal incomplet`)
+      const verdict31 = g31Verdict(ruleNodes.length, decisionNodes.length)
+      const nodeDetail = `rule=${ruleNodes.length}, decision=${decisionNodes.length}`
+      if (verdict31 === 'FAIL') {
+        record('G31', 'FAIL', `Run ${run.id}: ${nodes.length} nœuds React Flow présents mais graphe causal incomplet (${nodeDetail})`)
       } else {
-        record('G31', 'PASS', `Run ${run.id}: ${eventCount} événements API, ${nodes.length} nœuds React Flow (rule=${ruleNodes.length}, decision=${decisionNodes.length})`)
+        record('G31', 'PASS', `Run ${run.id}: ${eventCount} événements API, ${nodes.length} nœuds React Flow (${nodeDetail})`)
       }
     } else if (eventCount === 0) {
       record('G31', 'INDET', `Run ${run.id}: HTTP 200 mais 0 événement via API — graphe vide attendu, rendu correct mais non vérifiable`)
@@ -488,9 +556,9 @@ async function testG33(browser) {
     record('G33', 'INDET', `/api/runs/${run.id}/metrics inaccessible (HTTP ${metr.status})`)
     return
   }
-  // Benchmark lit detection.recall et detection.fpr (pas la racine du JSON)
-  const recallDet = metr.body?.detection?.recall ?? null
-  const fprDet    = metr.body?.detection?.fpr    ?? null
+  // Benchmark lit detection.recall.value et detection.fpr.value (MetricValue object)
+  const recallDet = metr.body?.detection?.recall?.value ?? null
+  const fprDet    = metr.body?.detection?.fpr?.value    ?? null
   const apiSummary = `recall_det=${recallDet}, FPR_det=${fprDet}`
 
   // Si l'API ne retourne pas de métriques exploitables, le contrôle est non vérifiable
