@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from pydantic_settings import BaseSettings
 
 
@@ -11,6 +13,7 @@ class Settings(BaseSettings):
     allowed_origins: list[str] = ["http://127.0.0.1:8000", "http://127.0.0.1:5173"]
     runner_api_token: str = ""
     heartbeat_expiry_seconds: int = 90
+    learning_root: Path | None = None
 
     @property
     def database_path(self) -> str:

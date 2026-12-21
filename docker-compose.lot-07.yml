@@ -15,6 +15,19 @@
 # Sur hôte connecté : docker build -f src/frontend/Dockerfile --tag waf-playground-frontend-nginx:lot-07 .
 
 services:
+  backend:
+    image: waf-playground-backend:lot-07
+    build:
+      context: src
+      dockerfile: ../Dockerfile.backend
+    volumes:
+      - ./learning:/data/learning:ro
+    environment:
+      WAF_LEARNING_ROOT: /data/learning
+    labels:
+      waf-playground.lot: "07"
+      waf-playground.service: "backend"
+
   frontend-nginx:
     image: waf-playground-frontend-nginx:lot-07
     restart: unless-stopped

@@ -9,8 +9,10 @@ import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Terminal } from 'lucide-react'
 import { useData } from '@/hooks/useData'
-import { simulatedCampaigns, simulatedScenarios, simulatedAdapters } from '@/fixtures/index'
+import { simulatedCampaigns, simulatedScenarios, simulatedAdapters, simulatedHealth } from '@/fixtures/index'
 import { IS_SIMULATED, apiFetch } from '@/lib/dataProvider'
+import { BlockingBanner } from '@/components/app/BlockingBanner'
+import { computeWatchdogState } from '@/components/app/WatchdogStatus'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -63,6 +65,10 @@ interface AdapterListResponse {
   total: number
 }
 
+interface HealthResponse {
+  watchdog?: { status: string; last_heartbeat?: string | null }
+}
+
 // ── Composant principal ────────────────────────────────────────────────────────
 
 export default function Campaigns() {
@@ -86,6 +92,11 @@ export default function Campaigns() {
     },
   )
 
+  const healthState = useData<HealthResponse>(
+    '/api/health',
+    simulatedHealth as unknown as HealthResponse,
+  )
+
   const adaptersState = useData<AdapterListResponse>(
     '/api/adapters',
     {
@@ -101,6 +112,14 @@ export default function Campaigns() {
     ? scenariosState.data.items.filter((s) => s.validated)
     : []
   const adapters = adaptersState.status === 'ok' ? adaptersState.data.items : []
+
+  // Garde watchdog : désactive la création de campagne si watchdog non HEALTHY.
+  const health = healthState.status === 'ok' ? healthState.data : null
+  const watchdogState = computeWatchdogState(
+    health?.watchdog?.status ?? 'UNKNOWN',
+    health?.watchdog?.last_heartbeat,
+  )
+  const watchdogBlocking = watchdogState !== 'HEALTHY'
 
   async function handleCreateCampaign(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -233,6 +252,13 @@ export default function Campaigns() {
               )}
             </div>
 
+            {/* Garde watchdog : lancement bloqué si watchdog non HEALTHY */}
+            {watchdogBlocking && (
+              <BlockingBanner
+                message={`Watchdog ${watchdogState}`}
+              />
+            )}
+
             {/* Erreur de création */}
             {createError && (
               <p
@@ -247,8 +273,10 @@ export default function Campaigns() {
             <div className="flex gap-2">
               <button
                 type="submit"
-                className="rounded-md bg-[var(--color-action)] px-3 py-1.5 text-xs font-medium text-white"
+                className="rounded-md bg-[var(--color-action)] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40 disabled:cursor-not-allowed"
                 data-testid="submit-create-campaign"
+                disabled={watchdogBlocking}
+                aria-disabled={watchdogBlocking}
               >
                 {t('common.create', { ns: 'ui' })}
               </button>

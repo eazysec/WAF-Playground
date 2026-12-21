@@ -256,7 +256,8 @@ async function testG27(browser) {
 
     // Vérifier que des campagnes sont listées (ou EmptyState si aucune)
     // Le dashboard affiche soit une liste de campagnes, soit un EmptyState
-    await page.waitForTimeout(2000) // attendre le rendu des données
+    // Attendre que les données soient chargées : watchdog-status est absent pendant le skeleton
+    await page.waitForSelector('[data-testid="watchdog-status"]', { timeout: 10000 }).catch(() => {})
     const bodyText = await page.textContent('body')
     if (bodyText.length > 100) {
       record('G27-2', 'PASS', `Page renderisée (${bodyText.length} caractères de contenu)`)
@@ -303,12 +304,16 @@ async function testG27(browser) {
 
 async function testG28(browser) {
   // Naviguer vers le dashboard et lire le statut watchdog depuis l'UI.
-  // Si le watchdog est en état FAILED : vérifier que BlockingBanner est visible.
+  // Si le watchdog est en état FAILED : vérifier séparément :
+  //   (1) que BlockingBanner est visible,
+  //   (2) que la commande de lancement (Nouvelle campagne) est effectivement bloquée.
+  // Si la commande est introuvable dans le DOM, conserver INDET.
   // Sinon (UNKNOWN / inactif) : INDET avec le statut observé.
   const { page, context } = await newPage(browser)
   try {
     await page.goto('/', { waitUntil: 'load', timeout: 15000 })
-    await page.waitForTimeout(3000)
+    // Attendre que les données soient chargées (watchdog-status marque la fin du skeleton)
+    await page.waitForSelector('[data-testid="watchdog-status"]', { timeout: 10000 }).catch(() => {})
 
     // 1. Lire l'état watchdog observé dans l'UI
     const wdEl = await page.$('[data-testid="watchdog-status"]')
@@ -322,21 +327,50 @@ async function testG28(browser) {
       return
     }
 
-    // État FAILED observé : vérifier que BlockingBanner est visible.
-    // Le blocage est opéré par le BlockingBanner qui couvre l'UI (pas par désactivation de bouton).
-    // Aucun bouton de lancement de run n'est exposé dans le DOM quand la bannière est active ;
-    // la création de campagne (POST /api/campaigns) n'est pas la commande de lancement de run.
-    const banner = await page.$('[data-testid="blocking-banner"]')
-    const bannerVisible = banner ? await banner.isVisible() : false
+    // État FAILED observé :
+    // Vérification (1) — BlockingBanner visible.
+    // BlockingBanner rend role="alert" sans data-testid (WatchdogStatus a data-testid="watchdog-status").
+    // On exclut les éléments portant data-testid pour cibler uniquement BlockingBanner.
+    const bannerLocator = page.locator('[role="alert"]:not([data-testid])').filter({ hasText: /watchdog/i })
+    const bannerCount = await bannerLocator.count()
+    const bannerVisible = bannerCount > 0 && await bannerLocator.first().isVisible()
 
     await screenshot(page, 'g28-watchdog')
 
-    if (bannerVisible) {
-      record('G28', 'PASS', `Watchdog FAILED (état="${wdText}"): BlockingBanner visible — accès UI bloqué par superposition`)
-    } else if (banner) {
-      record('G28', 'FAIL', `Watchdog FAILED (état="${wdText}") mais BlockingBanner présent dans le DOM et non visible`)
+    if (!bannerVisible) {
+      record('G28', 'FAIL', `Watchdog FAILED (état="${wdText}") : BlockingBanner absent ou non visible`)
+      return
+    }
+
+    // Vérification (2) — Commande de lancement bloquée.
+    // La création de campagne est l'action qui déclenche le run. Elle est dissociée en 2 étapes :
+    //   (a) toggle-create-form — ouvre le formulaire (pas la commande de lancement)
+    //   (b) submit-create-campaign — soumet la création (commande effective de lancement)
+    // On ouvre le formulaire sans soumettre, puis on vérifie que submit est désactivé.
+    await page.goto('/campaigns', { waitUntil: 'load', timeout: 15000 })
+    await page.waitForTimeout(2000)
+
+    const toggleBtn = await page.$('[data-testid="toggle-create-form"]')
+    if (!toggleBtn) {
+      record('G28', 'INDET', `Watchdog FAILED : BlockingBanner visible — toggle-create-form introuvable sur /campaigns`)
+      return
+    }
+    await toggleBtn.click()
+    await page.waitForTimeout(1000)
+
+    const submitBtn = await page.$('[data-testid="submit-create-campaign"]')
+    if (!submitBtn) {
+      record('G28', 'INDET', `Watchdog FAILED : BlockingBanner visible — submit-create-campaign introuvable après ouverture du formulaire`)
+      return
+    }
+
+    const submitDisabled = await submitBtn.isDisabled()
+    if (submitDisabled) {
+      // submit-create-campaign crée la campagne (POST /api/campaigns), pas le run (CLI-only, D-36).
+      // Le blocage de la création est vérifié ; le blocage du lancement CLI n'est pas vérifiable via UI.
+      record('G28', 'INDET', `Watchdog FAILED (état="${wdText}") : BlockingBanner visible ET submit-create-campaign désactivé — lancement run (CLI D-36) non vérifiable via UI`)
     } else {
-      record('G28', 'FAIL', `Watchdog FAILED (état="${wdText}") mais BlockingBanner absent du DOM`)
+      record('G28', 'FAIL', `Watchdog FAILED (état="${wdText}") : BlockingBanner visible — submit-create-campaign accessible (non désactivé)`)
     }
   } catch (e) {
     record('G28', 'INDET', `Erreur test G28 : ${e.message}`)
@@ -802,12 +836,15 @@ async function testG38(browser) {
       record('G38-2', 'FAIL', `${apiCallsOnVM.length} appel(s) API réel(s) détecté(s): ${apiCallsOnVM.slice(0, 3).join(', ')}`)
     }
 
-    // Vérifier la présence du badge simulated dans le DOM
-    const simulatedBadge = await page.$('[data-simulated="true"], [data-testid*="simulated"]')
-    if (simulatedBadge) {
-      record('G38-3', 'PASS', 'Badge data-simulated="true" présent dans le DOM')
+    // Vérifier la présence du libellé de mode simulé dans le DOM.
+    // Le Studio rend <span class="d5-simulation"> avec copy.simulated ("Simulation") — toujours visible.
+    // Aucun data-testid ni data-simulated dans le composant ; .d5-simulation est le seul identifiant.
+    const simulationEl = await page.$('.d5-simulation')
+    const simulationText = simulationEl ? (await simulationEl.textContent() ?? '').trim() : ''
+    if (simulationEl && simulationText) {
+      record('G38-3', 'PASS', `Libellé mode simulé visible : "${simulationText}" (.d5-simulation présent)`)
     } else {
-      record('G38-3', 'INDET', 'Badge data-simulated non trouvé — données peuvent être identifiées autrement')
+      record('G38-3', 'INDET', '.d5-simulation absent du DOM — identification mode simulé non vérifiable')
     }
 
     await screenshot(page, 'g38-simulated-studio')

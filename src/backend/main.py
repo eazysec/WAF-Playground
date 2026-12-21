@@ -13,7 +13,7 @@ from backend.infrastructure.db.session import engine
 from backend.infrastructure.db.models import Base
 from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
 from backend.api.routers import health, campaigns, adapters, dashboard, stubs, observations, experiments, checkpoints
-from backend.api.routers import observability
+from backend.api.routers import observability, learning
 
 APP_VERSION = settings.app_version
 
@@ -61,6 +61,7 @@ app.include_router(observations.router, prefix="/api")
 app.include_router(experiments.router, prefix="/api")
 app.include_router(checkpoints.router, prefix="/api")
 app.include_router(observability.router, prefix="/api")
+app.include_router(learning.router, prefix="/api")
 
 # Frontend static (graceful — skip si dist/ absent)
 dist_path = os.path.join(os.path.dirname(__file__), "..", "frontend", "dist")
