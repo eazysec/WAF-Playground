@@ -32,6 +32,68 @@ const SIM_BASE  = `https://${VM_IP}:8080`
 
 const TS = new Date().toISOString().replace(/[:]/g, '-').replace('.', '-').slice(0, 19) + 'Z'
 
+// ── Fonctions pures (testables sans navigateur) ──────────────────────────────
+
+/**
+ * Vérifie l'ordre chronologique d'une liste d'événements.
+ * Retourne { ok, detail } pour conditionner le verdict G30.
+ */
+function computeChronoCheck(events) {
+  if (events.length <= 1) return { ok: true, detail: 'ordre N/A (0 ou 1 événement)' }
+  const timestamps = events.map(e => e.timestamp ?? e.created_at ?? null).filter(Boolean)
+  if (timestamps.length !== events.length) return { ok: false, detail: `timestamps partiels (${timestamps.length}/${events.length} événements)` }
+  const ok = timestamps.every((t, i) => i === 0 || t >= timestamps[i - 1])
+  return { ok, detail: ok ? 'ordre chronologique OK' : 'ordre chronologique NON vérifié (timestamps non triés)' }
+}
+
+/**
+ * Compare une valeur décimale API (0.0–1.0) au texte d'affichage de l'UI.
+ * L'UI affiche "{(v*100).toFixed(1)} % (…)" — ex. 0.857 → "85.7 %".
+ * Utilise une comparaison numérique (tolérance 0.15 %) pour éviter
+ * le faux positif de String.includes avec 0 qui concorde avec "100", "10", etc.
+ */
+function compareMetric(apiValue, uiText) {
+  if (apiValue === null || uiText === null) return false
+  const m = uiText.match(/(\d+(?:\.\d+)?)\s*%/)
+  if (!m) return false
+  return Math.abs(parseFloat(m[1]) - apiValue * 100) < 0.15
+}
+
+/**
+ * Tests des branches critiques sur données connues.
+ * Exécuté avec --self-test avant toute passe VM.
+ */
+function runSelfTests() {
+  console.log('\n=== Self-tests des fonctions de verdict ===')
+  let failures = 0
+
+  function check(label, condition) {
+    if (condition) { console.log(`[✓] ${label}`) } else { console.error(`[✗] ÉCHEC: ${label}`); failures++ }
+  }
+
+  // G30 — ordre chronologique
+  check('G30: 1 événement → ok=true',       computeChronoCheck([{ timestamp: 'T1' }]).ok === true)
+  check('G30: ordre correct → ok=true',      computeChronoCheck([{ timestamp: 'T1' }, { timestamp: 'T2' }]).ok === true)
+  check('G30: ordre inversé → ok=false',     computeChronoCheck([{ timestamp: 'T2' }, { timestamp: 'T1' }]).ok === false)
+  check('G30: timestamps manquants → ok=false',
+    computeChronoCheck([{ timestamp: 'T1' }, {}]).ok === false)
+
+  // G33 — comparaison métrique
+  check('G33: 0.857 ↔ "85.7 % (12/14)" → true',  compareMetric(0.857, '85.7 % (12/14)'))
+  check('G33: 1.0 ↔ "100.0 % (20/20)" → true',   compareMetric(1.0, '100.0 % (20/20)'))
+  check('G33: 0.0 ↔ "0.0 % (0/5)" → true',       compareMetric(0.0, '0.0 % (0/5)'))
+  check('G33: 0.0 ↔ "100.0 %" faux positif → false', !compareMetric(0.0, '100.0 % (20/20)'))
+  check('G33: null API → false',                  !compareMetric(null, '85.7 %'))
+  check('G33: null UI → false',                   !compareMetric(0.857, null))
+  check('G33: texte vide → false',                !compareMetric(0.5, ''))
+
+  if (failures > 0) {
+    console.error(`\n${failures} self-test(s) échoué(s) — corriger avant la passe VM.`)
+    process.exit(1)
+  }
+  console.log('Tous les self-tests passent.\n')
+}
+
 // ── Structures de résultat ───────────────────────────────────────────────────
 
 const results = []
@@ -211,26 +273,31 @@ async function testG28(browser) {
     const banner = await page.$('[data-testid="blocking-banner"]')
     const bannerVisible = banner ? await banner.isVisible() : false
 
-    // 3. Lancement bloqué : naviguer vers /campaigns où le bouton est normalement disponible,
-    //    puis vérifier s'il est absent (retiré) ou désactivé sous état FAILED
+    // 3. Lancement bloqué : naviguer vers /campaigns (écran normal de création),
+    //    identifier le bouton toggle-create-form par son data-testid stable,
+    //    puis vérifier son état (désactivé = bloqué, actif = non bloqué, absent = non concluant).
     await page.goto('/campaigns', { waitUntil: 'load', timeout: 15000 })
     await page.waitForTimeout(1500)
-    const startBtn = await page.$('[data-testid="start-campaign"], [data-testid="run-start"], [data-testid="new-campaign"], button:has-text("Démarrer"), button:has-text("Launch"), button:has-text("Start")')
+    const toggleBtn = await page.$('[data-testid="toggle-create-form"]')
     let startBlocked = false
     let startBtnDetail = ''
-    if (!startBtn) {
+    if (!toggleBtn) {
+      // Le bouton est normalement toujours présent sur /campaigns —
+      // son absence est non concluante (sélecteur inattendu ou page non chargée).
+      startBtnDetail = 'toggle-create-form absent sur /campaigns — non concluant'
+    } else if (await toggleBtn.isDisabled()) {
       startBlocked = true
-      startBtnDetail = 'bouton absent sur /campaigns'
-    } else if (await startBtn.isDisabled()) {
-      startBlocked = true
-      startBtnDetail = 'bouton désactivé sur /campaigns'
+      startBtnDetail = 'toggle-create-form désactivé sur /campaigns'
     } else {
-      startBtnDetail = 'bouton actif sur /campaigns'
+      startBtnDetail = 'toggle-create-form actif sur /campaigns'
     }
 
     await screenshot(page, 'g28-watchdog')
 
-    if (bannerVisible && startBlocked) {
+    if (!toggleBtn) {
+      // Impossible de conclure sur le blocage du lancement : INDET
+      record('G28', 'INDET', `Watchdog FAILED (état="${wdText}"), bannière visible=${bannerVisible}, ${startBtnDetail}`)
+    } else if (bannerVisible && startBlocked) {
       record('G28', 'PASS', `Watchdog FAILED (état="${wdText}"): bannière visible, ${startBtnDetail}`)
     } else if (!bannerVisible && !startBlocked) {
       record('G28', 'FAIL', `Watchdog FAILED (état="${wdText}") mais bannière absente et ${startBtnDetail}`)
@@ -302,25 +369,22 @@ async function testG30(browser) {
   const events = Array.isArray(evResp.body) ? evResp.body : (evResp.body?.items ?? [])
   const eventCount = events.length
 
-  // Vérifier l'ordre chronologique quand les données le permettent
-  let chronoDetail = 'ordre N/A (0 ou 1 événement)'
-  if (eventCount > 1) {
-    const timestamps = events.map(e => e.timestamp ?? e.created_at ?? null).filter(Boolean)
-    const chronoOk = timestamps.length === eventCount && timestamps.every((t, i) => i === 0 || t >= timestamps[i - 1])
-    chronoDetail = chronoOk ? 'ordre chronologique OK' : 'ordre chronologique NON vérifié (timestamps non triés)'
-  }
+  // Ordre chronologique des événements API — conditionne le verdict (non trié → FAIL)
+  const chrono = computeChronoCheck(events)
 
   const { page, context } = await newPage(browser)
   try {
     await page.goto(`/investigation/studio?run_id=${run.id}`, { waitUntil: 'load', timeout: 15000 })
     await page.waitForTimeout(3000)
     const items = await page.$$('[data-testid="timeline-item"], [data-testid="timeline-event"], .timeline-event')
-    if (items.length > 0) {
-      record('G30', 'PASS', `Run ${run.id}: ${eventCount} événements API, ${items.length} éléments timeline affichés, ${chronoDetail}`)
+    if (items.length > 0 && !chrono.ok) {
+      record('G30', 'FAIL', `Run ${run.id}: ${eventCount} événements API mais ${chrono.detail} — timeline affichée (${items.length} items) mais ordre non garanti`)
+    } else if (items.length > 0) {
+      record('G30', 'PASS', `Run ${run.id}: ${eventCount} événements API, ${items.length} éléments timeline affichés, ${chrono.detail}`)
     } else if (eventCount === 0) {
       record('G30', 'INDET', `Run ${run.id}: HTTP 200 mais 0 événement via API — timeline vide attendue, rendu correct mais non vérifiable`)
     } else {
-      record('G30', 'INDET', `Run ${run.id}: ${eventCount} événements via API (${chronoDetail}) mais 0 élément timeline dans l'UI — écart à examiner`)
+      record('G30', 'INDET', `Run ${run.id}: ${eventCount} événements via API (${chrono.detail}) mais 0 élément timeline dans l'UI — écart à examiner`)
     }
     await screenshot(page, 'g30-timeline')
   } catch (e) {
@@ -354,10 +418,14 @@ async function testG31(browser) {
     await page.waitForTimeout(3000)
     const nodes = await page.$$('.react-flow__node, [data-testid="graph-node"]')
     if (nodes.length > 0) {
-      // Compter séparément les nœuds de règle et de décision
+      // Compter séparément les nœuds de règle et de décision — tous 2 requis pour PASS
       const ruleNodes     = await page.$$('[data-node-type="rule"],     [data-testid="rule-node"],     .rule-node')
       const decisionNodes = await page.$$('[data-node-type="decision"], [data-testid="decision-node"], .decision-node')
-      record('G31', 'PASS', `Run ${run.id}: ${eventCount} événements API, ${nodes.length} nœuds React Flow (rule=${ruleNodes.length}, decision=${decisionNodes.length})`)
+      if (ruleNodes.length === 0 && decisionNodes.length === 0) {
+        record('G31', 'FAIL', `Run ${run.id}: ${nodes.length} nœuds React Flow présents mais 0 rule, 0 decision — graphe causal incomplet`)
+      } else {
+        record('G31', 'PASS', `Run ${run.id}: ${eventCount} événements API, ${nodes.length} nœuds React Flow (rule=${ruleNodes.length}, decision=${decisionNodes.length})`)
+      }
     } else if (eventCount === 0) {
       record('G31', 'INDET', `Run ${run.id}: HTTP 200 mais 0 événement via API — graphe vide attendu, rendu correct mais non vérifiable`)
     } else {
@@ -420,37 +488,38 @@ async function testG33(browser) {
     record('G33', 'INDET', `/api/runs/${run.id}/metrics inaccessible (HTTP ${metr.status})`)
     return
   }
-  // Valeurs de référence issues de l'API
-  const recallDet = metr.body?.recall_det ?? metr.body?.recall ?? null
-  const fprDet = metr.body?.fpr_det ?? metr.body?.fpr ?? null
+  // Benchmark lit detection.recall et detection.fpr (pas la racine du JSON)
+  const recallDet = metr.body?.detection?.recall ?? null
+  const fprDet    = metr.body?.detection?.fpr    ?? null
   const apiSummary = `recall_det=${recallDet}, FPR_det=${fprDet}`
 
   // Si l'API ne retourne pas de métriques exploitables, le contrôle est non vérifiable
   if (recallDet === null && fprDet === null) {
-    record('G33', 'INDET', `Run ${run.id}: métriques null côté API (${apiSummary}) — comparaison UI impossible`)
+    record('G33', 'INDET', `Run ${run.id}: detection.recall et detection.fpr null côté API (${apiSummary}) — comparaison UI impossible`)
     return
   }
 
   const { page, context } = await newPage(browser)
   try {
-    await page.goto(`/benchmark?run_id=${run.id}`, { waitUntil: 'load', timeout: 15000 })
+    // Benchmark lit ?run= (pas ?run_id=)
+    await page.goto(`/benchmark?run=${run.id}`, { waitUntil: 'load', timeout: 15000 })
     await page.waitForTimeout(3000)
 
-    // Lire recall_det et FPR_det séparément depuis leurs sélecteurs respectifs
-    const uiRecall = await page.$eval('[data-testid="recall-det"]', el => el.textContent?.trim() ?? '').catch(() => null)
-    const uiFpr   = await page.$eval('[data-testid="fpr-det"]',   el => el.textContent?.trim() ?? '').catch(() => null)
+    // Sélecteurs : MetricRow génère data-testid="${testIdPrefix}-value"
+    const uiRecall = await page.$eval('[data-testid="recall-det-value"]', el => el.textContent?.trim() ?? '').catch(() => null)
+    const uiFpr   = await page.$eval('[data-testid="fpr-det-value"]',   el => el.textContent?.trim() ?? '').catch(() => null)
 
-    // Vérifier la correspondance individuelle avec les valeurs API de référence
-    const recallMatch = recallDet !== null && uiRecall !== null && uiRecall.includes(String(recallDet))
-    const fprMatch    = fprDet    !== null && uiFpr    !== null && uiFpr.includes(String(fprDet))
+    // Comparaison numérique (tolérance 0.15 %) — évite le faux positif includes("0") ↔ "100"
+    const recallMatch = compareMetric(recallDet, uiRecall)
+    const fprMatch    = compareMetric(fprDet,    uiFpr)
 
     if (uiRecall === null && uiFpr === null) {
-      record('G33', 'INDET', `Run ${run.id}: API (${apiSummary}), sélecteurs recall-det et fpr-det absents du rendu`)
+      record('G33', 'INDET', `Run ${run.id}: API (${apiSummary}), sélecteurs recall-det-value et fpr-det-value absents du rendu`)
     } else if (recallMatch && fprMatch) {
       record('G33', 'PASS', `Run ${run.id}: recall_det API=${recallDet}→UI="${uiRecall}" ✓, FPR_det API=${fprDet}→UI="${uiFpr}" ✓`)
     } else {
-      const rDetail = uiRecall !== null ? `UI="${uiRecall}" (attendu ${recallDet})` : 'absent de l\'UI'
-      const fDetail = uiFpr    !== null ? `UI="${uiFpr}" (attendu ${fprDet})`       : 'absent de l\'UI'
+      const rDetail = uiRecall !== null ? `UI="${uiRecall}" (attendu ${(recallDet*100).toFixed(1)} %)` : 'absent de l\'UI'
+      const fDetail = uiFpr    !== null ? `UI="${uiFpr}" (attendu ${(fprDet*100).toFixed(1)} %)`       : 'absent de l\'UI'
       record('G33', 'FAIL', `Run ${run.id}: recall_det ${rDetail} ; FPR_det ${fDetail}`)
     }
     await screenshot(page, 'g33-metrics')
@@ -481,10 +550,13 @@ async function testG34(browser) {
   }
 
   // Vérifier l'affichage sur 2 vues : Benchmark (/benchmark) et Live Monitor (/monitor)
-  // PASS exige la mention dans les 2 vues pour le même run
+  // Benchmark : data-testid="data-completeness-partial" (élément role=alert dédié)
+  // Live Monitor : data-testid="partial-results-notice" (notice dédiée)
+  // Les 2 vues utilisent ?run= (pas ?run_id=)
+  // PASS exige la présence dans les 2 vues pour le même run
   const views = [
-    { path: `/benchmark?run_id=${run.id}`, name: 'benchmark' },
-    { path: `/monitor?run_id=${run.id}`,   name: 'live-monitor' },
+    { path: `/benchmark?run=${run.id}`, name: 'benchmark',    testid: 'data-completeness-partial' },
+    { path: `/monitor?run=${run.id}`,   name: 'live-monitor', testid: 'partial-results-notice' },
   ]
   const viewFound = {}
   let screenshotPage = null
@@ -494,8 +566,8 @@ async function testG34(browser) {
     try {
       await vp.goto(view.path, { waitUntil: 'load', timeout: 15000 })
       await vp.waitForTimeout(2000)
-      const vText = await vp.textContent('body')
-      viewFound[view.name] = vText.includes('partial') || vText.includes('Données partielles') || vText.includes('Partial data')
+      const el = await vp.$(`[data-testid="${view.testid}"]`)
+      viewFound[view.name] = el ? await el.isVisible() : false
       if (view.name === 'benchmark') {
         screenshotPage = vp
         screenshotContext = vc
@@ -512,7 +584,7 @@ async function testG34(browser) {
     : await newPage(browser)
   try {
     if (screenshotPage === null) {
-      await page.goto(`/benchmark?run_id=${run.id}`, { waitUntil: 'load', timeout: 15000 })
+      await page.goto(`/benchmark?run=${run.id}`, { waitUntil: 'load', timeout: 15000 })
     }
     const viewSummary = Object.entries(viewFound).map(([k, v]) => `${k}=${v === null ? 'erreur' : v ? 'oui' : 'non'}`).join(', ')
     const allFound = Object.values(viewFound).every(v => v === true)
@@ -779,6 +851,9 @@ async function testG39(browser) {
 // ── Main ─────────────────────────────────────────────────────────────────────
 
 async function main() {
+  // Exécuter les self-tests systématiquement avant chaque passe VM
+  runSelfTests()
+
   await mkdir(resolve(evidenceDir, 'captures'), { recursive: true })
 
   console.log(`\n=== Qualification T-07-I VM ${TS} ===`)

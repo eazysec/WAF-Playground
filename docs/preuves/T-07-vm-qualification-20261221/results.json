@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-21T20-22-25Z",
+  "timestamp": "2026-12-21T20-30-52Z",
   "vm_ip": "192.168.56.101",
   "real_url": "https://192.168.56.101",
   "simulated_url": "https://192.168.56.101:8080",
@@ -78,7 +78,7 @@
     {
       "id": "G33",
       "verdict": "INDET",
-      "detail": "Run 59b30050-03b4-4366-8b88-c37fa0548f94: métriques null côté API (recall_det=null, FPR_det=null) — comparaison UI impossible",
+      "detail": "Run 59b30050-03b4-4366-8b88-c37fa0548f94: detection.recall et detection.fpr null côté API (recall_det=null, FPR_det=null) — comparaison UI impossible",
       "extra": ""
     },
     {
