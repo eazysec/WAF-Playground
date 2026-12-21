@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-21T20-06-12Z",
+  "timestamp": "2026-12-21T20-22-25Z",
   "vm_ip": "192.168.56.101",
   "real_url": "https://192.168.56.101",
   "simulated_url": "https://192.168.56.101:8080",
@@ -60,13 +60,13 @@
     {
       "id": "G30",
       "verdict": "INDET",
-      "detail": "Run 59b30050-03b4-4366-8b88-c37fa0548f94: 0 événement via API — timeline vide attendue, rendu correct mais non vérifiable",
+      "detail": "Run 59b30050-03b4-4366-8b88-c37fa0548f94: HTTP 200 mais 0 événement via API — timeline vide attendue, rendu correct mais non vérifiable",
       "extra": ""
     },
     {
       "id": "G31",
       "verdict": "INDET",
-      "detail": "Run 59b30050-03b4-4366-8b88-c37fa0548f94: 0 événement via API — graphe vide attendu, rendu correct mais non vérifiable",
+      "detail": "Run 59b30050-03b4-4366-8b88-c37fa0548f94: HTTP 200 mais 0 événement via API — graphe vide attendu, rendu correct mais non vérifiable",
       "extra": ""
     },
     {
@@ -78,7 +78,7 @@
     {
       "id": "G33",
       "verdict": "INDET",
-      "detail": "Run 59b30050-03b4-4366-8b88-c37fa0548f94: API (recall_det=null, FPR_det=null), sélecteurs UI absents et valeurs non trouvées dans le texte de la page",
+      "detail": "Run 59b30050-03b4-4366-8b88-c37fa0548f94: métriques null côté API (recall_det=null, FPR_det=null) — comparaison UI impossible",
       "extra": ""
     },
     {
@@ -219,7 +219,6 @@
     "captures/g28-watchdog.jpg",
     "captures/g29-studio-d5.jpg",
     "captures/g30-timeline.jpg",
-    "captures/g33-metrics.jpg",
     "captures/g35-keyboard-overview.jpg",
     "captures/g35-keyboard-studio-d5.jpg",
     "captures/g35-keyboard-benchmark.jpg",
