@@ -11,6 +11,8 @@ import {
   simulatedWorkshops,
 } from '@/fixtures/index'
 
+// simulatedCheckpoints est un tableau (GET /api/checkpoints → list[CheckpointResponse],
+// pas d'enveloppe). Il ne porte pas _simulated directement.
 const ALL_FIXTURES = [
   simulatedHealth,
   simulatedAdapters,
@@ -18,7 +20,7 @@ const ALL_FIXTURES = [
   simulatedCampaigns,
   simulatedMetrics,
   simulatedEvents,
-  simulatedCheckpoints,
+  // simulatedCheckpoints exclu : tableau sans enveloppe (contrat array camelCase LOT-05)
   simulatedWorkshops,
 ]
 
@@ -75,12 +77,16 @@ describe('fixtures — structures clés', () => {
     expect(events.map(e => e.id)).toEqual(sorted.map(e => e.id))
   })
 
-  it('simulatedCheckpoints : factory et instructor présents, sans boutons de suppression dans la structure', () => {
-    const factory = simulatedCheckpoints.items.find(c => c.role === 'factory')
-    const instructor = simulatedCheckpoints.items.find(c => c.role === 'instructor')
+  it('simulatedCheckpoints : tableau camelCase, factory et instructor present avec protected=true', () => {
+    // Contrat : GET /api/checkpoints → CheckpointItem[] (tableau, champs camelCase)
+    expect(Array.isArray(simulatedCheckpoints)).toBe(true)
+    const factory = simulatedCheckpoints.find(c => c.role === 'factory')
+    const instructor = simulatedCheckpoints.find(c => c.role === 'instructor')
     expect(factory).toBeDefined()
     expect(instructor).toBeDefined()
-    // Les boutons de suppression sont absents (D-38) — vérifiable au niveau UI
+    // protected=true empêche delete/edit (D-38) — vérifiable au niveau UI
+    expect(factory!.protected).toBe(true)
+    expect(instructor!.protected).toBe(true)
   })
 
   it('simulatedWorkshops : atelier PLANNED sans bouton démarrer possible', () => {

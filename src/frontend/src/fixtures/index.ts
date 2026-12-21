@@ -230,27 +230,41 @@ export const simulatedEvents = {
 } as const
 
 // ── Checkpoints ────────────────────────────────────────────────────────────────
+//
+// GET /api/checkpoints → list[CheckpointResponse] (tableau JSON, pas d'enveloppe).
+// Champs camelCase : alias_generator=to_camel dans le schéma Pydantic (LOT-05).
+// protected=true sur les rôles factory/instructor (D-38).
 
-export const simulatedCheckpoints = {
+export const simulatedCheckpoints = [
+  {
+    id: 'ckpt-factory-01',
+    name: 'factory-baseline',
+    role: 'factory',
+    protected: true,
+    createdAt: '2026-12-01T00:00:00Z',
+    scenarioCorpusHash: 'sha256:abc123def456',
+    targetImageDigest: 'sha256:789aabbcc',
+    targetMode: 'simulate',
+    targetConfigSnapshot: '{}',
+  },
+  {
+    id: 'ckpt-instructor-01',
+    name: 'instructor-waf101',
+    role: 'instructor',
+    protected: true,
+    createdAt: '2026-12-15T10:00:00Z',
+    scenarioCorpusHash: 'sha256:abc123def456',
+    targetImageDigest: 'sha256:789aabbcc',
+    targetMode: 'simulate',
+    targetConfigSnapshot: '{}',
+  },
+] as const
+
+// État du lab pour la garde de création (GET /api/resets/status)
+export const simulatedResetStatus = {
   _simulated: _SIMULATED,
-  items: [
-    {
-      id: 'ckpt-factory-01',
-      name: 'factory-baseline',
-      role: 'factory',
-      created_at: '2026-12-01T00:00:00Z',
-      corpus_hash: 'sha256:abc123def456',
-      image_digest: 'sha256:789aabbcc',
-    },
-    {
-      id: 'ckpt-instructor-01',
-      name: 'instructor-waf101',
-      role: 'instructor',
-      created_at: '2026-12-15T10:00:00Z',
-      corpus_hash: 'sha256:abc123def456',
-      image_digest: 'sha256:789aabbcc',
-    },
-  ],
+  status: 'idle',
+  activeRuns: 0,
 } as const
 
 // ── Ateliers pédagogiques ──────────────────────────────────────────────────────

@@ -1,38 +1,46 @@
 // src/frontend/src/routes/Checkpoints.tsx — Points de contrôle (T-07-G)
 // UC couverts : UC-CKPT-001 à UC-CKPT-005
 //
-// Liste avec rôle, date, hash corpus, digest image.
-// factory / instructor : boutons Supprimer et Modifier absents (D-38).
-// Création checkpoint user : désactivée si run actif.
-// Restauration : confirmation avec saisie du nom (D-38).
+// Contrat backend (LOT-05) :
+//   GET  /api/checkpoints        → CheckpointItem[]  (tableau JSON — pas d'enveloppe items)
+//   POST /api/checkpoints        → 201 CheckpointItem — corps CheckpointCreate requis
+//   POST /api/checkpoints/{id}/restore → restauration avec confirmation saisie (D-38)
+//   GET  /api/resets/status      → { status, activeRuns } — garde de création
+//
+// Champs camelCase : alias_generator=to_camel dans le schéma Pydantic (LOT-05).
+// factory / instructor : protected=true → boutons Supprimer et Modifier absents (D-38).
 // --force absent de l'UI.
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useData } from '@/hooks/useData'
-import { simulatedCheckpoints } from '@/fixtures/index'
+import { simulatedCheckpoints, simulatedResetStatus } from '@/fixtures/index'
 import { IS_SIMULATED, apiFetch } from '@/lib/dataProvider'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
 type CheckpointRole = 'factory' | 'instructor' | 'user'
 
+// Correspond à CheckpointResponse (alias camelCase via alias_generator=to_camel)
 interface CheckpointItem {
   id: string
   name: string
+  description?: string
   role: CheckpointRole
-  created_at: string
-  corpus_hash: string
-  image_digest: string
+  protected: boolean
+  createdAt: string
+  targetMode: string
+  targetConfigSnapshot: string
+  targetImageDigest: string
+  scenarioCorpusHash: string
+  wafImageDigest?: string
+  configurationSnapshotId?: string
 }
 
-interface CheckpointsData {
-  items: CheckpointItem[]
-}
-
-interface ActiveRunData {
-  id: string
+// Correspond à EnvStatusResponse (camelCase)
+interface EnvStatusData {
   status: string
+  activeRuns: number
 }
 
 // ── Composant principal ────────────────────────────────────────────────────────
@@ -43,33 +51,58 @@ export default function Checkpoints() {
   const [restoreConfirmName, setRestoreConfirmName] = useState('')
   const [restoreError, setRestoreError] = useState<string | null>(null)
   const [createError, setCreateError] = useState<string | null>(null)
+  const [showCreateForm, setShowCreateForm] = useState(false)
+  const [createName, setCreateName] = useState('')
 
-  const checkpointsState = useData<CheckpointsData>(
+  // GET /api/checkpoints → CheckpointItem[] (tableau direct, pas d'enveloppe)
+  const checkpointsState = useData<CheckpointItem[]>(
     '/api/checkpoints',
-    simulatedCheckpoints as unknown as CheckpointsData,
+    simulatedCheckpoints as unknown as CheckpointItem[],
   )
 
-  // Vérifie s'il existe un run actif — null comme fixture = pas de run actif en mode demo
-  const activeRunState = useData<ActiveRunData>(
-    '/api/runs/active',
-    null,
+  // Garde de création : GET /api/resets/status → activeRuns > 0 bloque la création.
+  // Bouton désactivé tant que l'état n'est pas confirmé (loading ou error = prudent).
+  // { skip: IS_SIMULATED } : en mode démo la garde n'est pas nécessaire.
+  const statusState = useData<EnvStatusData>(
+    '/api/resets/status',
+    simulatedResetStatus as unknown as EnvStatusData,
     { skip: IS_SIMULATED },
   )
 
-  const checkpoints = checkpointsState.status === 'ok' ? checkpointsState.data.items : []
-  const hasActiveRun = activeRunState.status === 'ok' && !!activeRunState.data
+  const checkpoints = checkpointsState.status === 'ok' ? checkpointsState.data : []
+
+  // Bouton activé uniquement après confirmation explicite de l'absence de run actif.
+  const createAllowed =
+    statusState.status === 'ok' && statusState.data.activeRuns === 0
+  const hasActiveRun =
+    statusState.status === 'ok' && statusState.data.activeRuns > 0
 
   async function handleCreate() {
-    if (hasActiveRun) {
-      setCreateError(t('checkpoints.run_active_blocked', { ns: 'ui' }))
-      return
-    }
+    if (!createAllowed || hasActiveRun) return
     if (IS_SIMULATED) {
       setCreateError(t('simulated_api_call', { ns: 'errors', path: '/api/checkpoints' }))
       return
     }
+    if (!createName.trim()) return
     try {
-      await apiFetch('/api/checkpoints', { method: 'POST' })
+      // Corps requis par CheckpointCreate (LOT-05).
+      // targetMode, targetImageDigest, scenarioCorpusHash : valeurs à récupérer
+      // depuis un endpoint d'état du lab (A-07-2 — à implémenter côté backend).
+      await apiFetch('/api/checkpoints', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: createName.trim(),
+          role: 'user',
+          targetMode: '',
+          targetConfigSnapshot: '{}',
+          targetImageDigest: '',
+          scenarioCorpusHash: '',
+        }),
+      })
+      setShowCreateForm(false)
+      setCreateName('')
+      setCreateError(null)
       window.location.reload()
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : String(err))
@@ -103,12 +136,12 @@ export default function Checkpoints() {
           {t('checkpoints.title', { ns: 'ui' })}
         </h1>
 
-        {/* Création checkpoint user — désactivée si run actif */}
+        {/* Création checkpoint user — désactivée si run actif ou état non confirmé */}
         <div>
           <button
             className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-bg-elevated)] disabled:opacity-50"
-            onClick={handleCreate}
-            disabled={hasActiveRun}
+            onClick={() => { setShowCreateForm(true); setCreateError(null) }}
+            disabled={!createAllowed}
             data-testid="create-checkpoint-btn"
           >
             {t('checkpoints.create', { ns: 'ui' })}
@@ -122,7 +155,7 @@ export default function Checkpoints() {
               {t('checkpoints.run_active_blocked', { ns: 'ui' })}
             </p>
           )}
-          {createError && !hasActiveRun && (
+          {createError && (
             <p
               role="alert"
               className="mt-1 text-xs text-[var(--color-sev-critical)]"
@@ -133,6 +166,43 @@ export default function Checkpoints() {
           )}
         </div>
       </div>
+
+      {/* Mini-formulaire de création (nom + confirmation) */}
+      {showCreateForm && (
+        <section
+          className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 space-y-3"
+          data-testid="create-form"
+        >
+          <h2 className="text-sm font-semibold text-[var(--color-text-primary)]">
+            {t('checkpoints.create', { ns: 'ui' })}
+          </h2>
+          <input
+            type="text"
+            className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2 py-1 text-xs text-[var(--color-text-primary)]"
+            value={createName}
+            onChange={(e) => setCreateName(e.target.value)}
+            placeholder={t('checkpoints.create_name', { ns: 'ui' })}
+            data-testid="create-name-input"
+          />
+          <div className="flex gap-2">
+            <button
+              className="rounded-md bg-[var(--color-action)] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+              onClick={handleCreate}
+              disabled={!createName.trim()}
+              data-testid="create-confirm-btn"
+            >
+              {t('common.confirm', { ns: 'ui' })}
+            </button>
+            <button
+              className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs text-[var(--color-text-secondary)]"
+              onClick={() => { setShowCreateForm(false); setCreateName(''); setCreateError(null) }}
+              data-testid="create-cancel-btn"
+            >
+              {t('common.cancel', { ns: 'ui' })}
+            </button>
+          </div>
+        </section>
+      )}
 
       {checkpointsState.status === 'loading' && (
         <div
@@ -186,25 +256,29 @@ export default function Checkpoints() {
                     {t('checkpoints.created_at', { ns: 'ui' })}
                   </dt>
                   <dd className="font-mono text-[var(--color-text-primary)]">
-                    {new Date(ckpt.created_at).toLocaleString()}
+                    {new Date(ckpt.createdAt).toLocaleString()}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-[var(--color-text-secondary)]">
                     {t('checkpoints.hash_corpus', { ns: 'ui' })}
                   </dt>
-                  <dd className="font-mono text-[var(--color-text-primary)] truncate">{ckpt.corpus_hash}</dd>
+                  <dd className="font-mono text-[var(--color-text-primary)] truncate">
+                    {ckpt.scenarioCorpusHash}
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-[var(--color-text-secondary)]">
                     {t('checkpoints.digest_image', { ns: 'ui' })}
                   </dt>
-                  <dd className="font-mono text-[var(--color-text-primary)] truncate">{ckpt.image_digest}</dd>
+                  <dd className="font-mono text-[var(--color-text-primary)] truncate">
+                    {ckpt.targetImageDigest}
+                  </dd>
                 </div>
               </dl>
 
-              {/* Protection factory/instructor : boutons Supprimer et Modifier absents */}
-              {(ckpt.role === 'factory' || ckpt.role === 'instructor') && (
+              {/* Protection factory/instructor : protected=true → notices affichées, boutons absents */}
+              {ckpt.protected && (
                 <p
                   className="text-xs text-[var(--color-text-secondary)]"
                   data-testid={`protected-notice-${ckpt.id}`}

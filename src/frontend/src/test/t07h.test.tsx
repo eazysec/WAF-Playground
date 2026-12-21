@@ -260,31 +260,32 @@ describe('T-07-H — XSS comportemental : payload affiché comme texte brut', ()
 describe('T-07-H — XSS comportemental : nom checkpoint affiché comme texte brut', () => {
   const XSS_NAME = '<img src=x onerror=alert(2)>'
 
-  const checkpointsWithXss = {
-    items: [
-      {
-        id: 'ckpt-xss-01',
-        name: XSS_NAME,
-        role: 'user' as const,
-        created_at: '2026-12-21T00:00:00Z',
-        corpus_hash: 'sha256:abc',
-        image_digest: 'sha256:def',
-      },
-    ],
-  }
+  // Contrat réel : tableau camelCase (GET /api/checkpoints → CheckpointItem[])
+  const checkpointsWithXss = [
+    {
+      id: 'ckpt-xss-01',
+      name: XSS_NAME,
+      role: 'user' as const,
+      protected: false,
+      createdAt: '2026-12-21T00:00:00Z',
+      scenarioCorpusHash: 'sha256:abc',
+      targetImageDigest: 'sha256:def',
+      targetMode: 'simulate',
+      targetConfigSnapshot: '{}',
+    },
+  ]
 
   it('le nom de checkpoint contenant un payload XSS est rendu comme texte, 0 alert exécuté', async () => {
     const alertMock = vi.fn()
     vi.stubGlobal('alert', alertMock)
-    mockFetchMulti({
-      '/api/checkpoints': checkpointsWithXss,
-      '/api/runs/active': { status: 404 },
-    })
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((url: string) => {
         if (url.includes('/api/checkpoints')) {
           return Promise.resolve({ ok: true, json: () => Promise.resolve(checkpointsWithXss) })
+        }
+        if (url.includes('/api/resets/status')) {
+          return Promise.resolve({ ok: true, json: () => Promise.resolve({ status: 'idle', activeRuns: 0 }) })
         }
         return Promise.resolve({ ok: false, status: 404, statusText: 'Not Found' })
       }),

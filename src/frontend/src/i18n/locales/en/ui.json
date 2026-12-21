@@ -158,6 +158,7 @@
   "checkpoints": {
     "title": "Checkpoints",
     "create": "Create checkpoint",
+    "create_name": "Checkpoint name",
     "restore": "Restore",
     "confirm_restore": "Enter the checkpoint name to confirm",
     "factory_protected": "Factory checkpoint: modification and deletion are CLI-only.",

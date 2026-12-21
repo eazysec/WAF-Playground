@@ -1,7 +1,14 @@
 // Tests T-07-G — Learning Center et Checkpoints
 // Items couverts : atelier PLANNED sans bouton démarrer, checkpoint factory/instructor
-// protégés, création en run actif refusée, data_completeness vue formateur,
-// liste vide sans erreur fatale, FR/EN libellés.
+// protégés (protected=true), création en run actif refusée, garde de création sur
+// GET /api/resets/status (activeRuns), données vérifiées sur contrat array camelCase,
+// data_completeness vue formateur (stub N/A explicite), liste vide sans erreur fatale,
+// FR/EN libellés, POST /api/checkpoints avec corps CheckpointCreate.
+//
+// Dépendances à déclarer hors portée de cette suite :
+//   - GET /api/learning/workshops (A-07-2 non implémentée côté backend livré)
+//   - POST /api/learning/workshops/{id}/start (idem)
+// Ces comportements sont vérifiés sur fixtures uniquement.
 
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
@@ -39,34 +46,47 @@ const baseWorkshops = {
   ],
 }
 
-const baseCheckpoints = {
-  items: [
-    {
-      id: 'ckpt-factory-01',
-      name: 'factory-baseline',
-      role: 'factory' as const,
-      created_at: '2026-12-01T00:00:00Z',
-      corpus_hash: 'sha256:abc123',
-      image_digest: 'sha256:def456',
-    },
-    {
-      id: 'ckpt-instructor-01',
-      name: 'instructor-waf101',
-      role: 'instructor' as const,
-      created_at: '2026-12-15T10:00:00Z',
-      corpus_hash: 'sha256:abc123',
-      image_digest: 'sha256:def456',
-    },
-    {
-      id: 'ckpt-user-01',
-      name: 'user-snapshot',
-      role: 'user' as const,
-      created_at: '2026-12-20T10:00:00Z',
-      corpus_hash: 'sha256:abc123',
-      image_digest: 'sha256:def456',
-    },
-  ],
-}
+// Contrat réel : GET /api/checkpoints → CheckpointItem[] (tableau, champs camelCase)
+// protected=true pour factory/instructor (D-38)
+const baseCheckpoints = [
+  {
+    id: 'ckpt-factory-01',
+    name: 'factory-baseline',
+    role: 'factory' as const,
+    protected: true,
+    createdAt: '2026-12-01T00:00:00Z',
+    scenarioCorpusHash: 'sha256:abc123',
+    targetImageDigest: 'sha256:def456',
+    targetMode: 'simulate',
+    targetConfigSnapshot: '{}',
+  },
+  {
+    id: 'ckpt-instructor-01',
+    name: 'instructor-waf101',
+    role: 'instructor' as const,
+    protected: true,
+    createdAt: '2026-12-15T10:00:00Z',
+    scenarioCorpusHash: 'sha256:abc123',
+    targetImageDigest: 'sha256:def456',
+    targetMode: 'simulate',
+    targetConfigSnapshot: '{}',
+  },
+  {
+    id: 'ckpt-user-01',
+    name: 'user-snapshot',
+    role: 'user' as const,
+    protected: false,
+    createdAt: '2026-12-20T10:00:00Z',
+    scenarioCorpusHash: 'sha256:abc123',
+    targetImageDigest: 'sha256:def456',
+    targetMode: 'simulate',
+    targetConfigSnapshot: '{}',
+  },
+]
+
+// GET /api/resets/status — garde de création
+const statusNoRun = { status: 'idle', activeRuns: 0 }
+const statusWithRun = { status: 'running', activeRuns: 1 }
 
 function mockFetchMulti(handlers: Record<string, unknown>) {
   vi.stubGlobal(
@@ -86,16 +106,6 @@ function mockFetchSingle(data: unknown) {
   vi.stubGlobal(
     'fetch',
     vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(data) }),
-  )
-}
-
-function mockFetchError(url: string) {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockImplementation((u: string) => {
-      if (u.includes(url)) return Promise.resolve({ ok: false, status: 404, statusText: 'Not Found' })
-      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
-    }),
   )
 }
 
@@ -127,8 +137,9 @@ afterEach(() => {
 })
 
 // ── Item : atelier PLANNED → bouton Démarrer absent ──────────────────────────
+// (vérifiés sur fixtures — route backend A-07-2 non livrée)
 
-describe('T-07-G — atelier PLANNED : bouton Démarrer absent', () => {
+describe('T-07-G — atelier PLANNED : bouton Démarrer absent (fixtures)', () => {
   it('affiche le bouton Démarrer pour W-01 (READY) mais pas pour W-05 (PLANNED)', async () => {
     mockFetchSingle(baseWorkshops)
     renderLearning()
@@ -151,7 +162,6 @@ describe('T-07-G — atelier PLANNED : bouton Démarrer absent', () => {
 
     await waitFor(() => screen.getByTestId('workshop-list'))
 
-    // Les 2 badges de statut sont présents et distincts
     expect(screen.getByTestId('status-badge-READY')).toBeTruthy()
     expect(screen.getByTestId('status-badge-PLANNED')).toBeTruthy()
     expect(screen.getByTestId('status-badge-READY').textContent).not.toBe(
@@ -161,13 +171,13 @@ describe('T-07-G — atelier PLANNED : bouton Démarrer absent', () => {
 })
 
 // ── Item : checkpoint factory/instructor protégés ─────────────────────────────
+// Contrat : GET /api/checkpoints → CheckpointItem[] (tableau, protected=true/false)
 
 describe('T-07-G — checkpoint factory/instructor : boutons Supprimer et Modifier absents', () => {
   it('les checkpoints factory et instructor n\u2019ont pas de bouton delete ni edit', async () => {
-    // useData appelle fetch pour /api/checkpoints ET /api/runs/active
     mockFetchMulti({
       '/api/checkpoints': baseCheckpoints,
-      '/api/runs/active': null,
+      '/api/resets/status': statusNoRun,
     })
     renderCheckpoints()
 
@@ -181,15 +191,15 @@ describe('T-07-G — checkpoint factory/instructor : boutons Supprimer et Modifi
     expect(screen.queryByTestId('delete-btn-ckpt-instructor-01')).toBeNull()
     expect(screen.queryByTestId('edit-btn-ckpt-instructor-01')).toBeNull()
 
-    // Les notices de protection sont affichées
+    // Les notices de protection sont affichées (protected=true)
     expect(screen.getByTestId('protected-notice-ckpt-factory-01')).toBeTruthy()
     expect(screen.getByTestId('protected-notice-ckpt-instructor-01')).toBeTruthy()
   })
 
-  it('les checkpoints user n\u2019ont pas de notice de protection', async () => {
+  it('les checkpoints user n\u2019ont pas de notice de protection (protected=false)', async () => {
     mockFetchMulti({
       '/api/checkpoints': baseCheckpoints,
-      '/api/runs/active': null,
+      '/api/resets/status': statusNoRun,
     })
     renderCheckpoints()
 
@@ -197,43 +207,67 @@ describe('T-07-G — checkpoint factory/instructor : boutons Supprimer et Modifi
 
     expect(screen.queryByTestId('protected-notice-ckpt-user-01')).toBeNull()
   })
+
+  it('liste vide [] → état vide affiché, pas d\u2019erreur', async () => {
+    mockFetchMulti({
+      '/api/checkpoints': [],
+      '/api/resets/status': statusNoRun,
+    })
+    renderCheckpoints()
+
+    await waitFor(() => screen.getByTestId('checkpoints-empty'))
+
+    expect(screen.queryByTestId('checkpoints-error')).toBeNull()
+    expect(screen.queryByTestId('checkpoint-list')).toBeNull()
+  })
 })
 
-// ── Item : création checkpoint en run actif → refus immédiat ─────────────────
+// ── Item : création checkpoint — garde GET /api/resets/status ─────────────────
+// La garde repose sur activeRuns > 0 (endpoint réel du backend LOT-05).
+// Le bouton est désactivé tant que la réponse n'est pas confirmée.
 
-describe('T-07-G — création checkpoint en run actif : refus immédiat', () => {
-  it('désactive le bouton et affiche l\u2019erreur si run actif', async () => {
+describe('T-07-G — création checkpoint : garde activeRuns sur /api/resets/status', () => {
+  it('bouton désactivé et run-active-error affiché quand activeRuns=1', async () => {
     mockFetchMulti({
       '/api/checkpoints': baseCheckpoints,
-      '/api/runs/active': { id: 'run-01', status: 'RUNNING' },
+      '/api/resets/status': statusWithRun,
     })
     renderCheckpoints()
 
     await waitFor(() => screen.getByTestId('checkpoint-list'))
 
-    // Le bouton est désactivé
-    const createBtn = screen.getByTestId('create-checkpoint-btn') as HTMLButtonElement
-    expect(createBtn.disabled).toBe(true)
-
-    // Le message d'erreur est affiché
+    const btn = screen.getByTestId('create-checkpoint-btn') as HTMLButtonElement
+    expect(btn.disabled).toBe(true)
     expect(screen.getByTestId('run-active-error')).toBeTruthy()
   })
 
-  it('le bouton est actif quand aucun run actif', async () => {
-    // /api/runs/active retourne 404 → useData status=error → hasActiveRun=false
+  it('bouton actif quand activeRuns=0 (absence confirmée)', async () => {
     mockFetchMulti({
       '/api/checkpoints': baseCheckpoints,
-      '/api/runs/active': null,
+      '/api/resets/status': statusNoRun,
     })
-    // Pour que /api/runs/active retourne 404 (pas de run actif)
+    renderCheckpoints()
+
+    await waitFor(() => screen.getByTestId('checkpoint-list'))
+
+    const btn = screen.getByTestId('create-checkpoint-btn') as HTMLButtonElement
+    expect(btn.disabled).toBe(false)
+    expect(screen.queryByTestId('run-active-error')).toBeNull()
+  })
+
+  it('bouton désactivé pendant le chargement de /api/resets/status', async () => {
+    // /api/resets/status reste en pending → useData reste loading
+    let resolveStatus!: (v: unknown) => void
+    const statusPending = new Promise((r) => { resolveStatus = r })
+
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((url: string) => {
         if (url.includes('/api/checkpoints')) {
           return Promise.resolve({ ok: true, json: () => Promise.resolve(baseCheckpoints) })
         }
-        if (url.includes('/api/runs/active')) {
-          return Promise.resolve({ ok: false, status: 404, statusText: 'Not Found' })
+        if (url.includes('/api/resets/status')) {
+          return statusPending.then((data) => ({ ok: true, json: () => Promise.resolve(data) }))
         }
         return Promise.reject(new Error(`Unexpected URL: ${url}`))
       }),
@@ -242,15 +276,108 @@ describe('T-07-G — création checkpoint en run actif : refus immédiat', () =>
 
     await waitFor(() => screen.getByTestId('checkpoint-list'))
 
-    const createBtn = screen.getByTestId('create-checkpoint-btn') as HTMLButtonElement
-    expect(createBtn.disabled).toBe(false)
-    expect(screen.queryByTestId('run-active-error')).toBeNull()
+    // Status toujours en loading → bouton désactivé
+    const btn = screen.getByTestId('create-checkpoint-btn') as HTMLButtonElement
+    expect(btn.disabled).toBe(true)
+
+    // Libère la promesse pour ne pas laisser de fuite
+    resolveStatus(statusNoRun)
+  })
+
+  it('bouton désactivé après une erreur 500 de /api/resets/status', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('/api/checkpoints')) {
+          return Promise.resolve({ ok: true, json: () => Promise.resolve(baseCheckpoints) })
+        }
+        if (url.includes('/api/resets/status')) {
+          return Promise.resolve({ ok: false, status: 500, statusText: 'Internal Server Error' })
+        }
+        return Promise.reject(new Error(`Unexpected URL: ${url}`))
+      }),
+    )
+    renderCheckpoints()
+
+    await waitFor(() => screen.getByTestId('checkpoint-list'))
+
+    const btn = screen.getByTestId('create-checkpoint-btn') as HTMLButtonElement
+    expect(btn.disabled).toBe(true)
+  })
+
+  it('bouton désactivé après une erreur réseau sur /api/resets/status', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('/api/checkpoints')) {
+          return Promise.resolve({ ok: true, json: () => Promise.resolve(baseCheckpoints) })
+        }
+        if (url.includes('/api/resets/status')) {
+          return Promise.reject(new Error('Network error'))
+        }
+        return Promise.reject(new Error(`Unexpected URL: ${url}`))
+      }),
+    )
+    renderCheckpoints()
+
+    await waitFor(() => screen.getByTestId('checkpoint-list'))
+
+    const btn = screen.getByTestId('create-checkpoint-btn') as HTMLButtonElement
+    expect(btn.disabled).toBe(true)
+  })
+})
+
+// ── Item : POST /api/checkpoints avec corps CheckpointCreate ─────────────────
+
+describe('T-07-G — création checkpoint : POST avec corps JSON', () => {
+  it('un clic sur Créer puis Confirmer envoie POST avec name et role dans le corps', async () => {
+    const user = userEvent.setup()
+    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.includes('/api/checkpoints') && (!init || init.method !== 'POST')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(baseCheckpoints) })
+      }
+      if (url.includes('/api/resets/status')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(statusNoRun) })
+      }
+      if (url.includes('/api/checkpoints') && init?.method === 'POST') {
+        return Promise.resolve({
+          ok: true,
+          status: 201,
+          json: () => Promise.resolve({ id: 'ckpt-new-01', name: 'mon-snapshot', role: 'user', protected: false, createdAt: '', targetMode: '', targetConfigSnapshot: '{}', targetImageDigest: '', scenarioCorpusHash: '' }),
+        })
+      }
+      return Promise.reject(new Error(`Unexpected URL: ${url}`))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderCheckpoints()
+    await waitFor(() => screen.getByTestId('checkpoint-list'))
+
+    // Ouvre le formulaire
+    await user.click(screen.getByTestId('create-checkpoint-btn'))
+    expect(screen.getByTestId('create-form')).toBeTruthy()
+
+    // Saisit un nom
+    await user.type(screen.getByTestId('create-name-input'), 'mon-snapshot')
+
+    // Confirme
+    await user.click(screen.getByTestId('create-confirm-btn'))
+
+    // Vérifie que le POST a été appelé avec un corps JSON contenant name et role
+    const postCall = fetchMock.mock.calls.find(
+      ([url, init]) => url.includes('/api/checkpoints') && init?.method === 'POST',
+    )
+    expect(postCall).toBeTruthy()
+    const body = JSON.parse(postCall![1].body as string)
+    expect(body.name).toBe('mon-snapshot')
+    expect(body.role).toBe('user')
   })
 })
 
 // ── Item : data_completeness dans la vue formateur ────────────────────────────
+// Stub N/A explicite — les données réelles viendraient de /api/runs/{id}/completeness
 
-describe('T-07-G — data_completeness dans la vue formateur', () => {
+describe('T-07-G — data_completeness dans la vue formateur (stub N/A)', () => {
   it('affiche data_completeness pour chaque atelier en mode formateur', async () => {
     mockFetchSingle(baseWorkshops)
     renderLearning()
@@ -258,10 +385,8 @@ describe('T-07-G — data_completeness dans la vue formateur', () => {
 
     await waitFor(() => screen.getByTestId('workshop-list'))
 
-    // Ouvre la vue formateur
     await user.click(screen.getByTestId('instructor-view-btn'))
 
-    // La section formateur est visible pour chaque atelier
     expect(screen.getByTestId('instructor-view-W-01')).toBeTruthy()
     expect(screen.getByTestId('data-completeness-W-01')).toBeTruthy()
     expect(screen.getByTestId('data-completeness-W-01').textContent!.length).toBeGreaterThan(0)
@@ -278,27 +403,6 @@ describe('T-07-G — liste vide sans erreur fatale', () => {
     await waitFor(() => screen.getByTestId('workshops-empty'))
 
     expect(screen.queryByTestId('workshops-error')).toBeNull()
-  })
-
-  it('Checkpoints : liste vide → message empty_state, pas d\u2019erreur', async () => {
-    mockFetchMulti({
-      '/api/checkpoints': { items: [] },
-      '/api/runs/active': null,
-    })
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockImplementation((url: string) => {
-        if (url.includes('/api/checkpoints')) {
-          return Promise.resolve({ ok: true, json: () => Promise.resolve({ items: [] }) })
-        }
-        return Promise.resolve({ ok: false, status: 404, statusText: 'Not Found' })
-      }),
-    )
-    renderCheckpoints()
-
-    await waitFor(() => screen.getByTestId('checkpoints-empty'))
-
-    expect(screen.queryByTestId('checkpoints-error')).toBeNull()
   })
 })
 
@@ -329,6 +433,10 @@ describe('T-07-G — libellés FR/EN ateliers et checkpoints', () => {
     )
     expect(i18n.t('checkpoints.run_active_blocked', { lng: 'fr', ns: 'ui' })).not.toBe(
       i18n.t('checkpoints.run_active_blocked', { lng: 'en', ns: 'ui' }),
+    )
+    // Clé ajoutée (correctif 2)
+    expect(i18n.t('checkpoints.create_name', { lng: 'fr', ns: 'ui' })).not.toBe(
+      i18n.t('checkpoints.create_name', { lng: 'en', ns: 'ui' }),
     )
   })
 })

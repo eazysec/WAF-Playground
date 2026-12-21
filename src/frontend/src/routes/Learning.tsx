@@ -2,6 +2,14 @@
 // UC couverts : UC-PED-001 à UC-PED-005
 //
 // Catalogue ateliers depuis GET /api/learning/workshops (A-07-2).
+// DÉPENDANCE : la route GET /api/learning/workshops n'est pas encore implémentée
+// côté backend dans le code livré. En mode réel, useData retourne une erreur explicite
+// si le backend est absent (0 fallback silencieux — dataProvider.ts). En mode simulated,
+// les fixtures simulatedWorkshops sont utilisées.
+// La route POST /api/learning/workshops/{id}/start est également absente du backend livré.
+// Ces routes seront implémentées côté backend dans le cadre du déploiement A-07-2.
+// data_completeness en vue formateur : affiché avec la valeur constante N/A
+// (stub — les données réelles viendraient de /api/runs/{id}/completeness).
 // Atelier PLANNED/DRAFT ou lot minimum non qualifié → bouton Démarrer absent.
 // Vue formateur (UC-PED-005) : data_completeness, liens rapports.
 // Contenu Markdown non rendu dynamiquement. React JSX échappe par défaut.

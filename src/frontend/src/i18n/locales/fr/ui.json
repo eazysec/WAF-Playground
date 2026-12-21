@@ -158,6 +158,7 @@
   "checkpoints": {
     "title": "Points de contrôle",
     "create": "Créer un point de contrôle",
+    "create_name": "Nom du point de contrôle",
     "restore": "Restaurer",
     "confirm_restore": "Saisissez le nom du point de contrôle pour confirmer",
     "factory_protected": "Point de contrôle factory : modification et suppression réservées à la CLI.",
