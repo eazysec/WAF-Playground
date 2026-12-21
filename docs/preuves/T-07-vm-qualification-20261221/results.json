@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-21T20-38-22Z",
+  "timestamp": "2026-12-21T21-02-43Z",
   "vm_ip": "192.168.56.101",
   "real_url": "https://192.168.56.101",
   "simulated_url": "https://192.168.56.101:8080",
@@ -18,7 +18,7 @@
     {
       "id": "G27-2",
       "verdict": "PASS",
-      "detail": "Page renderisée (549 caractères de contenu)",
+      "detail": "Page renderisée (190 caractères de contenu)",
       "extra": ""
     },
     {
@@ -30,13 +30,13 @@
     {
       "id": "G27-watchdog",
       "verdict": "INDET",
-      "detail": "État watchdog observé=\"État du Watchdog : UNKNOWN\" — HEALTHY non vérifiable; config série: aucune ligne Serial Port trouvée",
+      "detail": "Sélecteur watchdog-status absent dans l'UI; config série: aucune ligne Serial Port trouvée",
       "extra": ""
     },
     {
       "id": "G28",
       "verdict": "INDET",
-      "detail": "Watchdog status observé=\"État du Watchdog : UNKNOWN\" — FAILED non observable, critère G28 non applicable",
+      "detail": "Watchdog status observé=\"non lisible\" — FAILED non observable, critère G28 non applicable",
       "extra": ""
     },
     {
