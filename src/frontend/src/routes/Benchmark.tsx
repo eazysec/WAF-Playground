@@ -247,7 +247,7 @@ function MetricRow({
   const { t } = useTranslation('ui')
 
   return (
-    <div className="flex items-center justify-between text-xs">
+    <div className="flex items-center justify-between text-xs" data-testid={testIdPrefix}>
       <span className="text-[var(--color-text-secondary)]">{label}</span>
       {metric.value !== null ? (
         <span

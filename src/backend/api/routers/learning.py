@@ -1,23 +1,36 @@
-"""Router LOT-07 : Learning workshops catalogue (A-07-2).
+"""Router LOT-07/LOT-09 : Learning workshops catalogue (A-07-2).
 
 GET /api/learning/workshops
   — Sert les métadonnées des ateliers depuis learning/workshops/*.md (lecture seule).
   — Protection path traversal : le paramètre 'path' est rejeté (400).
   — Cache HTTP : ETag (MD5 du contenu) + Last-Modified (mtime max des fichiers).
   — Liste vide si le répertoire est absent ou vide : pas d'erreur fatale.
+
+POST /api/learning/workshops/{id}/start
+  — Démarre un atelier : vérifie les préconditions (statut READY, lot_minimum,
+    Watchdog HEALTHY, 0 run actif, checkpoint factory/instructor disponible),
+    restaure le checkpoint via LabResetService, retourne les consignes de démarrage.
+  — D-36 : préconditions vérifiées à l'exécution (SCENARIO_CORPUS_HASH, WAF_IMAGE_DIGEST).
+  — D-38 : divergence hash corpus → blocage avec message explicite.
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.responses import JSONResponse
+from sqlalchemy.orm import Session
 
 from backend.config.settings import settings
+from backend.infrastructure.db.session import get_db
+from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
+from backend.domain.lab_reset_service import LabResetService, LabResetError
 
 router = APIRouter(tags=["learning"])
 
@@ -182,3 +195,145 @@ async def list_workshops(
         return Response(status_code=304)  # type: ignore[return-value]
 
     return body
+
+
+# ── Helpers POST start ─────────────────────────────────────────────────────────
+
+def _find_workshop(workshop_id: str) -> tuple[dict, Path] | None:
+    """Recherche un atelier par id dans learning/workshops/*.md.
+
+    Retourne (workshop_dict, Path) ou None si introuvable.
+    Protection path traversal implicite : seul glob("*.md") est parcouru,
+    l'id n'est jamais utilisé directement comme chemin.
+    """
+    root = _workshops_root()
+    if not root.is_dir():
+        return None
+    for md_file in sorted(root.glob("*.md")):
+        w = _build_workshop(md_file)
+        if w is not None and w["id"] == workshop_id:
+            return w, md_file
+    return None
+
+
+def _extract_body(md_path: Path) -> str:
+    """Retourne le corps du fichier markdown après le frontmatter."""
+    try:
+        text = md_path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    m = re.match(r"^---\r?\n.*?\r?\n---\r?\n", text, re.DOTALL)
+    if m:
+        return text[m.end():]
+    return text
+
+
+def _problem_start(status: int, detail: str) -> JSONResponse:
+    return JSONResponse(
+        status_code=status,
+        media_type="application/problem+json",
+        content={
+            "type": f"https://waf-playground.local/errors/{status}",
+            "title": "Error",
+            "status": status,
+            "detail": detail,
+        },
+    )
+
+
+# ── POST /learning/workshops/{id}/start ───────────────────────────────────────
+
+_svc = LabResetService()
+
+
+@router.post("/learning/workshops/{workshop_id}/start")
+async def start_workshop(
+    workshop_id: str,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Démarre un atelier : vérifie les préconditions et restaure le checkpoint.
+
+    Préconditions (D-36, D-38) :
+    1. Atelier trouvé et status READY.
+    2. lot_minimum satisfait (WAF_CURRENT_LOT).
+    3. Watchdog HEALTHY (WATCHDOG_STATUS env var).
+    4. 0 run actif (status RUNNING ou ADAPTER_READY).
+    5. Checkpoint factory ou instructor disponible.
+    6. Cohérence SCENARIO_CORPUS_HASH et WAF_IMAGE_DIGEST (D-36/D-38, via LabResetService).
+    """
+    # 1. Trouver l'atelier
+    result = _find_workshop(workshop_id)
+    if result is None:
+        return _problem_start(404, f"Atelier '{workshop_id}' introuvable")
+    workshop, workshop_path = result
+
+    # 2. Status READY
+    if workshop["status"] != "READY":
+        return _problem_start(422, (
+            f"Atelier '{workshop_id}' non disponible : status={workshop['status']}. "
+            "Seuls les ateliers READY peuvent être démarrés."
+        ))
+
+    # 3. lot_minimum satisfait
+    min_lot = workshop["min_lot"]
+    current_lot = settings.current_lot
+    if current_lot < min_lot:
+        return _problem_start(422, (
+            f"Atelier '{workshop_id}' requiert LOT-{min_lot:02d} "
+            f"(lot actuel : LOT-{current_lot:02d}). "
+            "Vérifiez que WAF_CURRENT_LOT est configuré correctement."
+        ))
+
+    # 4. Watchdog HEALTHY — vérification précoce pour retourner 503 explicite
+    watchdog_status = os.environ.get("WATCHDOG_STATUS", "HEALTHY")
+    if watchdog_status != "HEALTHY":
+        return _problem_start(503, (
+            f"Démarrage de l'atelier bloqué : Watchdog non HEALTHY (état={watchdog_status}). "
+            "Résoudre l'état du Watchdog avant de démarrer un atelier."
+        ))
+
+    # 5. 0 run actif
+    repo = CheckpointRepository(db)
+    if repo.has_running_runs():
+        return _problem_start(409, (
+            "Démarrage de l'atelier bloqué : un run est en cours (RUNNING ou ADAPTER_READY). "
+            "Attendre la fin du run avant de démarrer un atelier."
+        ))
+
+    # 6. Checkpoint factory ou instructor
+    instructor_cps = repo.list(role="instructor")
+    factory_cps = repo.list(role="factory")
+    # Préférence : instructor (préparé par le formateur), sinon factory (état initial)
+    all_cps = instructor_cps + factory_cps
+    if not all_cps:
+        return _problem_start(422, (
+            f"Atelier '{workshop_id}' : aucun checkpoint factory ou instructor disponible. "
+            "Créer un checkpoint de référence avant de démarrer un atelier."
+        ))
+    checkpoint = all_cps[0]
+
+    # 7. Restauration (D-36/D-38 vérifiés à l'exécution par LabResetService._pre_validate)
+    try:
+        restore_result = _svc.restore_checkpoint(checkpoint.id, db)
+        db.commit()
+    except LabResetError as e:
+        msg = str(e)
+        # D-38 : divergence hash corpus → message explicite
+        if "scenario_corpus_hash" in msg or "corpus" in msg.lower():
+            return _problem_start(422, (
+                f"Démarrage bloqué (D-38) : {msg}. "
+                "Le corpus de scénarios a changé depuis la création du checkpoint. "
+                "Confirmer explicitement le recréation du checkpoint."
+            ))
+        return _problem_start(422, f"Restauration échouée : {msg}")
+
+    # 8. Consignes de démarrage : corps du fichier markdown
+    instructions_md = _extract_body(workshop_path)
+
+    return {
+        "ok": True,
+        "workshop_id": workshop_id,
+        "checkpoint_id": checkpoint.id,
+        "restore": restore_result,
+        "instructions_md": instructions_md,
+    }

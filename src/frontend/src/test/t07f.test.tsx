@@ -285,6 +285,61 @@ describe('T-07-F — rapport partiel : mention visible dans la liste', () => {
   })
 })
 
+// ── Item : G33 — MetricRow wrapper testid ─────────────────────────────────────
+
+describe('T-09-D — G33 : MetricRow wrapper data-testid présent (6 cas)', () => {
+  it('cas 1 — ligne recall-det existe dans le DOM', async () => {
+    mockFetch(baseMetrics)
+    renderBenchmark()
+    await waitFor(() => screen.getByTestId('detection-matrix'))
+    expect(screen.getByTestId('recall-det')).toBeTruthy()
+  })
+
+  it('cas 2 — recall-det-value présent quand valeur numérique disponible', async () => {
+    mockFetch(baseMetrics)
+    renderBenchmark()
+    await waitFor(() => screen.getByTestId('recall-det'))
+    expect(screen.getByTestId('recall-det-value')).toBeTruthy()
+    expect(screen.queryByTestId('recall-det-na')).toBeNull()
+  })
+
+  it('cas 3 — recall-det-na présent quand valeur est null', async () => {
+    mockFetch({
+      ...baseMetrics,
+      detection: {
+        recall: { value: null, numerator: 0, denominator: 0, na_reason: 'no_data' },
+        fpr: baseMetrics.detection.fpr,
+      },
+    })
+    renderBenchmark()
+    await waitFor(() => screen.getByTestId('recall-det'))
+    expect(screen.getByTestId('recall-det-na')).toBeTruthy()
+    expect(screen.queryByTestId('recall-det-value')).toBeNull()
+  })
+
+  it('cas 4 — recall-det-value présent quand data_completeness=partial', async () => {
+    mockFetch({ ...baseMetrics, data_completeness: 'partial' })
+    renderBenchmark()
+    await waitFor(() => screen.getByTestId('recall-det'))
+    // La ligne est toujours présente ; la valeur dépend des données, pas de la complétude
+    expect(screen.getByTestId('recall-det-value')).toBeTruthy()
+  })
+
+  it('cas 5 — recall-det-value présent quand data_completeness=unknown', async () => {
+    mockFetch({ ...baseMetrics, data_completeness: 'unknown' })
+    renderBenchmark()
+    await waitFor(() => screen.getByTestId('recall-det'))
+    expect(screen.getByTestId('recall-det-value')).toBeTruthy()
+  })
+
+  it('cas 6 — recall-det absent si aucune donnée de run (état chargement)', async () => {
+    // Sans mock fetch → le composant affiche l'état de chargement, pas de matrice
+    renderBenchmark()
+    // La matrice n'est pas encore rendue → recall-det absent
+    expect(screen.queryByTestId('recall-det')).toBeNull()
+  })
+})
+
 // ── Item : libellés FR/EN corrects ────────────────────────────────────────────
 
 describe('T-07-F — libellés FR/EN métriques', () => {
