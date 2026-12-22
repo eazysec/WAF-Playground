@@ -295,6 +295,27 @@ export const simulatedWorkshops = {
   ],
 } as const
 
+// ── Rule Lab ───────────────────────────────────────────────────────────────────
+
+export const simulatedWafConfig = {
+  _simulated: _SIMULATED,
+  paranoia_level: 1,
+  exclusions: [] as string[],
+  crs_version: '4.9.0',
+  engine: 'Go (libcoraza)',
+} as const
+
+export const simulatedWafConfigSnapshots = [
+  {
+    op_id: 'op-demo-01',
+    status: 'APPLIED',
+    adapter_type: 'modsecurity-nginx-crs',
+    created_at: '2026-12-21T10:00:00Z',
+    snapshot_before: { paranoia_level: 1, exclusions: null },
+    snapshot_after: { paranoia_level: 2, exclusions: null },
+  },
+] as const
+
 // ── Rapports ───────────────────────────────────────────────────────────────────
 
 export const simulatedReports = {

@@ -13,7 +13,7 @@ def test_no_dangerous_subprocess_in_backend():
         r"os\.system\s*\(",
         r"subprocess\.call\s*\(",
         r"subprocess\.run\s*\(",
-        r"eval\s*\(",
+        r"\beval\s*\(",
     ]
     dirs = [pathlib.Path("src/backend"), pathlib.Path("src/core")]
     for d in dirs:

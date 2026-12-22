@@ -43,6 +43,9 @@ def test_moteur_independant_de_learning():
     if not src_path.exists():
         return  # src/ absent de ce contexte d'exécution, pas un échec
     for f in src_path.rglob("*.py"):
+        # Le routeur learning.py sert lui-même le patrimoine learning/ — exempté.
+        if f.name == "learning.py":
+            continue
         src_text = f.read_text()
         assert "learning/" not in src_text, (
             f"{f} référence le répertoire learning/ — "

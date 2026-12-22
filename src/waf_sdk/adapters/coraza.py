@@ -13,13 +13,27 @@ Différences Coraza vs ModSecurity (documentées, non masquées) :
 
 Activation sélective : Coraza et ModSecurity ne tournent pas simultanément par défaut.
 L'adaptateur actif est contrôlé par la variable d'environnement WAF_ADAPTER dans Compose.
+
+config_volume_path (LOT-08, Alternative C) :
+    Si fourni, reload_config() écrit config-request.json dans ce répertoire (volume waf-config-rw).
+    Le watcher coraza-watcher.sh détecte le changement et recharge nginx.
+    Si None (défaut), reload_config() lève UnsupportedOperationError.
 """
 from __future__ import annotations
+
+import json
+import os
+import tempfile
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
 
 from typing import Any
 
 from waf_sdk._version import SDK_VERSION
 from waf_sdk.adapter import WafAdapterBase
+from waf_sdk.collector_events import MAX_EVENT_SIZE, normalize_envelope, read_events
+from waf_sdk.errors import UnsupportedOperationError
 from waf_sdk.types import AdapterMetadata, Capability, CapabilityLevel
 
 
@@ -44,6 +58,8 @@ class CorazaAdapter(WafAdapterBase):
         inbound_anomaly_threshold: int = 5,
         outbound_anomaly_threshold: int = 4,
         product_version: str = PRODUCT_VERSION,
+        *, collector_directory: Path | None = None, max_event_size: int = MAX_EVENT_SIZE,
+        config_volume_path: Path | None = None,
     ) -> None:
         self._base_url = base_url
         self._ca_bundle = ca_bundle
@@ -51,6 +67,19 @@ class CorazaAdapter(WafAdapterBase):
         self._inbound_threshold = inbound_anomaly_threshold
         self._outbound_threshold = outbound_anomaly_threshold
         self._product_version = product_version
+        if max_event_size <= 0:
+            raise ValueError("max_event_size must be positive")
+        self._collector_directory = collector_directory
+        self._max_event_size = max_event_size
+        self._config_volume_path = config_volume_path
+
+    def events(self, cursor: str | None):
+        if self._collector_directory is None:
+            raise UnsupportedOperationError("events", reason="collector_unconfigured")
+        return read_events(self._collector_directory, cursor, self._max_event_size)
+
+    def normalize(self, event: dict):
+        return normalize_envelope(event, "coraza", "anomaly_score")
 
     def metadata(self) -> AdapterMetadata:
         return AdapterMetadata(
@@ -113,6 +142,24 @@ class CorazaAdapter(WafAdapterBase):
                     "engine": "Go (libcoraza)",
                 },
             ),
+            Capability(
+                name="config.hot_reload",
+                level=CapabilityLevel.DECLARED,
+                description=(
+                    "Rechargement dynamique de configuration sans recréation de conteneur (LOT-08). "
+                    "supported=True si config_volume_path fourni (D-47 Alternative C : volume "
+                    "waf-config-rw + watcher shell). supported=False si config_volume_path=None."
+                ),
+                metadata={
+                    "supported": self._config_volume_path is not None,
+                    "reason": (
+                        "volume_watcher"
+                        if self._config_volume_path is not None
+                        else "envvar_substitution_at_container_start"
+                    ),
+                    "d47_required": True,
+                },
+            ),
         ]
 
     def health(self) -> dict[str, Any]:
@@ -138,6 +185,69 @@ class CorazaAdapter(WafAdapterBase):
             "crs_version": self.CRS_VERSION,
             "engine": "Go (libcoraza)",
         }
+
+    def reload_config(self, params: dict) -> dict[str, Any]:
+        """Applique une nouvelle configuration WAF via le volume waf-config-rw (D-47 Alternative C).
+
+        Écrit atomiquement config-request.json dans config_volume_path.
+        Le watcher shell (coraza-watcher.sh) détecte le changement et recharge nginx.
+
+        Lève UnsupportedOperationError si config_volume_path est None.
+        Lève ValueError si les paramètres sont invalides.
+
+        Paramètres acceptés :
+            paranoia_level  int 1-4 (obligatoire)
+            exclusions      list[str] d'IDs CRS numériques (optionnel)
+        """
+        if self._config_volume_path is None:
+            raise UnsupportedOperationError(
+                "reload_config",
+                reason="config_volume_path_not_configured",
+            )
+
+        # Validation paranoia_level
+        pl = params.get("paranoia_level")
+        if pl is None:
+            raise ValueError("paranoia_level est requis")
+        if not isinstance(pl, int) or pl < 1 or pl > 4:
+            raise ValueError(f"paranoia_level={pl!r} hors plage 1-4")
+
+        # Validation exclusions
+        exclusions = params.get("exclusions", [])
+        if not isinstance(exclusions, list):
+            raise ValueError("exclusions doit être une liste")
+        for eid in exclusions:
+            if not isinstance(eid, str) or not eid.isdigit():
+                raise ValueError(f"exclusion rule_id={eid!r} invalide (doit être un entier positif)")
+            if not (1 <= int(eid) <= 999999):
+                raise ValueError(f"exclusion rule_id={eid!r} hors plage 1-999999")
+
+        op_id = str(uuid.uuid4())
+        payload = {
+            "op_id": op_id,
+            "issued_at": datetime.now(timezone.utc).isoformat(),
+            "version": 1,
+            "paranoia_level": pl,
+            "exclusions": exclusions,
+        }
+
+        # Écriture atomique : fichier temporaire + os.rename (atomic sur même filesystem)
+        volume_dir = Path(self._config_volume_path)
+        volume_dir.mkdir(parents=True, exist_ok=True)
+        target_path = volume_dir / "config-request.json"
+
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            dir=volume_dir,
+            suffix=".tmp",
+            delete=False,
+        ) as tmp:
+            json.dump(payload, tmp)
+            tmp_path = tmp.name
+
+        os.rename(tmp_path, target_path)
+
+        return {"ok": True, "op_id": op_id, "paranoia_level": pl}
 
     def config_apply(self, snap_data: dict) -> Any:  # noqa: C901
         """Vérifie la configuration WAF active contre le snapshot (post docker-compose up).

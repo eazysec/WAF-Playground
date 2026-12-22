@@ -1,3 +1,5 @@
+import '@testing-library/jest-dom'
+
 // @ts-expect-error — global disponible uniquement dans l'environnement Vitest/Node
 global.ResizeObserver = class ResizeObserver {
   observe() {}

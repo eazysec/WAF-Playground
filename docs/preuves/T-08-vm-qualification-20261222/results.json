@@ -1,0 +1,187 @@
+{
+  "timestamp": "2026-12-22T00-06-22Z",
+  "vm_ip": "192.168.56.101",
+  "real_url": "https://192.168.56.101",
+  "non_regression": {
+    "g1_g39": {
+      "pass": 23,
+      "fail": 0,
+      "indet": 9
+    }
+  },
+  "summary_g40_g49": {
+    "pass": 18,
+    "fail": 0,
+    "indet": 9
+  },
+  "results": [
+    {
+      "id": "G40-fr-page",
+      "verdict": "PASS",
+      "detail": "/fr: Rule Lab chargé (data-testid=\"rule-lab\" présent)",
+      "extra": ""
+    },
+    {
+      "id": "G40-fr-paranoia",
+      "verdict": "PASS",
+      "detail": "/fr: sélecteur paranoia level présent",
+      "extra": ""
+    },
+    {
+      "id": "G40-fr-monaco",
+      "verdict": "PASS",
+      "detail": "/fr: éditeur exclusions (data-testid=\"exclusion-editor\") présent",
+      "extra": ""
+    },
+    {
+      "id": "G40-fr-i18n",
+      "verdict": "PASS",
+      "detail": "/fr: libellés \"Atelier de règles\" et \"Appliquer\" présents",
+      "extra": ""
+    },
+    {
+      "id": "G40-en-page",
+      "verdict": "PASS",
+      "detail": "/en: Rule Lab chargé (data-testid=\"rule-lab\" présent)",
+      "extra": ""
+    },
+    {
+      "id": "G40-en-paranoia",
+      "verdict": "PASS",
+      "detail": "/en: sélecteur paranoia level présent",
+      "extra": ""
+    },
+    {
+      "id": "G40-en-monaco",
+      "verdict": "PASS",
+      "detail": "/en: éditeur exclusions (data-testid=\"exclusion-editor\") présent",
+      "extra": ""
+    },
+    {
+      "id": "G40-en-i18n",
+      "verdict": "PASS",
+      "detail": "/en: libellés \"Rule Lab\" et \"Apply\" présents",
+      "extra": ""
+    },
+    {
+      "id": "G41-no-waf",
+      "verdict": "PASS",
+      "detail": "Adaptateur no-WAF : hot_reload non supporté, POST /api/waf/config → 422 \"configuration modification not supported for this adapter\"",
+      "extra": ""
+    },
+    {
+      "id": "G41-modsecurity",
+      "verdict": "INDET",
+      "detail": "ModSecurity non déployé dans cette passe — hot_reload non qualifiable (D-47 non déclenché)",
+      "extra": ""
+    },
+    {
+      "id": "G41-coraza",
+      "verdict": "INDET",
+      "detail": "Coraza non déployé dans cette passe — hot_reload non qualifiable (D-47 non déclenché)",
+      "extra": ""
+    },
+    {
+      "id": "G42",
+      "verdict": "INDET",
+      "detail": "Adaptateur actif: passthrough — test comportemental paranoia level 1→2 nécessite ModSecurity ou Coraza (D-47 conditionnel)",
+      "extra": ""
+    },
+    {
+      "id": "G43",
+      "verdict": "PASS",
+      "detail": "POST /api/waf/config pendant run RUNNING → HTTP 409 \"Cannot modify WAF config: 1 run(s) in flight\"",
+      "extra": ""
+    },
+    {
+      "id": "G43-config-unchanged",
+      "verdict": "PASS",
+      "detail": "Config après tentative bloquée: mode=passthrough (inchangé, GET 200)",
+      "extra": ""
+    },
+    {
+      "id": "G44-api-409",
+      "verdict": "PASS",
+      "detail": "POST /api/waf/config avec TUNING_UNCERTAIN → HTTP 409 \"Cannot modify WAF config: lab state is 'tuning_uncertain'\"",
+      "extra": ""
+    },
+    {
+      "id": "G44-banner",
+      "verdict": "PASS",
+      "detail": "BlockingBanner TUNING_UNCERTAIN visible sur /rule-lab: \"État TUNING_UNCERTAIN — configuration effective indéterminée. Résolution manuell\"",
+      "extra": ""
+    },
+    {
+      "id": "G44-apply-disabled",
+      "verdict": "PASS",
+      "detail": "Bouton Appliquer désactivé en état TUNING_UNCERTAIN",
+      "extra": ""
+    },
+    {
+      "id": "G45-intent-blocks",
+      "verdict": "PASS",
+      "detail": "INTENT non finalisé bloque nouvelle saga → HTTP 409 \"A tuning operation (id=85bc8332-e5b9-4bf9-bd96-662cbb3622c0) is already in progress (INTENT)\"",
+      "extra": ""
+    },
+    {
+      "id": "G45-intent-persists",
+      "verdict": "PASS",
+      "detail": "WafTuningOperation INTENT persistée en DB (détectable au redémarrage): INTENT found: id=85bc8332-e5b9-4bf9-bd96-662cbb3622c0",
+      "extra": ""
+    },
+    {
+      "id": "G45-startup-reconciliation",
+      "verdict": "INDET",
+      "detail": "Startup reconciliation INTENT (redémarrage + vérification moteur) non implémentée dans main.py lifespan — à vérifier en T-08-G",
+      "extra": ""
+    },
+    {
+      "id": "G46",
+      "verdict": "INDET",
+      "detail": "Adaptateur actif: passthrough — test comportemental exclusion CRS nécessite ModSecurity ou Coraza",
+      "extra": ""
+    },
+    {
+      "id": "G47-endpoint",
+      "verdict": "PASS",
+      "detail": "POST /api/waf/rollback sans snapshot → HTTP 404 \"No applied tuning operation found to rollback\" (endpoint opérationnel)",
+      "extra": ""
+    },
+    {
+      "id": "G47-behavioral",
+      "verdict": "INDET",
+      "detail": "0 snapshot disponible — rollback comportemental non testable (nécessite une application préalable réussie)",
+      "extra": ""
+    },
+    {
+      "id": "G48-schema",
+      "verdict": "INDET",
+      "detail": "Schema Run : source_run_id=false, corpus=false — champs détectés: []",
+      "extra": ""
+    },
+    {
+      "id": "G48-behavioral",
+      "verdict": "INDET",
+      "detail": "Rejeu post-tuning non qualifiable sans les champs source_run_id/corpus_hash dans le schéma",
+      "extra": ""
+    },
+    {
+      "id": "G49-endpoint",
+      "verdict": "PASS",
+      "detail": "GET /api/runs/{id_a}/compare/{id_b} → 404 (endpoint présent, runs inexistants attendus)",
+      "extra": ""
+    },
+    {
+      "id": "G49-compare",
+      "verdict": "INDET",
+      "detail": "0 run(s) COMPLETED trouvé(s) — comparaison D-46 nécessite 2 runs COMPLETED",
+      "extra": ""
+    }
+  ],
+  "screenshots": [
+    "captures/g40-fr.jpg",
+    "captures/g40-en.jpg",
+    "captures/g44-tuning-uncertain.jpg"
+  ],
+  "js_errors": []
+}

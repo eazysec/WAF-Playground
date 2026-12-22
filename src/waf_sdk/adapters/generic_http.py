@@ -15,7 +15,8 @@ from typing import Any
 
 from waf_sdk._version import SDK_VERSION
 from waf_sdk.adapter import WafAdapterBase
-from waf_sdk.types import AdapterMetadata, Capability
+from waf_sdk.errors import UnsupportedOperationError
+from waf_sdk.types import AdapterMetadata, Capability, CapabilityLevel
 
 
 class GenericHttpAdapter(WafAdapterBase):
@@ -27,6 +28,9 @@ class GenericHttpAdapter(WafAdapterBase):
     - Peut représenter un reverse proxy (Nginx, Caddy, HAProxy) sans CRS
     - Utilisé pour tester la comparabilité des 4 adaptateurs (T-04-I)
     """
+
+    def events(self, cursor: str | None):
+        raise UnsupportedOperationError("events", reason="unknown_adapter")
 
     def __init__(self, base_url: str) -> None:
         self._base_url = base_url
@@ -45,8 +49,17 @@ class GenericHttpAdapter(WafAdapterBase):
 
         Un proxy générique ne déclare pas de règles de sécurité WAF.
         L'absence est structurelle, non une omission.
+        La capacité config.hot_reload est déclarée 'unsupported' : sans configuration
+        WAF/CRS, la notion de rechargement ne s'applique pas.
         """
-        return []
+        return [
+            Capability(
+                name="config.hot_reload",
+                level=CapabilityLevel.DECLARED,
+                description="Non applicable : aucune configuration WAF/CRS sur ce proxy.",
+                metadata={"supported": "unsupported"},
+            ),
+        ]
 
     def health(self) -> dict[str, Any]:
         return {

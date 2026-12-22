@@ -8,6 +8,8 @@ from sqlalchemy import (
     Boolean,
     Float,
     ForeignKey,
+    ForeignKeyConstraint,
+    Index,
     UniqueConstraint,
     CheckConstraint,
     text,
@@ -164,10 +166,22 @@ class CampaignRun(Base):
 
 class TestExecution(Base):
     __tablename__ = "test_executions"
+    __table_args__ = (
+        CheckConstraint("campaign_run_id IS NOT NULL OR run_id IS NOT NULL",
+                        name="ck_test_executions_parent"),
+        CheckConstraint("scenario_result_id IS NULL OR run_id IS NOT NULL",
+                        name="ck_test_executions_result_run"),
+        UniqueConstraint("scenario_result_id", name="uq_test_executions_scenario_result"),
+        Index("uq_test_executions_id_run_id", "id", "run_id", unique=True),
+    )
     run_id = Column(Text(36), ForeignKey("runs.id", ondelete="RESTRICT"), index=True)
+    scenario_result_id = Column(
+        Text(36), ForeignKey("scenario_results.id", name="fk_test_executions_scenario_result",
+                             ondelete="RESTRICT"), nullable=True,
+    )
     id = Column(Text(36), primary_key=True, default=new_uuid)
     campaign_run_id = Column(
-        Text(36), ForeignKey("campaign_runs.id", ondelete="RESTRICT"), nullable=False
+        Text(36), ForeignKey("campaign_runs.id", ondelete="RESTRICT"), nullable=True
     )
     correlation_id = Column(Text, nullable=False, unique=True)
     sequence_number = Column(Integer, nullable=False)
@@ -179,7 +193,8 @@ class TestExecution(Base):
     observations = relationship("Observation", back_populates="test_execution")
     ground_truth_events = relationship("GroundTruthEvent", back_populates="test_execution")
     raw_waf_events = relationship("RawWafEvent", back_populates="test_execution")
-    normalized_events = relationship("NormalizedEvent", back_populates="test_execution")
+    normalized_events = relationship("NormalizedEvent", back_populates="test_execution",
+                                     foreign_keys="NormalizedEvent.test_execution_id")
     evaluation_result = relationship(
         "EvaluationResult", back_populates="test_execution", uselist=False
     )
@@ -230,10 +245,17 @@ class RawWafEvent(Base):
 
 class NormalizedEvent(Base):
     __tablename__ = "normalized_events"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["test_execution_id", "run_id"], ["test_executions.id", "test_executions.run_id"],
+            name="fk_normalized_events_execution_run", ondelete="RESTRICT",
+        ),
+    )
     id = Column(Text(36), primary_key=True, default=new_uuid)
     test_execution_id = Column(
         Text(36), ForeignKey("test_executions.id", ondelete="RESTRICT"), nullable=False
     )
+    run_id = Column(Text(36))
     raw_waf_event_id = Column(
         Text(36), ForeignKey("raw_waf_events.id", ondelete="SET NULL"), nullable=True
     )
@@ -252,7 +274,8 @@ class NormalizedEvent(Base):
     waf_mode = Column(Text)
     masked_at = Column(Text)
     impact_simulated = Column(Boolean)
-    test_execution = relationship("TestExecution", back_populates="normalized_events")
+    test_execution = relationship("TestExecution", back_populates="normalized_events",
+                                  foreign_keys=[test_execution_id])
     raw_waf_event = relationship("RawWafEvent", back_populates="normalized_events")
 
 
@@ -306,6 +329,7 @@ class CollectorCursor(Base):
     drop_reason = Column(Text)
     updated_at = Column(Text, nullable=False, default=utcnow)
     finalized = Column(Boolean, nullable=False, server_default=text("0"))
+    source_done = Column(Boolean, nullable=False, server_default=text("0"))
     __table_args__ = (
         UniqueConstraint("run_id", "adapter_instance_id", "source_name", name="uq_collector_cursor_source"),
     )
@@ -347,6 +371,7 @@ class Run(Base):
         Text, nullable=False, default="PENDING"
     )  # PENDING|ADAPTER_READY|RUNNING|COMPLETED|FAILED|CANCELLED|INTERRUPTED
     execution_id = Column(Text, nullable=False, unique=True, default=new_uuid)
+    collector_frozen = Column(Boolean, nullable=False, server_default=text("0"))
     heartbeat_at = Column(Text)
     reserved_at = Column(Text)
     completed_at = Column(Text)
@@ -469,3 +494,25 @@ class WatchdogIncident(Base):
     created_at = Column(Text, nullable=False, default=utcnow)
     reason = Column(Text, nullable=False, default="")
     runs_interrupted = Column(Integer, nullable=False, default=0)
+
+
+class WafTuningOperation(Base):
+    """Saga de modification de configuration WAF (LOT-08).
+
+    Chaque appel POST /api/waf/config crée une entrée. Les transitions de statut
+    tracent la saga : INTENT → APPLIED | FAILED_APPLICATION → COMPENSATED |
+    COMPENSATION_FAILED. REFUSED si validation ou état préalable échoue.
+    ROLLBACK_APPLIED pour les rollbacks explicites.
+    """
+    __tablename__ = "waf_tuning_operations"
+    id = Column(Text(36), primary_key=True, default=new_uuid)
+    status = Column(
+        Text, nullable=False
+    )  # INTENT|APPLIED|FAILED_APPLICATION|COMPENSATED|COMPENSATION_FAILED|REFUSED|ROLLBACK_APPLIED
+    adapter_type = Column(Text, nullable=False)
+    params = Column(Text, nullable=False)           # JSON: config_params demandés
+    snapshot_before = Column(Text, nullable=True)   # JSON: config_read() avant
+    snapshot_after = Column(Text, nullable=True)    # JSON: config_read() après
+    error = Column(Text, nullable=True)
+    created_at = Column(Text, nullable=False, default=utcnow)
+    updated_at = Column(Text, nullable=False, default=utcnow, onupdate=utcnow)

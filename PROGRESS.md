@@ -2276,3 +2276,212 @@ Script `infra/checks/check_isolation_lot04.sh` créé (58 contrôles : 57 V-04-G
 4. Validation humaine catalogue D-32
 5. Arbitrage D-37 (TLS frontier runner→backend)
 6. Accord humain C-05
+
+## 17/12/2026 — Révision D-33 approuvée
+
+- **C-06 / T-06-F** exige les mesures CPU, RAM RSS et I/O du Watchdog N1 et N2, sur VM réelle, d’abord en profil Minimal (2 vCPU / 3,8 Go), puis en profil Recommandé (4 vCPU / 8 Go). Les preuves datées des deux profils alimentent les budgets du LOT-06.
+- **C-05** garde la recette Q-WD-C1 à Q-WD-C9, les délais de détection, de réaction et de mise en sécurité, ainsi que l’isolation. Le transfert lève uniquement le prérequis D-33 de mesure des ressources sur les deux profils.
+- La validation humaine du catalogue D-32 et l’accord explicite C-05 restent à consigner. L’implémentation du LOT-06 reste conditionnée à la clôture de C-05.
+
+## 17/12/2026 — Arbitrages du catalogue D-32
+
+- `WAF-SQLI-003` est classé `malicious`. Les résultats attendus `unknown` en détection et en blocage sont conservés. Les deux fiches `WAF-AMBIG` restent hors matrices.
+- En détection seule, un résultat admissible contribue à la matrice de détection. La prévention est `not_applicable`. T-06-D suit la traçabilité des cas `unsupported` et de leur exclusion des matrices.
+- Le contrôle CLI des capacités requises reste à établir. Le refus d’`adapter-ready` en cas d’incompatibilité est toujours un critère bloquant explicite de C-05. Un éventuel report relève d’un arbitrage humain distinct. La validation du catalogue pour exécution réelle et l’accord C-05 restent à consigner.
+
+## Ouverture limitée du LOT-06 — accord utilisateur
+
+T-06-D et T-06-G sont autorisés en développement local sur données synthétiques.
+Le déploiement et la qualification VM restent conditionnés par l’accord C-05.
+L’accord couvre uniquement ces deux tâches et leurs tests locaux.
+
+### Reprise du plan LOT-06 accordé
+
+- **T-06-D.** Le moteur local attribue les événements normalisés par identifiant ou par fenêtre temporelle et signature concordantes. Il agrège les règles d’une même requête et comptabilise séparément les événements non attribués. Les matrices utilisent des preuves distinctes pour la détection et la décision de prévention. Les latences et les observations simulées sont séparées. La comparaison d’overhead exige une paire de même scénario, décision et statut HTTP observé.
+- **T-06-G.** Le générateur lit des résultats consolidés via une interface de dépôt, vérifiée avec un dépôt synthétique. HTML et JSON reprennent la même évaluation, la provenance, la couverture et les avertissements de complétude et de comparabilité.
+- Ces preuves locales couvrent les entrées synthétiques. L’intégration du dépôt applicatif, la collecte et la qualification VM relèvent des autres étapes du plan.
+
+### LOT-06 — intégration locale après `650185b`
+
+- Les adaptateurs ModSecurity et Coraza savent lire des enveloppes locales de taille bornée et normaliser les signaux numériques autorisés. La persistance SQLite conserve les données minimisées et le curseur dans la même transaction. Une rotation sans perte quantifiable conserve la raison et le décompte existant.
+- L’ingestion HTTP corrélée est testée avec `WAF_PERSIST_TARGET_OBSERVATIONS=1`. Une exécution liée est requise et un renvoi identique reste idempotent. Les exports HTML et JSON utilisent l’évaluation persistée. La pression SQLite est calculée sur la base partagée, WAL compris, si un quota et des seuils explicites sont configurés.
+- La persistance HTTP reste désactivée par défaut. La boucle de collecte et la clôture automatique doivent encore être raccordées au parcours réel. Le marquage des preuves protégées doit précéder toute purge automatique. La qualification VM et les mesures D-33 restent conditionnées par C-05.
+
+### F22 — CI-04 des briques locales LOT-06
+
+Claude Code atteste l’état local revu après `650185b` avec 42 tests PASS et aucun point bloquant. La revue couvre le collecteur, les observations HTTP, les rapports et le quota.
+
+- Au raccordement du collecteur au cycle réel, vérifier que `BEGIN IMMEDIATE` intervient avant toute autre instruction SQL de la transaction d’écriture, y compris si le mode de création des sessions change.
+- À l’ajout de producteurs, aligner les motifs de perte de l’API avec ceux effectivement émis. Le poll produit déjà `unknown` pour les événements sans lien ou les causes mixtes. `collector_overflow` reste réservé à une perte attribuable au débordement du collecteur.
+- Réutiliser `require_observability_capacity` si le quota est étendu. Les créations de campagne et le démarrage d’expérience partagent déjà cette dépendance.
+
+L’attestation porte sur les briques locales. Le raccordement au cycle réel, la purge protégée et la qualification VM restent ouverts.
+
+### LOT-06 — collecte passive et rétention locale
+
+- Le backend peut démarrer une collecte passive avec `WAF_OBSERVABILITY_COLLECTOR_ROOT`. Elle ne finalise un run terminal que si le producteur confirme le curseur de fin. Le producteur du déploiement actuel doit encore fournir les sources par run et la preuve de fin.
+- La commande `python -m backend.observability_maintenance <inventaire.json>` prévisualise la rétention. L’option `--apply` applique les changements et écrit l’audit dans la même transaction. L’inventaire contient uniquement les identifiants de runs libérés de conservation par le responsable des preuves.
+- La suite ciblée a donné 44 PASS. Le relais `handoffs/2026-12-17-codex-vers-claude-lot06-suite.md` porte sur le delta local. La qualification VM, les mesures D-33 et la preuve de fonctionnement de bout en bout restent ouvertes.
+
+Claude Code a demandé une révision du premier delta. Les quatre points traités portent sur l’isolation des erreurs du worker, les exclusions et la traçabilité de la purge, les limites de l’effacement logique et le cumul des motifs de perte. Le test d’erreur par run vérifie aussi que le journal ne contient pas le message d’exception. Suite locale élargie après corrections, 67 PASS. Le delta corrigé est soumis pour une seconde passe CI-04.
+
+Claude Code a rendu **DONE** sur les corrections locales soumises. La dernière suite locale donne 67 PASS. Le producteur du déploiement, la liaison aux exécutions réelles et la qualification avec Watchdog et D-33 restent ouverts. C-06 demeure ouvert.
+
+### LOT-06 — observations HTTP de la cible via collecteur
+
+- La cible utilise le collecteur mTLS si son URL est configurée. Le transport direct et le transport collecteur émettent uniquement l’identifiant d’observation, la corrélation, l’horodatage et le statut, avec les champs d’enveloppe requis. Le collecteur associe la source au rôle du certificat client.
+- Le backend déduplique et persiste l’observation corrélée avec le curseur dans la même transaction. Les tests sur SQLite temporaire et transport simulé donnent 73 PASS. Le delta a été renvoyé en revue après les corrections de transport.
+- Le collecteur déployé écrit encore dans un répertoire commun. Le lien du runner avec les exécutions, les sources par run et la preuve de fin restent ouverts.
+
+Claude Code a rendu un avis **conforme avec réserves** sur le delta observations de la cible. Le collecteur ne confirme pas encore qu’un 409 correspond à un rejeu identique. Le raccordement au producteur et la qualification VM restent ouverts.
+
+### LOT-06 — reprise du collecteur après perte d’accusé
+
+Le collecteur distingue l’admission initiale (201), le rejeu d’une enveloppe identique encore disponible (200) et l’identifiant en conflit ou retiré par rotation (409). Une réservation synchronisée protège le fichier pendant la fenêtre entre écriture et confirmation. Un index illisible suspend les admissions. Le quota des observations exclut l’index de dédoublonnage, qui devra être comptabilisé dans les mesures de ressources. Les tests locaux couvrent la concurrence, la reprise après échec de confirmation, la compatibilité des fichiers antérieurs et la rotation. Suite élargie, 119 PASS.
+
+Claude Code a levé la réserve CI-04 sur la rotation au quota. La suite finale donne 120 PASS et 15 tests runner écartés. Le raccordement des sources aux runs, la preuve de fin et la qualification VM restent ouverts.
+
+### LOT-06 — import passif, métriques liées et préparation D-33
+
+- La migration permet d’associer directement une exécution à un run et, facultativement, à un résultat précis. La commande d’import passif enregistre un inventaire de confiance et lit un lot borné du volume partagé pour un run terminal. Elle ne confirme jamais la fin de la source partagée.
+- Les verdicts et rapports intègrent les détections observées sur un lien explicite. La prévention reste indéterminée en l’absence de mode attesté. Un sceau sous forme de lien symbolique est refusé.
+- Le relevé Linux D-33 est prêt pour les essais hôte et invité sur les deux profils. Les 127 tests locaux passent (15 tests runner écartés). Les avis de Claude et les limites sont consignés dans `handoffs/2026-12-17-codex-vers-claude-lot06-correlation.md`.
+- C-05 demeure ouvert. Le runner actif, le sceau de production et les résultats de la qualification complète ne sont pas attestés.
+
+### LOT-06 — récupération locale au démarrage
+
+Le démarrage du collecteur passif interrompt les baux vérifiables expirés et gèle leur collecte. Le gel est persistant et la complétude est signalée comme incomplète. Les baux à la limite exacte ou aux horodatages indéterminés sont préservés. Suite locale, 129 PASS. Le relais `handoffs/2026-12-17-codex-vers-claude-lot06-reprise.md` porte sur le delta. C-05 demeure ouvert et la qualification de panne physique reste à établir.
+
+La protection mémoire contre les erreurs SQLite critiques refuse les réservations et fait passer la santé HTTP à 503 lorsqu’une écriture de run est compromise. Elle traite SQLITE_FULL et SQLITE_CORRUPT en tests, sans assimiler SQLITE_BUSY à une panne. Le signal est local au processus. La réception par N2 et l’arrêt effectif en VM restent à qualifier. Suite locale, 133 PASS.
+
+### Point de reprise LOT-06
+
+Voir `handoffs/2026-12-17-lot06-reprise-session.md` pour l’état du worktree, la commande exacte des 133 tests locaux, les avis Claude et les critères encore ouverts. Branche `lot-05`, HEAD `650185b`. Les changements postérieurs à ce SHA restent locaux.
+
+### LOT-06 — sonde N2, réconciliation et maintenance SQLite locales
+
+- Après une panne critique de stockage, le backend refuse les réservations, heartbeats et résultats avec HTTP 503. Le contrôle N2 `check_run_storage`, activable à la recette LOT-06, vérifie le point de santé du backend depuis sa boucle locale. Il réutilise la transition `FAILED` et le heartbeat série existants.
+- La réconciliation des sources par run pose une échéance configurable depuis l’heure de fin du run. À échéance, le worker effectue une dernière lecture bornée et gèle un flux resté ouvert. Un producteur peut confirmer un flux vide par `[]` dans `.sealed-cursor`. Une rotation sans décompte fiable expose une couverture `partial`.
+- La maintenance SQLite peut compacter la base hors exploitation sous verrou exclusif, après contrôle d’activité et d’espace. L’audit enregistre la tentative avant l’opération et les tailles mesurées à l’issue du `VACUUM` et du checkpoint WAL.
+- [Preuve locale](docs/preuves/T-06-local-20261217.md). La source de production, la corrélation des exécutions réelles et la lisibilité du volume par le backend restent à établir. C-05 demeure ouvert et conditionne le déploiement, la réaction effective de N2 et N1, G19–G26 et les mesures D-33. L’avis Claude précédemment reçu reste attaché à son delta local.
+
+### LOT-06 — arbitrage sur la preuve de fin
+
+Après la dernière lecture bornée à l’échéance de réconciliation, le backend clôture le curseur d’une source dédiée même sans confirmation. Le curseur et le gel des écritures sont persistés ensemble. La couverture vaut `partial` si une observation WAF ou cible a été conservée et `incomplete` si aucune n’est disponible. Le sceau de position existant ne démontre pas à lui seul une couverture `complete`. Celle-ci exige la confirmation explicite de tous les producteurs attendus. Le collecteur de production ne fournit pas encore ces confirmations. Suite locale LOT-06, 53 PASS.
+
+La lecture locale des enveloppes ouvre chaque fichier sans suivre les liens symboliques ni attendre l’ouverture d’un tube, puis vérifie le type et l’identité du descripteur. Le test ciblé a reproduit l’écart avant correction. Régression locale élargie, 200 PASS et 4 tests VM ignorés. VirtualBox confirme une VM allumée avec 2 vCPU et une seule carte host-only. Cette configuration ne qualifie pas l’isolation effective. C-05 reste ouvert dans le journal.
+
+Les réémissions WAF sous le même identifiant sont désormais comparées sur l’exécution liée, le type et les données minimisées. Un conflit laisse la première observation intacte et ajoute une perte `read_error` au curseur dans la même transaction. Les tests reproduisent le conflit dans un même lot et entre deux lots. Régression locale, 202 PASS et 4 tests VM ignorés.
+
+Le collecteur refuse à l’entrée les identifiants et types d’événements WAF que le SDK ne pourrait pas lire. Les deux adaptateurs conservent le type historique `request_blocked` avec un statut de détection `unknown`. Claude Code a donné DONE local sur les extraits, avec réserves de couverture et d’intégration inter-images. Le test de parité couvre maintenant ModSecurity, Coraza et la borne inclusive de 128 caractères. Régression locale après ces ajouts, 262 PASS, 4 tests Watchdog VM non exécutés et 15 tests d’exécution du runner hors de cette passe défensive.
+
+### LOT-06 — essai entre images et blocage de lecture du volume
+
+Trois images de recette ont été dérivées hors réseau des images locales LOT-04/05. Le script `tests/lot06/check_collector_images.sh` confirme le mTLS et le rejeu de la cible, l’admission d’un témoin sous identité WAF, et la persistance SQLite de copies des enveloppes. Il reproduit un `PermissionError` avec le volume en lecture seule côté backend UID 1000 et le répertoire `0750` et les fichiers `0600` appartenant au collecteur UID 1003. Le backend rejette désormais cette configuration au démarrage avant de reprendre des runs. La preuve précédente est d’abord invalidée si `WATCHDOG_VERIFY_ON_STARTUP=1`. [Preuve inter-images](docs/preuves/T-06-images-20261217.md)
+
+**D-45 approuvée et implémentée localement.** Le GID `1003` du collecteur est conservé sous le nom `waf-collector-data`. Il n’est pas enregistré dans la base des groupes de la VM et seul le backend reçoit ce groupe en supplément dans Compose. Les enveloppes passent à `0640`, l’index reste en `0600` et le backend conserve son montage en lecture seule. L’essai inter-images prouve l’accès attendu avec le groupe et le refus sans groupe, la protection de l’index et le refus d’écriture. Claude Code a rendu DONE local sur les extraits D-45. [Preuve inter-images actualisée](docs/preuves/T-06-images-20261217.md)
+
+**D-45, essai ciblé VM PASS.** Sur `waf-playground`, les conteneurs de contrôle sans réseau ont confirmé la migration d’une enveloppe héritée, la lecture réservée au groupe 1003, et le refus d’accès à l’index et d’écriture côté backend. Le volume temporaire a été supprimé. La pile LOT-06 n’a pas été redéployée. [Preuve VM](docs/preuves/T-06-images-20261217.md#qualification-ciblée-d-45-en-vm-réelle)
+
+**Reprise de la qualification globale.** Le worker et l’import passif acceptent maintenant les types d’adaptateurs WAF réellement enregistrés par l’API ainsi que les identifiants historiques. La corrélation par identifiant rattaché au run est marquée `direct`. Suite locale, 270 PASS. La lecture SSH confirme un backend et un collecteur LOT-04 actifs, un runner LOT-05 `unhealthy`, et des Watchdogs N1 et N2 inactifs. C-05 reste ouvert. Les résultats VM manquants sont recensés dans [la preuve de reprise](docs/preuves/T-06-local-20261217.md#reprise-de-la-recette-globale).
+
+## Étape 5.4 — LOT-05 : accord C-05 (18/12/2026)
+
+**Date :** 18/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** CLÔTURÉ — C-05 accordé
+
+### Accord C-05
+
+L’utilisateur a accordé C-05 le 18/12/2026.
+
+Référence qualification : qualification VM 2026-12-16, 40 PASS / 0 FAIL / 3 INDET.
+- 3 INDET acceptés : G14-1 (chemin state.json standard), G14-2 (timing GET /status N1), non-régression LOT-04 (D-39, périmètre T-03-E différé à LOT-09).
+- Q-WD-C1 à Q-WD-C9 : PASS avec délais de détection, réaction et mise en sécurité mesurés.
+- G11 à G18 : PASS, non-régression G1-G10 incluse.
+- Commit de référence : `d7d1b08`.
+- CI-04 DONE : verdict Codex sur empreinte `300d472d`.
+- D-32 : arbitrages catalogue validés (17/12/2026, commit `6be469a`).
+- D-33 : mesures CPU/RAM/IO transférées à C-06.
+- D-45 : permissions volume collecteur validées (0640, GID 1003).
+
+### Ce que C-05 débloque
+
+- Déploiement de la pile LOT-05 et LOT-06 sur VM autorisé.
+- Qualification VM LOT-06 (G19-G26, D-33 deux profils, fin de collecte en production).
+- Exécution réelle des 15 scénarios du catalogue (validation D-32 restante : humaine au moment de l’exécution).
+- LOT-07 reste conditionné à C-06 accordé et autorisation de démarrage explicite.
+
+### LOT-06 — reprise du 18 décembre après arbitrage
+
+- C-05 est accordé. Le prérequis D-33 du README situe les mesures après C-05, sur les profils Minimal puis Recommandé.
+- Le poller écrit le `run_id` vérifié dans `normalized_events`. Le collecteur journalise le mode déclaré dans les observations WAF admises. Un sceau dédié portant les confirmations WAF et cible permet de persister `source_done` avec le curseur terminal. Le flux déployé doit encore fournir les déclarations du moteur actif et les confirmations de fin.
+- Suite locale élargie de 309 PASS. La session ne dispose pas de l’accès VirtualBox, Docker ou SSH nécessaire à la recette. G19–G26, D-33 et la non-régression VM restent ouverts. C-06 reste à soumettre après obtention de ces preuves. [Preuve de reprise](docs/preuves/T-06-arbitrage-20261218.md)
+
+**Reprise suivante.** Le contrôle `backend.observability_evidence` recoupe une sauvegarde SQLite et le journal brut du collecteur en lecture seule. Il vérifie le rattachement au résultat du run, les lignes du mode WAF correspondant aux événements persistés et la confirmation de fin du curseur dédié. La suite élargie passe à 312 PASS. L’accès à la VM reste bloqué et les preuves de production restent à réunir. [Commande et limites](docs/preuves/T-06-arbitrage-20261218.md#vérification-hors-ligne-des-preuves-dun-run)
+
+**Restitution du mode WAF.** Les adaptateurs distinguent les données absentes, invalides et non applicables. Le mode déclaré est persisté et utilisé pour la seule exécution qui lui est directement liée. Les déclarations contradictoires restent indéterminées. La suite du superviseur passe de 268 à 309 PASS. La VM reste inaccessible depuis cette session et aucune nouvelle preuve de production ou D-33 n’a été trouvée. [Résultats et limites](docs/preuves/T-06-arbitrage-20261218.md#normalisation-et-restitution-du-mode-sur-la-suite-du-superviseur)
+
+**G24 sur témoin VM, 20/12/2026.** La purge contrôlée conserve trois lignes protégées, le VACUUM réduit le fichier SQLite de 524 288 octets et l’AuditLog enregistre les résultats. Claude Code a challengé la preuve et l’accepte dans ce périmètre. L’inventaire en lecture seule de la base du backend déployé trouve neuf runs ModSecurity terminés et aucun événement normalisé, curseur ou sceau confirmé. Le journal porte bien l’accord C-05. N1 et N2 sont inactifs et l’état VirtualBox local est incohérent avec l’accès SSH à l’invité. [Relevé et limites](docs/preuves/T-06-vm-qualification-20261218.md#complément-g24-et-inventaire-des-preuves--20122026)
+
+**État de la VM recoupé.** Le processus hôte `VBoxHeadless` lance l’UUID `3606df60-57d5-4ff2-a3cb-92dc5c925bc8`. L’invité répond en SSH et sa MAC host-only `08:00:27:2e:ad:90` concorde avec l’entrée VirtualBox. La VM tourne malgré l’état `poweroff` exposé par le client `VBoxManage` interrogé depuis Flatpak. Aucun redémarrage déclenché. N1 et N2 restent inactifs, et `ttyS0` est présent dans l’invité.
+
+**Diagnostic N1, 20/12/2026.** Sur l’hôte, N1 se connecte au socket UNIX VirtualBox réel. En mode `dry_run`, notification désactivée, avec un intervalle de test de 1 s, l’absence de heartbeat déclenche la décision simulée après 3,004 s. Aucun arrêt réel. `VBoxManage` continue à annoncer `poweroff` et ne peut pas servir de commande d’arrêt fiable dans cette session. Régression défensive : 224 PASS, 4 tests nécessitant la recette VM. Ces résultats ne satisfont ni G25 ni D-33. Le critère d’arrêt reste la soumission de C-06 sur preuves complètes. Un blocage doit être justifié séparément, sans assimiler un résultat partiel à ce critère.
+
+**Reprise de la preuve de fin et du test d’arrêt.** Une confirmation JSON comportant une clé répétée est désormais refusée à tout niveau, y compris si un second `source_done` contredit le premier. Deux régressions ont échoué avant correction puis passé. Suite défensive : 226 PASS, 4 tests VM non exécutés. Le contrôle VirtualBox `debugvm … info help` échoue en déclarant l’UUID non démarré, alors qu’un processus `VBoxHeadless` actif porte ce même UUID. L’échec est reproduit sans tenter un arrêt ou un redémarrage.
+
+Claude Code a challengé le correctif des confirmations et juge le rejet des clés ambiguës acceptable sur le périmètre local. Le sceau historique conserve uniquement son rôle de position du curseur et ne confirme aucun producteur. Cet avis ne valide pas le raccordement des producteurs réels.
+
+**Redémarrage autorisé et rétablissement du contrôle VirtualBox.** Aucun run `RUNNING` ou `ADAPTER_READY`. Arrêt propre via SSH, disparition du processus `VBoxHeadless`, puis démarrage headless. `VBoxManage list runningvms` retrouve l’UUID et `debugvm info help` répond. SSH et santé backend rétablis. La VM conserve 2 vCPU, une carte host-only et le socket série. N2 reste inactif. La lecture de la table nftables hôte n’a pas pu être confirmée depuis la session.
+
+**GV-11.** Les noms de réseaux préfixés par Compose sont pris en compte et un inventaire Docker illisible devient `UNKNOWN`. Deux cas échouent avant correction. Régression défensive, 218 PASS et 4 tests VM non exécutés. Le contrôle GV-11 seul passe sur l’inventaire réel de la VM, sans démarrer N2. Claude a demandé une révision du contrôle global sur l’identité des conteneurs et la couverture des modes réseau hors Compose. La passe n’établit ni la qualification complète de N2 ni un verdict G25.
+
+**Accès à la qualification d’isolation hôte.** `VBoxManage list runningvms` retrouve la VM, mais `sudo -n nft list tables` est refusé avec « il est nécessaire de saisir un mot de passe ». Le compte SSH invité ne donne aucun droit sur l’hôte. L’absence de vérification ne permet pas de conclure à l’absence des règles. La preuve doit être relevée depuis une session habilitée sur l’hôte.
+
+**Relevé hôte fourni.** L’utilisateur a lu la table noyau `inet waf_host_isolation`. Les deux règles de la chaîne `forward_vboxnet` bloquent le transit entre `vboxnet0` et toute autre interface dans les deux sens. `vboxnet0` est UP. Lecture directe de `/proc` effectuée ensuite : forwarding IPv4 global `1`, forwarding IPv6 global et pour `vboxnet0` `0`. Ces résultats attestent la présence de la protection nftables ciblée. Le comportement effectif de bout en bout n’a pas été mesuré par ce relevé.
+
+**Relevé Docker invité.** SSH confirme l’absence de route IPv4 ou IPv6 par défaut. Les cinq réseaux Docker backend, baseline, ingress, management et observation sont `internal=true`. Le réseau public est `internal=false`, et les six réseaux déclarent IPv6 désactivé. N2 reste `inactive`. Cette inspection passive ne démontre ni l’efficacité des filtres hôte en trafic réel ni les réactions de G25.
+
+**GV-11, rattachement du collecteur.** Le contrôle refuse un collecteur branché sur un autre réseau, plusieurs réseaux ou un réseau d’observation non interne. Un échec de lecture de `Internal` remonte `UNKNOWN`. Suite locale 191 PASS. Le contrôle révisé a retourné PASS via SSH sur l’inventaire réel, sans lancer N2. La contre-revue Claude confirme le raisonnement sur le contre-exemple de réseau non interne et demande une lecture des sources avant d’attester la correction. G25 et D-33 restent ouverts.
+
+**Inventaire de la télémétrie déployée.** Deux lectures en VM : 2 798 puis 2 800 enveloppes. Les 2 800 enveloppes de la seconde passe sont toutes de source cible, chacune comporte une corrélation et aucune ne porte `run_id`. Aucun contenu natif n’a été affiché. La base interrogée en lecture seule contient neuf runs ModSecurity terminés, zéro exécution liée à un run, zéro événement normalisé et zéro curseur. Le volume ne contient aucun sceau par run. Un import de ce relevé ne peut donc pas établir la provenance WAF ou le rattachement au run, et le rapprochement temporel ne suffit pas. Le profil actif a 2 vCPU et 4 096 Mio alloués. N1 est absent de la liste des processus et le service N2 est inactif. D-33 n’a pas été mesuré.
+
+**Requête bénigne sur le chemin déployé.** Depuis le réseau de la pile, une requête HTTPS `GET /` a été adressée au service WAF avec validation de la CA locale et un `X-Correlation-ID` unique. Réponse `404`. Le volume du collecteur contient une enveloppe cible avec cet identifiant et aucune enveloppe WAF correspondante. Le contrôle démontre le passage de la corrélation à la cible et sa transmission au collecteur sur la pile réelle. Il ne démontre ni l’émission d’un événement ModSecurity, ni le rattachement à une exécution, ni le sceau de fin. Aucun scénario d’exploitation exécuté.
+
+**Moteur du parcours déployé identifié.** Le point `/health` du service `waf`, interrogé depuis le réseau Docker avec la CA locale, répond `200` et déclare `adapter=no-waf-tls`, version `1.0.0`. L’image active est `waf-playground-waf:lot-04`. Dans cette configuration, la requête précédente est un témoin du parcours sans moteur WAF. L’absence d’enveloppe WAF ne permet pas de diagnostiquer l’export des événements ModSecurity ou Coraza.
+
+**Moteur ModSecurity réel avec témoin bénin, VM.** Conteneur éphémère dérivé de l’image locale `waf-playground-waf:modsecurity`, `--pull never --network none`, service HTTP lié à `127.0.0.1`. Connecteur 1.0.3 et libmodsecurity3 3.0.13. Une règle de recette sur un en-tête bénin laisse le témoin passer en `DetectionOnly` (`200`, journal d’audit présent) et le bloque en `On` (`403`, journal d’audit présent). La requête de référence sans marqueur donne `200` dans les deux modes. Code retour `0`. Aucun changement sur la pile active. Ce test prouve les modes et l’audit natif sur témoin. Il ne prouve ni l’export en production ni le rattachement au run et ne valide pas G19 ou G21.
+
+**Reprise GV-11.** VirtualBox liste la VM active. Après lecture de la fonction exacte, Claude a refusé la preuve précédente (collecteur absent ou réseau homonyme suffixé). Deux tests ont reproduit ces faux PASS. Le contrôle révisé retourne UNKNOWN pour un collecteur absent de l’inventaire actif et refuse les préfixes de projet étrangers. Ce changement local n’atteste ni du déploiement de N2 ni de la réaction N1/N2.
+
+**Blocage avant activation N2 — revue GV-3.** VirtualBox confirme « running », 2 vCPU, 4096 Mio, NIC1 host-only. Les unités N1 hôte système et utilisateur sont inactives. Lecture exacte de _gv3 et challenge indépendant de Claude : destination publique 1.1.1.1:443 contraire à SECURITY.md §27 ; un échec ordinaire de docker exec (conteneur arrêté, interpréteur absent) produit aussi PASS. Le protocole V-04-G4-5 documente un contrôle causal sur destination contrôlée avec compteur DROP. Le choix de la sonde permanente de remplacement, de son témoin positif et de ses conditions PASS/UNKNOWN modifie une protection ; arbitrage requis avant activation. Aucune mesure D-33 attribuée à des services inactifs.
+
+**21/12 — GV-3, arbitrage accordé et vérification VM.** Le témoin est le frontend du lab sur 192.168.56.101:443. La VM vérifie que l’adresse lui appartient et que le service accepte une connexion avant et après le constat ENETUNREACH depuis waf-target. Le contrôle vérifie les deux raccordements Docker attendus et leur attribut Internal. TDD initial : six échecs ; suite Watchdog et LOT-06 après correction : 198 réussites. Exécution du code révisé en mémoire dans la VM active : PASS, réseaux internes attendus et ENETUNREACH vers le témoin actif. Claude : « GV-3 : PASS, avec réserve » (topologie inspectée après la sonde, sans verrou). Aucun service installé par cette vérification. La même revue rejette la protection distincte GV-4 : un échec docker exec tel que 127 vaut PASS dans son implémentation actuelle. La mesure D-33 ou un état HEALTHY ne résout pas ce faux PASS.
+
+**GV-4 installé et exécuté — profil Minimal.** TDD sur le faux PASS docker exec, puis sur l’absence de contrôle positif. Suite locale Watchdog + LOT-06 : 207 PASS. La sonde exige un marqueur issu d’une connexion réussie ou ENETUNREACH explicite et, dans ce dernier cas, une connexion réussie depuis la cible vers son service local :8001. Claude a challengé le code et accepté le verdict dans cette portée. Installation réelle de N2 dans la VM ; correction de l’unité après PermissionError (groupe primaire waf-watchdog pour la configuration 0640, groupes supplémentaires docker et dialout). Service activé. PID 57000, premier cycle HEALTHY, GV-1 à GV-11 PASS.
+
+**N1/N2 — anomalie temporelle reproduite.** Hôte : N1 connecté au socket série réel en dry-run, première trame UNKNOWN seq=1 à 12:47:15, timeout à 12:47:45 et demande d’arrêt simulée. Invité : lancement du processus N2 à 22:44:49 et fin du premier cycle HEALTHY à 22:45:53 (64 s selon l’horloge invitée). Les horloges hôte et invitée diffèrent ; comparer les durées sur chaque machine. G25 non validé. Le heartbeat et les contrôles sont exécutés dans la même boucle ; N1 ne vérifie pas actuellement la fraîcheur age_last_cycle. Émettre indépendamment des heartbeats pendant un cycle bloqué changerait la protection.
+
+**Mesure réelle au repos N2 seul — Minimal, référence gv4-idle-minimal.** PID 57000, 2026-12-20T22:45:04.565512Z à 22:46:04.569667Z (horloge invitée), 61 échantillons, 60,004 s, CPU 0,06 s (0,100 % d’un cœur), RSS moyenne 17 840 833 octets, maximum échantillonné 17 956 864, I/O lus 868 352 octets et écrits 0. Mesure du PID principal, hors sous-processus Docker. Ce relevé au démarrage sans campagne ne suffit pas pour D-33.
+
+**21/12 — distinction heartbeat / fraîcheur du cycle (arbitrage accordé).** N2 révisé installé dans la VM réelle et démarré par systemd ; un thread exécute les contrôles tandis que le thread principal continue la publication du heartbeat sur le dernier cycle achevé. N1 mesure le silence et l’âge du cycle séparément. L’âge 255 au démarrage ne renouvelle pas la référence du cycle. Après challenge Claude : temps monotone, rejet des séquences dupliquées et changement de session fail-closed. Le codage N2 sature déjà à 255. Tests ciblés et régression : 241 PASS / 4 skips VM. En VM la première écoute N1 a reçu un préfixe de trame incomplet et expiré ; mesure N1 initiale invalide. Après correction de l’alignement à la connexion, N1 en dry-run a reçu UNKNOWN puis HEALTHY séquences 4 à 9 sur le socket réel. Délai de cycle 150 s utilisé pour l’observation seulement ; silence 30 s. La valeur de recette reste à étalonner. Aucun verdict G25.
+
+**Mesures de processus au repos, profil Minimal, deux fenêtres distinctes.** N2 PID 63127, invité 2026-12-20 22:50:31Z–22:51:31Z, 61 échantillons, 0,07 s CPU (0,117 % d’un cœur), RSS moyenne 18 397 352 octets, pic 18 481 152 octets, I/O lus/écrits 0/0. N1 en dry-run PID 2764500, hôte 2026-12-21 11:53:18Z–11:54:18Z, 61 échantillons, 0,02 s CPU (0,033 %), RSS moyenne/pic 25 579 520 octets, I/O lus/écrits 0/0. Horloges décalées, mesures hors campagne et hors sous-processus. Qualification D-33 non prononcée.
+
+**Base de production en lecture seule.** 10 runs COMPLETED, 13 PENDING, 22 INTERRUPTED, 1 CANCELLED. Aucun test_executions ni normalized_events. 43 campagnes PENDING. La base ne fournit aucune chaîne d’événements pour attester une fin de collecte de run. Aucun travail en attente n’a été relancé par l’agent.
+
+**21/12 — LOT-08 F1 ACCORDÉ, D-46 ACCORDÉ, D-47 conditionnel.** Plan LOT-08 (tuning WAF et rejeu expérimental) validé définitivement. Périmètre : Rule Lab complet (saga, capacités SDK, AuditLog 7 états, TUNING_UNCERTAIN), rejeu post-tuning (UC-TUN-003), comparaison avant/après (UC-TUN-004, D-46), replay API Studio D5 (UC-D5-003 via run standard, D-44). D-46 accordé : ETag sur complétude observations, déltas sur périmètre commun, moteur LOT-06 réutilisé, null jamais remplacé par 0. D-47 non déclenché : conditionnel à T-08-A si hot reload structurellement impossible. Prérequis LOT-08 inchangés : C-07 accordé + autorisation explicite. Aucune autorisation d’implémentation.
+
+**21/12 — C-07 ACCORDÉ avec dérogation sur 8 INDET structurels.** T-07-I passe 10 : 26 PASS / 0 FAIL / 8 INDET (commit `3fff43f`). Les 8 INDET (G27-wd, G28, G30, G31, G32, G33, G34, G37-start) sont acceptés comme non bloquants : causes structurelles (port série VirtualBox non configuré, run no-waf sans trafic). Reportés en LOT-09. F27 clos. LOT-08 autorisé dès autorisation explicite de démarrage. [Preuve d’accord](docs/preuves/C-07-accord-20261221.md)
+
+**21-22/12 — LOT-08 IMPLÉMENTATION EN COURS.** Autorisé par l’utilisateur (session du 21/12). Travail réalisé :
+
+- **Migration DB** : table `waf_tuning_operations` (revision `5f6071829304`), modèle `WafTuningOperation` (7 états : INTENT, APPLIED, FAILED_APPLICATION, COMPENSATED, COMPENSATION_FAILED, REFUSED, ROLLBACK_APPLIED).
+- **Settings** : `waf_config_volume_path: Path | None` (env `WAF_CONFIG_VOLUME_PATH`).
+- **Router `waf_config.py`** : saga 12 étapes, `GET/POST /api/waf/config`, `GET /api/waf/config/snapshots`, `POST /api/waf/rollback`, `GET /api/runs/{a}/compare/{b}` (D-46 : ETag, camelCase, null ≠ 0, déltas périmètre commun).
+- **Frontend Rule Lab** : `RuleLab.tsx` complet (sélecteur paranoïa 1-4, éditeur exclusions, preview diff, banners TUNING_UNCERTAIN/run-bloqué, historique snapshots, rollback avec confirmation, i18n FR+EN). Fixtures `simulatedWafConfig` et `simulatedWafConfigSnapshots` ajoutées.
+- **Tests backend** : `test_tdd_lot08_g.py` — 41 PASS / 0 FAIL (saga, rollback, D-46, états refusés/bloquants). `test_tdd_lot08_a.py` — 31 PASS / 0 FAIL (inchangé).
+- **Tests frontend** : `t08.test.tsx` — 32 PASS / 0 FAIL (config display, paranoia selector, preview diff, blocages, snapshots, rollback, i18n FR+EN). Full suite frontend : 221 PASS / 0 FAIL (18 fichiers).
+- **Infra de test** : `@testing-library/dom` manquant résolu via `NODE_PATH=/tmp/test-libs/node_modules` + alias vitest. `@testing-library/jest-dom` installé. Bug `mockFetchMulti` (ordre patterns) corrigé.
+
+Reste à faire pour C-08 : T-08-B/C/D/E qualification VM (G40-G49), non-régression G1-G39 VM, mesures ressources, mise à jour LOT-08/README.md et TRACEABILITY.md.
