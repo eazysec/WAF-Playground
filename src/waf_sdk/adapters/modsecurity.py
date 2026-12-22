@@ -264,6 +264,9 @@ class ModSecurityAdapter(WafAdapterBase):
             json.dump(payload, tmp)
             tmp_path = tmp.name
 
+        # Le fichier temporaire est créé avec mode 0600 (sécurité par défaut de NamedTemporaryFile).
+        # Le watcher shell (uid=101 nginx) doit pouvoir le lire : on l'ouvre à 0644 avant le rename.
+        os.chmod(tmp_path, 0o644)
         os.rename(tmp_path, target_path)
 
         return {"ok": True, "op_id": op_id, "paranoia_level": pl}

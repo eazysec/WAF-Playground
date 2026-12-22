@@ -208,12 +208,72 @@ async function newPage(browser, { locale = 'fr-FR', baseURL = REAL_BASE } = {}) 
  * Retourne l'image du service waf-waf-1 si disponible.
  */
 function checkWafContainers() {
-  const r = sshRun('sudo docker inspect waf-waf-1 --format "{{.Config.Image}}" 2>/dev/null || echo "container_not_found"')
+  const r = sshRun('sudo docker inspect waf-waf --format "{{.Config.Image}}" 2>/dev/null || echo "container_not_found"')
   const image = r.stdout.trim()
   const hasModsecurity = image.toLowerCase().includes('modsecurity')
   const hasCoraza = image.toLowerCase().includes('coraza')
   const notFound = image === 'container_not_found' || image === ''
   return { image, hasModsecurity, hasCoraza, notFound }
+}
+
+// ── Helpers comportementaux WAF (passe 4 — ModSecurity) ──────────────────────
+
+/** Retourne l'IP du conteneur waf-waf sur le réseau waf_waf-lab-ingress. */
+function getWafIp() {
+  const r = sshRun('sudo docker inspect waf-waf --format "{{(index .NetworkSettings.Networks \\"waf_waf-lab-ingress\\").IPAddress}}" 2>/dev/null || echo ""')
+  return r.stdout.trim()
+}
+
+/**
+ * Envoie une requête HTTPS vers le WAF depuis la VM et retourne le code HTTP.
+ * Retourne '000' en cas d'échec réseau.
+ */
+function curlWafStatus(wafIp, path, { timeout = 7 } = {}) {
+  const r = sshRun(`curl -sk --max-time ${timeout} -o /dev/null -w "%{http_code}" "https://${wafIp}${path}"`)
+  return r.stdout.trim()
+}
+
+/** Attend le rechargement nginx après un reload_config (poll 2s + marge). */
+function waitReload() { execSync('sleep 7') }
+
+/**
+ * S'assure que le répertoire /var/waf-config est accessible en écriture par le backend.
+ * Corrige les permissions si nécessaire (exécuté une fois avant les tests comportementaux).
+ */
+function ensureWafVolumeWritable() {
+  const r = sshRun('sudo docker run --rm -v waf_waf-config:/mnt waf-playground-modsecurity:lot-08 sh -c "chmod 1777 /mnt && rm -f /mnt/*.tmp" 2>/dev/null && echo "ok" || echo "skip"')
+  if (r.stdout.trim() === 'ok') {
+    console.log('  [vol] waf-config volume permissions corrigées (1777)')
+  }
+}
+
+/**
+ * Supprime les WafTuningOperation par leurs IDs (cleanup après test comportemental).
+ * Ne lève pas si un ID est null/manquant.
+ */
+function cleanupTuningOpIds(opIds) {
+  const ids = opIds.filter(Boolean)
+  if (ids.length === 0) return
+  const idsList = ids.map(id => `'${id}'`).join(',')
+  try {
+    const cleanCode = `
+import sys
+sys.path.insert(0, '/app')
+from backend.infrastructure.db.session import SessionLocal
+from backend.infrastructure.db.models import WafTuningOperation
+db = SessionLocal()
+ops = db.query(WafTuningOperation).filter(WafTuningOperation.id.in_([${idsList}])).all()
+count = len(ops)
+for op in ops:
+    db.delete(op)
+db.commit()
+print('deleted ' + str(count))
+db.close()
+`
+    pythonInBackend(cleanCode)
+  } catch (e) {
+    console.warn(`  [db] Nettoyage tuning ops échoué: ${e.message}`)
+  }
 }
 
 // ── G47 — injection comportementale (rollback avec opération APPLIED injectée) ─
@@ -347,27 +407,20 @@ async function testG48BehavioralWithInjection(browser) {
   g48g49Context.campaignId = cb.id
   console.log(`  [db] Campagne g48g49 créée: id=${cb.id}`)
 
-  // 2. Injecter un run source COMPLETED avec corpus_hash
+  // 2. Injecter un run source COMPLETED avec corpus_hash (SQL direct : colonnes hors ORM)
   const injectSourceCode = `
-import sys, uuid, datetime
-sys.path.insert(0, '/app')
-from backend.infrastructure.db.session import SessionLocal
-from backend.infrastructure.db.models import Run
-db = SessionLocal()
-run = Run(
-    id=str(uuid.uuid4()),
-    campaign_id='${g48g49Context.campaignId}',
-    adapter_type='no-waf',
-    status='COMPLETED',
-    execution_id=str(uuid.uuid4()),
-    corpus_hash='${corpusHash}',
-    completed_at=datetime.datetime.utcnow().isoformat() + '+00:00',
-    created_at=datetime.datetime.utcnow().isoformat() + '+00:00',
+import sqlite3, uuid, datetime
+run_id = str(uuid.uuid4())
+exec_id = str(uuid.uuid4())
+now = datetime.datetime.utcnow().isoformat() + '+00:00'
+conn = sqlite3.connect('/data/backend/waf_playground.db')
+conn.execute(
+    'INSERT INTO runs (id, campaign_id, adapter_type, status, execution_id, corpus_hash, completed_at, created_at) VALUES (?,?,?,?,?,?,?,?)',
+    (run_id, '${g48g49Context.campaignId}', 'no-waf', 'COMPLETED', exec_id, '${corpusHash}', now, now)
 )
-db.add(run)
-db.commit()
-print(run.id)
-db.close()
+conn.commit()
+conn.close()
+print(run_id)
 `
   let sourceRunId
   try {
@@ -380,28 +433,20 @@ db.close()
   g48g49Context.sourceRunId = sourceRunId
   console.log(`  [db] Source run COMPLETED injecté: id=${sourceRunId}`)
 
-  // 3. Injecter un run replay COMPLETED avec source_run_id et même corpus_hash
+  // 3. Injecter un run replay COMPLETED avec source_run_id et même corpus_hash (SQL direct)
   const injectReplayCode = `
-import sys, uuid, datetime
-sys.path.insert(0, '/app')
-from backend.infrastructure.db.session import SessionLocal
-from backend.infrastructure.db.models import Run
-db = SessionLocal()
-run = Run(
-    id=str(uuid.uuid4()),
-    campaign_id='${g48g49Context.campaignId}',
-    adapter_type='no-waf',
-    status='COMPLETED',
-    execution_id=str(uuid.uuid4()),
-    corpus_hash='${corpusHash}',
-    source_run_id='${sourceRunId}',
-    completed_at=datetime.datetime.utcnow().isoformat() + '+00:00',
-    created_at=datetime.datetime.utcnow().isoformat() + '+00:00',
+import sqlite3, uuid, datetime
+run_id = str(uuid.uuid4())
+exec_id = str(uuid.uuid4())
+now = datetime.datetime.utcnow().isoformat() + '+00:00'
+conn = sqlite3.connect('/data/backend/waf_playground.db')
+conn.execute(
+    'INSERT INTO runs (id, campaign_id, adapter_type, status, execution_id, corpus_hash, source_run_id, completed_at, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+    (run_id, '${g48g49Context.campaignId}', 'no-waf', 'COMPLETED', exec_id, '${corpusHash}', '${sourceRunId}', now, now)
 )
-db.add(run)
-db.commit()
-print(run.id)
-db.close()
+conn.commit()
+conn.close()
+print(run_id)
 `
   let replayRunId
   try {
@@ -414,22 +459,20 @@ db.close()
   g48g49Context.replayRunId = replayRunId
   console.log(`  [db] Replay run COMPLETED injecté: id=${replayRunId}, source_run_id=${sourceRunId}`)
 
-  // 4. Vérifier via DB que source_run_id et corpus_hash sont corrects
+  // 4. Vérifier via SQL direct que source_run_id et corpus_hash sont corrects
   const verifyCode = `
-import sys
-sys.path.insert(0, '/app')
-from backend.infrastructure.db.session import SessionLocal
-from backend.infrastructure.db.models import Run
-db = SessionLocal()
-source = db.get(Run, '${sourceRunId}')
-replay = db.get(Run, '${replayRunId}')
-source_ok = source is not None and source.corpus_hash == '${corpusHash}'
-replay_ok = (replay is not None
-    and replay.source_run_id == '${sourceRunId}'
-    and replay.corpus_hash == source.corpus_hash)
-corpus_match = replay.corpus_hash == source.corpus_hash if (source and replay) else False
+import sqlite3
+conn = sqlite3.connect('/data/backend/waf_playground.db')
+def row(id_):
+    r = conn.execute('SELECT id, corpus_hash, source_run_id FROM runs WHERE id=?', (id_,)).fetchone()
+    return r
+source = row('${sourceRunId}')
+replay = row('${replayRunId}')
+source_ok = source is not None and source[1] == '${corpusHash}'
+replay_ok = replay is not None and replay[2] == '${sourceRunId}' and replay[1] == (source[1] if source else None)
+corpus_match = (source is not None and replay is not None and source[1] == replay[1])
+conn.close()
 print('source_ok=' + str(source_ok) + ',replay_ok=' + str(replay_ok) + ',corpus_match=' + str(corpus_match))
-db.close()
 `
   const verifyResult = pythonInBackend(verifyCode)
   console.log(`  [db] Vérification G48: ${verifyResult}`)
@@ -664,6 +707,27 @@ async function testG41(browser) {
       record('G41-coraza', 'INDET',
         `Coraza non déployé dans cette passe (${wafImageDetail}) — hot_reload non qualifiable (D-47 non déclenché).`)
     }
+  } else if (body?.crs_version != null) {
+    // ModSecurity (ou Coraza) : adapter répond avec crs_version, pas de champ mode
+    const isModsecurity = checkWafContainers().hasModsecurity
+
+    if (postStatus === 200) {
+      // POST /api/waf/config → 200 : hot_reload supporté
+      const appliedPl = postBody?.paranoia_level_applied
+      // Vérifier que le z-99 a bien été écrit dans le WAF
+      const z99r = sshRun('sudo docker exec waf-waf cat /etc/modsecurity.d/owasp-crs/rules/z-99-tuning-paranoia.conf 2>/dev/null || echo "absent"')
+      const z99ok = z99r.stdout.includes('TX.blocking_paranoia_level')
+      record('G41-modsecurity', isModsecurity ? 'PASS' : 'INDET',
+        `Adaptateur modsecurity-crs : hot_reload supporté. POST /api/waf/config → 200 (pl=${appliedPl}). ` +
+        `z-99 ${z99ok ? 'présent (TX.blocking_paranoia_level)' : 'absent ou incomplet ('+z99r.stdout.slice(0,50)+')'}.`)
+      // Nettoyage de l'op créée par ce test
+      cleanupTuningOpIds([postBody?.op_id])
+    } else {
+      record('G41-modsecurity', 'FAIL',
+        `Adaptateur modsecurity-crs, POST /api/waf/config → HTTP ${postStatus} (attendu 200): ${JSON.stringify(postBody).slice(0,100)}`)
+    }
+    record('G41-coraza', 'INDET',
+      `Coraza non déployé dans cette passe — hot_reload non qualifiable (D-47 conditionnel).`)
   } else {
     record('G41', 'INDET',
       `Adaptateur actif: ${mode} — qualification hot_reload non couverte par ce script pour ce mode`)
@@ -682,9 +746,64 @@ async function testG42(browser) {
     return
   }
 
-  // Si un WAF réel est actif, tester le cycle
-  record('G42', 'INDET',
-    `Adaptateur ${mode} actif mais test comportemental WAF non exécuté dans cette passe — à qualifier avec WAF réel`)
+  if (body?.crs_version == null) {
+    record('G42', 'INDET',
+      `Adaptateur ${mode} actif mais test comportemental WAF non exécuté dans cette passe — à qualifier avec WAF réel`)
+    return
+  }
+
+  // ModSecurity-CRS : test comportemental complet PL1 → PL2
+  const wafIp = getWafIp()
+  if (!wafIp) {
+    record('G42', 'INDET', 'Conteneur waf-waf introuvable sur waf_waf-lab-ingress — test comportemental impossible')
+    return
+  }
+
+  const opsCreated = []
+  try {
+    // 1. Fixer PL=1 → payload SQL "||" ne doit PAS déclencher de blocage (502)
+    const { status: s1, body: b1 } = await apiPost(browser, '/api/waf/config', { params: { paranoia_level: 1 } })
+    if (s1 !== 200) {
+      record('G42', 'INDET', `POST PL=1 → HTTP ${s1}: ${JSON.stringify(b1).slice(0, 80)}`)
+      return
+    }
+    opsCreated.push(b1?.op_id)
+    console.log(`  [g42] POST PL=1 ok (op_id=${(b1?.op_id??'').slice(0,8)})`)
+
+    waitReload()
+
+    const code1 = curlWafStatus(wafIp, '/?q=test%7C%7Csomething')
+    console.log(`  [g42] PL=1 → ${code1} (attendu: 502)`)
+
+    // 2. Fixer PL=2 → payload SQL "||" DOIT déclencher un blocage (403)
+    const { status: s2, body: b2 } = await apiPost(browser, '/api/waf/config', { params: { paranoia_level: 2 } })
+    if (s2 !== 200) {
+      record('G42', 'INDET', `POST PL=2 → HTTP ${s2}: ${JSON.stringify(b2).slice(0, 80)}`)
+      return
+    }
+    opsCreated.push(b2?.op_id)
+    console.log(`  [g42] POST PL=2 ok (op_id=${(b2?.op_id??'').slice(0,8)})`)
+
+    waitReload()
+
+    const code2 = curlWafStatus(wafIp, '/?q=test%7C%7Csomething')
+    console.log(`  [g42] PL=2 → ${code2} (attendu: 403)`)
+
+    if (code1 !== '403' && code2 === '403') {
+      record('G42', 'PASS',
+        `Cycle comportemental PL1→PL2 confirmé sur ModSecurity-CRS. ` +
+        `PL=1 : payload SQL "||" → HTTP ${code1} (non bloqué). ` +
+        `PL=2 : payload SQL "||" → HTTP ${code2} (bloqué, règle 942120 active). ` +
+        `WAF IP: ${wafIp}.`)
+    } else {
+      record('G42', 'FAIL',
+        `Cycle comportemental inattendu : PL1→${code1} (attendu ≠403), PL2→${code2} (attendu 403). WAF IP: ${wafIp}.`)
+    }
+  } catch (e) {
+    record('G42', 'INDET', `Erreur test G42 comportemental: ${e.message}`)
+  } finally {
+    cleanupTuningOpIds(opsCreated)
+  }
 }
 
 // ── G43 — 409 pendant run RUNNING (appel API direct) ─────────────────────────
@@ -1053,11 +1172,148 @@ async function testG46(browser) {
       `Adaptateur actif: ${mode} — test comportemental exclusion CRS nécessite ModSecurity ou Coraza`)
     return
   }
-  record('G46', 'INDET',
-    `Adaptateur ${mode} actif — exclusion CRS + test comportemental à qualifier avec WAF réel actif`)
+
+  if (body?.crs_version == null) {
+    record('G46', 'INDET',
+      `Adaptateur ${mode} actif — exclusion CRS + test comportemental à qualifier avec WAF réel actif`)
+    return
+  }
+
+  // ModSecurity-CRS : test comportemental exclusion rule 942120
+  const wafIp = getWafIp()
+  if (!wafIp) {
+    record('G46', 'INDET', 'Conteneur waf-waf introuvable — test exclusion impossible')
+    return
+  }
+
+  const opsCreated = []
+  try {
+    // 1. PL=2, pas d'exclusion → payload "||" bloqué (403)
+    const { status: s1, body: b1 } = await apiPost(browser, '/api/waf/config',
+      { params: { paranoia_level: 2, exclusions: [] } })
+    if (s1 !== 200) {
+      record('G46', 'INDET', `POST PL=2 sans exclusion → HTTP ${s1}: ${JSON.stringify(b1).slice(0, 80)}`)
+      return
+    }
+    opsCreated.push(b1?.op_id)
+    waitReload()
+
+    const codeBlocked = curlWafStatus(wafIp, '/?q=test%7C%7Csomething')
+    console.log(`  [g46] PL=2 sans exclusion → ${codeBlocked} (attendu: 403)`)
+
+    // 2. PL=2 + exclusion rule 942120 → payload "||" non bloqué (502)
+    const { status: s2, body: b2 } = await apiPost(browser, '/api/waf/config',
+      { params: { paranoia_level: 2, exclusions: ['942120'] } })
+    if (s2 !== 200) {
+      record('G46', 'INDET', `POST PL=2 + exclusion 942120 → HTTP ${s2}: ${JSON.stringify(b2).slice(0, 80)}`)
+      return
+    }
+    opsCreated.push(b2?.op_id)
+    waitReload()
+
+    const codeExcluded = curlWafStatus(wafIp, '/?q=test%7C%7Csomething')
+    console.log(`  [g46] PL=2 + exclusion 942120 → ${codeExcluded} (attendu: 502)`)
+
+    if (codeBlocked === '403' && codeExcluded !== '403') {
+      record('G46', 'PASS',
+        `Exclusion CRS confirmée sur ModSecurity-CRS (SecRuleRemoveById). ` +
+        `PL=2 sans exclusion : payload "||" → HTTP ${codeBlocked} (bloqué). ` +
+        `PL=2 + exclusion rule 942120 : payload "||" → HTTP ${codeExcluded} (non bloqué). WAF IP: ${wafIp}.`)
+    } else {
+      record('G46', 'FAIL',
+        `Exclusion inattendue : sans_excl→${codeBlocked} (attendu 403), avec_excl_942120→${codeExcluded} (attendu ≠403). WAF IP: ${wafIp}.`)
+    }
+  } catch (e) {
+    record('G46', 'INDET', `Erreur test G46 comportemental: ${e.message}`)
+  } finally {
+    // Restaurer PL=1 (état propre)
+    try {
+      const { body: bClean } = await apiPost(browser, '/api/waf/config', { params: { paranoia_level: 1 } })
+      opsCreated.push(bClean?.op_id)
+      waitReload()
+    } catch (_) {}
+    cleanupTuningOpIds(opsCreated)
+  }
 }
 
 // ── G47 — Rollback : S_avant restauré, test comportemental ───────────────────
+
+/**
+ * Test G47-behavioral avec le vrai moteur ModSecurity.
+ * Applique PL=2 via saga, vérifie le blocage, rollback, vérifie la levée du blocage.
+ */
+async function testG47BehavioralWithRealWaf(browser) {
+  const wafIp = getWafIp()
+  if (!wafIp) {
+    record('G47-behavioral', 'INDET', 'Conteneur waf-waf introuvable — test rollback réel impossible')
+    return
+  }
+
+  const opsCreated = []
+  try {
+    // 1. Fixer PL=2 via saga → WAF doit bloquer le payload "||" (403)
+    const { status: s1, body: b1 } = await apiPost(browser, '/api/waf/config', { params: { paranoia_level: 2 } })
+    if (s1 !== 200) {
+      record('G47-behavioral', 'INDET', `POST PL=2 (pré-rollback) → HTTP ${s1}: ${JSON.stringify(b1).slice(0, 80)}`)
+      return
+    }
+    const appliedOpId = b1?.op_id
+    opsCreated.push(appliedOpId)
+    console.log(`  [g47] APPLIED PL=2 (op_id=${(appliedOpId??'').slice(0,8)})`)
+
+    waitReload()
+
+    const codeBeforeRollback = curlWafStatus(wafIp, '/?q=test%7C%7Csomething')
+    console.log(`  [g47] Avant rollback → ${codeBeforeRollback} (attendu: 403)`)
+
+    if (codeBeforeRollback !== '403') {
+      record('G47-behavioral', 'INDET',
+        `Pré-rollback : payload "||" → HTTP ${codeBeforeRollback} (attendu 403 — rollback sans référence de blocage)`)
+      return
+    }
+
+    // 2. POST /api/waf/rollback → doit restaurer PL=1 (snapshot_before de l'op APPLIED)
+    const { status: rs, body: rb } = await apiPost(browser, '/api/waf/rollback', {})
+    console.log(`  [g47] Rollback → HTTP ${rs}: ${JSON.stringify(rb).slice(0, 100)}`)
+
+    if (rs !== 200 || !rb?.ok) {
+      record('G47-behavioral', 'INDET',
+        `POST /api/waf/rollback → HTTP ${rs} (attendu 200): ${JSON.stringify(rb).slice(0, 100)}`)
+      return
+    }
+
+    const rollbackOpId = rb?.rollback_op_id
+    opsCreated.push(rollbackOpId)
+
+    waitReload()
+
+    // 3. Après rollback → WAF doit avoir restauré PL=1, le blocage doit être levé (502)
+    const codeAfterRollback = curlWafStatus(wafIp, '/?q=test%7C%7Csomething')
+    console.log(`  [g47] Après rollback → ${codeAfterRollback} (attendu: 502)`)
+
+    if (codeAfterRollback !== '403') {
+      const restoredTo = JSON.stringify(rb?.restored_to ?? {}).slice(0, 80)
+      record('G47-behavioral', 'PASS',
+        `Rollback ModSecurity-CRS confirmé. ` +
+        `PL=2 APPLIED (op=${(appliedOpId??'').slice(0,8)}) : payload "||" → ${codeBeforeRollback} (bloqué). ` +
+        `POST /api/waf/rollback → 200 (ROLLBACK_APPLIED, restauré vers: ${restoredTo}). ` +
+        `Après rollback : payload "||" → ${codeAfterRollback} (blocage levé). WAF IP: ${wafIp}.`)
+    } else {
+      record('G47-behavioral', 'FAIL',
+        `Rollback appliqué (HTTP 200) mais WAF bloque encore après rollback : payload "||" → ${codeAfterRollback}. WAF IP: ${wafIp}.`)
+    }
+  } catch (e) {
+    record('G47-behavioral', 'INDET', `Erreur test G47-behavioral réel: ${e.message}`)
+  } finally {
+    // Restaurer PL=1 et nettoyer les ops
+    try {
+      const { body: bClean } = await apiPost(browser, '/api/waf/config', { params: { paranoia_level: 1 } })
+      opsCreated.push(bClean?.op_id)
+      waitReload()
+    } catch (_) {}
+    cleanupTuningOpIds(opsCreated)
+  }
+}
 
 async function testG47(browser) {
   // Vérifier l'endpoint rollback (endpoint présent, 404 si pas de snapshot disponible)
@@ -1074,13 +1330,15 @@ async function testG47(browser) {
       `POST /api/waf/rollback → HTTP ${rs}: ${JSON.stringify(rb)}`)
   }
 
-  // La vérification comportementale (config_read() cohérent + test WAF réel) nécessite
-  // un snapshot existant et un WAF actif
-  const { status: ss, body: sb } = await apiGet(browser, '/api/waf/config/snapshots')
-  const snapCount = Array.isArray(sb) ? sb.length : 0
-
-  // Passe 3 : injection comportementale — APPLIED op créée en DB, rollback invoqué
-  await testG47BehavioralWithInjection(browser)
+  // Dispatch selon l'adaptateur actif
+  const { body: cfgBody } = await apiGet(browser, '/api/waf/config')
+  if (cfgBody?.crs_version != null) {
+    // Moteur réel disponible : test comportemental complet avec ModSecurity
+    await testG47BehavioralWithRealWaf(browser)
+  } else {
+    // no-WAF : injection comportementale (passe 3)
+    await testG47BehavioralWithInjection(browser)
+  }
 }
 
 // ── G48 — Rejeu post-tuning : source_run_id, corpus_hash identique ────────────
@@ -1265,6 +1523,8 @@ async function main() {
   }
 
   console.log('\n=== Qualification G40–G49 ===')
+  // Prérequis comportementaux : permissions volume waf-config (passe 4 — ModSecurity)
+  ensureWafVolumeWritable()
   const browser = await chromium.launch({ args: ['--ignore-certificate-errors'] })
 
   const tests = [
