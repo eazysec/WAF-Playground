@@ -15,7 +15,9 @@
 
 LOT-09 est le lot de clôture V1. Les contrôles locaux de T-09-H sont terminés par Claude Code (voir `docs/preuves/T-09-H-qualification-v1.md`). Il reste 5 contrôles à effectuer sur la VM réelle, puis la revue DEV-006 de l'interface contrat.
 
-**Commit à qualifier :** voir en tête du commit de ce handoff (branche `lot-09`)
+**Commits de référence (branche `lot-09`) :**
+- `d906099` — T-09-G qualification VM (12P/0F/7I) — base de qualification
+- `07cc8b5` — T-09-H contrôles locaux (ce handoff + preuves locales)
 **VM :** `waf-user@192.168.56.101` (sshpass habituel)
 **Compose principal :** `docker-compose.lot-09.yml`
 **Compose Coraza :** `docker-compose.lot-09.coraza.yml`
