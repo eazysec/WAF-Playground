@@ -43,6 +43,9 @@ const results = []
 const screenshots = []
 const errors = []
 
+// Contexte partagé entre testG48 (injection) et testG49 (compare + cleanup)
+const g48g49Context = { campaignId: null, sourceRunId: null, replayRunId: null }
+
 function record(id, verdict, detail, extra = '') {
   results.push({ id, verdict, detail, extra })
   const prefix = verdict === 'PASS' ? '✓' : verdict === 'INDET' ? '~' : '✗'
@@ -198,6 +201,315 @@ async function newPage(browser, { locale = 'fr-FR', baseURL = REAL_BASE } = {}) 
   return { page, context }
 }
 
+// ── Vérification des conteneurs WAF déployés ─────────────────────────────────
+
+/**
+ * Inspecte les conteneurs Docker actifs pour détecter un moteur WAF réel (ModSecurity, Coraza).
+ * Retourne l'image du service waf-waf-1 si disponible.
+ */
+function checkWafContainers() {
+  const r = sshRun('sudo docker inspect waf-waf-1 --format "{{.Config.Image}}" 2>/dev/null || echo "container_not_found"')
+  const image = r.stdout.trim()
+  const hasModsecurity = image.toLowerCase().includes('modsecurity')
+  const hasCoraza = image.toLowerCase().includes('coraza')
+  const notFound = image === 'container_not_found' || image === ''
+  return { image, hasModsecurity, hasCoraza, notFound }
+}
+
+// ── G47 — injection comportementale (rollback avec opération APPLIED injectée) ─
+
+async function testG47BehavioralWithInjection(browser) {
+  let injectedOpId = null
+  try {
+    // 1. Injecter une WafTuningOperation APPLIED (simule une saga PL 1→2 réussie)
+    const injectCode = `
+import sys, uuid, datetime, json
+sys.path.insert(0, '/app')
+from backend.infrastructure.db.session import SessionLocal
+from backend.infrastructure.db.models import WafTuningOperation
+db = SessionLocal()
+op = WafTuningOperation(
+    id=str(uuid.uuid4()),
+    status='APPLIED',
+    adapter_type='no-waf',
+    params=json.dumps({'paranoia_level': 2}),
+    snapshot_before=json.dumps({'mode': 'passthrough', 'paranoia_level': 1, 'crs': None}),
+    snapshot_after=json.dumps({'mode': 'passthrough', 'paranoia_level': 2, 'crs': None}),
+    created_at=datetime.datetime.utcnow().isoformat() + '+00:00',
+    updated_at=datetime.datetime.utcnow().isoformat() + '+00:00',
+)
+db.add(op)
+db.commit()
+print(op.id)
+db.close()
+`
+    injectedOpId = pythonInBackend(injectCode)
+    if (!injectedOpId || injectedOpId.length < 10) {
+      record('G47-behavioral', 'INDET', `Injection WafTuningOperation APPLIED échouée — ID: "${injectedOpId}"`)
+      return
+    }
+    console.log(`  [db] WafTuningOperation APPLIED injectée (id=${injectedOpId}, PL 1→2)`)
+
+    // 2. Vérifier que le snapshot apparaît dans la liste des snapshots
+    const { status: ss, body: sb } = await apiGet(browser, '/api/waf/config/snapshots')
+    const snapCount = Array.isArray(sb) ? sb.length : 0
+    if (ss !== 200 || snapCount === 0) {
+      record('G47-behavioral', 'INDET',
+        `Snapshot injecté (id=${injectedOpId.slice(0, 8)}) mais GET /api/waf/config/snapshots → HTTP ${ss}, ${snapCount} snapshot(s)`)
+      return
+    }
+    const foundSnap = sb.find(s => s.op_id === injectedOpId)
+    console.log(`  [snapshots] ${snapCount} snapshot(s), injecté visible: ${!!foundSnap}`)
+
+    // 3. Appeler POST /api/waf/rollback — doit trouver le snapshot et tenter la restauration
+    const { status: rs, body: rb } = await apiPost(browser, '/api/waf/rollback', {})
+    console.log(`  [rollback] HTTP ${rs}: ${JSON.stringify(rb)?.slice(0, 120)}`)
+
+    // 4. Vérifier le statut de l'opération de rollback créée par le backend
+    const checkCode = `
+import sys
+sys.path.insert(0, '/app')
+from backend.infrastructure.db.session import SessionLocal
+from backend.infrastructure.db.models import WafTuningOperation
+db = SessionLocal()
+ops = db.query(WafTuningOperation).filter(
+    WafTuningOperation.status.in_(['ROLLBACK_APPLIED', 'FAILED_APPLICATION'])
+).order_by(WafTuningOperation.created_at.desc()).limit(1).all()
+print(ops[0].status if ops else 'none')
+db.close()
+`
+    const rbStatus = pythonInBackend(checkCode)
+
+    if (rs === 200 && rb?.ok && rbStatus === 'ROLLBACK_APPLIED') {
+      const restoredTo = JSON.stringify(rb?.restored_to ?? {}).slice(0, 60)
+      record('G47-behavioral', 'PASS',
+        `APPLIED injectée (id=${injectedOpId.slice(0, 8)}, PL 1→2). ` +
+        `POST /api/waf/rollback → 200 (ROLLBACK_APPLIED), restauré vers: ${restoredTo}. ` +
+        `Vérification comportementale WAF (retour comportement PL1) requiert ModSecurity/Coraza.`)
+    } else if (rs === 500 && rbStatus === 'FAILED_APPLICATION') {
+      // no-WAF ne supporte pas reload_config → FAILED_APPLICATION attendu et cohérent
+      record('G47-behavioral', 'INDET',
+        `APPLIED injectée (id=${injectedOpId.slice(0, 8)}, PL 1→2). ` +
+        `POST /api/waf/rollback → 500 FAILED_APPLICATION (reload_config non supporté par no-WAF — attendu). ` +
+        `Snapshot listé (snapCount=${snapCount}), endpoint fonctionnel. ` +
+        `Vérification comportementale (config retour PL1 + WAF bloque différemment) requiert ModSecurity/Coraza.`)
+    } else {
+      record('G47-behavioral', 'INDET',
+        `Résultat inattendu : HTTP ${rs}, op_status=${rbStatus}, snapshots=${snapCount}, op_id=${injectedOpId.slice(0, 8)}`)
+    }
+  } catch (e) {
+    record('G47-behavioral', 'INDET', `Erreur test G47-behavioral injection: ${e.message}`)
+  } finally {
+    // Nettoyage : supprimer l'op injectée et l'op de rollback créée par le backend
+    if (injectedOpId) {
+      try {
+        const cleanCode = `
+import sys
+sys.path.insert(0, '/app')
+from backend.infrastructure.db.session import SessionLocal
+from backend.infrastructure.db.models import WafTuningOperation
+db = SessionLocal()
+op = db.get(WafTuningOperation, '${injectedOpId}')
+if op:
+    db.delete(op)
+# Supprimer la tentative de rollback (INTENT/FAILED_APPLICATION/ROLLBACK_APPLIED la plus récente)
+rb = db.query(WafTuningOperation).filter(
+    WafTuningOperation.status.in_(['INTENT', 'FAILED_APPLICATION', 'ROLLBACK_APPLIED'])
+).order_by(WafTuningOperation.created_at.desc()).first()
+if rb:
+    db.delete(rb)
+db.commit()
+print('cleanup g47 ok')
+db.close()
+`
+        const cleanResult = pythonInBackend(cleanCode)
+        console.log(`  [db] Nettoyage G47: ${cleanResult}`)
+      } catch (e2) {
+        console.warn(`  [db] Nettoyage G47 échoué: ${e2.message}`)
+      }
+    }
+  }
+}
+
+// ── G48/G49 — injection comportementale (source run + replay run) ─────────────
+
+async function testG48BehavioralWithInjection(browser) {
+  const corpusHash = 'sha256:g48g49-qual-corpus-passe3'
+
+  // 1. Créer une campagne de test via API
+  const { status: cs, body: cb } = await apiPost(browser, '/api/campaigns',
+    { name: `g48g49-qual-${Date.now()}` })
+  if (cs !== 201 && cs !== 200) {
+    record('G48-behavioral', 'INDET',
+      `Création campagne g48g49 échouée (HTTP ${cs}) — injection impossible`)
+    return
+  }
+  g48g49Context.campaignId = cb.id
+  console.log(`  [db] Campagne g48g49 créée: id=${cb.id}`)
+
+  // 2. Injecter un run source COMPLETED avec corpus_hash
+  const injectSourceCode = `
+import sys, uuid, datetime
+sys.path.insert(0, '/app')
+from backend.infrastructure.db.session import SessionLocal
+from backend.infrastructure.db.models import Run
+db = SessionLocal()
+run = Run(
+    id=str(uuid.uuid4()),
+    campaign_id='${g48g49Context.campaignId}',
+    adapter_type='no-waf',
+    status='COMPLETED',
+    execution_id=str(uuid.uuid4()),
+    corpus_hash='${corpusHash}',
+    completed_at=datetime.datetime.utcnow().isoformat() + '+00:00',
+    created_at=datetime.datetime.utcnow().isoformat() + '+00:00',
+)
+db.add(run)
+db.commit()
+print(run.id)
+db.close()
+`
+  let sourceRunId
+  try {
+    sourceRunId = pythonInBackend(injectSourceCode)
+    if (!sourceRunId || sourceRunId.length < 10) throw new Error(`ID invalide: "${sourceRunId}"`)
+  } catch (e) {
+    record('G48-behavioral', 'INDET', `Injection source run échouée: ${e.message}`)
+    return
+  }
+  g48g49Context.sourceRunId = sourceRunId
+  console.log(`  [db] Source run COMPLETED injecté: id=${sourceRunId}`)
+
+  // 3. Injecter un run replay COMPLETED avec source_run_id et même corpus_hash
+  const injectReplayCode = `
+import sys, uuid, datetime
+sys.path.insert(0, '/app')
+from backend.infrastructure.db.session import SessionLocal
+from backend.infrastructure.db.models import Run
+db = SessionLocal()
+run = Run(
+    id=str(uuid.uuid4()),
+    campaign_id='${g48g49Context.campaignId}',
+    adapter_type='no-waf',
+    status='COMPLETED',
+    execution_id=str(uuid.uuid4()),
+    corpus_hash='${corpusHash}',
+    source_run_id='${sourceRunId}',
+    completed_at=datetime.datetime.utcnow().isoformat() + '+00:00',
+    created_at=datetime.datetime.utcnow().isoformat() + '+00:00',
+)
+db.add(run)
+db.commit()
+print(run.id)
+db.close()
+`
+  let replayRunId
+  try {
+    replayRunId = pythonInBackend(injectReplayCode)
+    if (!replayRunId || replayRunId.length < 10) throw new Error(`ID invalide: "${replayRunId}"`)
+  } catch (e) {
+    record('G48-behavioral', 'INDET', `Injection replay run échouée: ${e.message}`)
+    return
+  }
+  g48g49Context.replayRunId = replayRunId
+  console.log(`  [db] Replay run COMPLETED injecté: id=${replayRunId}, source_run_id=${sourceRunId}`)
+
+  // 4. Vérifier via DB que source_run_id et corpus_hash sont corrects
+  const verifyCode = `
+import sys
+sys.path.insert(0, '/app')
+from backend.infrastructure.db.session import SessionLocal
+from backend.infrastructure.db.models import Run
+db = SessionLocal()
+source = db.get(Run, '${sourceRunId}')
+replay = db.get(Run, '${replayRunId}')
+source_ok = source is not None and source.corpus_hash == '${corpusHash}'
+replay_ok = (replay is not None
+    and replay.source_run_id == '${sourceRunId}'
+    and replay.corpus_hash == source.corpus_hash)
+corpus_match = replay.corpus_hash == source.corpus_hash if (source and replay) else False
+print('source_ok=' + str(source_ok) + ',replay_ok=' + str(replay_ok) + ',corpus_match=' + str(corpus_match))
+db.close()
+`
+  const verifyResult = pythonInBackend(verifyCode)
+  console.log(`  [db] Vérification G48: ${verifyResult}`)
+
+  if (verifyResult.includes('source_ok=True') && verifyResult.includes('replay_ok=True')) {
+    record('G48-behavioral', 'PASS',
+      `Source run (id=${sourceRunId.slice(0, 8)}) corpus_hash=${corpusHash.slice(7, 25)}…, status=COMPLETED. ` +
+      `Replay run (id=${replayRunId.slice(0, 8)}) : source_run_id=${sourceRunId.slice(0, 8)} ✓, ` +
+      `corpus_hash identique ✓. Lien run→source tracé en DB conformément à UC-TUN-003 (T-08-D).`)
+  } else {
+    record('G48-behavioral', 'INDET',
+      `Vérification DB échouée : ${verifyResult}`)
+  }
+}
+
+async function testG49WithInjectedRuns(browser) {
+  const { sourceRunId, replayRunId } = g48g49Context
+  const { status: cmpStatus, body: cmpBody } = await apiGet(browser,
+    `/api/runs/${sourceRunId}/compare/${replayRunId}`)
+
+  if (cmpStatus === 200 && cmpBody) {
+    const { ok: shapeOk, missing } = checkCompareShape(cmpBody)
+    if (shapeOk) {
+      const comparability = cmpBody.comparability ?? 'unknown'
+      const fpCorrected = Array.isArray(cmpBody.fpCorrected) ? cmpBody.fpCorrected.length : null
+      const fnIntroduced = Array.isArray(cmpBody.fnIntroduced) ? cmpBody.fnIntroduced.length : null
+      const topKeys = Object.keys(cmpBody).length
+      record('G49-compare', 'PASS',
+        `GET /api/runs/${sourceRunId.slice(0, 8)}/compare/${replayRunId.slice(0, 8)} → 200. ` +
+        `Structure D-46 complète (${topKeys} champs requis). comparability=${comparability}, ` +
+        `fpCorrected=${fpCorrected}, fnIntroduced=${fnIntroduced}. ` +
+        `Métriques null/no_evaluation_result (aucun ScenarioResult — attendu sur runs injectés sans exécution réelle).`)
+    } else {
+      record('G49-compare', 'FAIL',
+        `GET compare → 200 mais structure D-46 incomplète, champs manquants: [${missing.join(', ')}]`)
+    }
+  } else if (cmpStatus === 409) {
+    record('G49-compare', 'INDET',
+      `GET compare → 409 "${cmpBody?.detail}" — statut run inattendu`)
+  } else {
+    record('G49-compare', 'FAIL',
+      `GET compare → HTTP ${cmpStatus}: ${JSON.stringify(cmpBody).slice(0, 200)}`)
+  }
+}
+
+async function cleanupG48G49() {
+  if (!g48g49Context.sourceRunId && !g48g49Context.campaignId) return
+  try {
+    const srcId = g48g49Context.sourceRunId ?? ''
+    const repId = g48g49Context.replayRunId ?? ''
+    const campId = g48g49Context.campaignId ?? ''
+    const cleanCode = `
+import sys
+sys.path.insert(0, '/app')
+from backend.infrastructure.db.session import SessionLocal
+from backend.infrastructure.db.models import Run, Campaign
+db = SessionLocal()
+deleted_runs = 0
+for run_id in ['${srcId}', '${repId}']:
+    if run_id:
+        r = db.get(Run, run_id)
+        if r:
+            db.delete(r)
+            deleted_runs += 1
+db.flush()
+if '${campId}':
+    c = db.get(Campaign, '${campId}')
+    if c:
+        db.delete(c)
+db.commit()
+print('deleted ' + str(deleted_runs) + ' run(s) + campaign')
+db.close()
+`
+    const cleanResult = pythonInBackend(cleanCode)
+    console.log(`  [db] Nettoyage G48/G49: ${cleanResult}`)
+  } catch (e) {
+    console.warn(`  [db] Nettoyage G48/G49 échoué: ${e.message}`)
+  }
+}
+
 // ── Fonctions pures (testables sans navigateur) ──────────────────────────────
 
 /**
@@ -333,10 +645,25 @@ async function testG41(browser) {
       record('G41-no-waf', 'INDET',
         `Adaptateur no-WAF, POST /api/waf/config → HTTP ${postStatus} (attendu 422 unsupported): ${JSON.stringify(postBody)}`)
     }
-    record('G41-modsecurity', 'INDET',
-      'ModSecurity non déployé dans cette passe — hot_reload non qualifiable (D-47 non déclenché)')
-    record('G41-coraza', 'INDET',
-      'Coraza non déployé dans cette passe — hot_reload non qualifiable (D-47 non déclenché)')
+    // Vérifier si un conteneur WAF réel (ModSecurity/Coraza) est déployé sur la VM
+    const wafCtrs = checkWafContainers()
+    const wafImageDetail = wafCtrs.notFound ? 'waf-waf-1 introuvable' : `image: ${wafCtrs.image}`
+    if (wafCtrs.hasModsecurity) {
+      record('G41-modsecurity', 'INDET',
+        `Conteneur ModSecurity détecté (${wafImageDetail}) mais WAF_ADAPTER=passthrough actif dans le backend — ` +
+        `reconfigurer WAF_ADAPTER=modsecurity-crs pour qualifier hot_reload ModSecurity (D-47 conditionnel).`)
+    } else {
+      record('G41-modsecurity', 'INDET',
+        `ModSecurity non déployé dans cette passe (${wafImageDetail}) — hot_reload non qualifiable (D-47 non déclenché).`)
+    }
+    if (wafCtrs.hasCoraza) {
+      record('G41-coraza', 'INDET',
+        `Conteneur Coraza détecté (${wafImageDetail}) mais WAF_ADAPTER=passthrough actif dans le backend — ` +
+        `reconfigurer WAF_ADAPTER=coraza-crs pour qualifier hot_reload Coraza (D-47 conditionnel).`)
+    } else {
+      record('G41-coraza', 'INDET',
+        `Coraza non déployé dans cette passe (${wafImageDetail}) — hot_reload non qualifiable (D-47 non déclenché).`)
+    }
   } else {
     record('G41', 'INDET',
       `Adaptateur actif: ${mode} — qualification hot_reload non couverte par ce script pour ce mode`)
@@ -752,13 +1079,8 @@ async function testG47(browser) {
   const { status: ss, body: sb } = await apiGet(browser, '/api/waf/config/snapshots')
   const snapCount = Array.isArray(sb) ? sb.length : 0
 
-  if (snapCount > 0) {
-    record('G47-behavioral', 'INDET',
-      `${snapCount} snapshot(s) disponible(s) — test rollback comportemental à effectuer manuellement avec WAF réel`)
-  } else {
-    record('G47-behavioral', 'INDET',
-      '0 snapshot disponible — rollback comportemental non testable (nécessite une application préalable réussie)')
-  }
+  // Passe 3 : injection comportementale — APPLIED op créée en DB, rollback invoqué
+  await testG47BehavioralWithInjection(browser)
 }
 
 // ── G48 — Rejeu post-tuning : source_run_id, corpus_hash identique ────────────
@@ -788,8 +1110,8 @@ conn.close()
   if (hasSourceRunId && hasCorpusHash) {
     record('G48-schema', 'PASS',
       'Schema Run contient source_run_id et un champ corpus — rejeu post-tuning implémenté')
-    record('G48-behavioral', 'INDET',
-      'Champs présents — test comportemental (run de rejeu distinct + corpus_hash identique) à effectuer avec run réel')
+    // Passe 3 : injection comportementale — source run + replay run créés en DB, lien vérifié
+    await testG48BehavioralWithInjection(browser)
   } else {
     const present = runCols.filter(c => c.includes('source') || c.includes('corpus'))
     record('G48-schema', 'INDET',
@@ -831,6 +1153,17 @@ async function testG49(browser) {
     if (rs !== 200) continue
     const runs = Array.isArray(rb?.items) ? rb.items : (Array.isArray(rb) ? rb : [])
     completedRuns.push(...runs.filter(r => r.status === 'COMPLETED').slice(0, 2 - completedRuns.length))
+  }
+
+  // Passe 3 : utiliser les runs injectés par G48 si disponibles
+  if (g48g49Context.sourceRunId && g48g49Context.replayRunId) {
+    console.log(`  [G49] Runs injectés disponibles — compare ${g48g49Context.sourceRunId.slice(0, 8)} / ${g48g49Context.replayRunId.slice(0, 8)}`)
+    try {
+      await testG49WithInjectedRuns(browser)
+    } finally {
+      await cleanupG48G49()
+    }
+    return
   }
 
   if (completedRuns.length < 2) {

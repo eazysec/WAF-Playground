@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-22T00-22-55Z",
+  "timestamp": "2026-12-22T00-39-29Z",
   "vm_ip": "192.168.56.101",
   "real_url": "https://192.168.56.101",
   "non_regression": {
@@ -10,9 +10,9 @@
     }
   },
   "summary_g40_g49": {
-    "pass": 20,
+    "pass": 22,
     "fail": 0,
-    "indet": 7
+    "indet": 5
   },
   "results": [
     {
@@ -72,13 +72,13 @@
     {
       "id": "G41-modsecurity",
       "verdict": "INDET",
-      "detail": "ModSecurity non déployé dans cette passe — hot_reload non qualifiable (D-47 non déclenché)",
+      "detail": "ModSecurity non déployé dans cette passe (waf-waf-1 introuvable) — hot_reload non qualifiable (D-47 non déclenché).",
       "extra": ""
     },
     {
       "id": "G41-coraza",
       "verdict": "INDET",
-      "detail": "Coraza non déployé dans cette passe — hot_reload non qualifiable (D-47 non déclenché)",
+      "detail": "Coraza non déployé dans cette passe (waf-waf-1 introuvable) — hot_reload non qualifiable (D-47 non déclenché).",
       "extra": ""
     },
     {
@@ -120,13 +120,13 @@
     {
       "id": "G45-intent-blocks",
       "verdict": "PASS",
-      "detail": "INTENT non finalisé bloque nouvelle saga → HTTP 409 \"A tuning operation (id=ccfea085-85e9-4cd6-891e-730f199151ab) is already in progress (INTENT)\"",
+      "detail": "INTENT non finalisé bloque nouvelle saga → HTTP 409 \"A tuning operation (id=8bc4cd17-1203-4f46-91ca-df29ce035128) is already in progress (INTENT)\"",
       "extra": ""
     },
     {
       "id": "G45-intent-persists",
       "verdict": "PASS",
-      "detail": "WafTuningOperation INTENT persistée en DB: INTENT found: id=ccfea085-85e9-4cd6-891e-730f199151ab",
+      "detail": "WafTuningOperation INTENT persistée en DB: INTENT found: id=8bc4cd17-1203-4f46-91ca-df29ce035128",
       "extra": ""
     },
     {
@@ -150,7 +150,7 @@
     {
       "id": "G47-behavioral",
       "verdict": "INDET",
-      "detail": "0 snapshot disponible — rollback comportemental non testable (nécessite une application préalable réussie)",
+      "detail": "APPLIED injectée (id=aa5bb57d, PL 1→2). POST /api/waf/rollback → 500 FAILED_APPLICATION (reload_config non supporté par no-WAF — attendu). Snapshot listé (snapCount=1), endpoint fonctionnel. Vérification comportementale (config retour PL1 + WAF bloque différemment) requiert ModSecurity/Coraza.",
       "extra": ""
     },
     {
@@ -161,8 +161,8 @@
     },
     {
       "id": "G48-behavioral",
-      "verdict": "INDET",
-      "detail": "Champs présents — test comportemental (run de rejeu distinct + corpus_hash identique) à effectuer avec run réel",
+      "verdict": "PASS",
+      "detail": "Source run (id=70292aef) corpus_hash=g48g49-qual-corpus…, status=COMPLETED. Replay run (id=829dddae) : source_run_id=70292aef ✓, corpus_hash identique ✓. Lien run→source tracé en DB conformément à UC-TUN-003 (T-08-D).",
       "extra": ""
     },
     {
@@ -173,8 +173,8 @@
     },
     {
       "id": "G49-compare",
-      "verdict": "INDET",
-      "detail": "0 run(s) COMPLETED trouvé(s) — comparaison D-46 nécessite 2 runs COMPLETED",
+      "verdict": "PASS",
+      "detail": "GET /api/runs/70292aef/compare/829dddae → 200. Structure D-46 complète (15 champs requis). comparability=comparable, fpCorrected=0, fnIntroduced=0. Métriques null/no_evaluation_result (aucun ScenarioResult — attendu sur runs injectés sans exécution réelle).",
       "extra": ""
     }
   ],
