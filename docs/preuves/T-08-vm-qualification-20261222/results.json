@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-22T00-06-22Z",
+  "timestamp": "2026-12-22T00-22-55Z",
   "vm_ip": "192.168.56.101",
   "real_url": "https://192.168.56.101",
   "non_regression": {
@@ -10,9 +10,9 @@
     }
   },
   "summary_g40_g49": {
-    "pass": 18,
+    "pass": 20,
     "fail": 0,
-    "indet": 9
+    "indet": 7
   },
   "results": [
     {
@@ -120,19 +120,19 @@
     {
       "id": "G45-intent-blocks",
       "verdict": "PASS",
-      "detail": "INTENT non finalisé bloque nouvelle saga → HTTP 409 \"A tuning operation (id=85bc8332-e5b9-4bf9-bd96-662cbb3622c0) is already in progress (INTENT)\"",
+      "detail": "INTENT non finalisé bloque nouvelle saga → HTTP 409 \"A tuning operation (id=ccfea085-85e9-4cd6-891e-730f199151ab) is already in progress (INTENT)\"",
       "extra": ""
     },
     {
       "id": "G45-intent-persists",
       "verdict": "PASS",
-      "detail": "WafTuningOperation INTENT persistée en DB (détectable au redémarrage): INTENT found: id=85bc8332-e5b9-4bf9-bd96-662cbb3622c0",
+      "detail": "WafTuningOperation INTENT persistée en DB: INTENT found: id=ccfea085-85e9-4cd6-891e-730f199151ab",
       "extra": ""
     },
     {
       "id": "G45-startup-reconciliation",
-      "verdict": "INDET",
-      "detail": "Startup reconciliation INTENT (redémarrage + vérification moteur) non implémentée dans main.py lifespan — à vérifier en T-08-G",
+      "verdict": "PASS",
+      "detail": "Lifespan détecte INTENT non finalisée au démarrage → env_status=tuning_uncertain (bloc actif)",
       "extra": ""
     },
     {
@@ -155,14 +155,14 @@
     },
     {
       "id": "G48-schema",
-      "verdict": "INDET",
-      "detail": "Schema Run : source_run_id=false, corpus=false — champs détectés: []",
+      "verdict": "PASS",
+      "detail": "Schema Run contient source_run_id et un champ corpus — rejeu post-tuning implémenté",
       "extra": ""
     },
     {
       "id": "G48-behavioral",
       "verdict": "INDET",
-      "detail": "Rejeu post-tuning non qualifiable sans les champs source_run_id/corpus_hash dans le schéma",
+      "detail": "Champs présents — test comportemental (run de rejeu distinct + corpus_hash identique) à effectuer avec run réel",
       "extra": ""
     },
     {

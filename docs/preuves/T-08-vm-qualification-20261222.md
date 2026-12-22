@@ -1,6 +1,6 @@
 # T-08-H — Qualification VM LOT-08
 
-**Date :** 2026-12-22T00-06-22Z
+**Date :** 2026-12-22T00-22-55Z
 **VM :** 192.168.56.101
 **URL :** https://192.168.56.101
 
@@ -33,14 +33,14 @@
 | G44-api-409 | ✅ PASS | POST /api/waf/config avec TUNING_UNCERTAIN → HTTP 409 "Cannot modify WAF config: lab state is 'tuning_uncertain'" |
 | G44-banner | ✅ PASS | BlockingBanner TUNING_UNCERTAIN visible sur /rule-lab: "État TUNING_UNCERTAIN — configuration effective indéterminée. Résolution manuell" |
 | G44-apply-disabled | ✅ PASS | Bouton Appliquer désactivé en état TUNING_UNCERTAIN |
-| G45-intent-blocks | ✅ PASS | INTENT non finalisé bloque nouvelle saga → HTTP 409 "A tuning operation (id=85bc8332-e5b9-4bf9-bd96-662cbb3622c0) is already in progress (INTENT)" |
-| G45-intent-persists | ✅ PASS | WafTuningOperation INTENT persistée en DB (détectable au redémarrage): INTENT found: id=85bc8332-e5b9-4bf9-bd96-662cbb3622c0 |
-| G45-startup-reconciliation | ⚠️ INDET | Startup reconciliation INTENT (redémarrage + vérification moteur) non implémentée dans main.py lifespan — à vérifier en T-08-G |
+| G45-intent-blocks | ✅ PASS | INTENT non finalisé bloque nouvelle saga → HTTP 409 "A tuning operation (id=ccfea085-85e9-4cd6-891e-730f199151ab) is already in progress (INTENT)" |
+| G45-intent-persists | ✅ PASS | WafTuningOperation INTENT persistée en DB: INTENT found: id=ccfea085-85e9-4cd6-891e-730f199151ab |
+| G45-startup-reconciliation | ✅ PASS | Lifespan détecte INTENT non finalisée au démarrage → env_status=tuning_uncertain (bloc actif) |
 | G46 | ⚠️ INDET | Adaptateur actif: passthrough — test comportemental exclusion CRS nécessite ModSecurity ou Coraza |
 | G47-endpoint | ✅ PASS | POST /api/waf/rollback sans snapshot → HTTP 404 "No applied tuning operation found to rollback" (endpoint opérationnel) |
 | G47-behavioral | ⚠️ INDET | 0 snapshot disponible — rollback comportemental non testable (nécessite une application préalable réussie) |
-| G48-schema | ⚠️ INDET | Schema Run : source_run_id=false, corpus=false — champs détectés: [] |
-| G48-behavioral | ⚠️ INDET | Rejeu post-tuning non qualifiable sans les champs source_run_id/corpus_hash dans le schéma |
+| G48-schema | ✅ PASS | Schema Run contient source_run_id et un champ corpus — rejeu post-tuning implémenté |
+| G48-behavioral | ⚠️ INDET | Champs présents — test comportemental (run de rejeu distinct + corpus_hash identique) à effectuer avec run réel |
 | G49-endpoint | ✅ PASS | GET /api/runs/{id_a}/compare/{id_b} → 404 (endpoint présent, runs inexistants attendus) |
 | G49-compare | ⚠️ INDET | 0 run(s) COMPLETED trouvé(s) — comparaison D-46 nécessite 2 runs COMPLETED |
 
@@ -48,9 +48,9 @@
 
 | Résultat | Valeur |
 |----------|--------|
-| PASS | 18 |
+| PASS | 20 |
 | FAIL | 0 |
-| INDET | 9 |
+| INDET | 7 |
 
 ## Erreurs JS
 

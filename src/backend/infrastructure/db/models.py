@@ -383,6 +383,10 @@ class Run(Base):
         Text(36), ForeignKey("experiments.id", ondelete="SET NULL"), nullable=True
     )
     experiment_order = Column(Integer)
+    source_run_id = Column(
+        Text(36), ForeignKey("runs.id", ondelete="SET NULL"), nullable=True
+    )
+    corpus_hash = Column(Text, nullable=True)
     experiment = relationship("Experiment", back_populates="runs")
     run_snapshot = relationship(
         "RunSnapshot",

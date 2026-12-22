@@ -624,10 +624,7 @@ db.close()
         `POST avec INTENT existant → HTTP ${ws} (attendu 409): ${JSON.stringify(wb)}`)
     }
 
-    // 3. Vérification du comportement au redémarrage (startup reconciliation)
-    // La spec exige une vérification au redémarrage. Le backend lifespan actuel
-    // n'inclut pas de reconciliation INTENT explicite pour les opérations de tuning.
-    // On vérifie que l'INTENT persiste après le redémarrage (preuve du non-silencing).
+    // 3. Vérification immédiate : INTENT bien persistée en DB (non silencée)
     const checkCode = `
 import sys
 sys.path.insert(0, '/app')
@@ -635,45 +632,84 @@ from backend.infrastructure.db.session import SessionLocal
 from backend.infrastructure.db.models import WafTuningOperation
 db = SessionLocal()
 op = db.query(WafTuningOperation).filter_by(status='INTENT').first()
-if op:
-    print(f'INTENT found: id={op.id}')
-else:
-    print('no INTENT found')
+print(f'INTENT found: id={op.id}' if op else 'no INTENT found')
 db.close()
 `
     const checkResult = pythonInBackend(checkCode)
     if (checkResult.includes('INTENT found')) {
       record('G45-intent-persists', 'PASS',
-        `WafTuningOperation INTENT persistée en DB (détectable au redémarrage): ${checkResult}`)
-      record('G45-startup-reconciliation', 'INDET',
-        'Startup reconciliation INTENT (redémarrage + vérification moteur) non implémentée dans main.py lifespan — à vérifier en T-08-G')
+        `WafTuningOperation INTENT persistée en DB: ${checkResult}`)
     } else {
       record('G45-intent-persists', 'INDET', `Résultat vérification INTENT: "${checkResult}"`)
+    }
+
+    // 4. Redémarrage backend avec INTENT présente → lifespan doit détecter et passer env_status=tuning_uncertain
+    console.log('  [G45] docker restart waf-backend...')
+    const restartR = sshRun('sudo docker restart waf-backend')
+    if (restartR.status !== 0) {
+      record('G45-startup-reconciliation', 'INDET',
+        `docker restart échoué (exit ${restartR.status}): ${restartR.stderr}`)
+    } else {
+      // Attendre que le backend soit de nouveau healthy (max 30s)
+      let healthy = false
+      for (let i = 0; i < 15; i++) {
+        execSync('sleep 2')
+        try {
+          const out = execSync(`curl -sk --max-time 5 ${REAL_BASE}/api/health`, { timeout: 8000 }).toString()
+          if (out.includes('"status":"ok"')) { healthy = true; break }
+        } catch {}
+      }
+      if (!healthy) {
+        record('G45-startup-reconciliation', 'INDET',
+          'Backend non disponible après docker restart (health check timeout 30s)')
+      } else {
+        const envCheckCode = `
+import sys
+sys.path.insert(0, '/app')
+from backend.infrastructure.db.session import SessionLocal
+from backend.infrastructure.db.models import EnvStatus
+db = SessionLocal()
+row = db.get(EnvStatus, 1)
+print(row.status if row else 'no_row')
+db.close()
+`
+        const envStatus = pythonInBackend(envCheckCode)
+        if (envStatus === 'tuning_uncertain') {
+          record('G45-startup-reconciliation', 'PASS',
+            'Lifespan détecte INTENT non finalisée au démarrage → env_status=tuning_uncertain (bloc actif)')
+        } else {
+          record('G45-startup-reconciliation', 'FAIL',
+            `env_status après restart = "${envStatus}" (attendu: tuning_uncertain)`)
+        }
+      }
     }
 
   } catch (e) {
     record('G45', 'INDET', `Erreur test G45: ${e.message}`)
   } finally {
-    // Nettoyage : supprimer l'opération INTENT injectée
+    // Nettoyage : supprimer l'INTENT, remettre env_status à healthy
     if (injectedOpId) {
       try {
         const cleanupCode = `
 import sys
 sys.path.insert(0, '/app')
 from backend.infrastructure.db.session import SessionLocal
-from backend.infrastructure.db.models import WafTuningOperation
+from backend.infrastructure.db.models import WafTuningOperation, EnvStatus
 db = SessionLocal()
 op = db.get(WafTuningOperation, '${injectedOpId}')
 if op:
     db.delete(op)
-    db.commit()
-    print('deleted')
+env_row = db.get(EnvStatus, 1)
+if env_row and env_row.status == 'tuning_uncertain':
+    env_row.status = 'healthy'
+db.commit()
+print('cleanup ok')
 db.close()
 `
         const cleanResult = pythonInBackend(cleanupCode)
-        console.log(`  [db] Nettoyage WafTuningOperation ${injectedOpId}: ${cleanResult}`)
+        console.log(`  [db] Nettoyage G45: ${cleanResult}`)
       } catch (e2) {
-        console.warn(`  [db] Nettoyage WafTuningOperation échoué: ${e2.message}`)
+        console.warn(`  [db] Nettoyage G45 échoué: ${e2.message}`)
       }
     }
   }
