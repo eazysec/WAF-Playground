@@ -18,7 +18,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useData } from '@/hooks/useData'
 import { simulatedWorkshops } from '@/fixtures/index'
-import { IS_SIMULATED, apiFetch } from '@/lib/dataProvider'
+import { apiFetch } from '@/lib/dataProvider'
 import { PageHeader } from '@/components/app/PageHeader'
 import { Panel } from '@/components/app/Panel'
 import { GridLayout } from '@/components/app/GridLayout'
@@ -54,6 +54,7 @@ export default function Learning() {
   const [startError, setStartError] = useState<string | null>(null)
   const [startingId, setStartingId] = useState<string | null>(null)
   const [startedId, setStartedId] = useState<string | null>(null)
+  const [startedInstructions, setStartedInstructions] = useState<string | null>(null)
 
   const workshopsState = useData<WorkshopsData>(
     '/api/learning/workshops',
@@ -65,14 +66,15 @@ export default function Learning() {
   async function handleStart(workshop: WorkshopItem) {
     setStartError(null)
     setStartedId(null)
-    if (IS_SIMULATED) {
-      setStartError(t('simulated_api_call', { ns: 'errors', path: '/api/learning/start' }))
-      return
-    }
+    setStartedInstructions(null)
     setStartingId(workshop.id)
     try {
-      await apiFetch(`/api/learning/workshops/${workshop.id}/start`, { method: 'POST' })
+      const result = await apiFetch<{ ok: boolean; instructions_md?: string }>(
+        `/api/learning/workshops/${workshop.id}/start`,
+        { method: 'POST' },
+      )
       setStartedId(workshop.id)
+      setStartedInstructions(result.instructions_md ?? null)
     } catch (err) {
       setStartError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -213,14 +215,6 @@ export default function Learning() {
                         {/* Bouton Démarrer — absent si PLANNED/DRAFT ou lot insuffisant */}
                         {isStartable && (
                           <div className="space-y-1">
-                            {IS_SIMULATED && (
-                              <p
-                                className="text-xs text-[var(--color-text-secondary)]"
-                                data-testid={`simulated-note-${workshop.id}`}
-                              >
-                                {t('learning.simulated_start_note', { ns: 'ui' })}
-                              </p>
-                            )}
                             <button
                               className="rounded-md bg-[var(--color-action)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
                               onClick={() => handleStart(workshop)}
@@ -238,7 +232,9 @@ export default function Learning() {
                                 className="text-xs text-[var(--color-sev-ok)]"
                                 data-testid={`start-success-${workshop.id}`}
                               >
-                                {t('learning.start_success', { ns: 'ui' })}
+                                {startedInstructions
+                                  ? t('learning.start_success_instructions', { ns: 'ui' })
+                                  : t('learning.start_success', { ns: 'ui' })}
                               </p>
                             )}
                           </div>
@@ -308,6 +304,29 @@ export default function Learning() {
             </dl>
           </Panel>
         </GridLayout>
+
+        {/* ── Instructions de l'atelier démarré ────────────────────────────── */}
+        {startedInstructions && (
+          <div className="mt-6" data-testid="workshop-instructions">
+            <Panel title={t('learning.instructions_title', { ns: 'ui' })}>
+              <div className="flex justify-end mb-3">
+                <button
+                  className="text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+                  onClick={() => { setStartedId(null); setStartedInstructions(null) }}
+                  data-testid="close-instructions-btn"
+                >
+                  {t('common.close', { ns: 'ui' })}
+                </button>
+              </div>
+              <pre
+                className="text-sm text-[var(--color-text-primary)] whitespace-pre-wrap leading-relaxed"
+                data-testid="instructions-content"
+              >
+                {startedInstructions}
+              </pre>
+            </Panel>
+          </div>
+        )}
       </div>
     </main>
   )
