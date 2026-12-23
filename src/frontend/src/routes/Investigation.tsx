@@ -377,13 +377,13 @@ export default function Investigation() {
     <main className="flex-1 flex flex-col min-h-0 overflow-x-hidden">
       <PageHeader
         title="Analyse de requêtes"
-        subtitle="Inspection détaillée du trajet requête → WAF → cible. Données simulées."
+        subtitle="Inspection détaillée du trajet requête → WAF → cible. Données simulées à titre pédagogique."
         action={
           <Link
             to="/investigation/studio"
             className="rounded border border-sky-700 bg-sky-950 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-900 whitespace-nowrap"
           >
-            Studio D5
+            Studio : données réelles →
           </Link>
         }
       />
@@ -431,10 +431,26 @@ export default function Investigation() {
           </div>
         </div>
 
-        {/* 2 panneaux — remplissent l'espace restant */}
+        {/* 2 panneaux — remplissent l'espace restant. L'outline suit le nœud sélectionné. */}
         <div className="flex-1 min-h-0 grid gap-3 md:grid-cols-2">
-          <HttpPanel data={data} />
-          <WafPanel data={data} />
+          <div
+            style={{
+              borderRadius: 8,
+              outline: selectedNode === 'runner' ? '2px solid #60a5fa' : undefined,
+              outlineOffset: 2,
+            }}
+          >
+            <HttpPanel data={data} />
+          </div>
+          <div
+            style={{
+              borderRadius: 8,
+              outline: (selectedNode === 'waf' || selectedNode === 'target') ? '2px solid #60a5fa' : undefined,
+              outlineOffset: 2,
+            }}
+          >
+            <WafPanel data={data} />
+          </div>
         </div>
       </div>
     </main>

@@ -267,6 +267,15 @@ export default function Dashboard() {
                               ) : lastRun.metrics?.na_reason ? (
                                 <span>N/A: {lastRun.metrics.na_reason}</span>
                               ) : null}
+                              {lastRun.status === 'COMPLETED' && (
+                                <Link
+                                  to={`/benchmark?run=${lastRun.id}`}
+                                  className="font-medium text-[var(--color-accent)] hover:underline"
+                                  data-testid={`dashboard-results-link-${campaign.id}`}
+                                >
+                                  Résultats →
+                                </Link>
+                              )}
                             </>
                           )}
                         </div>
