@@ -46,13 +46,19 @@ services:
       - ./src/backend/api/routers/learning.py:/app/backend/api/routers/learning.py:ro
       - ./src/backend/api/routers/scenarios.py:/app/backend/api/routers/scenarios.py:ro
       - ./src/backend/api/routers/stubs.py:/app/backend/api/routers/stubs.py:ro
+      - ./src/backend/api/routers/health.py:/app/backend/api/routers/health.py:ro
       - ./src/backend/main.py:/app/backend/main.py:ro
       - waf-config-rw:/var/waf-config:rw
+      # Fichier d'état watchdog : monté en lecture seule depuis l'hôte VM.
+      # Lisible par le backend grâce aux permissions 644 (fixées par watchdog_guest.py).
+      - /var/run/waf-watchdog-guest/state.json:/run/waf-watchdog-state.json:ro
     environment:
       WAF_LEARNING_ROOT: /data/learning
       WAF_CONFIG_VOLUME: /var/waf-config
       WAF_WAF_CONFIG_VOLUME_PATH: /var/waf-config
       WAF_CURRENT_LOT: "9"
+      # Chemin du fichier d'état watchdog dans le container (correspond au bind-mount ci-dessus).
+      WATCHDOG_STATE_FILE: /run/waf-watchdog-state.json
     labels:
       waf-playground.lot: "09"
       waf-playground.service: "backend"

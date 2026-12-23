@@ -683,12 +683,19 @@ def _write_state(
     if not is_heartbeat:
         payload["updated_at"] = now
 
-    state_file.parent.mkdir(parents=True, exist_ok=True)
+    state_file.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+    # Assure que le répertoire est lisible par les autres processus (ex. backend container).
+    try:
+        os.chmod(state_file.parent, 0o755)
+    except OSError:
+        pass
     fd, tmp = tempfile.mkstemp(dir=state_file.parent, suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fobj:
             json.dump(payload, fobj, ensure_ascii=False)
         os.replace(tmp, state_file)
+        # Fichier lisible par tous (644) : permet au backend container de lire l'état.
+        os.chmod(state_file, 0o644)
     except Exception as exc:
         log.error("Écriture state.json échouée : %s", exc)
         try:
