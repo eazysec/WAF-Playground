@@ -18,6 +18,7 @@ interface Adapter {
   mode?: string
   status?: string
   capabilities?: string[]
+  isActive?: boolean
 }
 
 interface AdapterListResponse {
@@ -65,7 +66,10 @@ export default function LabManagement() {
   const adapters = adaptersState.status === 'ok' ? adaptersState.data : null
   const scenarios = scenariosState.status === 'ok' ? scenariosState.data : null
 
-  const activeAdapter = adapters?.items[0]
+  // Utilise isActive (champ API) pour identifier l'adaptateur actif.
+  // items[0] seul serait incorrect si isActive=false sur le premier élément.
+  const activeAdapter = adapters?.items.find((a) => a.isActive) ?? adapters?.items[0] ?? null
+  const hasAdapters = (adapters?.items.length ?? 0) > 0
 
   return (
     <main className="flex-1 p-6 space-y-8">
@@ -83,6 +87,16 @@ export default function LabManagement() {
 
         {adaptersState.status === 'loading' ? (
           <div className="h-20 animate-pulse rounded-md bg-[var(--color-bg-elevated)]" />
+        ) : !hasAdapters ? (
+          <p
+            className="text-sm text-[var(--color-text-secondary)]"
+            data-testid="no-adapter-registered"
+          >
+            {t('waf.no_adapter_registered', {
+              ns: 'domains',
+              defaultValue: "Aucun adaptateur enregistré. Utilisez POST /api/adapters pour inscrire le moteur WAF au catalogue.",
+            })}
+          </p>
         ) : activeAdapter ? (
           <div
             className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-4 py-3"
