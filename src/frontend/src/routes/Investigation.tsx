@@ -421,7 +421,7 @@ export default function Investigation() {
           </span>
         </div>
         {/* Graphe — hauteur fixe */}
-        <div style={{ height: 240, flexShrink: 0 }}>
+        <div style={{ height: 290, flexShrink: 0 }}>
           <RequestJourney
             data={data}
             selectedNode={selectedNode}
