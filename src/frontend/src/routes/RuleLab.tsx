@@ -207,7 +207,7 @@ export default function RuleLab() {
         })}
       />
 
-      <div className="p-6 space-y-5 max-w-5xl">
+      <div className="p-6 space-y-5">
         {/* ── Blocage TUNING_UNCERTAIN ──────────────────────────────────────── */}
         {tuningUncertain && (
           <div
@@ -232,7 +232,7 @@ export default function RuleLab() {
         )}
 
         {/* ── Disposition 2 colonnes (config | historique) ─────────────────── */}
-        <GridLayout cols="asymLeft">
+        <GridLayout cols="asymRight">
 
           {/* ── Configuration effective ─────────────────────────────────────── */}
           {configState.status === 'ok' ? (
@@ -436,51 +436,67 @@ export default function RuleLab() {
               )}
 
               {snapshotsState.status === 'ok' && snapshots.length > 0 && (
-                <ul className="space-y-2">
-                  {[...snapshots].reverse().map((snap) => (
-                    <li
-                      key={snap.op_id}
-                      className="rounded border border-[var(--color-border)] bg-[var(--color-bg-primary)] p-3"
-                      data-testid={`snapshot-${snap.op_id}`}
-                    >
-                      <div className="text-sm space-y-0.5">
-                        <p className="text-xs text-[var(--color-text-secondary)]">
-                          {new Date(snap.created_at).toLocaleString()} · {snap.status}
-                        </p>
-                        <div className="flex gap-4 text-xs">
-                          <span>
-                            <span className="text-[var(--color-text-secondary)] mr-1">
-                              {t('rule_lab.snapshot_before')}
-                            </span>
-                            <span className="text-[var(--color-text-primary)]">
-                              {snap.snapshot_before?.paranoia_level != null
-                                ? t('rule_lab.snapshot_pl', { pl: snap.snapshot_before.paranoia_level })
-                                : t('common.na')}
-                            </span>
-                          </span>
-                          <span className="text-[var(--color-text-secondary)]">→</span>
-                          <span>
-                            <span className="text-[var(--color-text-secondary)] mr-1">
-                              {t('rule_lab.snapshot_after')}
-                            </span>
-                            <span className="text-[var(--color-text-primary)]">
-                              {snap.snapshot_after?.paranoia_level != null
-                                ? t('rule_lab.snapshot_pl', { pl: snap.snapshot_after.paranoia_level })
-                                : t('common.na')}
-                            </span>
-                          </span>
-                        </div>
-                        {snap.snapshot_after?.exclusions && snap.snapshot_after.exclusions.length > 0 ? (
-                          <p className="text-xs text-[var(--color-text-secondary)]">
-                            {t('rule_lab.snapshot_exclusions', {
-                              list: snap.snapshot_after.exclusions.join(', '),
-                            })}
-                          </p>
-                        ) : null}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
+                <div className="overflow-x-auto rounded border border-[var(--color-border)]">
+                  <table className="w-full text-xs" data-testid="snapshots-table">
+                    <thead>
+                      <tr className="border-b border-[var(--color-border)]" style={{ background: 'var(--color-bg-elevated)' }}>
+                        <th className="px-3 py-2 text-left font-semibold uppercase tracking-wider text-[var(--color-text-secondary)]">
+                          {t('rule_lab.snapshot_date', { defaultValue: 'Date' })}
+                        </th>
+                        <th className="px-3 py-2 text-left font-semibold uppercase tracking-wider text-[var(--color-text-secondary)]">
+                          {t('rule_lab.snapshot_status', { defaultValue: 'Statut' })}
+                        </th>
+                        <th className="px-3 py-2 text-left font-semibold uppercase tracking-wider text-[var(--color-text-secondary)]">
+                          {t('rule_lab.paranoia_level', { defaultValue: 'Paranoïa' })}
+                        </th>
+                        <th className="px-3 py-2 text-left font-semibold uppercase tracking-wider text-[var(--color-text-secondary)]">
+                          {t('rule_lab.exclusions', { defaultValue: 'Exclusions' })}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {[...snapshots].reverse().map((snap, idx) => {
+                        const plBefore = snap.snapshot_before?.paranoia_level
+                        const plAfter = snap.snapshot_after?.paranoia_level
+                        const excls = snap.snapshot_after?.exclusions ?? []
+                        return (
+                          <tr
+                            key={snap.op_id}
+                            className={[
+                              'border-b border-[var(--color-border)] last:border-0',
+                              idx % 2 === 0 ? '' : 'bg-[var(--color-bg-elevated)]/30',
+                            ].join(' ')}
+                            data-testid={`snapshot-${snap.op_id}`}
+                          >
+                            <td className="px-3 py-2 text-[var(--color-text-secondary)] whitespace-nowrap">
+                              {new Date(snap.created_at).toLocaleString()}
+                            </td>
+                            <td className="px-3 py-2 whitespace-nowrap">
+                              <span className={[
+                                'inline-block rounded px-1.5 py-0.5 font-medium',
+                                snap.status === 'APPLIED'
+                                  ? 'bg-green-950/60 text-[var(--color-sev-ok)]'
+                                  : snap.status === 'ROLLED_BACK'
+                                  ? 'bg-yellow-950/60 text-yellow-400'
+                                  : 'bg-[var(--color-bg-elevated)] text-[var(--color-text-secondary)]',
+                              ].join(' ')}>
+                                {snap.status}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2 whitespace-nowrap text-[var(--color-text-primary)]">
+                              {plBefore != null ? `PL${plBefore}` : t('common.na')}
+                              {' → '}
+                              {plAfter != null ? `PL${plAfter}` : t('common.na')}
+                            </td>
+                            <td className="px-3 py-2 text-[var(--color-text-secondary)] font-mono">
+                              {excls.length > 0 ? excls.join(', ') : <span className="opacity-40">—</span>}
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               )}
 
               {/* Bouton rollback (dernier snapshot APPLIED uniquement) */}
