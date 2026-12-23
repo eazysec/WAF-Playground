@@ -22,9 +22,12 @@
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Terminal } from 'lucide-react'
 import { useData } from '@/hooks/useData'
 import { simulatedCheckpoints, simulatedResetStatus } from '@/fixtures/index'
 import { IS_SIMULATED, apiFetch } from '@/lib/dataProvider'
+import { PageHeader } from '@/components/app/PageHeader'
+import { Panel } from '@/components/app/Panel'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -103,189 +106,191 @@ export default function Checkpoints() {
   }
 
   return (
-    <main className="flex-1 p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-[var(--color-text-primary)]">
-          {t('checkpoints.title', { ns: 'ui' })}
-        </h1>
+    <main className="flex-1 flex flex-col min-h-0 overflow-x-hidden">
+      <PageHeader
+        title={t('checkpoints.title', { ns: 'ui' })}
+        subtitle={t('checkpoints.page_subtitle', {
+          ns: 'ui',
+          defaultValue: 'Snapshots de l\'état du lab. Restauration avec confirmation. Création via CLI uniquement.',
+        })}
+      />
 
-        {/* Création checkpoint user — CLI uniquement (métadonnées lab indisponibles via API) */}
-        <div>
+      <div className="p-6 space-y-5 max-w-5xl">
+        {/* Notice création CLI — déplacée depuis le PageHeader pour éviter l'overflow mobile */}
+        <div className="flex flex-wrap items-center gap-3">
           <button
-            className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-primary)] disabled:opacity-50"
+            className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-primary)] disabled:opacity-40 cursor-not-allowed"
             disabled
             data-testid="create-checkpoint-btn"
           >
             {t('checkpoints.create', { ns: 'ui' })}
           </button>
           <p
-            className="mt-1 text-xs text-[var(--color-text-secondary)]"
+            className="flex items-center gap-1 text-xs text-[var(--color-text-secondary)]"
             data-testid="create-cli-required"
           >
+            <Terminal size={11} aria-hidden="true" />
             {t('checkpoints.create_cli_only', { ns: 'ui' })}
           </p>
           {hasActiveRun && (
             <p
               role="alert"
-              className="mt-1 text-xs text-[var(--color-sev-critical)]"
+              className="text-xs text-[var(--color-sev-critical)]"
               data-testid="run-active-error"
             >
               {t('checkpoints.run_active_blocked', { ns: 'ui' })}
             </p>
           )}
         </div>
-      </div>
+        {checkpointsState.status === 'loading' && (
+          <div
+            className="h-32 animate-pulse rounded-lg bg-[var(--color-bg-elevated)]"
+            data-testid="checkpoints-loading"
+          />
+        )}
 
-      {checkpointsState.status === 'loading' && (
-        <div
-          className="h-32 animate-pulse rounded-md bg-[var(--color-bg-elevated)]"
-          data-testid="checkpoints-loading"
-        />
-      )}
+        {checkpointsState.status === 'error' && (
+          <div
+            role="alert"
+            className="rounded-md border border-red-700/60 bg-red-950/40 px-4 py-3 text-sm text-[var(--color-sev-critical)]"
+            data-testid="checkpoints-error"
+          >
+            {checkpointsState.message}
+          </div>
+        )}
 
-      {checkpointsState.status === 'error' && (
-        <div
-          role="alert"
-          className="rounded-md border border-red-700/60 bg-red-950/40 px-4 py-3 text-sm text-[var(--color-sev-critical)]"
-          data-testid="checkpoints-error"
-        >
-          {checkpointsState.message}
-        </div>
-      )}
-
-      {checkpointsState.status === 'ok' && checkpoints.length === 0 && (
-        <p
-          className="text-sm text-[var(--color-text-secondary)]"
-          data-testid="checkpoints-empty"
-        >
-          {t('common.empty_state', { ns: 'ui' })}
-        </p>
-      )}
-
-      {checkpointsState.status === 'ok' && checkpoints.length > 0 && (
-        <ul className="space-y-3" data-testid="checkpoint-list">
-          {checkpoints.map((ckpt) => (
-            <li
-              key={ckpt.id}
-              className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 space-y-2"
-              data-testid={`checkpoint-${ckpt.id}`}
+        {checkpointsState.status === 'ok' && checkpoints.length === 0 && (
+          <Panel>
+            <p
+              className="text-sm text-[var(--color-text-secondary)]"
+              data-testid="checkpoints-empty"
             >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="text-sm font-semibold text-[var(--color-text-primary)]">
-                    {ckpt.name}
-                  </p>
-                  <p className="text-xs text-[var(--color-text-secondary)]">
-                    {t('checkpoints.role', { ns: 'ui' })}: {ckpt.role}
-                  </p>
-                </div>
-                <RoleBadge role={ckpt.role} />
-              </div>
+              {t('common.empty_state', { ns: 'ui' })}
+            </p>
+          </Panel>
+        )}
 
-              <dl className="grid grid-cols-1 gap-y-1 text-xs">
-                <div>
-                  <dt className="text-[var(--color-text-secondary)]">
-                    {t('checkpoints.created_at', { ns: 'ui' })}
-                  </dt>
-                  <dd className="font-mono text-[var(--color-text-primary)]">
-                    {new Date(ckpt.createdAt).toLocaleString()}
-                  </dd>
+        {checkpointsState.status === 'ok' && checkpoints.length > 0 && (
+          <ul className="space-y-3" data-testid="checkpoint-list">
+            {checkpoints.map((ckpt) => (
+              <li
+                key={ckpt.id}
+                className="rounded-lg border border-[var(--color-border)] p-4 space-y-3"
+                style={{ background: 'linear-gradient(145deg, var(--color-bg-surface), var(--color-bg-primary) 90%)' }}
+                data-testid={`checkpoint-${ckpt.id}`}
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold text-[var(--color-text-primary)]">
+                      {ckpt.name}
+                    </p>
+                    {ckpt.description && (
+                      <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">{ckpt.description}</p>
+                    )}
+                  </div>
+                  <RoleBadge role={ckpt.role} />
                 </div>
-                <div>
-                  <dt className="text-[var(--color-text-secondary)]">
-                    {t('checkpoints.hash_corpus', { ns: 'ui' })}
-                  </dt>
-                  <dd className="font-mono text-[var(--color-text-primary)] truncate">
-                    {ckpt.scenarioCorpusHash}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[var(--color-text-secondary)]">
-                    {t('checkpoints.digest_image', { ns: 'ui' })}
-                  </dt>
-                  <dd className="font-mono text-[var(--color-text-primary)] truncate">
-                    {ckpt.targetImageDigest}
-                  </dd>
-                </div>
-              </dl>
 
-              {/* Protection factory/instructor : protected=true → notices affichées, boutons absents */}
-              {ckpt.protected && (
-                <p
-                  className="text-xs text-[var(--color-text-secondary)]"
-                  data-testid={`protected-notice-${ckpt.id}`}
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                  <div>
+                    <dt className="text-[var(--color-text-secondary)]">
+                      {t('checkpoints.created_at', { ns: 'ui' })}
+                    </dt>
+                    <dd className="font-mono text-[var(--color-text-primary)]">
+                      {new Date(ckpt.createdAt).toLocaleString()}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[var(--color-text-secondary)]">
+                      {t('checkpoints.hash_corpus', { ns: 'ui' })}
+                    </dt>
+                    <dd className="font-mono text-[var(--color-text-primary)] truncate">
+                      {ckpt.scenarioCorpusHash}
+                    </dd>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <dt className="text-[var(--color-text-secondary)]">
+                      {t('checkpoints.digest_image', { ns: 'ui' })}
+                    </dt>
+                    <dd className="font-mono text-[var(--color-text-primary)] truncate">
+                      {ckpt.targetImageDigest}
+                    </dd>
+                  </div>
+                </dl>
+
+                {/* Protection factory/instructor : protected=true → notices affichées, boutons absents */}
+                {ckpt.protected && (
+                  <p
+                    className="text-xs text-[var(--color-text-secondary)]"
+                    data-testid={`protected-notice-${ckpt.id}`}
+                  >
+                    {ckpt.role === 'factory'
+                      ? t('checkpoints.factory_protected', { ns: 'ui' })
+                      : t('checkpoints.instructor_protected', { ns: 'ui' })}
+                  </p>
+                )}
+
+                {/* Bouton Restaurer — toujours présent */}
+                <button
+                  className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-elevated)] hover:text-[var(--color-text-primary)]"
+                  onClick={() => {
+                    setRestoreTarget(ckpt)
+                    setRestoreConfirmName('')
+                    setRestoreError(null)
+                  }}
+                  data-testid={`restore-btn-${ckpt.id}`}
                 >
-                  {ckpt.role === 'factory'
-                    ? t('checkpoints.factory_protected', { ns: 'ui' })
-                    : t('checkpoints.instructor_protected', { ns: 'ui' })}
+                  {t('common.restore', { ns: 'ui' })}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {/* Boîte de dialogue restauration avec confirmation (D-38) */}
+        {restoreTarget && (
+          <Panel title={`${t('checkpoints.restore', { ns: 'ui' })} : ${restoreTarget.name}`}>
+            <div className="space-y-3" data-testid="restore-dialog">
+              <p className="text-xs text-[var(--color-text-secondary)]">
+                {t('checkpoints.confirm_restore', { ns: 'ui' })}
+              </p>
+              <input
+                type="text"
+                className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-1.5 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent)] focus:outline-none"
+                value={restoreConfirmName}
+                onChange={(e) => setRestoreConfirmName(e.target.value)}
+                placeholder={restoreTarget.name}
+                data-testid="restore-confirm-input"
+              />
+              {restoreError && (
+                <p
+                  role="alert"
+                  className="text-xs text-[var(--color-sev-critical)]"
+                  data-testid="restore-error"
+                >
+                  {restoreError}
                 </p>
               )}
-
-              {/* Bouton Restaurer — toujours présent */}
-              <button
-                className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-elevated)]"
-                onClick={() => {
-                  setRestoreTarget(ckpt)
-                  setRestoreConfirmName('')
-                  setRestoreError(null)
-                }}
-                data-testid={`restore-btn-${ckpt.id}`}
-              >
-                {t('common.restore', { ns: 'ui' })}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {/* Boîte de dialogue restauration avec confirmation (D-38) */}
-      {restoreTarget && (
-        <section
-          aria-label={t('checkpoints.restore', { ns: 'ui' })}
-          className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 space-y-3"
-          data-testid="restore-dialog"
-        >
-          <h2 className="text-sm font-semibold text-[var(--color-text-primary)]">
-            {t('checkpoints.restore', { ns: 'ui' })} : {restoreTarget.name}
-          </h2>
-          <p className="text-xs text-[var(--color-text-secondary)]">
-            {t('checkpoints.confirm_restore', { ns: 'ui' })}
-          </p>
-          <input
-            type="text"
-            className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2 py-1 text-xs text-[var(--color-text-primary)]"
-            value={restoreConfirmName}
-            onChange={(e) => setRestoreConfirmName(e.target.value)}
-            placeholder={restoreTarget.name}
-            data-testid="restore-confirm-input"
-          />
-          {restoreError && (
-            <p
-              role="alert"
-              className="text-xs text-[var(--color-sev-critical)]"
-              data-testid="restore-error"
-            >
-              {restoreError}
-            </p>
-          )}
-          <div className="flex gap-2">
-            <button
-              className="rounded-md bg-[var(--color-action)] px-3 py-1.5 text-xs font-medium text-white"
-              onClick={handleRestore}
-              data-testid="restore-confirm-btn"
-            >
-              {t('checkpoints.restore', { ns: 'ui' })}
-            </button>
-            <button
-              className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs text-[var(--color-text-secondary)]"
-              onClick={() => { setRestoreTarget(null); setRestoreError(null) }}
-              data-testid="restore-cancel-btn"
-            >
-              {t('common.cancel', { ns: 'ui' })}
-            </button>
-          </div>
-        </section>
-      )}
+              <div className="flex gap-2">
+                <button
+                  className="rounded-md bg-[var(--color-action)] px-3 py-1.5 text-xs font-medium text-white"
+                  onClick={handleRestore}
+                  data-testid="restore-confirm-btn"
+                >
+                  {t('checkpoints.restore', { ns: 'ui' })}
+                </button>
+                <button
+                  className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-elevated)]"
+                  onClick={() => { setRestoreTarget(null); setRestoreError(null) }}
+                  data-testid="restore-cancel-btn"
+                >
+                  {t('common.cancel', { ns: 'ui' })}
+                </button>
+              </div>
+            </div>
+          </Panel>
+        )}
+      </div>
     </main>
   )
 }

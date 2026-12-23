@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { RequestJourney, type RequestState } from '@/components/app/RequestJourney'
 import { UnknownIndicator } from '@/components/app/UnknownIndicator'
+import { PageHeader } from '@/components/app/PageHeader'
 import type { JourneyData, JourneyRule } from '@/lib/journey'
 import { STATE_COLORS, STATE_LABELS, CONFIDENCE_LABELS } from '@/lib/journey'
 
@@ -80,8 +81,8 @@ function PanelSection({ title, children }: { title: string; children: React.Reac
   return (
     <div style={{ marginBottom: 14 }}>
       <div style={{
-        fontSize: 9, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase',
-        color: '#6b7280', marginBottom: 7, paddingBottom: 5, borderBottom: '1px solid #1e2535',
+        fontSize: 10, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase',
+        color: '#6b7280', marginBottom: 8, paddingBottom: 5, borderBottom: '1px solid #1e2535',
       }}>
         {title}
       </div>
@@ -93,8 +94,8 @@ function PanelSection({ title, children }: { title: string; children: React.Reac
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div style={{ display: 'flex', gap: 8, marginBottom: 6, alignItems: 'flex-start' }}>
-      <span style={{ color: '#8b98a9', fontSize: 10, minWidth: 110, flexShrink: 0 }}>{label}</span>
-      <span style={{ color: '#cdd6e0', fontSize: 10, fontFamily: 'monospace', wordBreak: 'break-all' }}>
+      <span style={{ color: '#8b98a9', fontSize: 11, minWidth: 115, flexShrink: 0 }}>{label}</span>
+      <span style={{ color: '#cdd6e0', fontSize: 11, fontFamily: 'monospace', wordBreak: 'break-all' }}>
         {value ?? <UnknownIndicator />}
       </span>
     </div>
@@ -105,7 +106,7 @@ function MonoBlock({ children }: { children: React.ReactNode }) {
   return (
     <div style={{
       background: '#0a0d13', border: '1px solid #2d3748', borderRadius: 5,
-      padding: '7px 10px', fontFamily: 'monospace', fontSize: 10,
+      padding: '8px 10px', fontFamily: 'monospace', fontSize: 11,
       color: '#cdd6e0', lineHeight: 1.6, wordBreak: 'break-all',
     }}>
       {children}
@@ -117,7 +118,7 @@ function ConfidencePill({ level }: { level: 'confirmed' | 'inferred' | 'unknown'
   const c = { confirmed: '#22c55e', inferred: '#eab308', unknown: '#6b7280' }[level]
   return (
     <span style={{
-      fontSize: 9, fontWeight: 700, padding: '1px 5px', borderRadius: 99,
+      fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 99,
       border: `1px solid ${c}40`, color: c, background: `${c}12`,
       textTransform: 'uppercase', letterSpacing: '0.05em',
     }}>
@@ -133,20 +134,20 @@ function RuleRow({ rule }: { rule: JourneyRule }) {
       borderRadius: 5, padding: '7px 10px', marginBottom: 5,
     }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
-        <code style={{ color: '#06b6d4', fontSize: 10, fontWeight: 700 }}>{rule.id}</code>
-        <span style={{ color: '#8b98a9', fontSize: 9 }}>
+        <code style={{ color: '#06b6d4', fontSize: 11, fontWeight: 700 }}>{rule.id}</code>
+        <span style={{ color: '#8b98a9', fontSize: 10 }}>
           {rule.role === 'evaluation' ? 'Évaluation du seuil' : rule.score != null ? `Contribution : +${rule.score}` : null}
           {rule.phase != null && ` · Phase ${rule.phase}`}
         </span>
       </div>
       {rule.description && (
-        <div style={{ color: '#94a3b8', fontSize: 10, marginBottom: rule.evidence ? 4 : 0 }}>
+        <div style={{ color: '#94a3b8', fontSize: 11, marginBottom: rule.evidence ? 4 : 0 }}>
           {rule.description}
         </div>
       )}
       {rule.evidence && (
         <code style={{
-          display: 'block', fontSize: 9, color: '#fca5a5',
+          display: 'block', fontSize: 10, color: '#fca5a5',
           background: '#1a0808', border: '1px solid #ef444430',
           padding: '2px 6px', borderRadius: 3, wordBreak: 'break-all',
         }}>
@@ -156,12 +157,12 @@ function RuleRow({ rule }: { rule: JourneyRule }) {
       {(rule.owaspRef || rule.cweRef) && (
         <div style={{ display: 'flex', gap: 5, marginTop: 5 }}>
           {rule.owaspRef && (
-            <span style={{ fontSize: 8, color: '#6b7280', border: '1px solid #2d3748', padding: '1px 4px', borderRadius: 3 }}>
+            <span style={{ fontSize: 9, color: '#6b7280', border: '1px solid #2d3748', padding: '1px 4px', borderRadius: 3 }}>
               OWASP {rule.owaspRef}
             </span>
           )}
           {rule.cweRef && (
-            <span style={{ fontSize: 8, color: '#6b7280', border: '1px solid #2d3748', padding: '1px 4px', borderRadius: 3 }}>
+            <span style={{ fontSize: 9, color: '#6b7280', border: '1px solid #2d3748', padding: '1px 4px', borderRadius: 3 }}>
               {rule.cweRef}
             </span>
           )}
@@ -177,9 +178,9 @@ function HttpPanel({ data }: { data: JourneyData }) {
 
   return (
     <div style={{
-      background: '#151c27', border: '1px solid #2d3748', borderRadius: 8,
-      padding: '12px 14px', overflowY: 'auto', height: '100%',
-      fontSize: 11, boxSizing: 'border-box',
+      background: '#0d1f30', border: '1px solid #1f3a56', borderRadius: 8,
+      padding: '14px 16px', overflowY: 'auto', height: '100%',
+      fontSize: 12, boxSizing: 'border-box',
     }}>
       <PanelSection title="Requête HTTP">
         <Row label="Méthode" value={<code style={{ color: '#06b6d4' }}>{request.method}</code>} />
@@ -284,9 +285,9 @@ function WafPanel({ data }: { data: JourneyData }) {
 
   return (
     <div style={{
-      background: '#151c27', border: '1px solid #2d3748', borderRadius: 8,
-      padding: '12px 14px', overflowY: 'auto', height: '100%',
-      fontSize: 11, boxSizing: 'border-box',
+      background: '#0d1f30', border: '1px solid #1f3a56', borderRadius: 8,
+      padding: '14px 16px', overflowY: 'auto', height: '100%',
+      fontSize: 12, boxSizing: 'border-box',
     }}>
       <PanelSection title={`Analyse WAF — ${waf.engine}${waf.version ? ` v${waf.version}` : ''}`}>
         <Row
@@ -351,7 +352,7 @@ function WafPanel({ data }: { data: JourneyData }) {
         <div style={{ color: '#6b7280', fontSize: 9, marginTop: 6, lineHeight: 1.6 }}>
           <strong style={{ color: '#8b98a9' }}>Confirmé</strong> : signal WAF explicite
           (log, en-tête, réponse signée). <strong style={{ color: '#8b98a9' }}>Inféré</strong> :
-          déduit d’indices concordants. Un statut HTTP seul ne suffit pas.
+          déduit d'indices concordants. Un statut HTTP seul ne suffit pas.
         </div>
       </PanelSection>
     </div>
@@ -373,64 +374,67 @@ export default function Investigation() {
   const data = makeData(state)
 
   return (
-    <div style={{
-      display: 'flex', flexDirection: 'column', height: '100vh',
-      padding: '14px 16px', gap: 10, boxSizing: 'border-box',
-      background: '#0f1117', overflowX: 'auto',
-    }}>
+    <main className="flex-1 flex flex-col min-h-0 overflow-x-hidden">
+      <PageHeader
+        title="Analyse de requêtes"
+        subtitle="Inspection détaillée du trajet requête → WAF → cible. Données simulées."
+        action={
+          <Link
+            to="/investigation/studio"
+            className="rounded border border-sky-700 bg-sky-950 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-900 whitespace-nowrap"
+          >
+            Studio D5
+          </Link>
+        }
+      />
 
-      {/* En-tête + sélecteurs */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-        <h1 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#e2e8f0' }}>
-          Investigation
-        </h1>
-        <div style={{ display: 'flex', gap: 6 }}>
-          {STATES.map(s => {
-            const active = state === s.value
-            const c = STATE_COLORS[s.value]
-            return (
-              <button
-                key={s.value}
-                aria-pressed={active}
-                onClick={() => { setState(s.value); setSelectedNode(null) }}
-                style={{
-                  padding: '5px 12px', borderRadius: 5, fontSize: 11, fontWeight: 600,
-                  cursor: 'pointer', border: `1px solid ${active ? c : '#2d3748'}`,
-                  background: active ? `${c}18` : '#1a1f2e',
-                  color: active ? c : '#8b98a9',
-                }}
-              >
-                {s.label}
-              </button>
-            )
-          })}
+      {/* Zone principale : graphe + panneaux — remplit l'espace restant */}
+      <div className="flex-1 min-h-0 flex flex-col gap-3 p-4 overflow-hidden">
+        {/* Barre de contrôle : sélecteurs + badge — déplacés hors du PageHeader pour le responsive */}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap gap-1.5">
+            {STATES.map(s => {
+              const active = state === s.value
+              const c = STATE_COLORS[s.value]
+              return (
+                <button
+                  key={s.value}
+                  aria-pressed={active}
+                  onClick={() => { setState(s.value); setSelectedNode(null) }}
+                  style={{
+                    padding: '5px 10px', borderRadius: 5, fontSize: 12, fontWeight: 600,
+                    cursor: 'pointer', border: `1px solid ${active ? c : '#1f3a56'}`,
+                    background: active ? `${c}18` : 'transparent',
+                    color: active ? c : '#8b98a9',
+                  }}
+                >
+                  {s.label}
+                </button>
+              )
+            })}
+          </div>
+          <span
+            className="text-xs text-[var(--color-text-secondary)]"
+            data-testid="simulated-badge"
+          >
+            Données simulées
+          </span>
         </div>
-        <Link to="/investigation/studio" className="rounded border border-sky-700 bg-sky-950 px-3 py-1.5 text-sm font-semibold text-sky-200 hover:bg-sky-900">
-          Prévisualiser le Studio D5
-        </Link>
-        <span style={{ marginLeft: 'auto', fontSize: 10, color: '#4b5563' }} data-testid="simulated-badge">
-          Données simulées
-        </span>
-      </div>
+        {/* Graphe — hauteur fixe */}
+        <div style={{ height: 240, flexShrink: 0 }}>
+          <RequestJourney
+            data={data}
+            selectedNode={selectedNode}
+            onSelectNode={setSelectedNode}
+          />
+        </div>
 
-      {/* Graphe — hauteur fixe */}
-      <div style={{ height: 240, flexShrink: 0 }}>
-        <RequestJourney
-          data={data}
-          selectedNode={selectedNode}
-          onSelectNode={setSelectedNode}
-        />
+        {/* 2 panneaux — remplissent l'espace restant */}
+        <div className="flex-1 min-h-0 grid gap-3 md:grid-cols-2">
+          <HttpPanel data={data} />
+          <WafPanel data={data} />
+        </div>
       </div>
-
-      {/* 2 panneaux — remplissent l'espace restant */}
-      <div style={{
-        flex: 1, minHeight: 0,
-        display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10,
-      }}>
-        <HttpPanel data={data} />
-        <WafPanel data={data} />
-      </div>
-
-    </div>
+    </main>
   )
 }

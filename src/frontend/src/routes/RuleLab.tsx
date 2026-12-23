@@ -25,6 +25,9 @@ import { useTranslation } from 'react-i18next'
 import { useData } from '@/hooks/useData'
 import { simulatedWafConfig, simulatedWafConfigSnapshots, simulatedResetStatus } from '@/fixtures/index'
 import { IS_SIMULATED, apiFetch } from '@/lib/dataProvider'
+import { PageHeader } from '@/components/app/PageHeader'
+import { Panel } from '@/components/app/Panel'
+import { GridLayout } from '@/components/app/GridLayout'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -196,351 +199,358 @@ export default function RuleLab() {
   const lastSnapshot = snapshots.length > 0 ? snapshots[snapshots.length - 1] : null
 
   return (
-    <main className="flex-1 p-6 space-y-6" data-testid="rule-lab">
-      {/* ── Titre ─────────────────────────────────────────────────────────── */}
-      <h1 className="text-xl font-semibold text-[var(--color-text-primary)]">
-        {t('rule_lab.title')}
-      </h1>
+    <main className="flex-1 flex flex-col min-h-0" data-testid="rule-lab">
+      <PageHeader
+        title={t('rule_lab.title')}
+        subtitle={t('rule_lab.page_subtitle', {
+          defaultValue: 'Configure le niveau de paranoïa et les exclusions. Bloqué si run actif.',
+        })}
+      />
 
-      {/* ── Blocage TUNING_UNCERTAIN ──────────────────────────────────────── */}
-      {tuningUncertain && (
-        <div
-          role="alert"
-          aria-live="assertive"
-          className="rounded-md border border-[var(--color-fg-danger)] bg-[var(--color-bg-danger-subtle)] p-4 text-sm text-[var(--color-fg-danger)]"
-          data-testid="tuning-uncertain-banner"
-        >
-          {t('rule_lab.tuning_uncertain')}
-        </div>
-      )}
-
-      {/* ── Run actif ─────────────────────────────────────────────────────── */}
-      {runBlocked && !tuningUncertain && (
-        <div
-          role="alert"
-          className="rounded-md border border-[var(--color-fg-warning)] bg-[var(--color-bg-warning-subtle)] p-4 text-sm text-[var(--color-fg-warning)]"
-          data-testid="run-blocked-banner"
-        >
-          {t('rule_lab.run_blocked')}
-        </div>
-      )}
-
-      {/* ── Configuration effective ───────────────────────────────────────── */}
-      {configState.status === 'ok' && (
-        <section
-          aria-labelledby="current-config-heading"
-          className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-4 space-y-4"
-        >
-          <h2
-            id="current-config-heading"
-            className="text-sm font-medium text-[var(--color-text-secondary)] uppercase tracking-wide"
+      <div className="p-6 space-y-5 max-w-5xl">
+        {/* ── Blocage TUNING_UNCERTAIN ──────────────────────────────────────── */}
+        {tuningUncertain && (
+          <div
+            role="alert"
+            aria-live="assertive"
+            className="rounded-md border border-red-700/60 bg-red-950/40 px-4 py-3 text-sm text-[var(--color-sev-critical)]"
+            data-testid="tuning-uncertain-banner"
           >
-            {t('rule_lab.current_config')}
-          </h2>
+            {t('rule_lab.tuning_uncertain')}
+          </div>
+        )}
 
-          {/* Sélecteur niveau de paranoïa */}
-          <div className="space-y-2">
-            <label
-              htmlFor="paranoia-selector"
-              className="block text-sm font-medium text-[var(--color-text-primary)]"
-            >
-              {t('rule_lab.paranoia_level')}
-            </label>
-            <p className="text-xs text-[var(--color-text-secondary)]">
-              {t('rule_lab.paranoia_level_desc')}
-            </p>
-            <div
-              id="paranoia-selector"
-              role="group"
-              aria-label={t('rule_lab.paranoia_level')}
-              className="flex gap-2"
-              data-testid="paranoia-selector"
-            >
-              {([1, 2, 3, 4] as const).map((level) => {
-                const isCurrent = level === currentPl
-                const isActive = level === activePl
-                return (
-                  <button
-                    key={level}
-                    type="button"
-                    aria-pressed={isActive}
-                    aria-label={`${t('rule_lab.paranoia_level')} ${level}${isCurrent ? ' (actif)' : ''}`}
-                    onClick={() => setPendingPl(isActive && isCurrent ? null : level)}
+        {/* ── Run actif ──────────────────────────────────────────────────────── */}
+        {runBlocked && !tuningUncertain && (
+          <div
+            role="alert"
+            className="rounded-md border border-yellow-700/60 bg-yellow-950/40 px-4 py-3 text-sm text-yellow-400"
+            data-testid="run-blocked-banner"
+          >
+            {t('rule_lab.run_blocked')}
+          </div>
+        )}
+
+        {/* ── Disposition 2 colonnes (config | historique) ─────────────────── */}
+        <GridLayout cols="asymLeft">
+
+          {/* ── Configuration effective ─────────────────────────────────────── */}
+          {configState.status === 'ok' ? (
+            <Panel title={t('rule_lab.current_config')}>
+              <div className="space-y-5">
+                {/* Sélecteur niveau de paranoïa */}
+                <div className="space-y-2">
+                  <label
+                    htmlFor="paranoia-selector"
+                    className="block text-sm font-medium text-[var(--color-text-primary)]"
+                  >
+                    {t('rule_lab.paranoia_level')}
+                  </label>
+                  <p className="text-xs text-[var(--color-text-secondary)]">
+                    {t('rule_lab.paranoia_level_desc')}
+                  </p>
+                  <div
+                    id="paranoia-selector"
+                    role="group"
+                    aria-label={t('rule_lab.paranoia_level')}
+                    className="flex gap-2"
+                    data-testid="paranoia-selector"
+                  >
+                    {([1, 2, 3, 4] as const).map((level) => {
+                      const isCurrent = level === currentPl
+                      const isActive = level === activePl
+                      return (
+                        <button
+                          key={level}
+                          type="button"
+                          aria-pressed={isActive}
+                          aria-label={`${t('rule_lab.paranoia_level')} ${level}${isCurrent ? ' (actif)' : ''}`}
+                          onClick={() => setPendingPl(isActive && isCurrent ? null : level)}
+                          disabled={applyBlocked}
+                          data-testid={`pl-btn-${level}`}
+                          className={[
+                            'w-10 h-10 rounded font-semibold text-sm transition-colors',
+                            isActive && !isCurrent
+                              ? 'bg-[var(--color-accent)] text-white ring-2 ring-[var(--color-accent)]'
+                              : isCurrent
+                              ? 'bg-green-950/60 text-[var(--color-sev-ok)] ring-1 ring-green-700/60'
+                              : 'bg-[var(--color-bg-primary)] text-[var(--color-text-primary)] border border-[var(--color-border)]',
+                            applyBlocked
+                              ? 'opacity-50 cursor-not-allowed'
+                              : 'hover:bg-[var(--color-bg-elevated)]',
+                          ].join(' ')}
+                        >
+                          {level}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  {pendingPl !== null && pendingPl !== currentPl && (
+                    <p
+                      className="text-xs text-[var(--color-accent)]"
+                      data-testid="pl-pending-indicator"
+                    >
+                      {t('rule_lab.config_effective')} : {currentPl} → {t('rule_lab.config_requested')} : {pendingPl}
+                    </p>
+                  )}
+                </div>
+
+                {/* Éditeur d'exclusions */}
+                <div className="space-y-2">
+                  <label
+                    htmlFor="exclusion-editor"
+                    className="block text-sm font-medium text-[var(--color-text-primary)]"
+                  >
+                    {t('rule_lab.exclusions')}
+                  </label>
+                  <p className="text-xs text-[var(--color-text-secondary)]">
+                    {t('rule_lab.exclusions_desc')}
+                  </p>
+                  <textarea
+                    id="exclusion-editor"
+                    rows={4}
+                    value={activeExclusionText}
+                    onChange={(e) => setExclusionText(e.target.value)}
+                    placeholder={t('rule_lab.exclusions_placeholder')}
                     disabled={applyBlocked}
-                    data-testid={`pl-btn-${level}`}
+                    aria-label={t('rule_lab.exclusions')}
                     className={[
-                      'w-10 h-10 rounded font-semibold text-sm transition-colors',
-                      isActive && !isCurrent
-                        ? 'bg-[var(--color-fg-accent)] text-white ring-2 ring-[var(--color-fg-accent)]'
-                        : isCurrent
-                        ? 'bg-[var(--color-bg-success-subtle)] text-[var(--color-fg-success)] ring-1 ring-[var(--color-fg-success)]'
-                        : 'bg-[var(--color-bg-primary)] text-[var(--color-text-primary)] border border-[var(--color-border)]',
-                      applyBlocked ? 'opacity-50 cursor-not-allowed' : 'hover:bg-[var(--color-bg-hover)]',
+                      'w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-primary)]',
+                      'p-2 text-sm font-mono text-[var(--color-text-primary)]',
+                      'focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]',
+                      applyBlocked ? 'opacity-50 cursor-not-allowed' : '',
+                    ].join(' ')}
+                    data-testid="exclusion-editor"
+                  />
+                  <p className="text-xs text-[var(--color-text-secondary)]">
+                    {t('rule_lab.exclusions_annotation_note')}
+                  </p>
+                </div>
+
+                {/* Preview diff */}
+                <div
+                  className="rounded border border-[var(--color-border)] bg-[var(--color-bg-primary)] p-3 space-y-1"
+                  data-testid="preview-diff"
+                  aria-label={t('rule_lab.preview_diff')}
+                >
+                  <p className="text-xs font-medium text-[var(--color-text-secondary)] uppercase tracking-wide">
+                    {t('rule_lab.preview_diff')}
+                  </p>
+                  {!hasChanges ? (
+                    <p className="text-sm text-[var(--color-text-secondary)]">
+                      {t('rule_lab.diff_no_change')}
+                    </p>
+                  ) : (
+                    <ul className="space-y-0.5 text-sm">
+                      {plChanged && (
+                        <li className="text-[var(--color-accent)]" data-testid="diff-pl">
+                          {t('rule_lab.diff_pl_changed', { from: currentPl, to: activePl })}
+                        </li>
+                      )}
+                      {exclusionsAdded.length > 0 && (
+                        <li className="text-[var(--color-sev-ok)]" data-testid="diff-excl-added">
+                          {t('rule_lab.diff_exclusions_added', { list: exclusionsAdded.join(', ') })}
+                        </li>
+                      )}
+                      {exclusionsRemoved.length > 0 && (
+                        <li className="text-[var(--color-sev-critical)]" data-testid="diff-excl-removed">
+                          {t('rule_lab.diff_exclusions_removed', { list: exclusionsRemoved.join(', ') })}
+                        </li>
+                      )}
+                    </ul>
+                  )}
+                </div>
+
+                {/* Messages de retour */}
+                {applyMessage && (
+                  <p
+                    role={applyStatus === 'error' ? 'alert' : 'status'}
+                    className={
+                      applyStatus === 'ok'
+                        ? 'text-sm text-[var(--color-sev-ok)]'
+                        : 'text-sm text-[var(--color-sev-critical)]'
+                    }
+                    data-testid="apply-feedback"
+                  >
+                    {applyMessage}
+                  </p>
+                )}
+
+                {/* Actions */}
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    onClick={handleApply}
+                    disabled={!hasChanges || applyBlocked || applyStatus === 'applying'}
+                    aria-disabled={!hasChanges || applyBlocked || applyStatus === 'applying'}
+                    data-testid="apply-btn"
+                    className={[
+                      'rounded px-4 py-2 text-sm font-medium transition-colors',
+                      hasChanges && !applyBlocked && applyStatus !== 'applying'
+                        ? 'bg-[var(--color-accent)] text-white hover:opacity-90'
+                        : 'bg-[var(--color-bg-elevated)] text-[var(--color-text-secondary)] opacity-50 cursor-not-allowed',
                     ].join(' ')}
                   >
-                    {level}
-                  </button>
-                )
-              })}
-            </div>
-            {/* Affichage du niveau courant vs demandé */}
-            {pendingPl !== null && pendingPl !== currentPl && (
-              <p
-                className="text-xs text-[var(--color-fg-accent)]"
-                data-testid="pl-pending-indicator"
-              >
-                {t('rule_lab.config_effective')} : {currentPl} → {t('rule_lab.config_requested')} : {pendingPl}
-              </p>
-            )}
-          </div>
-
-          {/* Éditeur d'exclusions */}
-          <div className="space-y-2">
-            <label
-              htmlFor="exclusion-editor"
-              className="block text-sm font-medium text-[var(--color-text-primary)]"
-            >
-              {t('rule_lab.exclusions')}
-            </label>
-            <p className="text-xs text-[var(--color-text-secondary)]">
-              {t('rule_lab.exclusions_desc')}
-            </p>
-            <textarea
-              id="exclusion-editor"
-              rows={4}
-              value={activeExclusionText}
-              onChange={(e) => setExclusionText(e.target.value)}
-              placeholder={t('rule_lab.exclusions_placeholder')}
-              disabled={applyBlocked}
-              aria-label={t('rule_lab.exclusions')}
-              className={[
-                'w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-primary)]',
-                'p-2 text-sm font-mono text-[var(--color-text-primary)]',
-                'focus:outline-none focus:ring-2 focus:ring-[var(--color-fg-accent)]',
-                applyBlocked ? 'opacity-50 cursor-not-allowed' : '',
-              ].join(' ')}
-              data-testid="exclusion-editor"
-            />
-            <p className="text-xs text-[var(--color-text-tertiary)]">
-              {t('rule_lab.exclusions_annotation_note')}
-            </p>
-          </div>
-
-          {/* Preview diff */}
-          <div
-            className="rounded border border-[var(--color-border-subtle)] bg-[var(--color-bg-primary)] p-3 space-y-1"
-            data-testid="preview-diff"
-            aria-label={t('rule_lab.preview_diff')}
-          >
-            <p className="text-xs font-medium text-[var(--color-text-secondary)] uppercase tracking-wide">
-              {t('rule_lab.preview_diff')}
-            </p>
-            {!hasChanges ? (
-              <p className="text-sm text-[var(--color-text-secondary)]">
-                {t('rule_lab.diff_no_change')}
-              </p>
-            ) : (
-              <ul className="space-y-0.5 text-sm">
-                {plChanged && (
-                  <li className="text-[var(--color-fg-accent)]" data-testid="diff-pl">
-                    {t('rule_lab.diff_pl_changed', { from: currentPl, to: activePl })}
-                  </li>
-                )}
-                {exclusionsAdded.length > 0 && (
-                  <li className="text-[var(--color-fg-success)]" data-testid="diff-excl-added">
-                    {t('rule_lab.diff_exclusions_added', { list: exclusionsAdded.join(', ') })}
-                  </li>
-                )}
-                {exclusionsRemoved.length > 0 && (
-                  <li className="text-[var(--color-fg-danger)]" data-testid="diff-excl-removed">
-                    {t('rule_lab.diff_exclusions_removed', { list: exclusionsRemoved.join(', ') })}
-                  </li>
-                )}
-              </ul>
-            )}
-          </div>
-
-          {/* Messages de retour */}
-          {applyMessage && (
-            <p
-              role={applyStatus === 'error' ? 'alert' : 'status'}
-              className={
-                applyStatus === 'ok'
-                  ? 'text-sm text-[var(--color-fg-success)]'
-                  : 'text-sm text-[var(--color-fg-danger)]'
-              }
-              data-testid="apply-feedback"
-            >
-              {applyMessage}
-            </p>
-          )}
-
-          {/* Actions */}
-          <div className="flex gap-3">
-            <button
-              type="button"
-              onClick={handleApply}
-              disabled={!hasChanges || applyBlocked || applyStatus === 'applying'}
-              aria-disabled={!hasChanges || applyBlocked || applyStatus === 'applying'}
-              data-testid="apply-btn"
-              className={[
-                'rounded px-4 py-2 text-sm font-medium transition-colors',
-                hasChanges && !applyBlocked && applyStatus !== 'applying'
-                  ? 'bg-[var(--color-fg-accent)] text-white hover:opacity-90'
-                  : 'bg-[var(--color-bg-elevated)] text-[var(--color-text-secondary)] opacity-50 cursor-not-allowed',
-              ].join(' ')}
-            >
-              {applyStatus === 'applying'
-                ? t('rule_lab.applying')
-                : t('rule_lab.apply')}
-            </button>
-            <button
-              type="button"
-              onClick={handleReset}
-              disabled={!hasChanges && applyStatus === 'idle'}
-              data-testid="reset-btn"
-              className="rounded border border-[var(--color-border)] px-4 py-2 text-sm text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] transition-colors disabled:opacity-50"
-            >
-              {t('rule_lab.reset')}
-            </button>
-          </div>
-        </section>
-      )}
-
-      {/* ── Historique des snapshots ──────────────────────────────────────── */}
-      <section
-        aria-labelledby="snapshots-heading"
-        className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-4 space-y-3"
-      >
-        <h2
-          id="snapshots-heading"
-          className="text-sm font-medium text-[var(--color-text-secondary)] uppercase tracking-wide"
-        >
-          {t('rule_lab.snapshots_title')}
-        </h2>
-
-        {snapshotsState.status === 'loading' && (
-          <p className="text-sm text-[var(--color-text-secondary)]">{t('common.loading')}</p>
-        )}
-
-        {snapshotsState.status === 'error' && (
-          <p className="text-sm text-[var(--color-fg-danger)]">{t('common.error')}</p>
-        )}
-
-        {snapshotsState.status === 'ok' && snapshots.length === 0 && (
-          <p className="text-sm text-[var(--color-text-secondary)]" data-testid="no-snapshots">
-            {t('rule_lab.no_snapshots')}
-          </p>
-        )}
-
-        {snapshotsState.status === 'ok' && snapshots.length > 0 && (
-          <ul className="space-y-2">
-            {[...snapshots].reverse().map((snap) => (
-              <li
-                key={snap.op_id}
-                className="flex items-center justify-between gap-4 rounded border border-[var(--color-border-subtle)] bg-[var(--color-bg-primary)] p-3"
-                data-testid={`snapshot-${snap.op_id}`}
-              >
-                <div className="text-sm space-y-0.5">
-                  <p className="text-xs text-[var(--color-text-secondary)]">
-                    {new Date(snap.created_at).toLocaleString()} — {snap.status}
-                  </p>
-                  <div className="flex gap-4">
-                    <span>
-                      <span className="text-xs text-[var(--color-text-tertiary)] mr-1">
-                        {t('rule_lab.snapshot_before')}
-                      </span>
-                      {snap.snapshot_before?.paranoia_level != null
-                        ? t('rule_lab.snapshot_pl', { pl: snap.snapshot_before.paranoia_level })
-                        : t('common.na')}
-                    </span>
-                    <span>→</span>
-                    <span>
-                      <span className="text-xs text-[var(--color-text-tertiary)] mr-1">
-                        {t('rule_lab.snapshot_after')}
-                      </span>
-                      {snap.snapshot_after?.paranoia_level != null
-                        ? t('rule_lab.snapshot_pl', { pl: snap.snapshot_after.paranoia_level })
-                        : t('common.na')}
-                    </span>
-                  </div>
-                  {snap.snapshot_after?.exclusions && snap.snapshot_after.exclusions.length > 0 ? (
-                    <p className="text-xs text-[var(--color-text-secondary)]">
-                      {t('rule_lab.snapshot_exclusions', {
-                        list: snap.snapshot_after.exclusions.join(', '),
-                      })}
-                    </p>
-                  ) : null}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {/* Bouton rollback (dernier snapshot APPLIED uniquement) */}
-        {lastSnapshot && (
-          <div className="pt-2">
-            {rollbackTarget ? (
-              <div className="space-y-2" data-testid="rollback-confirm">
-                <p className="text-sm text-[var(--color-text-primary)]">
-                  {t('rule_lab.rollback_confirm', {
-                    pl: rollbackTarget.snapshot_before?.paranoia_level ?? '?',
-                  })}
-                </p>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={handleRollbackConfirm}
-                    disabled={rollbackStatus === 'applying' || applyBlocked}
-                    data-testid="rollback-confirm-btn"
-                    className="rounded bg-[var(--color-fg-danger)] px-3 py-1.5 text-sm text-white disabled:opacity-50"
-                  >
-                    {rollbackStatus === 'applying'
+                    {applyStatus === 'applying'
                       ? t('rule_lab.applying')
-                      : t('common.confirm')}
+                      : t('rule_lab.apply')}
                   </button>
                   <button
                     type="button"
-                    onClick={() => setRollbackTarget(null)}
-                    data-testid="rollback-cancel-btn"
-                    className="rounded border border-[var(--color-border)] px-3 py-1.5 text-sm text-[var(--color-text-primary)]"
+                    onClick={handleReset}
+                    disabled={!hasChanges && applyStatus === 'idle'}
+                    data-testid="reset-btn"
+                    className="rounded border border-[var(--color-border)] px-4 py-2 text-sm text-[var(--color-text-primary)] hover:bg-[var(--color-bg-elevated)] transition-colors disabled:opacity-50"
                   >
-                    {t('common.cancel')}
+                    {t('rule_lab.reset')}
                   </button>
                 </div>
               </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setRollbackTarget(lastSnapshot)}
-                disabled={applyBlocked}
-                data-testid="rollback-btn"
-                className={[
-                  'rounded border border-[var(--color-fg-danger)] px-3 py-1.5 text-sm',
-                  'text-[var(--color-fg-danger)] hover:bg-[var(--color-bg-danger-subtle)] transition-colors',
-                  applyBlocked ? 'opacity-50 cursor-not-allowed' : '',
-                ].join(' ')}
-              >
-                {t('rule_lab.rollback')}
-              </button>
-            )}
+            </Panel>
+          ) : (
+            <Panel title={t('rule_lab.current_config')}>
+              {configState.status === 'loading' && (
+                <p className="text-sm text-[var(--color-text-secondary)]">{t('common.loading')}</p>
+              )}
+              {configState.status === 'error' && (
+                <p className="text-sm text-[var(--color-sev-critical)]">{t('common.error')}</p>
+              )}
+            </Panel>
+          )}
 
-            {rollbackMessage && (
-              <p
-                role={rollbackStatus === 'error' ? 'alert' : 'status'}
-                className={
-                  rollbackStatus === 'ok'
-                    ? 'mt-2 text-sm text-[var(--color-fg-success)]'
-                    : 'mt-2 text-sm text-[var(--color-fg-danger)]'
-                }
-                data-testid="rollback-feedback"
-              >
-                {rollbackMessage}
-              </p>
-            )}
-          </div>
-        )}
-      </section>
+          {/* ── Historique des snapshots ──────────────────────────────────────── */}
+          <Panel title={t('rule_lab.snapshots_title')}>
+            <div className="space-y-3">
+              {snapshotsState.status === 'loading' && (
+                <p className="text-sm text-[var(--color-text-secondary)]">{t('common.loading')}</p>
+              )}
+
+              {snapshotsState.status === 'error' && (
+                <p className="text-sm text-[var(--color-sev-critical)]">{t('common.error')}</p>
+              )}
+
+              {snapshotsState.status === 'ok' && snapshots.length === 0 && (
+                <p className="text-sm text-[var(--color-text-secondary)]" data-testid="no-snapshots">
+                  {t('rule_lab.no_snapshots')}
+                </p>
+              )}
+
+              {snapshotsState.status === 'ok' && snapshots.length > 0 && (
+                <ul className="space-y-2">
+                  {[...snapshots].reverse().map((snap) => (
+                    <li
+                      key={snap.op_id}
+                      className="rounded border border-[var(--color-border)] bg-[var(--color-bg-primary)] p-3"
+                      data-testid={`snapshot-${snap.op_id}`}
+                    >
+                      <div className="text-sm space-y-0.5">
+                        <p className="text-xs text-[var(--color-text-secondary)]">
+                          {new Date(snap.created_at).toLocaleString()} · {snap.status}
+                        </p>
+                        <div className="flex gap-4 text-xs">
+                          <span>
+                            <span className="text-[var(--color-text-secondary)] mr-1">
+                              {t('rule_lab.snapshot_before')}
+                            </span>
+                            <span className="text-[var(--color-text-primary)]">
+                              {snap.snapshot_before?.paranoia_level != null
+                                ? t('rule_lab.snapshot_pl', { pl: snap.snapshot_before.paranoia_level })
+                                : t('common.na')}
+                            </span>
+                          </span>
+                          <span className="text-[var(--color-text-secondary)]">→</span>
+                          <span>
+                            <span className="text-[var(--color-text-secondary)] mr-1">
+                              {t('rule_lab.snapshot_after')}
+                            </span>
+                            <span className="text-[var(--color-text-primary)]">
+                              {snap.snapshot_after?.paranoia_level != null
+                                ? t('rule_lab.snapshot_pl', { pl: snap.snapshot_after.paranoia_level })
+                                : t('common.na')}
+                            </span>
+                          </span>
+                        </div>
+                        {snap.snapshot_after?.exclusions && snap.snapshot_after.exclusions.length > 0 ? (
+                          <p className="text-xs text-[var(--color-text-secondary)]">
+                            {t('rule_lab.snapshot_exclusions', {
+                              list: snap.snapshot_after.exclusions.join(', '),
+                            })}
+                          </p>
+                        ) : null}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {/* Bouton rollback (dernier snapshot APPLIED uniquement) */}
+              {lastSnapshot && (
+                <div className="pt-2">
+                  {rollbackTarget ? (
+                    <div className="space-y-2" data-testid="rollback-confirm">
+                      <p className="text-sm text-[var(--color-text-primary)]">
+                        {t('rule_lab.rollback_confirm', {
+                          pl: rollbackTarget.snapshot_before?.paranoia_level ?? '?',
+                        })}
+                      </p>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={handleRollbackConfirm}
+                          disabled={rollbackStatus === 'applying' || applyBlocked}
+                          data-testid="rollback-confirm-btn"
+                          className="rounded border border-red-700/60 bg-red-950/40 px-3 py-1.5 text-sm text-[var(--color-sev-critical)] disabled:opacity-50"
+                        >
+                          {rollbackStatus === 'applying'
+                            ? t('rule_lab.applying')
+                            : t('common.confirm')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRollbackTarget(null)}
+                          data-testid="rollback-cancel-btn"
+                          className="rounded border border-[var(--color-border)] px-3 py-1.5 text-sm text-[var(--color-text-primary)] hover:bg-[var(--color-bg-elevated)]"
+                        >
+                          {t('common.cancel')}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setRollbackTarget(lastSnapshot)}
+                      disabled={applyBlocked}
+                      data-testid="rollback-btn"
+                      className={[
+                        'rounded border border-red-700/60 px-3 py-1.5 text-sm',
+                        'text-[var(--color-sev-critical)] hover:bg-red-950/40 transition-colors',
+                        applyBlocked ? 'opacity-50 cursor-not-allowed' : '',
+                      ].join(' ')}
+                    >
+                      {t('rule_lab.rollback')}
+                    </button>
+                  )}
+
+                  {rollbackMessage && (
+                    <p
+                      role={rollbackStatus === 'error' ? 'alert' : 'status'}
+                      className={
+                        rollbackStatus === 'ok'
+                          ? 'mt-2 text-sm text-[var(--color-sev-ok)]'
+                          : 'mt-2 text-sm text-[var(--color-sev-critical)]'
+                      }
+                      data-testid="rollback-feedback"
+                    >
+                      {rollbackMessage}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          </Panel>
+
+        </GridLayout>
+      </div>
     </main>
   )
 }

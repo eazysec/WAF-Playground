@@ -12,11 +12,14 @@
 // Résultats partiels consultables sur CANCELLED ou INTERRUPTED
 
 import { useCallback, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useSearchParams, Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { Rocket } from 'lucide-react'
 import { usePolling } from '@/hooks/usePolling'
 import { IS_SIMULATED } from '@/lib/dataProvider'
 import { simulatedCampaigns } from '@/fixtures/index'
+import { PageHeader } from '@/components/app/PageHeader'
+import { Panel } from '@/components/app/Panel'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -128,27 +131,39 @@ export default function LiveMonitor() {
 
   if (!targetId) {
     return (
-      <main className="flex-1 p-6 space-y-4">
-        <h1 className="text-xl font-semibold text-[var(--color-text-primary)]">
-          {t('live_monitor.title', { ns: 'ui' })}
-        </h1>
-        <div
-          className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-4 py-4 space-y-2"
-          data-testid="no-run-selected"
-        >
-          <p className="text-sm text-[var(--color-text-secondary)]">
-            {t('live_monitor.empty_desc', {
-              ns: 'ui',
-              defaultValue:
-                "Cette vue affiche l'avancement d'un run en cours : statut, complétude et métriques partielles. Aucun run actif pour le moment.",
-            })}
-          </p>
-          <p className="text-xs text-[var(--color-text-secondary)]">
-            {t('live_monitor.empty_action', {
-              ns: 'ui',
-              defaultValue: "Lancez une campagne depuis Campagnes pour voir les données ici.",
-            })}
-          </p>
+      <main className="flex-1 flex flex-col min-h-0">
+        <PageHeader
+          title={t('live_monitor.title', { ns: 'ui' })}
+          subtitle={t('live_monitor.page_subtitle', {
+            ns: 'ui',
+            defaultValue: 'Suivi temps réel d\'un run actif. Polling toutes les 2 s si RUNNING.',
+          })}
+        />
+        <div className="p-6">
+          <Panel>
+            <div className="space-y-3" data-testid="no-run-selected">
+              <p className="text-sm text-[var(--color-text-secondary)]">
+                {t('live_monitor.empty_desc', {
+                  ns: 'ui',
+                  defaultValue:
+                    'Cette vue affiche l\'avancement d\'un run en cours : statut, complétude et métriques partielles. Aucun run actif pour le moment.',
+                })}
+              </p>
+              <p className="text-xs text-[var(--color-text-secondary)]">
+                {t('live_monitor.empty_action', {
+                  ns: 'ui',
+                  defaultValue: 'Lancez une campagne depuis Campagnes pour voir les données ici.',
+                })}
+              </p>
+              <Link
+                to="/campaigns"
+                className="inline-flex items-center gap-1.5 rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-elevated)]"
+              >
+                <Rocket size={13} aria-hidden="true" />
+                {t('nav.campaigns', { ns: 'ui' })}
+              </Link>
+            </div>
+          </Panel>
         </div>
       </main>
     )
@@ -157,92 +172,94 @@ export default function LiveMonitor() {
   // ── Rendu principal ──────────────────────────────────────────────────────────
 
   return (
-    <main className="flex-1 p-6 space-y-6">
-      <div className="flex items-start justify-between">
-        <h1 className="text-xl font-semibold text-[var(--color-text-primary)]">
-          {t('live_monitor.title', { ns: 'ui' })}
-        </h1>
+    <main className="flex-1 flex flex-col min-h-0">
+      <PageHeader
+        title={t('live_monitor.title', { ns: 'ui' })}
+        subtitle={t('live_monitor.page_subtitle', {
+          ns: 'ui',
+          defaultValue: 'Suivi temps réel d\'un run actif.',
+        })}
+        action={
+          !IS_SIMULATED ? (
+            <PollingIndicator
+              pollingStatus={pollingStatus}
+              backoffDelay={backoffDelay}
+              lastRefresh={lastRefresh}
+            />
+          ) : undefined
+        }
+      />
 
-        {/* Indicateur fraîcheur */}
-        {!IS_SIMULATED && (
-          <PollingIndicator
-            pollingStatus={pollingStatus}
-            backoffDelay={backoffDelay}
-            lastRefresh={lastRefresh}
-          />
-        )}
-      </div>
+      <div className="p-6 space-y-5 max-w-3xl">
+        {/* ── État du run ───────────────────────────────────────────────────── */}
+        {effectiveRun ? (
+          <Panel title={`Run ${effectiveRun.id}`}>
+            <div className="space-y-4" data-testid="run-status-section">
+              <div className="flex flex-wrap items-center gap-3">
+                <RunStatusBadge status={effectiveRun.status} />
+                <span className="font-mono text-xs text-[var(--color-text-secondary)]">
+                  {effectiveRun.adapter}
+                </span>
+              </div>
 
-      {/* ── État du run ───────────────────────────────────────────────────── */}
-      {effectiveRun ? (
-        <section
-          aria-label={t('nav.live_monitor', { ns: 'ui' })}
-          className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-4 py-3 space-y-3"
-          data-testid="run-status-section"
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-xs text-[var(--color-text-secondary)]">
-              {effectiveRun.id}
-            </span>
-            <RunStatusBadge status={effectiveRun.status} />
-          </div>
-
-          {/* data_completeness en temps réel */}
-          {effectiveRun.data_completeness && (
-            <p
-              className="text-xs text-[var(--color-text-secondary)]"
-              data-testid="data-completeness-live"
-            >
-              {t('campaigns.data_completeness', { ns: 'ui', value: effectiveRun.data_completeness })}
-            </p>
-          )}
-
-          {/* Métriques partielles ou finales */}
-          {effectiveRun.metrics && (
-            <MetricsSummary metrics={effectiveRun.metrics} />
-          )}
-
-          {/* Message résultats partiels pour CANCELLED / INTERRUPTED */}
-          {(effectiveRun.status === 'CANCELLED' || effectiveRun.status === 'INTERRUPTED') && (
-            <p
-              className="text-xs text-[var(--color-text-secondary)]"
-              data-testid="partial-results-notice"
-            >
-              {t('campaigns.partial_results', { ns: 'ui' })}
-            </p>
-          )}
-
-          {/* Erreur run */}
-          {effectiveRun.error && (
-            <p className="text-xs text-[var(--color-sev-critical)]" data-testid="run-error">
-              {effectiveRun.error}
-            </p>
-          )}
-
-          {/* Bouton annulation — seulement si run actif et pas simulated */}
-          {!IS_SIMULATED && (effectiveRun.status === 'RUNNING' || effectiveRun.status === 'PENDING' || effectiveRun.status === 'ADAPTER_READY') && (
-            <div>
-              <button
-                className="rounded-md border border-red-700/60 px-3 py-1.5 text-xs text-red-400 hover:bg-red-950/40 disabled:opacity-50"
-                onClick={handleCancel}
-                disabled={cancelling}
-                data-testid="cancel-run-button"
-              >
-                {t('campaigns.cancel_run', { ns: 'ui' })}
-              </button>
-              {cancelError && (
-                <p role="alert" className="mt-1 text-xs text-[var(--color-sev-critical)]" data-testid="cancel-error">
-                  {cancelError}
+              {/* data_completeness en temps réel */}
+              {effectiveRun.data_completeness && (
+                <p
+                  className="text-xs text-[var(--color-text-secondary)]"
+                  data-testid="data-completeness-live"
+                >
+                  {t('campaigns.data_completeness', { ns: 'ui', value: effectiveRun.data_completeness })}
                 </p>
               )}
+
+              {/* Métriques partielles ou finales */}
+              {effectiveRun.metrics && (
+                <MetricsSummary metrics={effectiveRun.metrics} />
+              )}
+
+              {/* Message résultats partiels pour CANCELLED / INTERRUPTED */}
+              {(effectiveRun.status === 'CANCELLED' || effectiveRun.status === 'INTERRUPTED') && (
+                <p
+                  className="text-xs text-[var(--color-text-secondary)]"
+                  data-testid="partial-results-notice"
+                >
+                  {t('campaigns.partial_results', { ns: 'ui' })}
+                </p>
+              )}
+
+              {/* Erreur run */}
+              {effectiveRun.error && (
+                <p className="text-xs text-[var(--color-sev-critical)]" data-testid="run-error">
+                  {effectiveRun.error}
+                </p>
+              )}
+
+              {/* Bouton annulation — seulement si run actif et pas simulated */}
+              {!IS_SIMULATED && (effectiveRun.status === 'RUNNING' || effectiveRun.status === 'PENDING' || effectiveRun.status === 'ADAPTER_READY') && (
+                <div>
+                  <button
+                    className="rounded-md border border-red-700/60 px-3 py-1.5 text-xs text-red-400 hover:bg-red-950/40 disabled:opacity-50"
+                    onClick={handleCancel}
+                    disabled={cancelling}
+                    data-testid="cancel-run-button"
+                  >
+                    {t('campaigns.cancel_run', { ns: 'ui' })}
+                  </button>
+                  {cancelError && (
+                    <p role="alert" className="mt-1 text-xs text-[var(--color-sev-critical)]" data-testid="cancel-error">
+                      {cancelError}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
-          )}
-        </section>
-      ) : (
-        !IS_SIMULATED && pollingStatus !== 'stopped' && (
-          <div className="h-20 animate-pulse rounded-md bg-[var(--color-bg-elevated)]" data-testid="run-loading" />
-        )
-      )}
+          </Panel>
+        ) : (
+          !IS_SIMULATED && pollingStatus !== 'stopped' && (
+            <div className="h-20 animate-pulse rounded-lg bg-[var(--color-bg-elevated)]" data-testid="run-loading" />
+          )
+        )}
+      </div>
     </main>
   )
 }
@@ -325,16 +342,20 @@ function MetricsSummary({
   const { t } = useTranslation('domains')
 
   return (
-    <div className="flex flex-wrap gap-4 text-xs" data-testid="metrics-summary">
+    <div
+      className="flex flex-wrap gap-4 rounded-md border border-[var(--color-border)] px-3 py-2 text-xs"
+      style={{ background: 'var(--color-bg-elevated)' }}
+      data-testid="metrics-summary"
+    >
       <span>
         <span className="text-[var(--color-text-secondary)]">{t('metrics.recall_det')}: </span>
-        <span className="text-[var(--color-text-primary)]">
+        <span className="font-medium text-[var(--color-text-primary)]">
           {metrics.recall_det !== null ? (metrics.recall_det * 100).toFixed(1) + ' %' : t('metrics.na_reason')}
         </span>
       </span>
       <span>
         <span className="text-[var(--color-text-secondary)]">{t('metrics.fpr_det')}: </span>
-        <span className="text-[var(--color-text-primary)]">
+        <span className="font-medium text-[var(--color-text-primary)]">
           {metrics.fpr_det !== null ? (metrics.fpr_det * 100).toFixed(1) + ' %' : t('metrics.na_reason')}
         </span>
       </span>

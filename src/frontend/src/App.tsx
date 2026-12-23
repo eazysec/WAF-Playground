@@ -91,7 +91,7 @@ export default function App() {
     <div className="flex min-h-svh bg-[var(--color-bg-primary)]">
       <Sidebar collapsed={collapsed} onToggle={() => setCollapsed(c => !c)} />
       {/* Décalage synchronisé avec la largeur sidebar (240 px / 56 px) */}
-      <div className={`flex-1 min-w-0 motion-safe:transition-[padding] duration-200 ${collapsed ? 'pl-14' : 'pl-60'}`}>
+      <div className={`flex-1 min-w-0 overflow-x-hidden motion-safe:transition-[padding] duration-200 ${collapsed ? 'pl-14' : 'pl-60'}`}>
         <ScrollToTop />
         <Routes>
           <Route path="/"             element={<Dashboard />} />

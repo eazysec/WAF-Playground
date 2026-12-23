@@ -10,6 +10,9 @@ import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { useData } from '@/hooks/useData'
 import { simulatedMetrics } from '@/fixtures/index'
+import { PageHeader } from '@/components/app/PageHeader'
+import { Panel } from '@/components/app/Panel'
+import { GridLayout } from '@/components/app/GridLayout'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -53,31 +56,37 @@ export default function Benchmark() {
   )
 
   return (
-    <main className="flex-1 p-6 space-y-6">
-      <h1 className="text-xl font-semibold text-[var(--color-text-primary)]">
-        {t('metrics.title', { ns: 'ui' })}
-      </h1>
+    <main className="flex-1 flex flex-col min-h-0 overflow-x-hidden">
+      <PageHeader
+        title={t('metrics.title', { ns: 'ui' })}
+        subtitle={t('metrics.page_subtitle', {
+          ns: 'ui',
+          defaultValue: 'Matrices de détection/prévention et latences pour le run sélectionné.',
+        })}
+      />
 
-      {metricsState.status === 'loading' && (
-        <div
-          className="h-32 animate-pulse rounded-md bg-[var(--color-bg-elevated)]"
-          data-testid="metrics-loading"
-        />
-      )}
+      <div className="p-6 space-y-5 max-w-5xl">
+        {metricsState.status === 'loading' && (
+          <div
+            className="h-32 animate-pulse rounded-lg bg-[var(--color-bg-elevated)]"
+            data-testid="metrics-loading"
+          />
+        )}
 
-      {metricsState.status === 'error' && (
-        <div
-          role="alert"
-          className="rounded-md border border-red-700/60 bg-red-950/40 px-4 py-3 text-sm text-[var(--color-sev-critical)]"
-          data-testid="metrics-error"
-        >
-          {metricsState.message}
-        </div>
-      )}
+        {metricsState.status === 'error' && (
+          <div
+            role="alert"
+            className="rounded-md border border-red-700/60 bg-red-950/40 px-4 py-3 text-sm text-[var(--color-sev-critical)]"
+            data-testid="metrics-error"
+          >
+            {metricsState.message}
+          </div>
+        )}
 
-      {metricsState.status === 'ok' && (
-        <BenchmarkContent metrics={metricsState.data} />
-      )}
+        {metricsState.status === 'ok' && (
+          <BenchmarkContent metrics={metricsState.data} />
+        )}
+      </div>
     </main>
   )
 }
@@ -105,137 +114,123 @@ function BenchmarkContent({ metrics }: { metrics: MetricsData }) {
         </div>
       )}
 
-      {/* Complétude — valeur traduite pour éviter le mélange de langues */}
-      <p className="text-xs text-[var(--color-text-secondary)]" data-testid="data-completeness-value">
-        {t('reports.completeness', {
-          ns: 'ui',
-          value: isPartial
-            ? t('reports.completeness_partial', { ns: 'ui', defaultValue: 'Partielle' })
-            : metrics.data_completeness === 'complete'
-            ? t('reports.completeness_complete', { ns: 'ui', defaultValue: 'Complète' })
-            : metrics.data_completeness,
-        })}
-      </p>
-      {isPartial && (
-        <p
-          role="alert"
-          className="text-xs text-yellow-400"
-          data-testid="data-completeness-partial"
-        >
-          {t('metrics.low_sample_warning', { ns: 'ui', defaultValue: 'Certaines données sont absentes — résultats à interpréter avec précaution.' })}
-        </p>
-      )}
-
-      {/* Notes épistémiques */}
-      <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-4 py-3 space-y-1">
-        <p className="text-xs text-[var(--color-text-secondary)]" data-testid="note-403">
-          {t('metrics.403_not_proof', { ns: 'ui' })}
-        </p>
-        <p className="text-xs text-[var(--color-text-secondary)]" data-testid="note-no-waf-event">
-          {t('metrics.no_waf_event_not_proof', { ns: 'ui' })}
-        </p>
+      {/* Complétude */}
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-xs text-[var(--color-text-secondary)]" data-testid="data-completeness-value">
+          {t('reports.completeness', {
+            ns: 'ui',
+            value: isPartial
+              ? t('reports.completeness_partial', { ns: 'ui', defaultValue: 'Partielle' })
+              : metrics.data_completeness === 'complete'
+              ? t('reports.completeness_complete', { ns: 'ui', defaultValue: 'Complète' })
+              : metrics.data_completeness,
+          })}
+        </span>
+        {isPartial && (
+          <span
+            role="alert"
+            className="text-xs text-yellow-400"
+            data-testid="data-completeness-partial"
+          >
+            {t('metrics.low_sample_warning', { ns: 'ui', defaultValue: 'Données incomplètes — résultats à interpréter avec précaution.' })}
+          </span>
+        )}
       </div>
 
-      {/* Matrice de détection */}
-      <section
-        aria-label={t('metrics.detection_matrix', { ns: 'ui' })}
-        className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 space-y-2"
-        data-testid="detection-matrix"
-      >
-        <h2 className="text-sm font-semibold text-[var(--color-text-primary)]">
-          {t('metrics.detection_matrix', { ns: 'ui' })}
-        </h2>
-        <MetricRow
-          label={t('metrics.recall_det', { ns: 'domains' })}
-          metric={metrics.detection.recall}
-          testIdPrefix="recall-det"
-        />
-        <MetricRow
-          label={t('metrics.fpr_det', { ns: 'domains' })}
-          metric={metrics.detection.fpr}
-          testIdPrefix="fpr-det"
-        />
-      </section>
+      {/* Matrices : détection + prévention côte à côte */}
+      <GridLayout cols="two">
+        <Panel title={t('metrics.detection_matrix', { ns: 'ui' })}>
+          <div className="space-y-3" data-testid="detection-matrix">
+            <MetricRow
+              label={t('metrics.recall_det', { ns: 'domains' })}
+              metric={metrics.detection.recall}
+              testIdPrefix="recall-det"
+            />
+            <MetricRow
+              label={t('metrics.fpr_det', { ns: 'domains' })}
+              metric={metrics.detection.fpr}
+              testIdPrefix="fpr-det"
+            />
+          </div>
+        </Panel>
 
-      {/* Matrice de prévention */}
-      <section
-        aria-label={t('metrics.prevention_matrix', { ns: 'ui' })}
-        className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 space-y-2"
-        data-testid="prevention-matrix"
-      >
-        <h2 className="text-sm font-semibold text-[var(--color-text-primary)]">
-          {t('metrics.prevention_matrix', { ns: 'ui' })}
-        </h2>
-        <MetricRow
-          label={t('metrics.recall_prev', { ns: 'domains' })}
-          metric={metrics.prevention.recall}
-          testIdPrefix="recall-prev"
-        />
-        <MetricRow
-          label={t('metrics.fpr_prev', { ns: 'domains' })}
-          metric={metrics.prevention.fpr}
-          testIdPrefix="fpr-prev"
-        />
-      </section>
+        <Panel title={t('metrics.prevention_matrix', { ns: 'ui' })}>
+          <div className="space-y-3" data-testid="prevention-matrix">
+            <MetricRow
+              label={t('metrics.recall_prev', { ns: 'domains' })}
+              metric={metrics.prevention.recall}
+              testIdPrefix="recall-prev"
+            />
+            <MetricRow
+              label={t('metrics.fpr_prev', { ns: 'domains' })}
+              metric={metrics.prevention.fpr}
+              testIdPrefix="fpr-prev"
+            />
+          </div>
+        </Panel>
+      </GridLayout>
 
-      {/* Latences — 3 colonnes distinctes */}
-      <section
-        aria-label={t('metrics.latencies', { ns: 'ui' })}
-        className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4"
-        data-testid="latencies-section"
-      >
-        <h2 className="text-sm font-semibold text-[var(--color-text-primary)] mb-3">
-          {t('metrics.latencies', { ns: 'ui' })}
-        </h2>
-        <div className="grid grid-cols-3 gap-4 overflow-x-auto">
-          <LatencyColumn
-            label={t('metrics.latency_blocked', { ns: 'ui' })}
-            data={metrics.latencies.blocked}
-            testId="latency-blocked"
-          />
-          <LatencyColumn
-            label={t('metrics.latency_passing', { ns: 'ui' })}
-            data={metrics.latencies.passing}
-            testId="latency-passing"
-          />
-          <LatencyColumn
-            label={t('metrics.latency_error', { ns: 'ui' })}
-            data={metrics.latencies.error}
-            testId="latency-error"
-          />
+      {/* Latences — 3 colonnes avec scroll horizontal sur mobile */}
+      <Panel title={t('metrics.latencies', { ns: 'ui' })}>
+        <div className="overflow-x-auto" data-testid="latencies-section">
+          <div className="grid grid-cols-3 gap-4 min-w-[480px]">
+            <LatencyColumn
+              label={t('metrics.latency_blocked', { ns: 'ui' })}
+              data={metrics.latencies.blocked}
+              testId="latency-blocked"
+            />
+            <LatencyColumn
+              label={t('metrics.latency_passing', { ns: 'ui' })}
+              data={metrics.latencies.passing}
+              testId="latency-passing"
+            />
+            <LatencyColumn
+              label={t('metrics.latency_error', { ns: 'ui' })}
+              data={metrics.latencies.error}
+              testId="latency-error"
+            />
+          </div>
         </div>
-      </section>
+      </Panel>
 
-      {/* Inconnus */}
-      {metrics.unknowns.count > 0 && (
-        <section
-          className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4"
-          data-testid="unknowns-section"
-        >
-          <h2 className="text-sm font-semibold text-[var(--color-text-primary)] mb-2">
-            {t('metrics.unknowns', { ns: 'ui' })}
-          </h2>
-          <p className="text-sm text-[var(--color-text-primary)]">{metrics.unknowns.count}</p>
-          <ul className="mt-1 space-y-0.5 text-xs text-[var(--color-text-secondary)]">
-            {metrics.unknowns.reasons.map((r, i) => (
-              <li key={i}>{r}</li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {/* Couverture + Inconnus */}
+      <GridLayout cols="two">
+        <Panel title={t('metrics.coverage', { ns: 'ui' })}>
+          <p className="text-2xl font-semibold tabular-nums text-[var(--color-text-primary)]" data-testid="coverage-section">
+            {metrics.coverage.covered}
+            <span className="text-sm font-normal text-[var(--color-text-secondary)]"> / {metrics.coverage.total}</span>
+          </p>
+        </Panel>
 
-      {/* Couverture */}
-      <section
-        className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4"
-        data-testid="coverage-section"
-      >
-        <h2 className="text-sm font-semibold text-[var(--color-text-primary)] mb-2">
-          {t('metrics.coverage', { ns: 'ui' })}
-        </h2>
-        <p className="text-sm text-[var(--color-text-primary)]">
-          {metrics.coverage.covered} / {metrics.coverage.total}
-        </p>
-      </section>
+        {metrics.unknowns.count > 0 ? (
+          <Panel title={t('metrics.unknowns', { ns: 'ui' })}>
+            <div data-testid="unknowns-section">
+              <p className="text-2xl font-semibold text-[var(--color-text-primary)]">{metrics.unknowns.count}</p>
+              <ul className="mt-2 space-y-0.5 text-xs text-[var(--color-text-secondary)]">
+                {metrics.unknowns.reasons.map((r, i) => (
+                  <li key={i}>{r}</li>
+                ))}
+              </ul>
+            </div>
+          </Panel>
+        ) : (
+          <Panel title={t('metrics.unknowns', { ns: 'ui' })}>
+            <p className="text-2xl font-semibold text-[var(--color-sev-ok)]" data-testid="unknowns-section">0</p>
+          </Panel>
+        )}
+      </GridLayout>
+
+      {/* Notes épistémiques */}
+      <Panel title={t('metrics.epistemic_notes', { ns: 'ui', defaultValue: 'Notes méthodologiques' })}>
+        <div className="space-y-1.5">
+          <p className="text-xs text-[var(--color-text-secondary)]" data-testid="note-403">
+            {t('metrics.403_not_proof', { ns: 'ui' })}
+          </p>
+          <p className="text-xs text-[var(--color-text-secondary)]" data-testid="note-no-waf-event">
+            {t('metrics.no_waf_event_not_proof', { ns: 'ui' })}
+          </p>
+        </div>
+      </Panel>
     </>
   )
 }
@@ -254,14 +249,17 @@ function MetricRow({
   const { t } = useTranslation('ui')
 
   return (
-    <div className="flex items-center justify-between text-xs" data-testid={testIdPrefix}>
+    <div className="flex items-center justify-between text-sm" data-testid={testIdPrefix}>
       <span className="text-[var(--color-text-secondary)]">{label}</span>
       {metric.value !== null ? (
         <span
-          className="text-[var(--color-text-primary)] tabular-nums"
+          className="font-semibold text-[var(--color-text-primary)] tabular-nums"
           data-testid={`${testIdPrefix}-value`}
         >
-          {(metric.value * 100).toFixed(1)} % ({metric.numerator}/{metric.denominator})
+          {(metric.value * 100).toFixed(1)} %
+          <span className="ml-1 text-xs font-normal text-[var(--color-text-secondary)]">
+            ({metric.numerator}/{metric.denominator})
+          </span>
         </span>
       ) : (
         <span
@@ -295,10 +293,11 @@ function LatencyColumn({
 
   return (
     <div
-      className="rounded border border-[var(--color-border)] p-3 space-y-1"
+      className="rounded-md border border-[var(--color-border)] p-3 space-y-2"
+      style={{ background: 'var(--color-bg-elevated)' }}
       data-testid={testId}
     >
-      <p className="text-xs font-medium text-[var(--color-text-primary)]">{label}</p>
+      <p className="text-xs font-semibold text-[var(--color-text-primary)]">{label}</p>
 
       {data.low_sample && (
         <p
@@ -309,7 +308,7 @@ function LatencyColumn({
         </p>
       )}
 
-      <dl className="space-y-0.5 text-xs">
+      <dl className="space-y-1 text-xs">
         {(
           [
             { key: 'p50', value: data.p50 },
@@ -330,9 +329,6 @@ function LatencyColumn({
 
       <p className="text-xs text-[var(--color-text-secondary)]">
         {t('metrics.sample_size', { ns: 'ui' })}: {data.sample_size}
-      </p>
-      <p className="text-xs text-[var(--color-text-secondary)]">
-        {t('metrics.percentile_method', { ns: 'domains' })}: {data.percentile_method}
       </p>
     </div>
   )
