@@ -275,6 +275,7 @@ export const simulatedWorkshops = {
     {
       id: 'W-01',
       title: 'Introduction au WAF Playground',
+      description: 'Découvrir l\'interface, lancer un premier run de test et lire les résultats.',
       status: 'READY',
       min_lot: 1,
       level: 'débutant',
@@ -285,6 +286,7 @@ export const simulatedWorkshops = {
     {
       id: 'W-05',
       title: 'Analyse des décisions WAF avec le Studio D5',
+      description: 'Inspecter le trajet d\'une requête bloquée et identifier la règle déclenchée.',
       status: 'PLANNED',
       min_lot: 7,
       level: 'intermédiaire',

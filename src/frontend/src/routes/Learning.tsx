@@ -29,6 +29,7 @@ type WorkshopStatus = 'READY' | 'PLANNED' | 'DRAFT'
 interface WorkshopItem {
   id: string
   title: string
+  description?: string
   status: WorkshopStatus
   min_lot: number
   level: string
@@ -144,40 +145,32 @@ export default function Learning() {
                   data-testid={`workshop-${workshop.id}`}
                 >
                   <div className="p-4 space-y-3">
-                    {/* En-tête : id/titre + badge statut */}
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-[var(--color-text-primary)]">
-                          {workshop.id}
-                        </p>
-                        {/* Titre affiché comme texte brut — jamais rendu comme HTML/Markdown */}
-                        <p className="text-xs text-[var(--color-text-secondary)] mt-0.5">{workshop.title}</p>
+                    {/* En-tête : badge statut + niveau · durée */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-xs text-[var(--color-text-secondary)]">
+                        <WorkshopStatusBadge status={workshop.status} />
+                        <span>{workshop.level}</span>
+                        <span>·</span>
+                        <span>{workshop.duration_min} min</span>
                       </div>
-                      <WorkshopStatusBadge status={workshop.status} />
                     </div>
 
-                    {/* Méta : niveau · durée · lot min · prérequis */}
-                    <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-1.5 text-xs">
-                      <div>
-                        <dt className="text-[var(--color-text-secondary)]">
-                          {t('learning.level', { ns: 'ui' })}
-                        </dt>
-                        <dd className="font-medium text-[var(--color-text-primary)]">{workshop.level}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-[var(--color-text-secondary)]">
-                          {t('learning.duration', { ns: 'ui' })}
-                        </dt>
-                        <dd className="font-medium text-[var(--color-text-primary)]">{workshop.duration_min} min</dd>
-                      </div>
-                      <div>
-                        <dt className="text-[var(--color-text-secondary)]">
-                          {t('learning.min_lot', { ns: 'ui' })}
-                        </dt>
-                        <dd className="font-medium text-[var(--color-text-primary)]">{workshop.min_lot}</dd>
-                      </div>
-                      {workshop.prerequisites.length > 0 && (
-                        <div>
+                    {/* Titre + description — texte brut, jamais rendu comme HTML/Markdown */}
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[var(--color-text-primary)]">
+                        {workshop.title}
+                      </p>
+                      {workshop.description && (
+                        <p className="text-xs text-[var(--color-text-secondary)] mt-1">
+                          {workshop.description}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Méta : prérequis uniquement (min_lot retiré — notion interne non exposée) */}
+                    {workshop.prerequisites.length > 0 && (
+                      <dl className="text-xs">
+                        <div className="flex gap-2">
                           <dt className="text-[var(--color-text-secondary)]">
                             {t('learning.prerequisites', { ns: 'ui' })}
                           </dt>
@@ -185,8 +178,8 @@ export default function Learning() {
                             {workshop.prerequisites.join(', ')}
                           </dd>
                         </div>
-                      )}
-                    </dl>
+                      </dl>
+                    )}
 
                     {/* Vue formateur : data_completeness (UC-PED-005) */}
                     {instructorView && (
@@ -219,7 +212,7 @@ export default function Learning() {
                           </p>
                         )}
                         <button
-                          className="rounded-md bg-[var(--color-action)] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                          className="rounded-md bg-[var(--color-action)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
                           onClick={() => handleStart(workshop)}
                           disabled={startingId === workshop.id}
                           aria-busy={startingId === workshop.id}
