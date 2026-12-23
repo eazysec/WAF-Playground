@@ -20,6 +20,7 @@ export default function Settings() {
   function handleLangChange(lang: string) {
     i18n.changeLanguage(lang)
     localStorage.setItem('waf-lang', lang)
+    document.documentElement.lang = lang
   }
 
   return (

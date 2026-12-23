@@ -91,10 +91,6 @@ export default function Checkpoints() {
       setRestoreError(t('checkpoints.confirm_restore', { ns: 'ui' }))
       return
     }
-    if (IS_SIMULATED) {
-      setRestoreError(t('simulated_api_call', { ns: 'errors', path: '/api/checkpoints/restore' }))
-      return
-    }
     try {
       await apiFetch(`/api/checkpoints/${restoreTarget.id}/restore`, { method: 'POST' })
       setRestoreTarget(null)

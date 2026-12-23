@@ -389,7 +389,7 @@ export default function Investigation() {
       />
 
       {/* Zone principale : graphe + panneaux — remplit l'espace restant */}
-      <div className="flex-1 min-h-0 flex flex-col gap-3 p-4 overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col gap-3 p-4 overflow-y-auto overflow-x-hidden">
         {/* Barre de contrôle : sélecteurs + badge — déplacés hors du PageHeader pour le responsive */}
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <div className="flex flex-wrap gap-1.5">
@@ -420,13 +420,15 @@ export default function Investigation() {
             Données simulées
           </span>
         </div>
-        {/* Graphe — hauteur fixe */}
-        <div style={{ height: 290, flexShrink: 0 }}>
-          <RequestJourney
-            data={data}
-            selectedNode={selectedNode}
-            onSelectNode={setSelectedNode}
-          />
+        {/* Graphe — hauteur fixe, scroll horizontal si écran étroit */}
+        <div className="overflow-x-auto" style={{ flexShrink: 0 }}>
+          <div style={{ height: 290, minWidth: 560 }}>
+            <RequestJourney
+              data={data}
+              selectedNode={selectedNode}
+              onSelectNode={setSelectedNode}
+            />
+          </div>
         </div>
 
         {/* 2 panneaux — remplissent l'espace restant */}

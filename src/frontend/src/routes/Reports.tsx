@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { Download, Eye, EyeOff } from 'lucide-react'
 import { useData } from '@/hooks/useData'
 import { simulatedReports } from '@/fixtures/index'
+import { formatCompleteness } from '@/lib/formatCompleteness'
 import { PageHeader } from '@/components/app/PageHeader'
 import { Panel } from '@/components/app/Panel'
 
@@ -160,13 +161,6 @@ export default function Reports() {
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-/** Traduit la valeur data_completeness pour l'affichage (évite le mélange de langues). */
-function formatCompleteness(value: string, t: (key: string, opts?: object) => string): string {
-  if (value === 'complete') return t('reports.completeness_complete', { defaultValue: 'Complète', ns: 'ui' })
-  if (value === 'partial') return t('reports.completeness_partial', { defaultValue: 'Partielle', ns: 'ui' })
-  return value
-}
 
 function downloadJson(report: ReportItem) {
   const payload = JSON.stringify(

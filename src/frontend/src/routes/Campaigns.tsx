@@ -10,7 +10,8 @@ import { useTranslation } from 'react-i18next'
 import { Terminal, Plus, X } from 'lucide-react'
 import { useData } from '@/hooks/useData'
 import { simulatedCampaigns, simulatedScenarios, simulatedAdapters, simulatedHealth } from '@/fixtures/index'
-import { IS_SIMULATED, apiFetch } from '@/lib/dataProvider'
+import { apiFetch } from '@/lib/dataProvider'
+import { formatCompleteness } from '@/lib/formatCompleteness'
 import { BlockingBanner } from '@/components/app/BlockingBanner'
 import { computeWatchdogState } from '@/components/app/WatchdogStatus'
 import { PageHeader } from '@/components/app/PageHeader'
@@ -127,11 +128,6 @@ export default function Campaigns() {
   async function handleCreateCampaign(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setCreateError(null)
-
-    if (IS_SIMULATED) {
-      setCreateError(t('errors:simulated_api_call', { path: '/api/campaigns' }))
-      return
-    }
 
     const form = e.currentTarget
     const data = new FormData(form)
@@ -365,7 +361,7 @@ export default function Campaigns() {
                                 className="ml-auto text-xs text-[var(--color-text-secondary)]"
                                 data-testid={`data-completeness-${run.id}`}
                               >
-                                {t('campaigns.data_completeness', { ns: 'ui', value: run.data_completeness })}
+                                {t('campaigns.data_completeness', { ns: 'ui', value: formatCompleteness(run.data_completeness, t) })}
                               </span>
                             )}
                           </li>

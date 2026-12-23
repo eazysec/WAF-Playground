@@ -54,9 +54,13 @@
   },
   "settings": {
     "title": "Paramètres",
+    "subtitle": "Préférences de l'interface WAF Playground.",
     "language": "Langue",
     "language_fr": "Français",
     "language_en": "English",
+    "language_persisted": "La langue choisie est conservée entre les sessions.",
+    "coming_soon_title": "À venir",
+    "coming_soon_desc": "D'autres préférences (thème, notifications) seront disponibles dans une version ultérieure.",
     "display_density": "Densité d'affichage",
     "density_compact": "Compacte",
     "density_normal": "Normale",
@@ -146,7 +150,9 @@
     "403_not_proof": "Un HTTP 403 reçu ne prouve pas un blocage WAF.",
     "no_waf_event_not_proof": "L'absence d'événement WAF ne prouve pas l'absence de détection.",
     "unknowns": "Inconnus",
-    "coverage": "Couverture"
+    "coverage": "Couverture",
+    "no_run_title": "Aucun run sélectionné",
+    "no_run_desc": "Lancez une campagne depuis Campagnes, puis ouvrez le Benchmark depuis la liste des runs."
   },
   "reports": {
     "title": "Rapports",

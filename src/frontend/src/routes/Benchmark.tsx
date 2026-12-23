@@ -48,11 +48,12 @@ interface MetricsData {
 export default function Benchmark() {
   const { t } = useTranslation(['ui', 'domains'])
   const [searchParams] = useSearchParams()
-  const runId = searchParams.get('run') ?? 'run-demo-01'
+  const runId = searchParams.get('run')
 
   const metricsState = useData<MetricsData>(
-    `/api/runs/${runId}/metrics`,
+    `/api/runs/${runId ?? '_'}/metrics`,
     simulatedMetrics as unknown as MetricsData,
+    { skip: !runId },
   )
 
   return (
@@ -66,14 +67,28 @@ export default function Benchmark() {
       />
 
       <div className="p-6 space-y-5 max-w-5xl">
-        {metricsState.status === 'loading' && (
+        {!runId && (
+          <div
+            className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-6 py-8 text-center"
+            data-testid="metrics-no-run"
+          >
+            <p className="text-sm text-[var(--color-text-primary)] font-medium mb-1">
+              {t('metrics.no_run_title', { ns: 'ui', defaultValue: 'Aucun run sélectionné' })}
+            </p>
+            <p className="text-xs text-[var(--color-text-secondary)]">
+              {t('metrics.no_run_desc', { ns: 'ui', defaultValue: 'Lancez une campagne depuis Campagnes, puis ouvrez le Benchmark depuis la liste des runs.' })}
+            </p>
+          </div>
+        )}
+
+        {runId && metricsState.status === 'loading' && (
           <div
             className="h-32 animate-pulse rounded-lg bg-[var(--color-bg-elevated)]"
             data-testid="metrics-loading"
           />
         )}
 
-        {metricsState.status === 'error' && (
+        {runId && metricsState.status === 'error' && (
           <div
             role="alert"
             className="rounded-md border border-red-700/60 bg-red-950/40 px-4 py-3 text-sm text-[var(--color-sev-critical)]"
@@ -83,7 +98,7 @@ export default function Benchmark() {
           </div>
         )}
 
-        {metricsState.status === 'ok' && (
+        {runId && metricsState.status === 'ok' && (
           <BenchmarkContent metrics={metricsState.data} />
         )}
       </div>

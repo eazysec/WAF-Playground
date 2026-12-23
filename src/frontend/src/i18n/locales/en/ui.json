@@ -54,9 +54,13 @@
   },
   "settings": {
     "title": "Settings",
+    "subtitle": "WAF Playground interface preferences.",
     "language": "Language",
     "language_fr": "Français",
     "language_en": "English",
+    "language_persisted": "Your language choice is saved between sessions.",
+    "coming_soon_title": "Coming soon",
+    "coming_soon_desc": "More preferences (theme, notifications) will be available in a future version.",
     "display_density": "Display density",
     "density_compact": "Compact",
     "density_normal": "Normal",
@@ -146,7 +150,9 @@
     "403_not_proof": "A received HTTP 403 does not prove a WAF block.",
     "no_waf_event_not_proof": "The absence of a WAF event does not prove the absence of detection.",
     "unknowns": "Unknowns",
-    "coverage": "Coverage"
+    "coverage": "Coverage",
+    "no_run_title": "No run selected",
+    "no_run_desc": "Start a campaign from Campaigns, then open Benchmark from the run list."
   },
   "reports": {
     "title": "Reports",
