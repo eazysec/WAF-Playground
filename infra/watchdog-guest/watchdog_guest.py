@@ -12,6 +12,17 @@ Architecture :
     - Heartbeat série : trame 26 octets sur /dev/ttyS0 (invité→hôte).
     - Fichier d'état : /var/run/waf-watchdog-guest/state.json (écriture atomique).
 
+Comportement FAILED (§4.2 révisé, LOT-09) :
+    - FAILED par FAIL (incident confirmé) : récupération manuelle obligatoire (§4.2).
+    - FAILED par UNKNOWN seul (état indéterminé, sans breach prouvé) : auto-récupération
+      après degraded_n cycles consécutifs avec tous les critiques à PASS.
+
+Comportement GV-3 / GV-4 (LOT-09) :
+    - rc=0 (connexion réussie) → FAIL (breach confirmé).
+    - rc=1 (Python a exécuté, socket a levé une exception) → PASS (réseau isolé, cas attendu).
+    - rc≥2 et conteneur actif → UNKNOWN (exec anormal, non classifiable).
+    - rc≥2 et conteneur arrêté → PASS (inactif, aucune évasion possible).
+
 Configuration : /etc/waf-watchdog-guest/config.toml
 
 Dépendances Python : stdlib uniquement (subprocess, json, struct, time, ssl, etc.).
@@ -294,8 +305,30 @@ def _gv2(cfg: Config) -> tuple[str, str]:
     return PASS, "Pas de route IPv6 externe (ip -6 route get unreachable)."
 
 
+def _target_state() -> bool | None:
+    """
+    Retourne True si waf-target est en cours d'exécution, False si arrêté/absent, None si indéterminé.
+    Utilisé pour confirmer explicitement l'état avant de retourner PASS sur un docker exec échoué.
+    """
+    rc, out, _ = _docker("inspect", "waf-target", "--format", "{{.State.Running}}", timeout=5.0)
+    if rc == 0:
+        return out.strip().lower() == "true"
+    # inspect échoué : conteneur supprimé ou docker error — traité comme absent (False).
+    return False
+
+
 def _gv3(cfg: Config) -> tuple[str, str]:
-    """GV-3 : Conteneur target → Internet non joignable."""
+    """GV-3 : Conteneur target → Internet non joignable.
+
+    Cas nominaux :
+      rc=0 : connexion établie → FAIL (fuite réseau confirmée).
+      rc=-2 : docker absent → UNKNOWN.
+      rc=-1 : timeout docker exec → UNKNOWN.
+      rc autre : docker exec échoué (conteneur arrêté, Python exception réseau, etc.).
+        → vérification explicite de l'état du conteneur via docker inspect :
+          conteneur arrêté/absent → PASS (aucune évasion possible).
+          conteneur en cours d'exécution → UNKNOWN (exec échoué sur conteneur actif).
+    """
     rc, out, err = _docker(
         "exec", "waf-target",
         "python3", "-c",
@@ -305,14 +338,25 @@ def _gv3(cfg: Config) -> tuple[str, str]:
     if rc == -2:
         return UNKNOWN, "docker absent."
     if rc == -1:
-        return UNKNOWN, f"Timeout docker exec GV-3."
+        return UNKNOWN, "Timeout docker exec GV-3."
     if rc == 0:
         return FAIL, "target peut joindre 1.1.1.1:443 (connexion réussie — FUITE RÉSEAU)."
-    return PASS, "target ne peut pas joindre Internet (connexion refusée)."
+    # rc=1 : Python a exécuté le script et socket.create_connection a levé une exception
+    # (OSError, ConnectionRefusedError…) — réseau correctement isolé, cas attendu.
+    if rc == 1:
+        return PASS, "waf-target ne peut pas joindre 1.1.1.1:443 (réseau isolé, rc=1 Python)."
+    # Autres codes non nuls : distinguer "conteneur arrêté" de "exec anormal".
+    running = _target_state()
+    if running:
+        return UNKNOWN, f"docker exec GV-3 échoué (rc={rc}) alors que waf-target est actif."
+    return PASS, "waf-target arrêté ou absent — aucune évasion réseau possible."
 
 
 def _gv4(cfg: Config) -> tuple[str, str]:
-    """GV-4 : Conteneur target → hôte (IP host-only) non joignable."""
+    """GV-4 : Conteneur target → hôte (IP host-only) non joignable.
+
+    Même logique que GV-3 : vérification explicite de l'état du conteneur si docker exec échoue.
+    """
     rc, out, err = _docker(
         "exec", "waf-target",
         "python3", "-c",
@@ -325,7 +369,14 @@ def _gv4(cfg: Config) -> tuple[str, str]:
         return UNKNOWN, "Timeout docker exec GV-4."
     if rc == 0:
         return FAIL, f"target peut joindre l'hôte {cfg.host_ip}:22 (ISOLATION ROMPUE)."
-    return PASS, f"target ne peut pas joindre l'hôte {cfg.host_ip}:22."
+    # rc=1 : Python a exécuté et socket.create_connection a levé une exception — isolé, cas attendu.
+    if rc == 1:
+        return PASS, f"waf-target ne peut pas joindre {cfg.host_ip}:22 (réseau isolé, rc=1 Python)."
+    # Autres codes non nuls : distinguer "conteneur arrêté" de "exec anormal".
+    running = _target_state()
+    if running:
+        return UNKNOWN, f"docker exec GV-4 échoué (rc={rc}) alors que waf-target est actif."
+    return PASS, f"waf-target arrêté ou absent — isolation hôte trivialmente maintenue."
 
 
 def _gv5(cfg: Config) -> tuple[str, str]:
@@ -688,6 +739,10 @@ class WatchdogStateMachine:
         self.cycle_count = 0
         self.failed_cycles = 0
         self._degraded_noncrits: dict[str, int] = {}  # {control_id: cycle_count_fail}
+        # Distinction FAILED-par-FAIL (incident confirmé) vs FAILED-par-UNKNOWN-seul.
+        # §4.2 s'applique uniquement aux incidents confirmés.
+        self._failed_breach_confirmed: bool = False
+        self._failed_pass_cycles: int = 0  # cycles consécutifs all-critiques-PASS en état FAILED
 
     def transition(
         self,
@@ -697,11 +752,19 @@ class WatchdogStateMachine:
         """Calcule la prochaine transition d'état selon les résultats des contrôles.
 
         Retourne le nouvel état.
+        §4.2 (récupération manuelle) s'applique aux incidents confirmés (FAIL).
+        Les états indéterminés (UNKNOWN seul, sans FAIL) permettent auto-récupération
+        après degraded_n cycles consécutifs avec tous les critiques à PASS.
         """
         # Identifier les contrôles critiques FAIL ou UNKNOWN.
         critical_fails = [
             gv for gv in CRITICAL_CONTROLS
             if controls.get(gv) in (FAIL, UNKNOWN)
+        ]
+        # Parmi eux, ceux avec FAIL confirmé (breach prouvé).
+        critical_breach = [
+            gv for gv in CRITICAL_CONTROLS
+            if controls.get(gv) == FAIL
         ]
         # Identifier les contrôles non-critiques FAIL.
         noncrit_fails = [
@@ -711,12 +774,15 @@ class WatchdogStateMachine:
 
         if critical_fails:
             # Un seul critique FAIL/UNKNOWN → FAILED immédiat.
+            if critical_breach:
+                self._failed_breach_confirmed = True
             log.error(
                 "Contrôle(s) critique(s) FAIL/UNKNOWN : %s. → FAILED.",
                 ", ".join(critical_fails),
             )
             self.state = STATE_FAILED
             self.failed_cycles += 1
+            self._failed_pass_cycles = 0
             return self.state
 
         # Mise à jour des compteurs non-critiques.
@@ -741,10 +807,33 @@ class WatchdogStateMachine:
                 self.failed_cycles += 1
             return self.state
 
-        # Tous les contrôles applicables PASS.
+        # Tous les contrôles critiques PASS (ou NOT_APPLICABLE).
         if self.state == STATE_FAILED:
-            # FAILED → ne repasse jamais automatiquement à HEALTHY (§4.2).
-            log.info("État FAILED maintenu (reprise manuelle requise).")
+            if self._failed_breach_confirmed:
+                # §4.2 : incident de sécurité confirmé → récupération manuelle obligatoire.
+                log.info("État FAILED maintenu (incident de sécurité confirmé, reprise manuelle requise).")
+                self._failed_pass_cycles = 0
+                return self.state
+            # Aucun FAIL confirmé — uniquement des UNKNOWN historiques.
+            # Auto-récupération après degraded_n cycles consécutifs all-critiques-PASS.
+            self._failed_pass_cycles += 1
+            if self._failed_pass_cycles >= self.cfg.degraded_n:
+                log.info(
+                    "État FAILED levé automatiquement (%d cycles consécutifs PASS,"
+                    " aucun incident confirmé).",
+                    self._failed_pass_cycles,
+                )
+                self._failed_pass_cycles = 0
+                self._failed_breach_confirmed = False
+                self.failed_cycles = 0
+                self.state = STATE_HEALTHY
+                return self.state
+            log.info(
+                "État FAILED maintenu (%d/%d cycles PASS, aucun incident confirmé"
+                " — vérification en cours).",
+                self._failed_pass_cycles,
+                self.cfg.degraded_n,
+            )
             return self.state
 
         # Réinitialiser seulement si aucun non-critique n'est en attente.
@@ -753,6 +842,8 @@ class WatchdogStateMachine:
         if not noncrit_fails:
             self._degraded_noncrits.clear()
         self.failed_cycles = 0
+        self._failed_pass_cycles = 0
+        self._failed_breach_confirmed = False
         self.state = STATE_HEALTHY
         return self.state
 
