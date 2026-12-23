@@ -78,20 +78,26 @@ export default function Reports() {
                   {report.run_id}
                 </span>
                 <span
-                  className="text-xs text-[var(--color-text-secondary)]"
+                  className={`text-xs ${report.data_completeness === 'partial' ? 'text-yellow-400' : 'text-[var(--color-text-secondary)]'}`}
                   data-testid={`data-completeness-${report.run_id}`}
                 >
-                  {t('reports.completeness', { ns: 'ui', value: report.data_completeness })}
+                  {t('reports.completeness', {
+                    ns: 'ui',
+                    value: formatCompleteness(report.data_completeness, t),
+                  })}
                 </span>
               </div>
 
-              {/* Mention complétude partielle */}
+              {/* Indicateur visuel de complétude partielle — données incomplètes */}
               {report.data_completeness === 'partial' && (
                 <p
                   className="text-xs text-yellow-400"
                   data-testid={`partial-completeness-${report.run_id}`}
                 >
-                  {t('metrics.partial_completeness', { ns: 'domains' })}
+                  {t('reports.partial_completeness_hint', {
+                    ns: 'ui',
+                    defaultValue: "Certaines métriques peuvent être absentes ou inexactes.",
+                  })}
                 </p>
               )}
 
@@ -136,6 +142,13 @@ export default function Reports() {
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
+
+/** Traduit la valeur data_completeness pour l'affichage (évite le mélange de langues). */
+function formatCompleteness(value: string, t: (key: string, opts?: object) => string): string {
+  if (value === 'complete') return t('reports.completeness_complete', { defaultValue: 'Complète', ns: 'ui' })
+  if (value === 'partial') return t('reports.completeness_partial', { defaultValue: 'Partielle', ns: 'ui' })
+  return value
+}
 
 function downloadJson(report: ReportItem) {
   const payload = JSON.stringify(

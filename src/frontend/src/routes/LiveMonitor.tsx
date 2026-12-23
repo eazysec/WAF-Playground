@@ -128,13 +128,28 @@ export default function LiveMonitor() {
 
   if (!targetId) {
     return (
-      <main className="flex-1 p-6">
+      <main className="flex-1 p-6 space-y-4">
         <h1 className="text-xl font-semibold text-[var(--color-text-primary)]">
           {t('live_monitor.title', { ns: 'ui' })}
         </h1>
-        <p className="mt-4 text-sm text-[var(--color-text-secondary)]" data-testid="no-run-selected">
-          {t('common.empty_state', { ns: 'ui' })}
-        </p>
+        <div
+          className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-4 py-4 space-y-2"
+          data-testid="no-run-selected"
+        >
+          <p className="text-sm text-[var(--color-text-secondary)]">
+            {t('live_monitor.empty_desc', {
+              ns: 'ui',
+              defaultValue:
+                "Cette vue affiche l'avancement d'un run en cours : statut, complétude et métriques partielles. Aucun run actif pour le moment.",
+            })}
+          </p>
+          <p className="text-xs text-[var(--color-text-secondary)]">
+            {t('live_monitor.empty_action', {
+              ns: 'ui',
+              defaultValue: "Lancez une campagne depuis Campagnes pour voir les données ici.",
+            })}
+          </p>
+        </div>
       </main>
     )
   }

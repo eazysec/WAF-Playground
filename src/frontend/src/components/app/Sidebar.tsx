@@ -15,6 +15,7 @@ import {
   FileText,
   Plug,
   Settings,
+  CheckSquare,
   ChevronsLeft,
   ChevronsRight,
 } from 'lucide-react'
@@ -28,7 +29,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { labelKey: 'nav.dashboard',     to: '/',              icon: LayoutDashboard },
-  { labelKey: 'nav.waf_engines',   to: '/engines',       icon: Shield },
+  { labelKey: 'nav.security_health', to: '/engines',      icon: Shield },
   { labelKey: 'nav.scenarios',     to: '/scenarios',     icon: FlaskConical },
   { labelKey: 'nav.campaigns',     to: '/campaigns',     icon: Rocket },
   { labelKey: 'nav.live_monitor',  to: '/monitor',       icon: Activity },
@@ -39,6 +40,7 @@ const NAV_ITEMS: NavItem[] = [
   { labelKey: 'nav.learning',      to: '/learning',      icon: BookOpen },
   { labelKey: 'nav.reports',       to: '/reports',       icon: FileText },
   { labelKey: 'nav.adapters',      to: '/adapters',      icon: Plug },
+  { labelKey: 'nav.checkpoints',   to: '/checkpoints',   icon: CheckSquare },
   { labelKey: 'nav.settings',      to: '/settings',      icon: Settings },
 ]
 
@@ -50,9 +52,13 @@ interface SidebarProps {
 export function Sidebar({ collapsed, onToggle }: SidebarProps) {
   const { t } = useTranslation('ui')
 
+  const toggleLabel = collapsed
+    ? t('nav.sidebar_expand', { defaultValue: 'Développer le menu' })
+    : t('nav.sidebar_collapse', { defaultValue: 'Réduire le menu' })
+
   return (
     <nav
-      aria-label={t('nav.dashboard')}
+      aria-label={t('nav.main_nav', { defaultValue: 'Navigation principale' })}
       className={cn(
         'fixed left-0 top-0 z-40 flex h-screen flex-col border-r border-[var(--color-border)] bg-[var(--color-bg-surface)]',
         'motion-safe:transition-[width] duration-200',
@@ -68,7 +74,8 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
         )}
         <button
           onClick={onToggle}
-          aria-label={collapsed ? t('nav.dashboard') : t('nav.dashboard')}
+          aria-label={toggleLabel}
+          aria-expanded={!collapsed}
           className="ml-auto rounded p-1 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-elevated)]"
         >
           {collapsed
@@ -79,25 +86,29 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
 
       {/* Liens */}
       <ul className="flex-1 overflow-y-auto py-2" role="list">
-        {NAV_ITEMS.map(({ labelKey, to, icon: Icon }) => (
-          <li key={to}>
-            <NavLink
-              to={to}
-              end={to === '/'}
-              className={({ isActive }) =>
-                cn(
-                  'flex items-center gap-3 px-3 py-2 text-sm rounded mx-1 my-0.5',
-                  'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-elevated)]',
-                  isActive && 'text-[var(--color-accent)] bg-[var(--color-bg-elevated)] font-medium',
-                )
-              }
-              aria-current={undefined}
-            >
-              <Icon size={16} aria-hidden={true} className="shrink-0" />
-              {!collapsed && <span className="truncate">{t(labelKey)}</span>}
-            </NavLink>
-          </li>
-        ))}
+        {NAV_ITEMS.map(({ labelKey, to, icon: Icon }) => {
+          const label = t(labelKey)
+          return (
+            <li key={to}>
+              <NavLink
+                to={to}
+                end={to === '/'}
+                aria-label={collapsed ? label : undefined}
+                title={collapsed ? label : undefined}
+                className={({ isActive }) =>
+                  cn(
+                    'flex items-center gap-3 px-3 py-2 text-sm rounded mx-1 my-0.5',
+                    'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-elevated)]',
+                    isActive && 'text-[var(--color-accent)] bg-[var(--color-bg-elevated)] font-medium',
+                  )
+                }
+              >
+                <Icon size={16} aria-hidden={true} className="shrink-0" />
+                {!collapsed && <span className="truncate">{label}</span>}
+              </NavLink>
+            </li>
+          )
+        })}
       </ul>
     </nav>
   )

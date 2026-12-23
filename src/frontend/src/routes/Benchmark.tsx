@@ -105,9 +105,16 @@ function BenchmarkContent({ metrics }: { metrics: MetricsData }) {
         </div>
       )}
 
-      {/* Complétude */}
+      {/* Complétude — valeur traduite pour éviter le mélange de langues */}
       <p className="text-xs text-[var(--color-text-secondary)]" data-testid="data-completeness-value">
-        {t('reports.completeness', { ns: 'ui', value: metrics.data_completeness })}
+        {t('reports.completeness', {
+          ns: 'ui',
+          value: isPartial
+            ? t('reports.completeness_partial', { ns: 'ui', defaultValue: 'Partielle' })
+            : metrics.data_completeness === 'complete'
+            ? t('reports.completeness_complete', { ns: 'ui', defaultValue: 'Complète' })
+            : metrics.data_completeness,
+        })}
       </p>
       {isPartial && (
         <p
@@ -115,7 +122,7 @@ function BenchmarkContent({ metrics }: { metrics: MetricsData }) {
           className="text-xs text-yellow-400"
           data-testid="data-completeness-partial"
         >
-          {t('metrics.partial_completeness', { ns: 'domains' })}
+          {t('metrics.low_sample_warning', { ns: 'ui', defaultValue: 'Certaines données sont absentes — résultats à interpréter avec précaution.' })}
         </p>
       )}
 
@@ -180,7 +187,7 @@ function BenchmarkContent({ metrics }: { metrics: MetricsData }) {
         <h2 className="text-sm font-semibold text-[var(--color-text-primary)] mb-3">
           {t('metrics.latencies', { ns: 'ui' })}
         </h2>
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-3 gap-4 overflow-x-auto">
           <LatencyColumn
             label={t('metrics.latency_blocked', { ns: 'ui' })}
             data={metrics.latencies.blocked}

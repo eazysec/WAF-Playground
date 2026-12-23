@@ -91,10 +91,14 @@ export default function LabManagement() {
             <div className="flex items-start justify-between">
               <div>
                 <p className="font-semibold text-sm text-[var(--color-text-primary)]">
-                  {activeAdapter.name}
+                  <span data-testid="adapter-name">{activeAdapter.name}</span>
                   {activeAdapter.version && (
-                    <span className="ml-1 font-normal text-[var(--color-text-secondary)]">
-                      v{activeAdapter.version}
+                    <span
+                      className="ml-2 font-normal text-[var(--color-text-secondary)]"
+                      data-testid="adapter-version"
+                    >
+                      {/* Espace insécable pour séparer correctement le nom et la version */}
+                      {'\u00A0'}v{activeAdapter.version}
                     </span>
                   )}
                 </p>

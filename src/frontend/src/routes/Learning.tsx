@@ -49,6 +49,7 @@ export default function Learning() {
   const [instructorView, setInstructorView] = useState(false)
   const [startError, setStartError] = useState<string | null>(null)
   const [startingId, setStartingId] = useState<string | null>(null)
+  const [startedId, setStartedId] = useState<string | null>(null)
 
   const workshopsState = useData<WorkshopsData>(
     '/api/learning/workshops',
@@ -58,14 +59,16 @@ export default function Learning() {
   const workshops = workshopsState.status === 'ok' ? workshopsState.data.items : []
 
   async function handleStart(workshop: WorkshopItem) {
+    setStartError(null)
+    setStartedId(null)
     if (IS_SIMULATED) {
       setStartError(t('simulated_api_call', { ns: 'errors', path: '/api/learning/start' }))
       return
     }
     setStartingId(workshop.id)
-    setStartError(null)
     try {
       await apiFetch(`/api/learning/workshops/${workshop.id}/start`, { method: 'POST' })
+      setStartedId(workshop.id)
     } catch (err) {
       setStartError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -187,14 +190,37 @@ export default function Learning() {
 
                 {/* Bouton Démarrer — absent si PLANNED/DRAFT ou lot insuffisant */}
                 {isStartable && (
-                  <button
-                    className="rounded-md bg-[var(--color-action)] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
-                    onClick={() => handleStart(workshop)}
-                    disabled={startingId === workshop.id}
-                    data-testid={`start-btn-${workshop.id}`}
-                  >
-                    {t('learning.start_workshop', { ns: 'ui' })}
-                  </button>
+                  <div className="space-y-1">
+                    {/* En simulation : indiquer avant le clic que ça génère une erreur attendue */}
+                    {IS_SIMULATED && (
+                      <p
+                        className="text-xs text-[var(--color-text-secondary)]"
+                        data-testid={`simulated-note-${workshop.id}`}
+                      >
+                        {t('learning.simulated_start_note', { ns: 'ui' })}
+                      </p>
+                    )}
+                    <button
+                      className="rounded-md bg-[var(--color-action)] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                      onClick={() => handleStart(workshop)}
+                      disabled={startingId === workshop.id}
+                      aria-busy={startingId === workshop.id}
+                      data-testid={`start-btn-${workshop.id}`}
+                    >
+                      {startingId === workshop.id
+                        ? t('learning.starting_workshop', { ns: 'ui' })
+                        : t('learning.start_workshop', { ns: 'ui' })}
+                    </button>
+                    {startedId === workshop.id && (
+                      <p
+                        role="status"
+                        className="text-xs text-[var(--color-sev-ok)]"
+                        data-testid={`start-success-${workshop.id}`}
+                      >
+                        {t('learning.start_success', { ns: 'ui' })}
+                      </p>
+                    )}
+                  </div>
                 )}
 
                 {/* Indication indisponibilité (sans bouton) */}
@@ -203,7 +229,11 @@ export default function Learning() {
                     className="text-xs text-[var(--color-text-secondary)]"
                     data-testid={`unavailable-${workshop.id}`}
                   >
-                    {t('learning.planned_unavailable', { ns: 'ui' })}
+                    {workshop.status === 'DRAFT'
+                      ? t('learning.draft_unavailable', { ns: 'ui' })
+                      : workshop.min_lot > CURRENT_LOT
+                      ? t('learning.lot_unavailable', { ns: 'ui' })
+                      : t('learning.planned_unavailable', { ns: 'ui' })}
                   </p>
                 )}
               </li>
@@ -228,17 +258,24 @@ export default function Learning() {
 // ── WorkshopStatusBadge ───────────────────────────────────────────────────────
 
 function WorkshopStatusBadge({ status }: { status: WorkshopStatus }) {
+  const { t } = useTranslation('ui')
   const cls: Record<WorkshopStatus, string> = {
     READY: 'border-green-700/60 text-green-400',
     PLANNED: 'border-gray-700/60 text-gray-400',
     DRAFT: 'border-yellow-700/60 text-yellow-400',
   }
+  const labelKey: Record<WorkshopStatus, string> = {
+    READY: 'learning.status_ready',
+    PLANNED: 'learning.status_planned',
+    DRAFT: 'learning.status_draft',
+  }
   return (
     <span
       className={`rounded-full border px-2 py-0.5 text-xs ${cls[status]}`}
       data-testid={`status-badge-${status}`}
+      aria-label={t(labelKey[status], { defaultValue: status })}
     >
-      {status}
+      {t(labelKey[status], { defaultValue: status })}
     </span>
   )
 }

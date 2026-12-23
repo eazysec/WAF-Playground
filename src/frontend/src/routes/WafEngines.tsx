@@ -3,6 +3,7 @@
 // États Watchdog : HEALTHY | FAILED | UNKNOWN | STALE (heartbeat périmé)
 // BlockingBanner si isolation non HEALTHY.
 
+import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useData } from '@/hooks/useData'
 import { BlockingBanner } from '@/components/app/BlockingBanner'
@@ -76,9 +77,21 @@ export default function SecurityHealth() {
 
   return (
     <main className="flex-1 p-6 space-y-6">
-      <h1 className="text-xl font-semibold text-[var(--color-text-primary)]">
-        {t('security.title')}
-      </h1>
+      <div>
+        <h1 className="text-xl font-semibold text-[var(--color-text-primary)]">
+          {t('security.title')}
+        </h1>
+        <p className="mt-2 text-sm text-[var(--color-text-secondary)]" data-testid="engines-intro">
+          {t('security.page_intro', {
+            defaultValue:
+              "Surveille l'état du watchdog et de l'isolation réseau du lab. Un watchdog HEALTHY est requis pour lancer une campagne. Pour configurer le moteur WAF ou consulter les scénarios, rendez-vous dans",
+          })}
+          {' '}
+          <Link to="/adapters" className="underline text-[var(--color-accent)]">
+            {t('nav.lab_management')}
+          </Link>.
+        </p>
+      </div>
 
       {/* BlockingBanner si isolation non HEALTHY */}
       {isBlocking && (

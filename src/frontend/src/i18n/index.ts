@@ -38,4 +38,15 @@ i18n
       : undefined,
   })
 
+// Synchroniser l'attribut lang du document avec la langue active (D-43).
+// Appliqué au démarrage et à chaque changement de langue.
+function syncDocLang(lang: string) {
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = lang
+  }
+}
+
+syncDocLang(storedLang)
+i18n.on('languageChanged', syncDocLang)
+
 export default i18n

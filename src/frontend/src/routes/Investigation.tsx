@@ -376,7 +376,7 @@ export default function Investigation() {
     <div style={{
       display: 'flex', flexDirection: 'column', height: '100vh',
       padding: '14px 16px', gap: 10, boxSizing: 'border-box',
-      background: '#0f1117',
+      background: '#0f1117', overflowX: 'auto',
     }}>
 
       {/* En-tête + sélecteurs */}
@@ -408,8 +408,8 @@ export default function Investigation() {
         <Link to="/investigation/studio" className="rounded border border-sky-700 bg-sky-950 px-3 py-1.5 text-sm font-semibold text-sky-200 hover:bg-sky-900">
           Prévisualiser le Studio D5
         </Link>
-        <span style={{ marginLeft: 'auto', fontSize: 10, color: '#4b5563' }}>
-          Prototype T-01-G · Données simulées
+        <span style={{ marginLeft: 'auto', fontSize: 10, color: '#4b5563' }} data-testid="simulated-badge">
+          Données simulées
         </span>
       </div>
 

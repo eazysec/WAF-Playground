@@ -341,7 +341,7 @@ export default function Campaigns() {
 
                       {(run.status === 'CANCELLED' || run.status === 'INTERRUPTED') && (
                         <Link
-                          to={`/live-monitor?run=${run.id}`}
+                          to={`/monitor?run=${run.id}`}
                           className="ml-auto text-xs underline text-[var(--color-text-secondary)]"
                           data-testid={`partial-results-link-${run.id}`}
                         >
@@ -365,7 +365,7 @@ export default function Campaigns() {
               {/* Lien vers Live Monitor si run actif */}
               {campaign.runs?.some((r) => r.status === 'RUNNING' || r.status === 'ADAPTER_READY') && (
                 <Link
-                  to={`/live-monitor?campaign=${campaign.id}`}
+                  to={`/monitor?campaign=${campaign.id}`}
                   className="mt-2 inline-block text-xs underline text-[var(--color-text-secondary)]"
                   data-testid={`live-monitor-link-${campaign.id}`}
                 >
