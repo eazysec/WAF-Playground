@@ -89,8 +89,12 @@
     "watchdog_failed": "Watchdog en échec",
     "watchdog_unknown": "Watchdog inconnu"
   },
+  "adapters": {
+    "page_subtitle": "Adaptateur WAF actif et catalogue des scénarios disponibles."
+  },
   "campaigns": {
     "title": "Campagnes",
+    "page_subtitle": "Lance et suit les exécutions de test WAF.",
     "new_campaign": "Nouvelle campagne",
     "new_experiment": "Nouvelle expérience A/B/C",
     "snapshot": "Snapshot",
@@ -104,6 +108,9 @@
   },
   "live_monitor": {
     "title": "Surveillance en direct",
+    "page_subtitle": "Suivi temps réel d'un run actif. Polling toutes les 2 s si RUNNING.",
+    "empty_desc": "Cette vue affiche l'avancement d'un run en cours : statut, complétude et métriques partielles. Aucun run actif pour le moment.",
+    "empty_action": "Lancez une campagne depuis Campagnes pour voir les données ici.",
     "polling_active": "Actualisation en cours",
     "polling_paused": "Actualis. suspendue (onglet masqué)",
     "polling_backoff": "Données en attente (reconnexion…)",
@@ -125,6 +132,8 @@
   },
   "metrics": {
     "title": "Benchmark et métriques",
+    "page_subtitle": "Matrices de détection/prévention et latences pour le run sélectionné.",
+    "epistemic_notes": "Notes méthodologiques",
     "detection_matrix": "Matrice de détection",
     "prevention_matrix": "Matrice de prévention",
     "latencies": "Latences",
@@ -150,6 +159,7 @@
   },
   "learning": {
     "title": "Centre d'apprentissage",
+    "page_subtitle": "Ateliers pratiques de cybersécurité WAF. Lancez un atelier depuis cette page.",
     "start_workshop": "Démarrer l'atelier",
     "starting_workshop": "Démarrage en cours…",
     "planned_unavailable": "Cet atelier n'est pas encore disponible dans cette version du lab.",
@@ -168,6 +178,7 @@
   },
   "checkpoints": {
     "title": "Points de contrôle",
+    "page_subtitle": "Snapshots de l'état du lab. Restauration avec confirmation. Création via CLI uniquement.",
     "create": "Créer un point de contrôle",
     "create_name": "Nom du point de contrôle",
     "create_cli_only": "Création via CLI uniquement : waf checkpoint save. Les métadonnées du lab (mode, digests, hash corpus) ne sont pas disponibles via l'API.",
@@ -184,6 +195,7 @@
   },
   "rule_lab": {
     "title": "Atelier de règles",
+    "page_subtitle": "Configure le niveau de paranoïa et les exclusions. Bloqué si run actif.",
     "current_config": "Configuration effective",
     "paranoia_level": "Niveau de paranoïa",
     "paranoia_level_desc": "Niveaux 1-4 — plus le niveau est élevé, plus les règles CRS actives sont nombreuses",

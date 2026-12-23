@@ -89,8 +89,12 @@
     "watchdog_failed": "Watchdog failed",
     "watchdog_unknown": "Watchdog unknown"
   },
+  "adapters": {
+    "page_subtitle": "Active WAF adapter and available scenario catalogue."
+  },
   "campaigns": {
     "title": "Campaigns",
+    "page_subtitle": "Launch and track WAF test runs.",
     "new_campaign": "New campaign",
     "new_experiment": "New A/B/C experiment",
     "snapshot": "Snapshot",
@@ -104,6 +108,9 @@
   },
   "live_monitor": {
     "title": "Live Monitor",
+    "page_subtitle": "Real-time tracking of an active run. Polling every 2 s when RUNNING.",
+    "empty_desc": "This view shows the progress of a running campaign: status, completeness and partial metrics. No active run at the moment.",
+    "empty_action": "Start a campaign from Campaigns to see data here.",
     "polling_active": "Refreshing",
     "polling_paused": "Refresh paused (tab hidden)",
     "polling_backoff": "Data pending (reconnecting…)",
@@ -125,6 +132,8 @@
   },
   "metrics": {
     "title": "Benchmark & Metrics",
+    "page_subtitle": "Detection/prevention matrices and latencies for the selected run.",
+    "epistemic_notes": "Methodological notes",
     "detection_matrix": "Detection matrix",
     "prevention_matrix": "Prevention matrix",
     "latencies": "Latencies",
@@ -150,6 +159,7 @@
   },
   "learning": {
     "title": "Learning Center",
+    "page_subtitle": "Hands-on WAF cybersecurity workshops. Start a workshop from this page.",
     "start_workshop": "Start workshop",
     "starting_workshop": "Starting…",
     "planned_unavailable": "This workshop is not yet available in this version of the lab.",
@@ -168,6 +178,7 @@
   },
   "checkpoints": {
     "title": "Checkpoints",
+    "page_subtitle": "Lab state snapshots. Restore with confirmation. Creation via CLI only.",
     "create": "Create checkpoint",
     "create_name": "Checkpoint name",
     "create_cli_only": "CLI only: waf checkpoint save. Lab metadata (mode, digests, corpus hash) is not available via the API.",
@@ -184,6 +195,7 @@
   },
   "rule_lab": {
     "title": "Rule Lab",
+    "page_subtitle": "Configure paranoia level and exclusions. Blocked if a run is active.",
     "current_config": "Effective configuration",
     "paranoia_level": "Paranoia level",
     "paranoia_level_desc": "Levels 1-4 — higher levels activate more CRS rules",
