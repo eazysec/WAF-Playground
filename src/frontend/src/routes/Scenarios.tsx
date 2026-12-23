@@ -23,11 +23,11 @@ interface ScenarioListResponse {
   total: number
 }
 
-const classConfig: Record<ScenarioItem['classification'], { label: string; cls: string }> = {
-  malicious: { label: 'scenarios.classification_malicious', cls: 'border-red-700/60 text-red-400' },
-  benign:    { label: 'scenarios.classification_benign',    cls: 'border-green-700/60 text-green-400' },
-  ambiguous: { label: 'scenarios.classification_ambiguous', cls: 'border-purple-700/60 text-purple-400' },
-  unknown:   { label: 'scenarios.classification_unknown',   cls: 'border-gray-700/60 text-gray-400' },
+const classConfig: Record<ScenarioItem['classification'], { label: string; badge: string; strip: string }> = {
+  malicious: { label: 'scenarios.classification_malicious', badge: 'border-red-700/60 text-red-400',    strip: 'bg-red-500' },
+  benign:    { label: 'scenarios.classification_benign',    badge: 'border-green-700/60 text-green-400', strip: 'bg-green-500' },
+  ambiguous: { label: 'scenarios.classification_ambiguous', badge: 'border-purple-700/60 text-purple-400', strip: 'bg-purple-500' },
+  unknown:   { label: 'scenarios.classification_unknown',   badge: 'border-gray-700/60 text-gray-400',  strip: 'bg-gray-500' },
 }
 
 export default function Scenarios() {
@@ -81,63 +81,64 @@ export default function Scenarios() {
           </div>
 
           {scenariosState.status === 'loading' && (
-            <div className="h-32 animate-pulse rounded-md bg-[var(--color-bg-elevated)]" />
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {[...Array(3)].map((_, i) => (
+                <div key={i} className="h-32 animate-pulse rounded-lg bg-[var(--color-bg-elevated)]" />
+              ))}
+            </div>
           )}
 
           {scenariosState.status === 'ok' && scenarios.length > 0 && (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm border-collapse" aria-label={t('nav.scenarios', { ns: 'ui' })}>
-                <thead>
-                  <tr className="border-b border-[var(--color-border)]">
-                    <th className="py-2 pr-4 text-left text-xs font-semibold uppercase tracking-wider text-[var(--color-text-secondary)]">ID</th>
-                    <th className="py-2 pr-4 text-left text-xs font-semibold uppercase tracking-wider text-[var(--color-text-secondary)]">
-                      {t('scenarios.classification', { ns: 'domains', defaultValue: 'Classification' })}
-                    </th>
-                    <th className="py-2 pr-4 text-left text-xs font-semibold uppercase tracking-wider text-[var(--color-text-secondary)]">
-                      {t('scenarios.validation', { ns: 'domains', defaultValue: 'Validation' })}
-                    </th>
-                    <th className="py-2 text-left text-xs font-semibold uppercase tracking-wider text-[var(--color-text-secondary)]">
-                      {t('scenarios.description', { ns: 'domains', defaultValue: 'Description' })}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody data-testid="scenario-list">
-                  {scenarios.map((s) => {
-                    const cfg = classConfig[s.classification]
-                    return (
-                      <tr
-                        key={s.id}
-                        className="border-b border-[var(--color-border-subtle)] hover:bg-[var(--color-bg-elevated)]"
-                        data-testid={`scenario-${s.id}`}
-                      >
-                        <td className="py-2 pr-4">
-                          <span className="font-mono font-medium text-[var(--color-text-primary)]">{s.id}</span>
-                        </td>
-                        <td className="py-2 pr-4">
-                          <span className={`rounded-full border px-2 py-0.5 text-xs ${cfg.cls}`}>
-                            {t(cfg.label, { ns: 'domains' })}
-                          </span>
-                        </td>
-                        <td className="py-2 pr-4">
-                          {s.validated ? (
-                            <span className="rounded-full border border-green-700/60 px-2 py-0.5 text-xs text-green-400">
-                              {t('scenarios.validated', { ns: 'domains' })}
-                            </span>
-                          ) : (
-                            <span className="rounded-full border border-yellow-700/60 px-2 py-0.5 text-xs text-yellow-400">
-                              {t('scenarios.not_validated', { ns: 'domains' })}
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-2 text-[var(--color-text-secondary)] text-xs">
-                          {s.description ?? '—'}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <ul
+              className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+              data-testid="scenario-list"
+              aria-label={t('nav.scenarios', { ns: 'ui' })}
+            >
+              {scenarios.map((s) => {
+                const cfg = classConfig[s.classification]
+                return (
+                  <li
+                    key={s.id}
+                    className="min-w-0 rounded-lg border border-[var(--color-border)] overflow-hidden flex flex-col"
+                    style={{ background: 'linear-gradient(145deg, var(--color-bg-surface), var(--color-bg-primary) 90%)' }}
+                    data-testid={`scenario-${s.id}`}
+                  >
+                    {/* Bande de couleur classification */}
+                    <div className={`h-1 ${cfg.strip}`} />
+
+                    {/* En-tête : ID + badge classification */}
+                    <div className="px-4 pt-3 pb-2 flex items-start justify-between gap-2">
+                      <span className="font-mono font-semibold text-sm text-[var(--color-text-primary)] leading-tight">
+                        {s.id}
+                      </span>
+                      <span className={`rounded-full border px-2 py-0.5 text-xs shrink-0 ${cfg.badge}`}>
+                        {t(cfg.label, { ns: 'domains' })}
+                      </span>
+                    </div>
+
+                    {/* Corps : description */}
+                    <div className="px-4 pb-3 flex-1">
+                      <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed">
+                        {s.description ?? '—'}
+                      </p>
+                    </div>
+
+                    {/* Pied : badge validation */}
+                    <div className="px-4 pb-4 border-t border-[var(--color-border-subtle)] pt-2.5 flex items-center gap-2">
+                      {s.validated ? (
+                        <span className="rounded-full border border-green-700/60 px-2 py-0.5 text-xs text-green-400">
+                          {t('scenarios.validated', { ns: 'domains' })}
+                        </span>
+                      ) : (
+                        <span className="rounded-full border border-yellow-700/60 px-2 py-0.5 text-xs text-yellow-400">
+                          {t('scenarios.not_validated', { ns: 'domains' })}
+                        </span>
+                      )}
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
           )}
         </Panel>
       </div>

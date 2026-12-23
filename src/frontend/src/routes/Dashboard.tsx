@@ -154,7 +154,7 @@ export default function Dashboard() {
         })}
       />
 
-      <div className="p-6 space-y-5 max-w-5xl">
+      <div className="p-6 space-y-5">
         {/* ── Alertes bloquantes ─────────────────────────────────────────────── */}
         {isBlocking && (
           <BlockingBanner message={t('security.blocking_banner')} />

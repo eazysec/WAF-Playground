@@ -15,6 +15,7 @@ import { BlockingBanner } from '@/components/app/BlockingBanner'
 import { computeWatchdogState } from '@/components/app/WatchdogStatus'
 import { PageHeader } from '@/components/app/PageHeader'
 import { Panel } from '@/components/app/Panel'
+import { GridLayout } from '@/components/app/GridLayout'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -185,204 +186,262 @@ export default function Campaigns() {
         }
       />
 
-      <div className="p-6 space-y-5 max-w-5xl">
-        {/* ── Formulaire de création ─────────────────────────────────────────── */}
-        {showForm && (
-          <Panel title={t('campaigns.new_campaign', { ns: 'ui' })}>
-            <form onSubmit={handleCreateCampaign} className="space-y-4" data-testid="create-campaign-form">
-              {/* Nom */}
-              <div>
-                <label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1" htmlFor="camp-name">
-                  Nom
-                </label>
-                <input
-                  id="camp-name"
-                  name="name"
-                  type="text"
-                  required
-                  className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-1.5 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent)] focus:outline-none"
-                  data-testid="field-campaign-name"
-                />
-              </div>
-
-              {/* Adaptateur */}
-              <div>
-                <label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1" htmlFor="camp-adapter">
-                  {t('waf.adapter_active', { ns: 'domains' })}
-                </label>
-                <select
-                  id="camp-adapter"
-                  name="adapter"
-                  required
-                  className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-1.5 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent)] focus:outline-none"
-                  data-testid="field-adapter"
-                >
-                  {adapters.map((a) => (
-                    <option key={a.id} value={a.id}>{a.name}</option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Corpus — scénarios validés D-32 uniquement */}
-              <div>
-                <label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">
-                  {t('campaigns.corpus', { ns: 'ui' })}
-                </label>
-                {validatedScenarios.length === 0 ? (
-                  <p className="text-xs text-[var(--color-text-secondary)]">
-                    {t('common.empty_state', { ns: 'ui' })}
-                  </p>
-                ) : (
-                  <ul className="space-y-1.5" data-testid="scenario-checkboxes">
-                    {validatedScenarios.map((s) => (
-                      <li key={s.id} className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          id={`scen-${s.id}`}
-                          name="scenarios"
-                          value={s.id}
-                          className="accent-[var(--color-accent)]"
-                          data-testid={`scenario-checkbox-${s.id}`}
-                        />
-                        <label htmlFor={`scen-${s.id}`} className="text-sm text-[var(--color-text-primary)]">
-                          {s.id}
-                        </label>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              {/* Garde watchdog : lancement bloqué si watchdog non HEALTHY */}
-              {watchdogBlocking && (
-                <BlockingBanner
-                  message={`Watchdog ${watchdogState}`}
-                />
-              )}
-
-              {/* Erreur de création */}
-              {createError && (
-                <p
-                  role="alert"
-                  className="text-xs text-[var(--color-sev-critical)]"
-                  data-testid="create-error"
-                >
-                  {createError}
-                </p>
-              )}
-
-              <div className="flex gap-2">
-                <button
-                  type="submit"
-                  className="rounded-md bg-[var(--color-action)] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40 disabled:cursor-not-allowed"
-                  data-testid="submit-create-campaign"
-                  disabled={watchdogBlocking}
-                  aria-disabled={watchdogBlocking}
-                >
-                  {t('common.create', { ns: 'ui' })}
-                </button>
-                <button
-                  type="button"
-                  className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-elevated)]"
-                  onClick={() => { setShowForm(false); setCreateError(null) }}
-                >
-                  {t('common.cancel', { ns: 'ui' })}
-                </button>
-              </div>
-            </form>
-          </Panel>
-        )}
-
-        {/* ── Liste des campagnes ────────────────────────────────────────────── */}
-        {campaignsState.status === 'loading' ? (
-          <div className="h-32 animate-pulse rounded-lg bg-[var(--color-bg-elevated)]" />
-        ) : campaignsState.status === 'error' ? (
-          <div role="alert" className="rounded-md border border-red-700/60 bg-red-950/40 px-4 py-3 text-sm text-[var(--color-sev-critical)]">
-            {campaignsState.message}
-          </div>
-        ) : campaigns.length === 0 ? (
-          <Panel>
-            <p className="text-sm text-[var(--color-text-secondary)]" data-testid="empty-campaigns">
-              {t('overview.no_campaigns', { ns: 'ui' })}
-            </p>
-          </Panel>
-        ) : (
-          <ul className="space-y-3" data-testid="campaign-list">
-            {campaigns.map((campaign) => (
-              <li
-                key={campaign.id}
-                className="rounded-lg border border-[var(--color-border)] px-4 py-3"
-                style={{ background: 'linear-gradient(145deg, var(--color-bg-surface), var(--color-bg-primary) 90%)' }}
-                data-testid={`campaign-${campaign.id}`}
-              >
-                <div className="flex items-start justify-between gap-2">
+      <div className="p-6">
+        <GridLayout cols="asymLeft">
+          {/* ── Colonne principale : formulaire + liste ──────────────────────── */}
+          <div className="space-y-5 min-w-0">
+            {/* ── Formulaire de création ───────────────────────────────────── */}
+            {showForm && (
+              <Panel title={t('campaigns.new_campaign', { ns: 'ui' })}>
+                <form onSubmit={handleCreateCampaign} className="space-y-4" data-testid="create-campaign-form">
+                  {/* Nom */}
                   <div>
-                    <p className="font-semibold text-sm text-[var(--color-text-primary)]">
-                      {campaign.name}
-                    </p>
-                    {campaign.created_at && !isNaN(new Date(campaign.created_at).getTime()) && (
-                      <p className="text-xs text-[var(--color-text-secondary)] mt-0.5">
-                        {new Date(campaign.created_at).toLocaleString()}
+                    <label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1" htmlFor="camp-name">
+                      Nom
+                    </label>
+                    <input
+                      id="camp-name"
+                      name="name"
+                      type="text"
+                      required
+                      className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-1.5 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent)] focus:outline-none"
+                      data-testid="field-campaign-name"
+                    />
+                  </div>
+
+                  {/* Adaptateur */}
+                  <div>
+                    <label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1" htmlFor="camp-adapter">
+                      {t('waf.adapter_active', { ns: 'domains' })}
+                    </label>
+                    <select
+                      id="camp-adapter"
+                      name="adapter"
+                      required
+                      className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-1.5 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent)] focus:outline-none"
+                      data-testid="field-adapter"
+                    >
+                      {adapters.map((a) => (
+                        <option key={a.id} value={a.id}>{a.name}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Corpus — scénarios validés D-32 uniquement */}
+                  <div>
+                    <label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">
+                      {t('campaigns.corpus', { ns: 'ui' })}
+                    </label>
+                    {validatedScenarios.length === 0 ? (
+                      <p className="text-xs text-[var(--color-text-secondary)]">
+                        {t('common.empty_state', { ns: 'ui' })}
                       </p>
+                    ) : (
+                      <ul className="space-y-1.5" data-testid="scenario-checkboxes">
+                        {validatedScenarios.map((s) => (
+                          <li key={s.id} className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              id={`scen-${s.id}`}
+                              name="scenarios"
+                              value={s.id}
+                              className="accent-[var(--color-accent)]"
+                              data-testid={`scenario-checkbox-${s.id}`}
+                            />
+                            <label htmlFor={`scen-${s.id}`} className="text-sm text-[var(--color-text-primary)]">
+                              {s.id}
+                            </label>
+                          </li>
+                        ))}
+                      </ul>
                     )}
                   </div>
-                  <RunStatusBadge status={campaign.status as RunStatus} />
-                </div>
 
-                {/* Runs */}
-                {campaign.runs && campaign.runs.length > 0 && (
-                  <ul className="mt-3 space-y-1.5">
-                    {campaign.runs.map((run) => (
-                      <li
-                        key={run.id}
-                        className="flex flex-wrap items-center gap-2 rounded-md px-2.5 py-1.5 text-xs border border-[var(--color-border)]"
-                        style={{ background: 'var(--color-bg-elevated)' }}
-                        data-testid={`run-${run.id}`}
-                      >
-                        <span className="font-mono text-[var(--color-text-secondary)]">{run.id}</span>
-                        <RunStatusBadge status={run.status} />
+                  {/* Garde watchdog : lancement bloqué si watchdog non HEALTHY */}
+                  {watchdogBlocking && (
+                    <BlockingBanner
+                      message={`Watchdog ${watchdogState}`}
+                    />
+                  )}
 
-                        {run.status === 'ADAPTER_READY' && (
-                          <AdapterReadyInstruction />
-                        )}
+                  {/* Erreur de création */}
+                  {createError && (
+                    <p
+                      role="alert"
+                      className="text-xs text-[var(--color-sev-critical)]"
+                      data-testid="create-error"
+                    >
+                      {createError}
+                    </p>
+                  )}
 
-                        {(run.status === 'CANCELLED' || run.status === 'INTERRUPTED') && (
-                          <Link
-                            to={`/monitor?run=${run.id}`}
-                            className="ml-auto text-xs underline text-[var(--color-text-secondary)] hover:text-[var(--color-accent)]"
-                            data-testid={`partial-results-link-${run.id}`}
-                          >
-                            {t('campaigns.partial_results', { ns: 'ui' })}
-                          </Link>
-                        )}
+                  <div className="flex gap-2">
+                    <button
+                      type="submit"
+                      className="rounded-md bg-[var(--color-action)] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40 disabled:cursor-not-allowed"
+                      data-testid="submit-create-campaign"
+                      disabled={watchdogBlocking}
+                      aria-disabled={watchdogBlocking}
+                    >
+                      {t('common.create', { ns: 'ui' })}
+                    </button>
+                    <button
+                      type="button"
+                      className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-elevated)]"
+                      onClick={() => { setShowForm(false); setCreateError(null) }}
+                    >
+                      {t('common.cancel', { ns: 'ui' })}
+                    </button>
+                  </div>
+                </form>
+              </Panel>
+            )}
 
-                        {run.data_completeness && (
-                          <span
-                            className="ml-auto text-xs text-[var(--color-text-secondary)]"
-                            data-testid={`data-completeness-${run.id}`}
-                          >
-                            {t('campaigns.data_completeness', { ns: 'ui', value: run.data_completeness })}
-                          </span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-
-                {/* Lien vers Live Monitor si run actif */}
-                {campaign.runs?.some((r) => r.status === 'RUNNING' || r.status === 'ADAPTER_READY') && (
-                  <Link
-                    to={`/monitor?campaign=${campaign.id}`}
-                    className="mt-3 inline-block text-xs text-[var(--color-accent)] hover:underline"
-                    data-testid={`live-monitor-link-${campaign.id}`}
+            {/* ── Liste des campagnes ───────────────────────────────────────── */}
+            {campaignsState.status === 'loading' ? (
+              <div className="h-32 animate-pulse rounded-lg bg-[var(--color-bg-elevated)]" />
+            ) : campaignsState.status === 'error' ? (
+              <div role="alert" className="rounded-md border border-red-700/60 bg-red-950/40 px-4 py-3 text-sm text-[var(--color-sev-critical)]">
+                {campaignsState.message}
+              </div>
+            ) : campaigns.length === 0 ? (
+              <Panel>
+                <p className="text-sm text-[var(--color-text-secondary)]" data-testid="empty-campaigns">
+                  {t('overview.no_campaigns', { ns: 'ui' })}
+                </p>
+              </Panel>
+            ) : (
+              <ul className="space-y-3" data-testid="campaign-list">
+                {campaigns.map((campaign) => (
+                  <li
+                    key={campaign.id}
+                    className="rounded-lg border border-[var(--color-border)] px-4 py-3"
+                    style={{ background: 'linear-gradient(145deg, var(--color-bg-surface), var(--color-bg-primary) 90%)' }}
+                    data-testid={`campaign-${campaign.id}`}
                   >
-                    {t('nav.live_monitor', { ns: 'ui' })} →
-                  </Link>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-sm text-[var(--color-text-primary)]">
+                          {campaign.name}
+                        </p>
+                        {campaign.created_at && !isNaN(new Date(campaign.created_at).getTime()) && (
+                          <p className="text-xs text-[var(--color-text-secondary)] mt-0.5">
+                            {new Date(campaign.created_at).toLocaleString()}
+                          </p>
+                        )}
+                      </div>
+                      <RunStatusBadge status={campaign.status as RunStatus} />
+                    </div>
+
+                    {/* Runs */}
+                    {campaign.runs && campaign.runs.length > 0 && (
+                      <ul className="mt-3 space-y-1.5">
+                        {campaign.runs.map((run) => (
+                          <li
+                            key={run.id}
+                            className="flex flex-wrap items-center gap-2 rounded-md px-2.5 py-1.5 text-xs border border-[var(--color-border)]"
+                            style={{ background: 'var(--color-bg-elevated)' }}
+                            data-testid={`run-${run.id}`}
+                          >
+                            <span className="font-mono text-[var(--color-text-secondary)]">{run.id}</span>
+                            <RunStatusBadge status={run.status} />
+
+                            {run.status === 'ADAPTER_READY' && (
+                              <AdapterReadyInstruction />
+                            )}
+
+                            {(run.status === 'CANCELLED' || run.status === 'INTERRUPTED') && (
+                              <Link
+                                to={`/monitor?run=${run.id}`}
+                                className="ml-auto text-xs underline text-[var(--color-text-secondary)] hover:text-[var(--color-accent)]"
+                                data-testid={`partial-results-link-${run.id}`}
+                              >
+                                {t('campaigns.partial_results', { ns: 'ui' })}
+                              </Link>
+                            )}
+
+                            {run.data_completeness && (
+                              <span
+                                className="ml-auto text-xs text-[var(--color-text-secondary)]"
+                                data-testid={`data-completeness-${run.id}`}
+                              >
+                                {t('campaigns.data_completeness', { ns: 'ui', value: run.data_completeness })}
+                              </span>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+
+                    {/* Lien vers Live Monitor si run actif */}
+                    {campaign.runs?.some((r) => r.status === 'RUNNING' || r.status === 'ADAPTER_READY') && (
+                      <Link
+                        to={`/monitor?campaign=${campaign.id}`}
+                        className="mt-3 inline-block text-xs text-[var(--color-accent)] hover:underline"
+                        data-testid={`live-monitor-link-${campaign.id}`}
+                      >
+                        {t('nav.live_monitor', { ns: 'ui' })} →
+                      </Link>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {/* ── Colonne latérale : synthèse runs ─────────────────────────────── */}
+          {(() => {
+            const allRuns = campaigns.flatMap((c) => c.runs ?? [])
+            const counts: Record<string, number> = {}
+            for (const run of allRuns) {
+              counts[run.status] = (counts[run.status] ?? 0) + 1
+            }
+            const rows: Array<{ status: RunStatus; cls: string }> = [
+              { status: 'COMPLETED',  cls: 'text-green-400' },
+              { status: 'RUNNING',    cls: 'text-blue-400' },
+              { status: 'FAILED',     cls: 'text-red-400' },
+              { status: 'CANCELLED',  cls: 'text-gray-400' },
+              { status: 'INTERRUPTED', cls: 'text-orange-400' },
+              { status: 'PENDING',    cls: 'text-gray-400' },
+            ]
+            return (
+              <Panel title={t('campaigns.title', { ns: 'ui' })}>
+                <dl className="space-y-3 text-sm">
+                  <div className="flex items-center justify-between">
+                    <dt className="text-[var(--color-text-secondary)]">
+                      {t('campaigns.title', { ns: 'ui' })}
+                    </dt>
+                    <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
+                      {campaigns.length}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <dt className="text-[var(--color-text-secondary)]">Runs total</dt>
+                    <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
+                      {allRuns.length}
+                    </dd>
+                  </div>
+                  {allRuns.length > 0 && (
+                    <>
+                      <div className="border-t border-[var(--color-border)] pt-3 space-y-2">
+                        {rows.filter((r) => counts[r.status]).map(({ status, cls }) => (
+                          <div key={status} className="flex items-center justify-between">
+                            <dt className="text-[var(--color-text-secondary)] capitalize text-xs">
+                              {status.toLowerCase()}
+                            </dt>
+                            <dd className={`font-semibold tabular-nums text-xs ${cls}`}>
+                              {counts[status]}
+                            </dd>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </dl>
+              </Panel>
+            )
+          })()}
+        </GridLayout>
       </div>
     </main>
   )
