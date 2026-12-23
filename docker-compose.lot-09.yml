@@ -44,6 +44,9 @@ services:
     volumes:
       - ./learning:/data/learning:ro
       - ./src/backend/api/routers/learning.py:/app/backend/api/routers/learning.py:ro
+      - ./src/backend/api/routers/scenarios.py:/app/backend/api/routers/scenarios.py:ro
+      - ./src/backend/api/routers/stubs.py:/app/backend/api/routers/stubs.py:ro
+      - ./src/backend/main.py:/app/backend/main.py:ro
       - waf-config-rw:/var/waf-config:rw
     environment:
       WAF_LEARNING_ROOT: /data/learning
@@ -60,6 +63,11 @@ services:
     labels:
       waf-playground.lot: "09"
       waf-playground.service: "frontend-nginx"
+
+  waf:
+    volumes:
+      - ./waf/nginx-modsec-writable.conf:/etc/nginx/nginx.conf
+      - ./waf/91-update-resolver.sh:/docker-entrypoint.d/91-update-resolver.sh:ro
 
 volumes:
   waf-config-rw:

@@ -19,7 +19,7 @@ from backend.infrastructure.collector_worker import collect_periodically
 from backend.infrastructure.repositories.collector_recovery import interrupt_expired_runs
 from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
 from backend.api.routers import health, campaigns, adapters, dashboard, stubs, observations, experiments, checkpoints
-from backend.api.routers import observability, learning, waf_config
+from backend.api.routers import observability, learning, waf_config, scenarios
 
 APP_VERSION = settings.app_version
 
@@ -121,6 +121,7 @@ app.include_router(experiments.router, prefix="/api")
 app.include_router(checkpoints.router, prefix="/api")
 app.include_router(observability.router, prefix="/api")
 app.include_router(learning.router, prefix="/api")
+app.include_router(scenarios.router, prefix="/api")
 app.include_router(waf_config.router, prefix="/api")
 
 # Frontend static (graceful — skip si dist/ absent)

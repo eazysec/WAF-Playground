@@ -40,10 +40,6 @@ async def waf_set_profile():
     return _not_implemented("WAF profile update", "LOT-04")
 
 
-@router.get("/scenarios", status_code=501, response_model=ProblemDetail, responses=_NI_RESPONSES)
-async def scenarios():
-    return _not_implemented("Scenarios", "LOT-05")
-
 
 @router.get("/events", status_code=501, response_model=ProblemDetail, responses=_NI_RESPONSES)
 async def events():

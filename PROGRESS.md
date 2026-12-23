@@ -2485,3 +2485,5 @@ Claude Code a challengé le correctif des confirmations et juge le rejet des cl�
 - **Infra de test** : `@testing-library/dom` manquant résolu via `NODE_PATH=/tmp/test-libs/node_modules` + alias vitest. `@testing-library/jest-dom` installé. Bug `mockFetchMulti` (ordre patterns) corrigé.
 
 Reste à faire pour C-08 : T-08-B/C/D/E qualification VM (G40-G49), non-régression G1-G39 VM, mesures ressources, mise à jour LOT-08/README.md et TRACEABILITY.md.
+
+**23/12 — F29, captures nginx après déploiement.** Bundle index-7jbpYMdp.js, 14 pages et 404 applicative aux deux largeurs, 30 captures. Six débordements documentaires corrigés sur la VM. L’interface indique encore Watchdog UNKNOWN. [Preuve frontend C-09](docs/preuves/T-09-J-VM-20261223/nginx-deploye/README.md).

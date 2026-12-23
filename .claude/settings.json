@@ -17,7 +17,7 @@
           {
             "type": "command",
             "statusMessage": "CI-06 : vérification amend…",
-            "command": "cmd=$(jq -r '.tool_input.command // \"\"'); if echo \"$cmd\" | grep -qE 'git commit.*--amend'; then REPO=/home/merlin/Bureau/Merlin/demo/WAF-Playground; branch=$(cd \"$REPO\" && git rev-parse --abbrev-ref HEAD 2>/dev/null); local_sha=$(cd \"$REPO\" && git rev-parse HEAD 2>/dev/null); remote_sha=$(cd \"$REPO\" && git rev-parse \"origin/$branch\" 2>/dev/null || echo ''); if [ -n \"$remote_sha\" ] && [ \"$local_sha\" = \"$remote_sha\" ]; then echo \"{\\\"systemMessage\\\":\\\"CI-06 — AVERTISSEMENT : ce commit est déjà poussé sur origin/$branch. Un amend réécrit l'historique public. Vérifie que c'est intentionnel avant de force-pusher.\\\"\"}\" ; fi; fi 2>/dev/null || true"
+            "command": "cmd=$(jq -r '.tool_input.command // \"\"'); if echo \"$cmd\" | grep -qE 'git commit.*--amend'; then REPO=/home/merlin/Bureau/Merlin/demo/WAF-Playground; branch=$(cd \"$REPO\" && git rev-parse --abbrev-ref HEAD 2>/dev/null); local_sha=$(cd \"$REPO\" && git rev-parse HEAD 2>/dev/null); remote_sha=$(cd \"$REPO\" && git rev-parse \"origin/$branch\" 2>/dev/null || echo ''); if [ -n \"$remote_sha\" ] && [ \"$local_sha\" = \"$remote_sha\" ]; then echo \"{\\\"systemMessage\\\":\\\"CI-06 - AVERTISSEMENT : ce commit est deja pousse sur origin/$branch. Un amend recrit lhistorique public. Verifie avant de force-pusher.\\\"}\" ; fi; fi 2>/dev/null || true"
           }
         ]
       }
