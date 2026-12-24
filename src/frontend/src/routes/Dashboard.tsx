@@ -89,7 +89,7 @@ export default function Dashboard() {
     setHealth(data)
     setHealthError(null)
   }, [])
-  usePolling<HealthResponse>({
+  const { lastRefresh } = usePolling<HealthResponse>({
     url: '/api/health',
     isRunning: false,
     enabled: !IS_SIMULATED,
@@ -151,10 +151,8 @@ export default function Dashboard() {
   const isolationState = mapIsolationState(health.isolation?.status)
   const isBlocking = isolationState !== 'pass'
 
-  const watchdogState = computeWatchdogState(
-    health.watchdog?.status ?? 'UNKNOWN',
-    health.watchdog?.last_heartbeat,
-  )
+  // Le backend est la source de vérité : computeWatchdogState se limite à typer le statut.
+  const watchdogState = computeWatchdogState(health.watchdog?.status ?? 'UNKNOWN')
 
   const diskPct = resets?.disk_usage_pct ?? 0
   const diskWarning = diskPct >= DISK_WARN_PCT && diskPct < DISK_CRIT_PCT
@@ -222,6 +220,11 @@ export default function Dashboard() {
               causes={health.watchdog?.causes}
               lastHeartbeat={health.watchdog?.last_heartbeat}
             />
+            {lastRefresh && (
+              <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
+                Données reçues à {lastRefresh.toLocaleTimeString()}
+              </p>
+            )}
           </Panel>
 
           <Panel>

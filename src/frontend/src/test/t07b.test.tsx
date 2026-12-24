@@ -6,32 +6,31 @@ import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { I18nextProvider } from 'react-i18next'
 import i18n from '@/i18n/index'
-import { WatchdogStatus, computeWatchdogState, STALE_THRESHOLD_MS } from '@/components/app/WatchdogStatus'
+import { WatchdogStatus, computeWatchdogState } from '@/components/app/WatchdogStatus'
 
 // ── computeWatchdogState ──────────────────────────────────────────────────────
+// Le backend est la source de vérité pour l'évaluation de l'état watchdog.
+// computeWatchdogState se limite à typer le statut renvoyé par le backend.
 
 describe('computeWatchdogState', () => {
-  it('retourne HEALTHY si status=HEALTHY et heartbeat récent', () => {
-    const recent = new Date(Date.now() - 30_000).toISOString()
-    expect(computeWatchdogState('HEALTHY', recent)).toBe('HEALTHY')
+  it('retourne HEALTHY si status=HEALTHY', () => {
+    expect(computeWatchdogState('HEALTHY')).toBe('HEALTHY')
   })
 
-  it('retourne STALE si status=HEALTHY mais heartbeat périmé', () => {
-    const stale = new Date(Date.now() - STALE_THRESHOLD_MS - 1000).toISOString()
-    expect(computeWatchdogState('HEALTHY', stale)).toBe('STALE')
+  it('retourne STALE si backend renvoie STALE', () => {
+    expect(computeWatchdogState('STALE')).toBe('STALE')
   })
 
   it('retourne FAILED si status=FAILED', () => {
-    expect(computeWatchdogState('FAILED', null)).toBe('FAILED')
+    expect(computeWatchdogState('FAILED')).toBe('FAILED')
   })
 
   it('retourne UNKNOWN si status inconnu', () => {
-    expect(computeWatchdogState('UNKNOWN', null)).toBe('UNKNOWN')
+    expect(computeWatchdogState('UNKNOWN')).toBe('UNKNOWN')
   })
 
   it('STALE est distinct de FAILED', () => {
-    const stale = new Date(Date.now() - STALE_THRESHOLD_MS - 1000).toISOString()
-    expect(computeWatchdogState('HEALTHY', stale)).not.toBe('FAILED')
+    expect(computeWatchdogState('STALE')).not.toBe('FAILED')
   })
 })
 

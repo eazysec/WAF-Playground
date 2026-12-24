@@ -72,10 +72,7 @@ export default function SecurityHealth() {
   const health = healthState.data
   const isolationState = mapIsolationState(health.isolation?.status)
   const isBlocking = isolationState !== 'pass'
-  const watchdogState = computeWatchdogState(
-    health.watchdog?.status ?? 'UNKNOWN',
-    health.watchdog?.last_heartbeat,
-  )
+  const watchdogState = computeWatchdogState(health.watchdog?.status ?? 'UNKNOWN')
 
   return (
     <main className="flex-1 flex flex-col min-h-0">

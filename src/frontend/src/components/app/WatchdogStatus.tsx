@@ -8,22 +8,12 @@ import { cn } from '@/lib/utils'
 
 export type WatchdogState = 'HEALTHY' | 'FAILED' | 'UNKNOWN' | 'STALE'
 
-/** Seuil de péremption du heartbeat : 2 minutes. */
-export const STALE_THRESHOLD_MS = 2 * 60 * 1000
-
-/** Calcule l'état effectif du Watchdog depuis le status brut et le dernier heartbeat. */
-export function computeWatchdogState(
-  status: string,
-  lastHeartbeat: string | null | undefined,
-): WatchdogState {
-  if (status === 'FAILED') return 'FAILED'
-  if (status === 'HEALTHY') {
-    if (lastHeartbeat) {
-      const age = Date.now() - new Date(lastHeartbeat).getTime()
-      if (age > STALE_THRESHOLD_MS) return 'STALE'
-    }
-    return 'HEALTHY'
-  }
+/** Convertit le statut brut renvoyé par le backend en WatchdogState typé.
+ *  Le backend est la seule source de vérité pour l'évaluation de l'état
+ *  (y compris la détection de péremption du heartbeat via _STALE_THRESHOLD_S).
+ */
+export function computeWatchdogState(status: string): WatchdogState {
+  if (status === 'HEALTHY' || status === 'FAILED' || status === 'STALE') return status
   return 'UNKNOWN'
 }
 
