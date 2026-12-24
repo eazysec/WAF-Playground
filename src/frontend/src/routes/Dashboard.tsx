@@ -2,10 +2,13 @@
 // Données : GET /api/health, GET /api/resets/status, GET /api/campaigns, GET /api/adapters
 // HEALTHY n'est pas présenté comme preuve d'isolation (spec T-07-B).
 
+import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { Search, BarChart2, BookOpen, FileText, AlertTriangle } from 'lucide-react'
 import { useData } from '@/hooks/useData'
+import { usePolling } from '@/hooks/usePolling'
+import { IS_SIMULATED } from '@/lib/dataProvider'
 import { IsolationStatus } from '@/components/app/IsolationStatus'
 import { WatchdogStatus, computeWatchdogState } from '@/components/app/WatchdogStatus'
 import { BlockingBanner } from '@/components/app/BlockingBanner'
@@ -77,7 +80,23 @@ function mapIsolationState(status: string | undefined): IsolationState {
 export default function Dashboard() {
   const { t } = useTranslation('ui')
 
-  const healthState = useData<HealthResponse>('/api/health', simulatedHealth as unknown as HealthResponse)
+  // Health : polling toutes les 60 s pour garder le heartbeat watchdog à jour.
+  const [health, setHealth] = useState<HealthResponse | null>(
+    IS_SIMULATED ? (simulatedHealth as unknown as HealthResponse) : null,
+  )
+  const [healthError, setHealthError] = useState<string | null>(null)
+  const onHealthData = useCallback((data: HealthResponse) => {
+    setHealth(data)
+    setHealthError(null)
+  }, [])
+  usePolling<HealthResponse>({
+    url: '/api/health',
+    isRunning: false,
+    enabled: !IS_SIMULATED,
+    onData: onHealthData,
+    onError: (err) => setHealthError(err.message),
+  })
+
   const adaptersState = useData<AdapterListResponse>(
     '/api/adapters',
     { items: simulatedAdapters.available.map(a => ({ id: a.id, name: a.name })), total: 2 },
@@ -93,7 +112,7 @@ export default function Dashboard() {
 
   // ── Loading skeleton ─────────────────────────────────────────────────────────
   if (
-    healthState.status === 'loading' ||
+    health === null ||
     adaptersState.status === 'loading' ||
     campaignsState.status === 'loading'
   ) {
@@ -109,7 +128,7 @@ export default function Dashboard() {
   }
 
   // ── Erreur backend ───────────────────────────────────────────────────────────
-  if (healthState.status === 'error') {
+  if (healthError) {
     return (
       <main className="flex-1 flex flex-col min-h-0">
         <div className="p-6">
@@ -118,14 +137,13 @@ export default function Dashboard() {
             className="rounded-md border border-red-700/60 bg-red-950/40 px-4 py-3 text-sm text-[var(--color-sev-critical)]"
           >
             <p className="font-semibold">{t('common.error')}</p>
-            <p className="mt-1 text-[var(--color-text-secondary)]">{healthState.message}</p>
+            <p className="mt-1 text-[var(--color-text-secondary)]">{healthError}</p>
           </div>
         </div>
       </main>
     )
   }
 
-  const health = healthState.data
   const adapters = adaptersState.status === 'ok' ? adaptersState.data : null
   const campaigns = campaignsState.status === 'ok' ? campaignsState.data : null
   const resets = resetsState.status === 'ok' ? resetsState.data : null
