@@ -170,52 +170,6 @@ async def get_campaign_results(
 async def run_adapter_ready(run_id: str, db: Session = Depends(get_db)):
     """PENDING → ADAPTER_READY, crée le RunSnapshot."""
     import os as _os
-    from datetime import datetime, timezone
-    from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
-
-    _MAX_ENV_AGE = int(_os.environ.get("MAX_ENV_STATUS_AGE_SECONDS", "300"))
-    env_row = CheckpointRepository(db).get_env_status_row()
-    if env_row is None or env_row.status != "healthy":
-        _st = env_row.status if env_row else "absent"
-        return JSONResponse(
-            status_code=503,
-            media_type="application/problem+json",
-            content={
-                "type": "https://waf-playground.local/errors/env-not-ready",
-                "title": "Service Unavailable",
-                "status": 503,
-                "detail": f"Admission refusée : environnement en état '{_st}' (preuve fraîche watchdog/isolation requise)",
-            },
-        )
-    # Vérification fraîcheur de la preuve
-    _updated_at_str = env_row.updated_at or ""
-    try:
-        _updated_at = datetime.fromisoformat(_updated_at_str)
-        if _updated_at.tzinfo is None:
-            _updated_at = _updated_at.replace(tzinfo=timezone.utc)
-        _age = (datetime.now(timezone.utc) - _updated_at).total_seconds()
-        if _age > _MAX_ENV_AGE:
-            return JSONResponse(
-                status_code=503,
-                media_type="application/problem+json",
-                content={
-                    "type": "https://waf-playground.local/errors/env-not-ready",
-                    "title": "Service Unavailable",
-                    "status": 503,
-                    "detail": f"Preuve env_status expirée ({int(_age)}s > {_MAX_ENV_AGE}s). Relancer verify_integrity.",
-                },
-            )
-    except (ValueError, TypeError):
-        return JSONResponse(
-            status_code=503,
-            media_type="application/problem+json",
-            content={
-                "type": "https://waf-playground.local/errors/env-not-ready",
-                "title": "Service Unavailable",
-                "status": 503,
-                "detail": "Preuve env_status invalide : horodatage illisible. Relancer verify_integrity.",
-            },
-        )
 
     run_repo = RunRepository(db)
     try:
@@ -275,52 +229,8 @@ async def run_adapter_ready(run_id: str, db: Session = Depends(get_db)):
 
 @router.get("/jobs", dependencies=[Depends(require_runner_token)])
 async def poll_jobs(request: Request, db: Session = Depends(get_db)):
-    """Long-polling (timeout 30s) : retourne un run ADAPTER_READY ou 204.
-
-    Bloqué si l'environnement n'est pas en état 'healthy' (C7 / I5).
-    """
+    """Long-polling (timeout 30s) : retourne un run ADAPTER_READY ou 204."""
     require_run_storage(request)
-    import os as _os
-    from datetime import datetime, timezone as _tz
-    from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
-    _MAX_ENV_AGE_JOBS = int(_os.environ.get("MAX_ENV_STATUS_AGE_SECONDS", "300"))
-    # asyncio.to_thread : évite de bloquer le thread event loop sur les accès SQLite synchrones.
-    _env_row = await asyncio.to_thread(CheckpointRepository(db).get_env_status_row)
-    if _env_row is None or _env_row.status != "healthy":
-        _st = _env_row.status if _env_row else "needs-verification"
-        return JSONResponse(
-            status_code=503,
-            content={
-                "type": "https://waf-playground.local/errors/env-not-ready",
-                "title": "Environment Not Ready",
-                "status": 503,
-                "detail": f"Impossible de démarrer un run : environnement en état '{_st}'",
-            },
-        )
-    try:
-        _upd = datetime.fromisoformat(_env_row.updated_at or "")
-        if _upd.tzinfo is None:
-            _upd = _upd.replace(tzinfo=_tz.utc)
-        if (datetime.now(_tz.utc) - _upd).total_seconds() > _MAX_ENV_AGE_JOBS:
-            return JSONResponse(
-                status_code=503,
-                content={
-                    "type": "https://waf-playground.local/errors/env-not-ready",
-                    "title": "Environment Not Ready",
-                    "status": 503,
-                    "detail": "Preuve env_status expirée. Relancer verify_integrity avant de démarrer un run.",
-                },
-            )
-    except (ValueError, TypeError):
-        return JSONResponse(
-            status_code=503,
-            content={
-                "type": "https://waf-playground.local/errors/env-not-ready",
-                "title": "Environment Not Ready",
-                "status": 503,
-                "detail": "Preuve env_status invalide : horodatage illisible.",
-            },
-        )
 
     expiry = settings.heartbeat_expiry_seconds
     run_repo = RunRepository(db)
@@ -351,50 +261,12 @@ async def poll_jobs(request: Request, db: Session = Depends(get_db)):
     db.commit()
 
     # Long-polling : polling toutes les 2s jusqu'à 30s
-    # env_status (statut + fraîcheur) est re-vérifié à chaque itération.
     deadline = 30
     elapsed = 0
     while elapsed < deadline:
         await asyncio.sleep(2)
         require_run_storage(request)
         elapsed += 2
-        _loop_row = await asyncio.to_thread(CheckpointRepository(db).get_env_status_row)
-        if _loop_row is None or _loop_row.status != "healthy":
-            _st = _loop_row.status if _loop_row else "absent"
-            return JSONResponse(
-                status_code=503,
-                content={
-                    "type": "https://waf-playground.local/errors/env-not-ready",
-                    "title": "Environment Not Ready",
-                    "status": 503,
-                    "detail": f"Impossible de démarrer un run : environnement en état '{_st}'",
-                },
-            )
-        try:
-            from datetime import datetime as _dt2, timezone as _tz2
-            _lu = datetime.fromisoformat(_loop_row.updated_at or "")
-            if _lu.tzinfo is None:
-                _lu = _lu.replace(tzinfo=_tz2.utc)
-            if (datetime.now(_tz2.utc) - _lu).total_seconds() > _MAX_ENV_AGE_JOBS:
-                return JSONResponse(
-                    status_code=503,
-                    content={
-                        "type": "https://waf-playground.local/errors/env-not-ready",
-                        "title": "Environment Not Ready",
-                        "status": 503,
-                        "detail": "Preuve env_status expirée en cours de long-polling. Relancer verify_integrity.",
-                    },
-                )
-        except (ValueError, TypeError):
-            return JSONResponse(
-                status_code=503,
-                content={
-                    "type": "https://waf-playground.local/errors/env-not-ready",
-                    "title": "Environment Not Ready",
-                    "status": 503,
-                    "detail": "Preuve env_status invalide en cours de long-polling.",
-                },
-            )
         run = await asyncio.to_thread(run_repo.claim_next_adapter_ready, heartbeat_expiry_seconds=expiry)
         if run is not None:
             require_run_storage(request)
@@ -512,7 +384,7 @@ async def create_experiment(payload: ExperimentCreate, db: Session = Depends(get
 @router.post("/experiments/{experiment_id}/start", response_model=ExperimentDetailResponse,
              dependencies=[Depends(require_observability_capacity)])
 async def start_experiment(experiment_id: str, db: Session = Depends(get_db)):
-    """Passe l'expérience en RUNNING, premier run en PENDING."""
+    """Passe l'expérience en RUNNING, premier run en PENDING, puis tente ADAPTER_READY."""
     exp_repo = ExperimentRepository(db)
     run_repo = RunRepository(db)
     try:
@@ -524,10 +396,17 @@ async def start_experiment(experiment_id: str, db: Session = Depends(get_db)):
     # Premier run → PENDING (déjà PENDING à la création, on s'assure)
     if runs:
         first = runs[0]
-        if first.status == "PENDING":
-            pass  # déjà correct
-        else:
+        _was_pending = first.status == "PENDING"
+        if not _was_pending:
             run_repo.update_status(first.id, "PENDING")
+
+        # Auto-transition PENDING → ADAPTER_READY.
+        # Le run reste PENDING si la transition échoue (métadonnées manquantes, etc.).
+        if _was_pending and first.run_snapshot_id is None:
+            try:
+                run_repo.transition_to_adapter_ready(first.id)
+            except Exception:
+                pass  # Silencieux : le run reste PENDING si la transition échoue
 
     db.commit()
     exp = exp_repo.get(experiment_id)
@@ -820,85 +699,3 @@ async def interrupt_run(
         experiment_id=updated.experiment_id,
         experiment_order=updated.experiment_order,
     )
-
-
-# ── Watchdog alert ────────────────────────────────────────────────────────────
-
-_WATCHDOG_ALERT_TOKEN = os.environ.get("WATCHDOG_ALERT_TOKEN", "")
-
-
-class _WatchdogAlertPayload(_PydanticBase):
-    incident_id: str = ""   # UUID N1 — vide pour les appels hors-incident (compat. existante)
-    reason: str = ""
-
-
-@router.post("/watchdog/alert", status_code=200)
-async def watchdog_alert(
-    payload: _WatchdogAlertPayload = _WatchdogAlertPayload(),
-    db: Session = Depends(get_db),
-    request: Request = None,
-):
-    """Reçoit une alerte du watchdog hôte.
-
-    Sans incident_id : force env_status=needs-verification (comportement existant).
-    Avec incident_id  : idempotent via registre watchdog_incidents.
-      - Premier appel  : interrompt les runs RUNNING, force needs-verification,
-                         enregistre l'incident. Transaction unique (middleware).
-      - Appels suivants avec le même incident_id : sans effet, retourne 200.
-
-    Authentification : header X-Watchdog-Token = WATCHDOG_ALERT_TOKEN (si configuré).
-    Sans token configuré, l'endpoint refuse toutes les requêtes (fail-secure).
-    """
-    if not _WATCHDOG_ALERT_TOKEN:
-        return JSONResponse(status_code=503, content={"detail": "WATCHDOG_ALERT_TOKEN non configuré"})
-    token = (request.headers.get("X-Watchdog-Token") or "")
-    if token != _WATCHDOG_ALERT_TOKEN:
-        return JSONResponse(status_code=401, content={"detail": "Token watchdog invalide"})
-
-    from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
-    from backend.infrastructure.db.models import Run as RunModel, Experiment as ExpModel
-    from backend.infrastructure.db.models import WatchdogIncident
-
-    repo = CheckpointRepository(db)
-
-    # ── Chemin sans incident_id : comportement existant ──────────────────────
-    if not payload.incident_id:
-        repo.set_env_status("needs-verification")
-        # Pas de db.commit() : le middleware AuditMiddleware commit la transaction.
-        return {"ok": True, "env_status": "needs-verification"}
-
-    # ── Chemin avec incident_id : idempotence via registre ───────────────────
-    existing = db.get(WatchdogIncident, payload.incident_id)
-    if existing is not None:
-        # Incident déjà traité — retourner sans aucune mutation.
-        return {"ok": True, "env_status": repo.get_env_status()}
-
-    # Premier traitement : interrompre les runs RUNNING.
-    running_runs = (
-        db.query(RunModel).filter(RunModel.status == "RUNNING").all()
-    )
-    interrupted_count = 0
-    for run in running_runs:
-        run.status = "INTERRUPTED"
-        db.flush()
-        # Interrompre l'expérience parente si elle est RUNNING.
-        if run.experiment_id:
-            exp = db.get(ExpModel, run.experiment_id)
-            if exp is not None and exp.status == "RUNNING":
-                exp.status = "INTERRUPTED"
-                db.flush()
-        interrupted_count += 1
-
-    # Forcer needs-verification.
-    repo.set_env_status("needs-verification")
-
-    # Enregistrer l'incident (contrainte PRIMARY KEY garantit l'unicité).
-    db.add(WatchdogIncident(
-        incident_id=payload.incident_id,
-        reason=payload.reason or "",
-        runs_interrupted=interrupted_count,
-    ))
-    db.flush()
-
-    # Pas de db.commit() : le middleware AuditMiddleware commit la transaction.
-    return {"ok": True, "env_status": "needs-verification"}

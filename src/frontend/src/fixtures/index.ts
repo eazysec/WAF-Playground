@@ -47,8 +47,8 @@ export const simulatedAdapters = {
     capabilities: ['detection', 'prevention', 'logging'],
   },
   available: [
-    { id: 'modsecurity', name: 'ModSecurity', version: '3.0.12' },
-    { id: 'coraza', name: 'Coraza', version: '3.1.0' },
+    { id: 'modsecurity', name: 'ModSecurity', version: '3.0.12', adapterType: 'modsecurity-crs' },
+    { id: 'coraza', name: 'Coraza', version: '3.1.0', adapterType: 'coraza-crs' },
   ],
 } as const
 

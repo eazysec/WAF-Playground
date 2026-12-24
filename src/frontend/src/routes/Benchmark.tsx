@@ -9,6 +9,7 @@
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { useData } from '@/hooks/useData'
+import { IS_SIMULATED } from '@/lib/dataProvider'
 import { simulatedMetrics } from '@/fixtures/index'
 import { PageHeader } from '@/components/app/PageHeader'
 import { Panel } from '@/components/app/Panel'
@@ -43,6 +44,65 @@ interface MetricsData {
   comparability?: { status: string; reasons: string[] }
 }
 
+// ── Normalisation réponse backend ─────────────────────────────────────────────
+//
+// L'API retourne un schéma différent de MetricsData :
+//   • detection/prevention se trouvent sous `metrics.detection` / `metrics.prevention`
+//   • Latences : clés plates `latency_p50_ms_blocked.value` sous `metrics.performance`
+//   • API utilise `passed` (bucket), pas `passing`
+//   • coverage : `evaluated`/`eligible` au lieu de `covered`/`total`
+//   • `data_completeness` est dans `coverage.data_completeness`, pas à la racine
+
+function normalizeMetrics(raw: unknown): MetricsData {
+  const r = raw as Record<string, unknown>
+  const metrics = (r.metrics ?? {}) as Record<string, unknown>
+  const detection = (metrics.detection ?? {}) as Record<string, unknown>
+  const prevention = (metrics.prevention ?? {}) as Record<string, unknown>
+  const performance = (metrics.performance ?? {}) as Record<string, unknown>
+  const coverage = (r.coverage ?? {}) as Record<string, unknown>
+  const unknowns = (r.unknowns ?? { count: 0, reasons: [] }) as Record<string, unknown>
+
+  function latencyGroup(bucket: string): LatencyGroup {
+    const p50 = (performance[`latency_p50_ms_${bucket}`] ?? {}) as Record<string, unknown>
+    const p95 = (performance[`latency_p95_ms_${bucket}`] ?? {}) as Record<string, unknown>
+    const p99 = (performance[`latency_p99_ms_${bucket}`] ?? {}) as Record<string, unknown>
+    return {
+      p50: (p50.value as number | null) ?? null,
+      p95: (p95.value as number | null) ?? null,
+      p99: (p99.value as number | null) ?? null,
+      sample_size: (p50.sample_size as number) ?? 0,
+      low_sample: (p50.low_sample as boolean) ?? false,
+      percentile_method: (p50.percentile_method as string) ?? 'linear',
+    }
+  }
+
+  return {
+    run_id: (r.run_id as string) ?? '',
+    detection: {
+      recall: detection.recall as MetricValue,
+      fpr: detection.fpr as MetricValue,
+    },
+    prevention: {
+      recall: prevention.recall as MetricValue,
+      fpr: prevention.fpr as MetricValue,
+    },
+    latencies: {
+      blocked: latencyGroup('blocked'),
+      passing: latencyGroup('passed'),  // API bucket = "passed"
+      error: latencyGroup('error'),
+    },
+    unknowns: {
+      count: (unknowns.count as number) ?? 0,
+      reasons: (unknowns.reasons as string[]) ?? [],
+    },
+    coverage: {
+      covered: (coverage.evaluated as number) ?? 0,
+      total: (coverage.eligible as number) ?? 0,
+    },
+    data_completeness: (coverage.data_completeness as string) ?? 'unknown',
+  }
+}
+
 // ── Composant principal ────────────────────────────────────────────────────────
 
 export default function Benchmark() {
@@ -50,9 +110,9 @@ export default function Benchmark() {
   const [searchParams] = useSearchParams()
   const runId = searchParams.get('run')
 
-  const metricsState = useData<MetricsData>(
+  const metricsState = useData<unknown>(
     `/api/runs/${runId ?? '_'}/metrics`,
-    simulatedMetrics as unknown as MetricsData,
+    simulatedMetrics,
     { skip: !runId },
   )
 
@@ -99,7 +159,13 @@ export default function Benchmark() {
         )}
 
         {runId && metricsState.status === 'ok' && (
-          <BenchmarkContent metrics={metricsState.data} />
+          <BenchmarkContent
+            metrics={
+              IS_SIMULATED
+                ? (metricsState.data as MetricsData)
+                : normalizeMetrics(metricsState.data)
+            }
+          />
         )}
       </div>
     </main>

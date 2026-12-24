@@ -6,6 +6,7 @@ import {
   EdgeLabelRenderer,
   Handle,
   Position,
+  MarkerType,
   useReactFlow,
   type NodeTypes,
   type EdgeTypes,
@@ -15,6 +16,7 @@ import {
   type NodeProps,
 } from '@xyflow/react'
 import '@xyflow/react/dist/base.css'
+import './RequestJourney.css'
 import {
   type JourneyData,
   type RequestState,
@@ -30,37 +32,61 @@ function noAnim(): boolean {
 }
 
 // ─── Icônes SVG inline ────────────────────────────────────────────────────────
-
-function IconMonitor() {
+// Runner : fenêtre terminal avec prompt et curseur
+function IconTerminal() {
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"
-      stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="2" y="3" width="20" height="14" rx="2"/>
-      <line x1="8" y1="21" x2="16" y2="21"/>
-      <line x1="12" y1="17" x2="12" y2="21"/>
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"
+      stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      {/* Cadre fenêtre */}
+      <rect x="2" y="3" width="20" height="17" rx="2.5"/>
+      {/* Barre de titre */}
+      <line x1="2" y1="8" x2="22" y2="8"/>
+      {/* Dots titre */}
+      <circle cx="5.5" cy="5.5" r="0.9" fill="currentColor" opacity="0.5"/>
+      <circle cx="8.5" cy="5.5" r="0.9" fill="currentColor" opacity="0.5"/>
+      {/* Prompt > */}
+      <path d="M5.5 13.5l3 2-3 2"/>
+      {/* Curseur */}
+      <line x1="10.5" y1="17.5" x2="15.5" y2="17.5" strokeWidth="2"/>
     </svg>
   )
 }
 
-function IconShield({ blocked }: { blocked?: boolean }) {
+// WAF : bouclier avec lignes de règles (checkmark si passé, croix si bloqué)
+function IconShieldWaf({ blocked }: { blocked?: boolean }) {
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"
-      stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-      {blocked && <path d="M9 9l6 6M15 9l-6 6" strokeWidth="2.5"/>}
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"
+      stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      {/* Bouclier */}
+      <path d="M12 2L4 5.5v5.5C4 16.5 8.5 21 12 22c3.5-1 8-5.5 8-11V5.5L12 2z"/>
+      {/* Lignes de règles en fond */}
+      <line x1="8.5" y1="11" x2="15.5" y2="11" strokeWidth="1" opacity="0.45"/>
+      <line x1="8.5" y1="14" x2="15.5" y2="14" strokeWidth="1" opacity="0.45"/>
+      {/* Décision : croix si bloqué, checkmark sinon */}
+      {blocked ? (
+        <path d="M9.5 9.5l5 5M14.5 9.5l-5 5" strokeWidth="2"/>
+      ) : (
+        <path d="M9 12.5l2.5 2.5 4-5" strokeWidth="2"/>
+      )}
     </svg>
   )
 }
 
-function IconServer({ dimmed }: { dimmed?: boolean }) {
+// Cible : rack serveur avec 2 lames + voyant de connexion
+function IconServerTarget({ dimmed }: { dimmed?: boolean }) {
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"
-      stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-      opacity={dimmed ? 0.45 : 1}>
-      <rect x="2" y="2" width="20" height="8" rx="2"/>
-      <rect x="2" y="14" width="20" height="8" rx="2"/>
-      <circle cx="6" cy="6" r="1" fill="currentColor"/>
-      <circle cx="6" cy="18" r="1" fill="currentColor"/>
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"
+      stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"
+      opacity={dimmed ? 0.4 : 1}>
+      {/* Chassis rack */}
+      <rect x="2" y="4" width="17" height="6" rx="1.5"/>
+      <rect x="2" y="13" width="17" height="6" rx="1.5"/>
+      {/* Voyants statut */}
+      <circle cx="16" cy="7" r="1.4" fill="currentColor"/>
+      <circle cx="16" cy="16" r="1.4" fill="currentColor"/>
+      {/* Connecteur réseau */}
+      <line x1="21" y1="7" x2="23" y2="7"/>
+      <line x1="21" y1="16" x2="23" y2="16"/>
     </svg>
   )
 }
@@ -81,9 +107,9 @@ function ReturnArcEdge({
   // Chemin en L : source → bas → gauche → target
   const edgePath = `M ${sourceX} ${sourceY} V ${midY} H ${targetX} V ${targetY}`
 
-  // Position du label : centre horizontal de l'arc, bas du chemin
+  // Position du label : centre horizontal, au-dessus de la ligne de fond
   const labelX = (sourceX + targetX) / 2
-  const labelY = midY + 10
+  const labelY = midY - 14
 
   const arcColor = d?.color ?? '#94a3b8'
   const isAnimated = !noAnim() && (d?.animated ?? false)
@@ -95,8 +121,9 @@ function ReturnArcEdge({
         markerEnd={markerEnd}
         style={{
           stroke: arcColor,
-          strokeWidth: 2,
+          strokeWidth: 2.5,
           fill: 'none',
+          filter: `drop-shadow(0 0 3px ${arcColor}60)`,
           ...(style ?? {}),
         }}
       />
@@ -118,18 +145,11 @@ function ReturnArcEdge({
       {d?.label && (
         <EdgeLabelRenderer>
           <div
+            className="rj-edge-label"
             style={{
-              position: 'absolute',
               transform: `translate(-50%, 0%) translate(${labelX}px, ${labelY}px)`,
-              pointerEvents: 'none',
-              fontSize: 10,
-              fontWeight: 700,
               color: arcColor,
-              background: '#0f1117',
-              padding: '1px 5px',
-              borderRadius: 3,
               border: `1px solid ${arcColor}40`,
-              whiteSpace: 'nowrap',
             }}
           >
             {d.label}
@@ -154,10 +174,12 @@ type JourneyNodeData = Record<string, unknown> & {
 function JourneyNode({ data }: NodeProps) {
   const d = data as JourneyNodeData
   const color = d.state === 'neutral' ? '#94a3b8' : STATE_COLORS[d.state]
+  // Runner : toujours bleu-cyan (neutre), WAF et Cible suivent l'état
+  const iconColor = d.kind === 'runner' ? '#60a5fa' : color
   const icon =
-    d.kind === 'runner' ? <IconMonitor /> :
-    d.kind === 'waf'    ? <IconShield blocked={d.state === 'blocked'} /> :
-    <IconServer dimmed={d.dimmed} />
+    d.kind === 'runner' ? <span style={{ color: iconColor }}><IconTerminal /></span> :
+    d.kind === 'waf'    ? <span style={{ color: iconColor }}><IconShieldWaf blocked={d.state === 'blocked'} /></span> :
+    <span style={{ color: iconColor }}><IconServerTarget dimmed={d.dimmed} /></span>
 
   return (
     <div
@@ -172,28 +194,23 @@ function JourneyNode({ data }: NodeProps) {
           event.currentTarget.click()
         }
       }}
+      className="rj-node"
       style={{
-        background: '#1a1f2e',
         border: d.selected ? `2px solid ${color}` : `1px solid ${color}50`,
-        borderRadius: 8,
-        padding: '10px 16px',
-        minWidth: 160,
-        cursor: 'pointer',
-        userSelect: 'none',
         opacity: d.dimmed ? 0.38 : 1,
         boxShadow: d.selected ? `0 0 0 3px ${color}1a` : undefined,
       }}
     >
-      <Handle id="left"   type="target" position={Position.Left}   style={{ opacity: 0, pointerEvents: 'none' }} />
-      <Handle id="right"  type="source" position={Position.Right}  style={{ opacity: 0, pointerEvents: 'none' }} />
-      <Handle id="bottom" type="source" position={Position.Bottom} style={{ opacity: 0, pointerEvents: 'none' }} />
-      <Handle id="bottom-t" type="target" position={Position.Bottom} style={{ opacity: 0, pointerEvents: 'none' }} />
+      <Handle id="left"   type="target" position={Position.Left}   className="rj-handle" />
+      <Handle id="right"  type="source" position={Position.Right}  className="rj-handle" />
+      <Handle id="bottom" type="source" position={Position.Bottom} className="rj-handle" />
+      <Handle id="bottom-t" type="target" position={Position.Bottom} className="rj-handle" />
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 5, color }}>
+      <div className="rj-node-header" style={{ color }}>
         {icon}
-        <span style={{ fontWeight: 700, fontSize: 12, color: '#e2e8f0' }}>{d.title}</span>
+        <span className="rj-node-title">{d.title}</span>
       </div>
-      <div style={{ color: '#8b98a9', fontSize: 10, lineHeight: 1.4 }}>{d.sub}</div>
+      <div className="rj-node-sub">{d.sub}</div>
     </div>
   )
 }
@@ -207,11 +224,7 @@ function FitBtn() {
       onClick={() => fitView({ padding: 0.25, duration: 250 })}
       aria-label="Recentrer"
       title="Recentrer"
-      style={{
-        position: 'absolute', bottom: 8, right: 8, zIndex: 10,
-        background: '#1a1f2e', border: '1px solid #2d3748', borderRadius: 5,
-        color: '#8b98a9', fontSize: 10, padding: '4px 8px', cursor: 'pointer',
-      }}
+      className="rj-fit-btn"
     >
       ⊕
     </button>
@@ -268,7 +281,7 @@ function RequestJourneyInner({ data, selectedNode, onSelectNode }: RequestJourne
       type: 'journey',
       position: { x: 480, y: 0 },
       data: {
-        kind: 'target', title: 'Cible',
+        kind: 'target', title: 'Target App',
         sub: target.url,
         state: target.reached === false ? 'blocked' as const :
                target.reached === true ? 'allowed' as const : 'unknown' as const,
@@ -282,31 +295,49 @@ function RequestJourneyInner({ data, selectedNode, onSelectNode }: RequestJourne
   const edges: Edge[] = useMemo(() => {
     const list: Edge[] = []
 
+    const mkMarker = (c: string) => ({
+      type: MarkerType.ArrowClosed,
+      color: c,
+      width: 18,
+      height: 18,
+    })
+
     // 1. Runner → WAF (requête, toujours)
+    const reqColor = state === 'unknown' ? '#6b7280' : color
     list.push({
       id: 'e-req',
       source: 'runner', sourceHandle: 'right',
       target: 'waf',    targetHandle: 'left',
       label: 'Requête',
-      labelStyle: { fill: '#8b98a9', fontSize: 9 },
-      labelBgStyle: { fill: '#0f1117', fillOpacity: 0.9 },
+      labelStyle: { fill: reqColor, fontSize: 9, fontWeight: 700 },
+      labelBgStyle: { fill: '#0f1117', fillOpacity: 0.95, rx: 3, ry: 3 },
+      labelBgPadding: [5, 4] as [number, number],
       animated: anim && state !== 'unknown',
-      style: { stroke: state === 'unknown' ? '#6b7280' : color, strokeWidth: 2,
-        ...(state === 'unknown' ? { strokeDasharray: '6 4' } : {}) },
+      markerEnd: mkMarker(reqColor),
+      style: { stroke: reqColor, strokeWidth: 2.5,
+        ...(state === 'unknown' ? { strokeDasharray: '6 4' } : {}),
+        filter: `drop-shadow(0 0 3px ${reqColor}60)`,
+      },
     })
 
     const received = target.reached === true
     const interrupted = state === 'blocked' && target.reached === false
     const forwardColor = interrupted ? '#ef4444' : received ? color : '#8297b2'
+    const fwdLabel = interrupted ? 'Bloqué' : received ? 'Transmis' : '?'
     list.push({
       id: 'e-waf-target',
       source: 'waf', sourceHandle: 'right',
       target: 'target', targetHandle: 'left',
-      label: interrupted ? '✕' : received ? '✓' : '?',
-      labelStyle: { fill: forwardColor, fontSize: 13, fontWeight: 700 },
-      labelBgStyle: { fill: '#0f1117', fillOpacity: 0.9 },
+      label: fwdLabel,
+      labelStyle: { fill: forwardColor, fontSize: 9, fontWeight: 700 },
+      labelBgStyle: { fill: '#0f1117', fillOpacity: 0.95, rx: 3, ry: 3 },
+      labelBgPadding: [5, 4] as [number, number],
       animated: anim && received && target.reachedConfidence === 'confirmed',
-      style: { stroke: forwardColor, strokeWidth: 2, ...(!received ? { strokeDasharray: '5 4' } : {}) },
+      markerEnd: mkMarker(forwardColor),
+      style: { stroke: forwardColor, strokeWidth: 2.5,
+        ...(!received ? { strokeDasharray: '5 4' } : {}),
+        filter: `drop-shadow(0 0 3px ${forwardColor}60)`,
+      },
     })
 
     const { source, sourceConfidence, statusCode } = data.response
@@ -316,8 +347,9 @@ function RequestJourneyInner({ data, selectedNode, onSelectNode }: RequestJourne
         type: 'returnArc',
         source, sourceHandle: 'bottom',
         target: 'runner', targetHandle: 'bottom-t',
+        markerEnd: { type: MarkerType.ArrowClosed, color: source === 'waf' ? '#ef4444' : '#81d9aa', width: 16, height: 16 },
         data: {
-          label: `← HTTP ${statusCode} (${source === 'waf' ? 'WAF' : 'Cible'})`,
+          label: `HTTP ${statusCode} ← ${source === 'waf' ? 'WAF' : 'Target'}`,
           color: source === 'waf' ? '#ef4444' : '#81d9aa',
           animated: anim && sourceConfidence === 'confirmed',
         } satisfies ReturnArcData,
@@ -333,17 +365,14 @@ function RequestJourneyInner({ data, selectedNode, onSelectNode }: RequestJourne
   }, [onSelectNode, selectedNode])
 
   return (
-    <div style={{
-      background: '#0f1117', borderRadius: 10, border: '1px solid #2d3748',
-      height: '100%', position: 'relative',
-    }}>
+    <div className="rj-container">
       <ReactFlow
         nodes={nodes}
         edges={edges}
         nodeTypes={NODE_TYPES}
         edgeTypes={EDGE_TYPES}
         fitView
-        fitViewOptions={{ padding: 0.35 }}
+        fitViewOptions={{ padding: 0.18, includeHiddenNodes: false }}
         panOnDrag
         zoomOnScroll
         zoomOnPinch
@@ -359,20 +388,18 @@ function RequestJourneyInner({ data, selectedNode, onSelectNode }: RequestJourne
         <FitBtn />
       </ReactFlow>
 
-      {/* Légende flottante */}
-      <div style={{
-        position: 'absolute', bottom: 8, left: 10,
-        display: 'flex', gap: 12, flexWrap: 'wrap',
-        fontSize: 10, pointerEvents: 'none',
-      }}>
+      {/* Légende flottante — haut droit pour ne pas chevaucher l'arc de retour */}
+      <div className="rj-legend">
         {(Object.entries(STATE_LABELS) as [RequestState, string][]).map(([s, label]) => (
-          <span key={s} style={{ display: 'flex', alignItems: 'center', gap: 4, color: STATE_COLORS[s] }}>
-            <span aria-hidden="true" style={{
-              display: 'inline-block', width: 14, height: 2,
-              background: s === 'unknown' ? 'none' : STATE_COLORS[s],
-              borderRadius: 1,
-              ...(s === 'unknown' ? { borderTop: `2px dashed ${STATE_COLORS[s]}`, opacity: 0.7 } : {}),
-            }} />
+          <span key={s} className="rj-legend-item" style={{ color: STATE_COLORS[s] }}>
+            <span
+              aria-hidden="true"
+              className="rj-legend-line"
+              style={{
+                background: s === 'unknown' ? 'none' : STATE_COLORS[s],
+                ...(s === 'unknown' ? { borderTop: `2px dashed ${STATE_COLORS[s]}`, opacity: 0.7 } : {}),
+              }}
+            />
             {label}
           </span>
         ))}

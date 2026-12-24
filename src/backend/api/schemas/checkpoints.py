@@ -46,11 +46,6 @@ class ResetWafRequest(_Base):
     checkpoint_id: Optional[str] = None
 
 
-class EnvStatusResponse(_Base):
-    status: str
-    active_runs: int = 0
-
-
 class RestorationStatusResponse(_Base):
     restoration_id: str = ""
     checkpoint_id: str = ""

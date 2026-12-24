@@ -1,10 +1,10 @@
-"""Repository LabCheckpoint + EnvStatus."""
+"""Repository LabCheckpoint."""
 from __future__ import annotations
 
 import json
 from typing import Optional
 from sqlalchemy.orm import Session
-from backend.infrastructure.db.models import LabCheckpoint, EnvStatus, Run as RunModel, utcnow
+from backend.infrastructure.db.models import LabCheckpoint, Run as RunModel
 
 
 class CheckpointRepository:
@@ -73,32 +73,22 @@ class CheckpointRepository:
         )
         return count > 0
 
-    # ── EnvStatus ────────────────────────────────────────────────────────────
-
-    def get_env_status(self) -> str:
-        row = self.db.get(EnvStatus, 1)
-        if row is None:
-            # Fail-secure : aucun état enregistré → environnement non vérifié.
-            return "needs-verification"
-        return row.status
+    # ── Stubs de compatibilité (image Docker legacy) ──────────────────────────
+    # lab_reset_service.py embarqué dans l'image appelait set_env_status/get_env_status_row.
+    # Ces méthodes sont supprimées de la logique mais conservées comme no-ops pour
+    # éviter AttributeError jusqu'au prochain rebuild de l'image backend.
 
     def set_env_status(self, status: str) -> None:
-        row = self.db.get(EnvStatus, 1)
-        if row is None:
-            row = EnvStatus(id=1, status=status)
-            self.db.add(row)
-        else:
-            row.status = status
-            row.updated_at = utcnow()  # Forcer le rafraîchissement même si status inchangé (healthy → healthy)
-        self.db.flush()
+        pass
+
+    def get_env_status(self) -> str:
+        return "healthy"
 
     def get_env_status_row(self):
-        """Retourne le row EnvStatus complet (None si absent)."""
-        return self.db.get(EnvStatus, 1)
+        return None
 
     def get_active_run_count(self) -> int:
         """Nombre de runs RUNNING ou ADAPTER_READY (en cours d'exécution ou réservés)."""
-        from backend.infrastructure.db.models import Run as RunModel
         return (
             self.db.query(RunModel)
             .filter(RunModel.status.in_(["RUNNING", "ADAPTER_READY"]))

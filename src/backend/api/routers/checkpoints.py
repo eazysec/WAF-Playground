@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
@@ -14,7 +14,6 @@ from backend.api.schemas.checkpoints import (
     CheckpointResponse,
     ResetLabRequest,
     ResetWafRequest,
-    EnvStatusResponse,
 )
 
 router = APIRouter(tags=["checkpoints"])
@@ -145,38 +144,6 @@ async def delete_checkpoint(
     return {"ok": True, "deleted": checkpoint_id}
 
 
-@router.post("/checkpoints/{checkpoint_id}/verify")
-async def verify_checkpoint_integrity(
-    checkpoint_id: str,
-    db: Session = Depends(get_db),
-):
-    """Re-lance verify_integrity sans refaire les resets.
-
-    Permet à l'opérateur de relancer la post-validation après que le check script
-    a émis les signaux PV-7/11/12 via POST /api/env/external-pv, sans avoir à
-    recommencer la restauration complète.
-    Refuse si le checkpoint_id URL ne correspond pas au checkpoint de la restauration courante.
-    """
-    try:
-        from backend.infrastructure.external_pv_store import (
-            get_current_restoration_id,
-            get_current_checkpoint_id,
-        )
-        _rid = get_current_restoration_id()
-        _stored_cp = get_current_checkpoint_id()
-        # Valider que le checkpoint demandé correspond à la restauration en cours
-        if _stored_cp and _stored_cp != checkpoint_id:
-            return _problem(409, (
-                f"checkpoint_id '{checkpoint_id}' ne correspond pas à la restauration en cours "
-                f"(checkpoint '{_stored_cp}')"
-            ))
-        result = _svc.verify_integrity(checkpoint_id, db, restoration_id=_rid)
-        db.commit()
-        return result
-    except LabResetError as e:
-        return _problem(422, str(e))
-
-
 @router.post("/checkpoints/{checkpoint_id}/restore")
 async def restore_checkpoint(
     checkpoint_id: str,
@@ -244,86 +211,6 @@ async def reset_lab(
         if "Token" in msg:
             return _problem(422, msg)
         return _problem(422, msg)
-
-
-@router.get("/resets/current-restoration")
-async def get_current_restoration():
-    """Retourne le restoration_id et checkpoint_id de la restauration en cours.
-
-    Le check script externe lit cet endpoint pour rattacher ses preuves à la bonne restauration.
-    Retourne restoration_id="" et checkpoint_id="" si aucune restauration n'est en cours.
-    """
-    from backend.infrastructure.external_pv_store import (
-        get_current_restoration_id,
-        get_current_checkpoint_id,
-        are_resets_done,
-    )
-    return {
-        "restoration_id": get_current_restoration_id(),
-        "checkpoint_id": get_current_checkpoint_id(),
-        "resets_done": are_resets_done(),
-    }
-
-
-@router.get("/resets/status", response_model=EnvStatusResponse)
-async def get_reset_status(db: Session = Depends(get_db)):
-    repo = CheckpointRepository(db)
-    return EnvStatusResponse(
-        status=repo.get_env_status(),
-        active_runs=repo.get_active_run_count(),
-    )
-
-
-@router.post("/env/external-pv", status_code=200)
-async def record_external_pv(request: Request, db: Session = Depends(get_db)):
-    """Enregistre un résultat PV externe (PV-7, PV-11, PV-12) depuis le check script.
-
-    Requiert le header X-External-Check-Token = EXTERNAL_CHECK_TOKEN env var.
-    Corps : {"pv_id": "PV-11", "result": "PASS", "detail": "...", "restoration_id": "uuid" (optionnel)}
-    Si restoration_id est fourni et ne correspond pas à la restauration en cours → 409.
-    """
-    import os, json
-    from backend.infrastructure.external_pv_store import set_pv, get_current_restoration_id, are_resets_done
-    expected_token = os.environ.get("EXTERNAL_CHECK_TOKEN", "")
-    if not expected_token:
-        return JSONResponse(status_code=503, content={"error": "EXTERNAL_CHECK_TOKEN non configuré"})
-    received_token = request.headers.get("X-External-Check-Token", "")
-    if not received_token or received_token != expected_token:
-        return JSONResponse(status_code=401, content={"error": "Token externe invalide"})
-    try:
-        body = await request.json()
-    except Exception:
-        return JSONResponse(status_code=400, content={"error": "Corps JSON invalide"})
-    pv_id = body.get("pv_id", "")
-    result = body.get("result", "")
-    detail = body.get("detail", "")
-    submitted_rid = body.get("restoration_id", "")
-    if pv_id not in ("PV-7", "PV-11", "PV-12") or result not in ("PASS", "FAIL"):
-        return JSONResponse(status_code=422, content={
-            "error": f"pv_id doit être PV-7/PV-11/PV-12 et result doit être PASS/FAIL"
-        })
-    # restoration_id obligatoire : une preuve sans rattachement est refusée
-    if not submitted_rid:
-        return JSONResponse(status_code=422, content={
-            "error": "restoration_id obligatoire dans le corps de la requête"
-        })
-    current_rid = get_current_restoration_id()
-    if not current_rid:
-        return JSONResponse(status_code=409, content={
-            "error": "aucune restauration active — preuve refusée",
-        })
-    if submitted_rid != current_rid:
-        return JSONResponse(status_code=409, content={
-            "error": "restoration_id ne correspond pas à la restauration en cours",
-            "submitted": submitted_rid,
-            "current": current_rid,
-        })
-    if not are_resets_done():
-        return JSONResponse(status_code=409, content={
-            "error": "resets non terminés — preuve refusée (soumettre après la phase de reset)",
-        })
-    set_pv(pv_id, result, detail)
-    return {"ok": True, "pv_id": pv_id, "result": result}
 
 
 # Mapping noms complets WAF → noms courts CLI

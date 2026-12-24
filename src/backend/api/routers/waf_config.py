@@ -10,8 +10,7 @@ Endpoints :
 Saga (D-47 Alternative C — volume waf-config-rw + watcher shell) :
     1  Valider config_params (schéma, plages)
     2  Vérifier l'absence de run en vol
-    3  Vérifier env_status (pas TUNING_UNCERTAIN ni CHECKPOINT_RESTORE_IN_PROGRESS)
-    4  Vérifier qu'aucune saga INTENT n'est déjà en cours
+    3  Vérifier qu'aucune saga INTENT n'est déjà en cours
     5  Créer WafTuningOperation (status=INTENT), persister snapshot_before
     6  Appeler adapter.reload_config()
     7  Lire adapter.config_read() pour vérifier
@@ -36,7 +35,6 @@ from backend.config.settings import settings
 from backend.infrastructure.db.session import get_db
 from backend.infrastructure.db.models import (
     AuditLog,
-    EnvStatus,
     Run,
     RunSnapshot,
     ScenarioResult,
@@ -49,9 +47,6 @@ router = APIRouter(tags=["waf-config"])
 
 # ── Statuts de run bloquant une modification de config ────────────────────────
 _BLOCKING_RUN_STATUSES = {"PENDING", "ADAPTER_READY", "RUNNING", "COMPLETING"}
-
-# ── Statuts globaux labo bloquants ────────────────────────────────────────────
-_BLOCKING_ENV_STATUSES = {"tuning_uncertain", "checkpoint_restore_in_progress"}
 
 # ── Paramètres autorisés ──────────────────────────────────────────────────────
 _ALLOWED_PARAMS: set[str] = {"paranoia_level", "exclusions"}
@@ -135,11 +130,6 @@ def _get_active_runs(db: Session) -> int:
     )
 
 
-def _get_env_status(db: Session) -> str:
-    row = db.query(EnvStatus).first()
-    return row.status if row else "healthy"
-
-
 def _get_pending_intent(db: Session):
     return (
         db.query(WafTuningOperation)
@@ -208,12 +198,7 @@ async def apply_waf_config(request: Request, db: Session = Depends(get_db)):
     if active > 0:
         return _problem(409, f"Cannot modify WAF config: {active} run(s) in flight")
 
-    # 3. Vérifier env_status
-    env_st = _get_env_status(db)
-    if env_st in _BLOCKING_ENV_STATUSES:
-        return _problem(409, f"Cannot modify WAF config: lab state is '{env_st}'")
-
-    # 4. Vérifier qu'aucune saga INTENT n'est en cours
+    # 3. Vérifier qu'aucune saga INTENT n'est en cours
     pending = _get_pending_intent(db)
     if pending:
         return _problem(409, f"A tuning operation (id={pending.id}) is already in progress (INTENT)")
@@ -330,13 +315,10 @@ async def list_waf_config_snapshots(db: Session = Depends(get_db)):
 @router.post("/waf/rollback")
 async def rollback_waf_config(db: Session = Depends(get_db)):
     """Restaure la configuration S_avant de la dernière opération APPLIED."""
-    # Vérifier runs en vol et env_status
+    # Vérifier runs en vol
     active = _get_active_runs(db)
     if active > 0:
         return _problem(409, f"Cannot rollback WAF config: {active} run(s) in flight")
-    env_st = _get_env_status(db)
-    if env_st in _BLOCKING_ENV_STATUSES:
-        return _problem(409, f"Cannot rollback WAF config: lab state is '{env_st}'")
 
     # Trouver la dernière opération APPLIED
     last_applied = (

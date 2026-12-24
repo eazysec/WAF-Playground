@@ -1,0 +1,210 @@
+/* Investigation — styles statiques des panneaux d'inspection */
+
+/* Panneau générique */
+.inv-panel {
+  background: #0d1f30;
+  border: 1px solid #1f3a56;
+  border-radius: 8px;
+  padding: 14px 16px;
+  overflow-y: auto;
+  height: 100%;
+  font-size: 12px;
+  box-sizing: border-box;
+}
+
+/* Section avec titre en majuscules */
+.inv-section {
+  margin-bottom: 14px;
+}
+
+.inv-section-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #6b7280;
+  margin-bottom: 8px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid #1e2535;
+}
+
+/* Ligne label / valeur */
+.inv-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 6px;
+  align-items: flex-start;
+}
+
+.inv-row-label {
+  color: #8b98a9;
+  font-size: 11px;
+  min-width: 115px;
+  flex-shrink: 0;
+}
+
+.inv-row-value {
+  color: #cdd6e0;
+  font-size: 11px;
+  font-family: monospace;
+  word-break: break-all;
+}
+
+/* Bloc monospace */
+.inv-mono {
+  background: #0a0d13;
+  border: 1px solid #2d3748;
+  border-radius: 5px;
+  padding: 8px 10px;
+  font-family: monospace;
+  font-size: 11px;
+  color: #cdd6e0;
+  line-height: 1.6;
+  word-break: break-all;
+}
+
+/* Badge de confiance — couleur dynamique en inline */
+.inv-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 99px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* Carte de règle WAF */
+.inv-rule {
+  background: #0f1117;
+  border: 1px solid #2d3748;
+  border-radius: 5px;
+  padding: 7px 10px;
+  margin-bottom: 5px;
+}
+
+.inv-rule-header {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 3px;
+}
+
+.inv-rule-id {
+  color: #06b6d4;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.inv-rule-meta {
+  color: #8b98a9;
+  font-size: 10px;
+}
+
+.inv-rule-desc {
+  color: #94a3b8;
+  font-size: 11px;
+}
+
+.inv-rule-evidence {
+  display: block;
+  font-size: 10px;
+  color: #fca5a5;
+  background: #1a0808;
+  border: 1px solid #ef444430;
+  padding: 2px 6px;
+  border-radius: 3px;
+  word-break: break-all;
+}
+
+.inv-rule-tags {
+  display: flex;
+  gap: 5px;
+  margin-top: 5px;
+}
+
+.inv-rule-tag {
+  font-size: 9px;
+  color: #6b7280;
+  border: 1px solid #2d3748;
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+/* En-tête requête Runner */
+.inv-request-header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 7px 10px;
+  background: #0a1520;
+  border-radius: 5px;
+  border: 1px solid #1f3a56;
+}
+
+.inv-method {
+  color: #06b6d4;
+  font-weight: 700;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.inv-uri {
+  color: #e2e8f0;
+  font-size: 11px;
+  word-break: break-all;
+}
+
+/* Avertissement de normalisation */
+.inv-norm-warning {
+  font-size: 9px;
+  color: #fbbf24;
+  background: #1a1200;
+  border: 1px solid #fbbf2430;
+  border-radius: 4px;
+  padding: 5px 8px;
+  margin-bottom: 8px;
+  line-height: 1.5;
+}
+
+/* Sous-étiquette (En-têtes, Corps…) */
+.inv-sublabel {
+  color: #6b7280;
+  font-size: 9px;
+  margin-bottom: 4px;
+}
+
+/* En-tête de décision WAF / réception Target — couleurs dynamiques en inline */
+.inv-decision {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 5px;
+}
+
+.inv-decision-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.inv-decision-label {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.inv-decision-reason {
+  color: #94a3b8;
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+/* Note de source inconnue / télémétrie */
+.inv-note {
+  font-size: 9px;
+  color: #8b98a9;
+  background: #0f1117;
+  border: 1px solid #2d3748;
+  border-radius: 4px;
+  padding: 5px 8px;
+  margin-top: 6px;
+  line-height: 1.5;
+}

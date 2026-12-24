@@ -170,4 +170,52 @@ fi
 
 # ── Exécution ─────────────────────────────────────────────────────────────────
 
-exec "${COMPOSE_CMD[@]}"
+# Pour l'action "up" : on ne fait pas exec (qui remplacerait le shell) afin de
+# pouvoir enregistrer l'adapter en base après que le backend soit prêt.
+if [[ "$ACTION" != "up" ]]; then
+  exec "${COMPOSE_CMD[@]}"
+fi
+
+"${COMPOSE_CMD[@]}"
+
+# ── Enregistrement automatique de l'adapter ───────────────────────────────────
+# Idempotent : ne crée rien si un adapter existe déjà.
+# L'adapter lie le backend à l'engine WAF actif (modsecurity-crs ou coraza-crs).
+
+case "$WAF_ENGINE" in
+  modsecurity) ADAPTER_TYPE="modsecurity-crs" ;;
+  coraza)      ADAPTER_TYPE="coraza-crs" ;;
+  *)           echo "Moteur inconnu pour enregistrement adapter : $WAF_ENGINE" >&2; exit 0 ;;
+esac
+
+BACKEND_URL="https://localhost/api"
+
+echo "Attente du backend..."
+for i in $(seq 1 30); do
+  if wget -qO- --no-check-certificate "${BACKEND_URL}/health" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 2
+  if [[ "$i" -eq 30 ]]; then
+    echo "WARN : backend non joignable après 60 s — adapter non enregistré." >&2
+    exit 0
+  fi
+done
+
+EXISTING=$(wget -qO- --no-check-certificate "${BACKEND_URL}/adapters" 2>/dev/null \
+           | grep -o '"total":[0-9]*' | grep -o '[0-9]*' || echo "0")
+
+if [[ "${EXISTING:-0}" -gt 0 ]]; then
+  echo "Adapter déjà enregistré (total=${EXISTING}) — aucune action."
+  exit 0
+fi
+
+ADAPTER_NAME="ModSecurity CRS"
+[[ "$WAF_ENGINE" == "coraza" ]] && ADAPTER_NAME="Coraza CRS"
+
+wget -qO- --no-check-certificate \
+  --post-data "{\"name\":\"${ADAPTER_NAME}\",\"adapterType\":\"${ADAPTER_TYPE}\",\"contractVersion\":\"1.0\"}" \
+  --header "Content-Type: application/json" \
+  "${BACKEND_URL}/adapters" >/dev/null 2>&1 \
+  && echo "Adapter '${ADAPTER_NAME}' (${ADAPTER_TYPE}) enregistré." \
+  || echo "WARN : enregistrement adapter échoué — vous pouvez continuer, la pile est démarrée." >&2

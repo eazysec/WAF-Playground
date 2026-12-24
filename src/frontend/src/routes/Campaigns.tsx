@@ -4,18 +4,19 @@
 // D-32 : seuls les scénarios validés sont acceptés dans un corpus — erreur explicite sinon.
 // D-36 : ADAPTER_READY → instruction CLI affichée, 0 bouton de bascule.
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Terminal, Plus, X, AlertCircle, Copy, Check } from 'lucide-react'
+import { Terminal, Plus, X, AlertCircle } from 'lucide-react'
 import { useData } from '@/hooks/useData'
-import { simulatedCampaigns, simulatedScenarios, simulatedAdapters, simulatedHealth } from '@/fixtures/index'
-import { apiFetch } from '@/lib/dataProvider'
+import { usePolling } from '@/hooks/usePolling'
+import { simulatedCampaigns, simulatedScenarios, simulatedAdapters } from '@/fixtures/index'
+import { apiFetch, IS_SIMULATED } from '@/lib/dataProvider'
+import { getOrCreateSessionId } from '@/lib/session'
 import { formatCompleteness } from '@/lib/formatCompleteness'
-import { BlockingBanner } from '@/components/app/BlockingBanner'
-import { computeWatchdogState } from '@/components/app/WatchdogStatus'
 import { PageHeader } from '@/components/app/PageHeader'
 import { Panel } from '@/components/app/Panel'
+import { PollingIndicator } from '@/components/app/PollingIndicator'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -30,7 +31,7 @@ type RunStatus =
 
 interface Run {
   id: string
-  adapter: string
+  adapterType?: string
   status: RunStatus
   metrics?: {
     recall_det: number | null
@@ -38,14 +39,16 @@ interface Run {
     na_reason: string | null
   }
   data_completeness?: string
+  dataCompleteness?: string
 }
 
 interface Campaign {
   id: string
   name: string
+  description?: string
   status: string
-  created_at: string
-  runs: Run[]
+  createdAt?: string
+  updatedAt?: string
 }
 
 interface CampaignListResponse {
@@ -65,12 +68,8 @@ interface ScenarioListResponse {
 }
 
 interface AdapterListResponse {
-  items: Array<{ id: string; name: string; version?: string }>
+  items: Array<{ id: string; name: string; version?: string; adapterType: string }>
   total: number
-}
-
-interface HealthResponse {
-  watchdog?: { status: string; last_heartbeat?: string | null }
 }
 
 // ── Classification labels ──────────────────────────────────────────────────────
@@ -89,6 +88,9 @@ const CLASSIFICATION_COLORS: Record<string, string> = {
   unknown: 'text-gray-400',
 }
 
+// États run actifs (polling fréquent 2 s) vs terminaux (polling lent 10 s)
+const ACTIVE_STATUSES = new Set<RunStatus>(['PENDING', 'ADAPTER_READY', 'RUNNING'])
+
 // ── Composant principal ────────────────────────────────────────────────────────
 
 export default function Campaigns() {
@@ -96,14 +98,66 @@ export default function Campaigns() {
   const [createError, setCreateError] = useState<string | null>(null)
   const [showForm, setShowForm] = useState(false)
   const [checkedScenarios, setCheckedScenarios] = useState<Set<string>>(new Set())
+  const [runsPerCampaign, setRunsPerCampaign] = useState<Record<string, Run[]>>({})
+  const [registeredAdapter, setRegisteredAdapter] = useState<{ id: string; name: string; version?: string; adapterType: string } | null>(null)
+  const sessionId = getOrCreateSessionId()
 
-  const campaignsState = useData<CampaignListResponse>(
-    '/api/campaigns',
-    {
-      items: simulatedCampaigns.items as unknown as Campaign[],
-      total: simulatedCampaigns.items.length,
-    },
+  // ── Campagnes : polling adaptatif (usePolling) ────────────────────────────
+  const [campaignsData, setCampaignsData] = useState<CampaignListResponse | null>(
+    IS_SIMULATED
+      ? { items: simulatedCampaigns.items as unknown as Campaign[], total: simulatedCampaigns.items.length }
+      : null,
   )
+  const [campaignsLoading, setCampaignsLoading] = useState(!IS_SIMULATED)
+  const [campaignsError, setCampaignsError] = useState<string | null>(null)
+  const hasCampaignsDataRef = useRef(IS_SIMULATED)
+
+  const handleCampaignsData = useCallback(
+    (data: CampaignListResponse) => {
+      setCampaignsLoading(false)
+      hasCampaignsDataRef.current = true
+      setCampaignsData(data)
+      // Rafraîchit les runs des campagnes de la session
+      data.items
+        .filter((c) => c.description === sessionId)
+        .forEach((c) => {
+          apiFetch<{ items: Run[] }>(`/api/campaigns/${c.id}/runs?limit=20`)
+            .then((d) => setRunsPerCampaign((prev) => ({ ...prev, [c.id]: d.items })))
+            .catch(() => {/* conserve les dernières données connues */})
+        })
+    },
+    [sessionId],
+  )
+
+  const handleCampaignsError = useCallback((err: Error) => {
+    setCampaignsLoading(false)
+    // N'écrase pas de bonnes données avec une erreur transitoire
+    if (!hasCampaignsDataRef.current) setCampaignsError(err.message)
+  }, [])
+
+  const allCampaigns = campaignsData?.items ?? []
+  const campaigns = allCampaigns.filter((c) => c.description === sessionId)
+  const hasActiveRuns = campaigns.some((c) =>
+    runsPerCampaign[c.id]?.some((r) => ACTIVE_STATUSES.has(r.status)),
+  )
+
+  const { pollingStatus, backoffDelay, lastRefresh } = usePolling<CampaignListResponse>({
+    url: '/api/campaigns?limit=100',
+    isRunning: hasActiveRuns,
+    enabled: !IS_SIMULATED,
+    onData: handleCampaignsData,
+    onError: handleCampaignsError,
+  })
+
+  // En mode simulated, initialise les runs depuis les fixtures embarquées
+  useEffect(() => {
+    if (!IS_SIMULATED) return
+    const sim: Record<string, Run[]> = {}
+    simulatedCampaigns.items.forEach((c) => {
+      sim[c.id] = (c.runs as unknown as Run[]) ?? []
+    })
+    setRunsPerCampaign(sim)
+  }, [])
 
   const scenariosState = useData<ScenarioListResponse>(
     '/api/scenarios',
@@ -113,26 +167,22 @@ export default function Campaigns() {
     },
   )
 
-  const healthState = useData<HealthResponse>(
-    '/api/health',
-    simulatedHealth as unknown as HealthResponse,
-  )
-
   const adaptersState = useData<AdapterListResponse>(
     '/api/adapters',
     {
       items: [
-        { id: simulatedAdapters.active.id, name: simulatedAdapters.active.name, version: simulatedAdapters.active.version },
+        { id: simulatedAdapters.active.id, name: simulatedAdapters.active.name, version: simulatedAdapters.active.version, adapterType: 'modsecurity-crs' },
       ],
       total: 1,
     },
   )
 
-  const campaigns = campaignsState.status === 'ok' ? campaignsState.data.items : []
   const validatedScenarios = scenariosState.status === 'ok'
     ? scenariosState.data.items.filter((s) => s.validated)
     : []
-  const adapters = adaptersState.status === 'ok' ? adaptersState.data.items : []
+  const adapters = registeredAdapter
+    ? [registeredAdapter]
+    : adaptersState.status === 'ok' ? adaptersState.data.items : []
 
   // Pré-sélectionner tous les scénarios validés à l'ouverture du formulaire
   useEffect(() => {
@@ -140,14 +190,6 @@ export default function Campaigns() {
       setCheckedScenarios(new Set(validatedScenarios.map((s) => s.id)))
     }
   }, [showForm, validatedScenarios.length])
-
-  // Garde watchdog : désactive la création de campagne si watchdog non HEALTHY.
-  const health = healthState.status === 'ok' ? healthState.data : null
-  const watchdogState = computeWatchdogState(
-    health?.watchdog?.status ?? 'UNKNOWN',
-    health?.watchdog?.last_heartbeat,
-  )
-  const watchdogBlocking = watchdogState !== 'HEALTHY'
 
   // Corpus groupé par classification
   const groupedScenarios = CLASSIFICATION_ORDER
@@ -181,19 +223,58 @@ export default function Campaigns() {
 
     const form = e.currentTarget
     const data = new FormData(form)
+    const name = data.get('name') as string
+    const adapterId = data.get('adapter') as string
+    const adapter = adapters.find((a) => a.id === adapterId)
+
+    if (!adapter) {
+      setCreateError('Moteur WAF introuvable.')
+      return
+    }
 
     try {
-      await apiFetch('/api/campaigns', {
+      // Étape 1 : créer la campagne (description = sessionId pour isolation multi-apprenants)
+      const campaign = await apiFetch<{ id: string }>('/api/campaigns/v2', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, description: sessionId }),
+      })
+
+      // Étape 2 : créer l'expérience avec un run pour l'adapter sélectionné
+      const experiment = await apiFetch<{ id: string }>('/api/experiments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          name: data.get('name'),
-          adapter: data.get('adapter'),
-          scenario_ids: scenarioIds,
+          name,
+          campaignId: campaign.id,
+          runs: [{ adapterType: adapter.adapterType }],
         }),
       })
+
+      // Étape 3 : démarrer l'expérience
+      await apiFetch(`/api/experiments/${experiment.id}/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      })
+
+      // Ajout optimiste : la campagne apparaît immédiatement, le polling corrige dans 2 s
+      const newCampaign: Campaign = {
+        id: campaign.id,
+        name,
+        description: sessionId,
+        status: 'RUNNING',
+        createdAt: new Date().toISOString(),
+      }
+      setCampaignsData((prev) =>
+        prev
+          ? { ...prev, items: [newCampaign, ...prev.items], total: prev.total + 1 }
+          : { items: [newCampaign], total: 1 },
+      )
+      // Charge les runs immédiatement pour activer le polling fréquent (2 s)
+      apiFetch<{ items: Run[] }>(`/api/campaigns/${campaign.id}/runs?limit=20`)
+        .then((d) => setRunsPerCampaign((prev) => ({ ...prev, [campaign.id]: d.items })))
+        .catch(() => {})
       setShowForm(false)
-      window.location.reload()
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : t('errors:unknown'))
     }
@@ -208,14 +289,23 @@ export default function Campaigns() {
           defaultValue: 'Lance et suit les exécutions de test WAF.',
         })}
         action={
-          <button
-            className="flex items-center gap-1.5 rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-bg-elevated)]"
-            onClick={() => { setShowForm((v) => !v); setCreateError(null) }}
-            data-testid="toggle-create-form"
-          >
-            {showForm ? <X size={13} aria-hidden="true" /> : <Plus size={13} aria-hidden="true" />}
-            {t('campaigns.new_campaign', { ns: 'ui' })}
-          </button>
+          <div className="flex items-center gap-4">
+            {!IS_SIMULATED && (
+              <PollingIndicator
+                pollingStatus={pollingStatus}
+                backoffDelay={backoffDelay}
+                lastRefresh={lastRefresh}
+              />
+            )}
+            <button
+              className="flex items-center gap-1.5 rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-bg-elevated)]"
+              onClick={() => { setShowForm((v) => !v); setCreateError(null) }}
+              data-testid="toggle-create-form"
+            >
+              {showForm ? <X size={13} aria-hidden="true" /> : <Plus size={13} aria-hidden="true" />}
+              {t('campaigns.new_campaign', { ns: 'ui' })}
+            </button>
+          </div>
         }
       />
 
@@ -245,7 +335,7 @@ export default function Campaigns() {
                   Moteur WAF
                 </label>
                 {adapters.length === 0 ? (
-                  <WafSetupGuide />
+                  <AdapterRegister onRegistered={setRegisteredAdapter} />
                 ) : (
                   <select
                     id="camp-adapter"
@@ -335,13 +425,6 @@ export default function Campaigns() {
                 )}
               </div>
 
-              {/* Garde watchdog : lancement bloqué si watchdog non HEALTHY */}
-              {watchdogBlocking && (
-                <BlockingBanner
-                  message={`Watchdog ${watchdogState}`}
-                />
-              )}
-
               {/* Erreur de création */}
               {createError && (
                 <p
@@ -358,8 +441,8 @@ export default function Campaigns() {
                   type="submit"
                   className="rounded-md bg-[var(--color-action)] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40 disabled:cursor-not-allowed"
                   data-testid="submit-create-campaign"
-                  disabled={watchdogBlocking || adapters.length === 0}
-                  aria-disabled={watchdogBlocking || adapters.length === 0}
+                  disabled={adapters.length === 0}
+                  aria-disabled={adapters.length === 0}
                 >
                   {t('common.create', { ns: 'ui' })}
                 </button>
@@ -376,107 +459,109 @@ export default function Campaigns() {
         )}
 
         {/* ── Liste des campagnes ───────────────────────────────────────── */}
-        {campaignsState.status === 'loading' ? (
+        {campaignsLoading ? (
           <div className="h-32 animate-pulse rounded-lg bg-[var(--color-bg-elevated)]" />
-        ) : campaignsState.status === 'error' ? (
+        ) : campaignsError !== null ? (
           <div role="alert" className="rounded-md border border-red-700/60 bg-red-950/40 px-4 py-3 text-sm text-[var(--color-sev-critical)]">
-            {campaignsState.message}
+            {campaignsError}
           </div>
         ) : campaigns.length === 0 ? (
           <Panel>
             <p className="text-sm text-[var(--color-text-secondary)]" data-testid="empty-campaigns">
-              {t('overview.no_campaigns', { ns: 'ui' })}
+              Aucune campagne dans cette session. Créez votre première campagne ci-dessus.
             </p>
           </Panel>
         ) : (
-          <ul className="grid grid-cols-2 gap-3" data-testid="campaign-list">
-            {campaigns.map((campaign) => (
-              <li
-                key={campaign.id}
-                className="rounded-lg border border-[var(--color-border)] px-4 py-3"
-                style={{ background: 'linear-gradient(145deg, var(--color-bg-surface), var(--color-bg-primary) 90%)' }}
-                data-testid={`campaign-${campaign.id}`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-semibold text-sm text-[var(--color-text-primary)]">
-                      {campaign.name}
-                    </p>
-                    {campaign.created_at && !isNaN(new Date(campaign.created_at).getTime()) && (
-                      <p className="text-xs text-[var(--color-text-secondary)] mt-0.5">
-                        {new Date(campaign.created_at).toLocaleString()}
+          <ul className="space-y-3" data-testid="campaign-list">
+            {campaigns.map((campaign) => {
+              const runs = runsPerCampaign[campaign.id]
+              const hasActiveRun = runs?.some((r) => ACTIVE_STATUSES.has(r.status))
+              return (
+                <li
+                  key={campaign.id}
+                  className="rounded-lg border border-[var(--color-border)] bg-panel-surface"
+                  data-testid={`campaign-${campaign.id}`}
+                >
+                  {/* En-tête campagne */}
+                  <div className="flex items-center justify-between gap-4 px-4 py-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-sm text-[var(--color-text-primary)] truncate">
+                        {campaign.name}
                       </p>
-                    )}
+                      {campaign.createdAt && !isNaN(new Date(campaign.createdAt).getTime()) && (
+                        <p className="text-xs text-[var(--color-text-secondary)] mt-0.5">
+                          {new Date(campaign.createdAt).toLocaleString()}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0">
+                      {hasActiveRun && (
+                        <Link
+                          to={`/monitor?campaign=${campaign.id}`}
+                          className="text-xs font-medium text-[var(--color-accent)] hover:underline"
+                          data-testid={`live-monitor-link-${campaign.id}`}
+                        >
+                          Suivi en direct →
+                        </Link>
+                      )}
+                      <RunStatusBadge status={campaign.status as RunStatus} />
+                    </div>
                   </div>
-                  <RunStatusBadge status={campaign.status as RunStatus} />
-                </div>
 
-                {/* Runs */}
-                {campaign.runs && campaign.runs.length > 0 && (
-                  <ul className="mt-3 space-y-1.5">
-                    {campaign.runs.map((run, idx) => (
-                      <li
-                        key={run.id}
-                        className="flex flex-wrap items-center gap-2 rounded-md px-2.5 py-1.5 text-xs border border-[var(--color-border)]"
-                        style={{ background: 'var(--color-bg-elevated)' }}
-                        data-testid={`run-${run.id}`}
-                      >
-                        <span className="text-[var(--color-text-secondary)]">
-                          Run #{idx + 1}{run.adapter ? ` (${run.adapter})` : ''}
-                        </span>
-                        <RunStatusBadge status={run.status} />
-
-                        {run.status === 'ADAPTER_READY' && (
-                          <AdapterReadyInstruction />
-                        )}
-
-                        <div className="ml-auto flex items-center gap-2">
-                          {run.data_completeness && (
-                            <span
-                              className="text-xs text-[var(--color-text-secondary)]"
-                              data-testid={`data-completeness-${run.id}`}
-                            >
-                              {t('campaigns.data_completeness', { ns: 'ui', value: formatCompleteness(run.data_completeness, t) })}
-                            </span>
-                          )}
-
-                          {run.status === 'COMPLETED' && (
-                            <Link
-                              to={`/benchmark?run=${run.id}`}
-                              className="text-xs font-medium text-[var(--color-accent)] hover:underline"
-                              data-testid={`results-link-${run.id}`}
-                            >
-                              Résultats →
-                            </Link>
-                          )}
-
-                          {(run.status === 'CANCELLED' || run.status === 'INTERRUPTED') && (
-                            <Link
-                              to={`/monitor?run=${run.id}`}
-                              className="text-xs underline text-[var(--color-text-secondary)] hover:text-[var(--color-accent)]"
-                              data-testid={`partial-results-link-${run.id}`}
-                            >
-                              {t('campaigns.partial_results', { ns: 'ui' })}
-                            </Link>
-                          )}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-
-                {/* Lien vers Live Monitor si run actif */}
-                {campaign.runs?.some((r) => r.status === 'RUNNING' || r.status === 'ADAPTER_READY') && (
-                  <Link
-                    to={`/monitor?campaign=${campaign.id}`}
-                    className="mt-3 inline-block text-xs text-[var(--color-accent)] hover:underline"
-                    data-testid={`live-monitor-link-${campaign.id}`}
-                  >
-                    {t('nav.live_monitor', { ns: 'ui' })} →
-                  </Link>
-                )}
-              </li>
-            ))}
+                  {/* Runs */}
+                  {runs === undefined && (
+                    <div className="border-t border-[var(--color-border)] px-4 py-2">
+                      <div className="h-4 w-32 animate-pulse rounded bg-[var(--color-bg-elevated)]" />
+                    </div>
+                  )}
+                  {runs && runs.length > 0 && (
+                    <ul className="border-t border-[var(--color-border)] divide-y divide-[var(--color-border)]">
+                      {runs.map((run) => (
+                        <li
+                          key={run.id}
+                          className="flex items-center gap-3 px-4 py-2.5 text-xs"
+                          data-testid={`run-${run.id}`}
+                        >
+                          <span className="text-[var(--color-text-secondary)] font-mono shrink-0">
+                            {run.adapterType ?? 'run'}
+                          </span>
+                          <RunStatusBadge status={run.status} />
+                          {run.status === 'ADAPTER_READY' && <AdapterReadyInstruction />}
+                          <div className="ml-auto flex items-center gap-3">
+                            {(run.data_completeness || run.dataCompleteness) && (
+                              <span className="text-[var(--color-text-secondary)]" data-testid={`data-completeness-${run.id}`}>
+                                {formatCompleteness(
+                                  (run.data_completeness || run.dataCompleteness) as string,
+                                  t as (key: string, opts?: object) => string,
+                                )}
+                              </span>
+                            )}
+                            {run.status === 'COMPLETED' && (
+                              <Link
+                                to={`/benchmark?run=${run.id}`}
+                                className="font-medium text-[var(--color-accent)] hover:underline"
+                                data-testid={`results-link-${run.id}`}
+                              >
+                                Résultats →
+                              </Link>
+                            )}
+                            {(run.status === 'CANCELLED' || run.status === 'INTERRUPTED') && (
+                              <Link
+                                to={`/monitor?run=${run.id}`}
+                                className="underline text-[var(--color-text-secondary)] hover:text-[var(--color-accent)]"
+                                data-testid={`partial-results-link-${run.id}`}
+                              >
+                                {t('campaigns.partial_results', { ns: 'ui' })}
+                              </Link>
+                            )}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         )}
       </div>
@@ -526,31 +611,38 @@ function AdapterReadyInstruction() {
   )
 }
 
-// ── WafSetupGuide ──────────────────────────────────────────────────────────────
+// ── AdapterRegister ────────────────────────────────────────────────────────────
 
-const WAF_SETUP_STEPS: Array<{ label: string; cmd: string; hint: string }> = [
-  {
-    label: 'Démarrer la pile WAF',
-    cmd: './start-v1.sh',
-    hint: 'Depuis le répertoire racine du projet.',
-  },
-  {
-    label: 'Vérifier que le service est actif',
-    cmd: './start-v1.sh --action ps',
-    hint: 'Le moteur WAF doit afficher l\'état "Up".',
-  },
+const ADAPTER_ENGINES = [
+  { label: 'ModSecurity CRS', adapterType: 'modsecurity-crs' },
+  { label: 'Coraza CRS', adapterType: 'coraza-crs' },
 ]
 
-function WafSetupGuide() {
-  const [copiedStep, setCopiedStep] = useState<number | null>(null)
+function AdapterRegister({
+  onRegistered,
+}: {
+  onRegistered: (a: { id: string; name: string; version?: string; adapterType: string }) => void
+}) {
+  const [loading, setLoading] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
-  async function copyToClipboard(text: string, step: number) {
+  async function register(adapterType: string, label: string) {
+    setLoading(adapterType)
+    setError(null)
     try {
-      await navigator.clipboard.writeText(text)
-      setCopiedStep(step)
-      setTimeout(() => setCopiedStep(null), 2000)
-    } catch {
-      // silent — clipboard API non disponible (contexte non sécurisé)
+      const adapter = await apiFetch<{ id: string; name: string; adapterType: string }>(
+        '/api/adapters',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: label, adapterType, contractVersion: '1.0' }),
+        },
+      )
+      onRegistered(adapter)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erreur')
+    } finally {
+      setLoading(null)
     }
   }
 
@@ -561,51 +653,26 @@ function WafSetupGuide() {
     >
       <div className="flex items-center gap-2">
         <AlertCircle size={14} className="text-amber-400 shrink-0" aria-hidden="true" />
-        <p className="text-xs font-medium text-amber-300">Prérequis : démarrer le moteur WAF</p>
+        <p className="text-xs font-medium text-amber-300">Aucun moteur WAF enregistré</p>
       </div>
-
-      <ol className="space-y-3 list-none pl-0">
-        {WAF_SETUP_STEPS.map(({ label, cmd, hint }, i) => (
-          <li key={i} className="space-y-1.5">
-            <p className="text-xs font-medium text-[var(--color-text-primary)]">
-              {i + 1}. {label}
-            </p>
-            <div className="flex items-center gap-1.5 rounded border border-[var(--color-border)] bg-[var(--color-bg-primary)] px-2.5 py-1.5">
-              <code className="flex-1 select-all font-mono text-xs text-[var(--color-text-primary)]">
-                {cmd}
-              </code>
-              <button
-                type="button"
-                className="shrink-0 text-[var(--color-text-disabled)] transition-colors hover:text-[var(--color-text-primary)]"
-                onClick={() => copyToClipboard(cmd, i)}
-                aria-label="Copier la commande"
-                data-testid={`copy-cmd-${i}`}
-              >
-                {copiedStep === i
-                  ? <Check size={12} className="text-green-400" aria-hidden="true" />
-                  : <Copy size={12} aria-hidden="true" />
-                }
-              </button>
-            </div>
-            <p className="text-xs text-[var(--color-text-disabled)]">{hint}</p>
-          </li>
-        ))}
-
-        <li className="space-y-1">
-          <p className="text-xs font-medium text-[var(--color-text-primary)]">3. Recharger cette page</p>
-          <p className="text-xs text-[var(--color-text-disabled)]">
-            Le sélecteur de moteur apparaît dès que le WAF répond.
-          </p>
+      <p className="text-xs text-[var(--color-text-secondary)]">
+        Enregistrez le moteur démarré avec{' '}
+        <code className="font-mono">./start-v1.sh</code>.
+      </p>
+      <div className="flex gap-2">
+        {ADAPTER_ENGINES.map(({ label, adapterType }) => (
           <button
+            key={adapterType}
             type="button"
-            className="mt-1 text-xs font-medium text-[var(--color-accent)] hover:underline"
-            onClick={() => window.location.reload()}
-            data-testid="waf-setup-reload"
+            onClick={() => register(adapterType, label)}
+            disabled={loading !== null}
+            className="rounded-md border border-amber-700/60 px-3 py-1.5 text-xs font-medium text-amber-300 hover:bg-amber-950/40 disabled:opacity-50"
           >
-            Recharger la page
+            {loading === adapterType ? '…' : label}
           </button>
-        </li>
-      </ol>
+        ))}
+      </div>
+      {error && <p className="text-xs text-[var(--color-sev-critical)]">{error}</p>}
     </div>
   )
 }

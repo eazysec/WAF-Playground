@@ -137,7 +137,6 @@ export default function Dashboard() {
     health.watchdog?.status ?? 'UNKNOWN',
     health.watchdog?.last_heartbeat,
   )
-  const watchdogBlocking = watchdogState !== 'HEALTHY'
 
   const diskPct = resets?.disk_usage_pct ?? 0
   const diskWarning = diskPct >= DISK_WARN_PCT && diskPct < DISK_CRIT_PCT
@@ -158,13 +157,6 @@ export default function Dashboard() {
         {/* ── Alertes bloquantes ─────────────────────────────────────────────── */}
         {isBlocking && (
           <BlockingBanner message={t('security.blocking_banner')} />
-        )}
-
-        {watchdogBlocking && (
-          <BlockingBanner
-            message={`Watchdog ${watchdogState}`}
-            detail={health.watchdog?.causes?.join(', ')}
-          />
         )}
 
         {diskCritical && (

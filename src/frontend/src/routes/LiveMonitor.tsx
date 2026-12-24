@@ -20,6 +20,7 @@ import { IS_SIMULATED } from '@/lib/dataProvider'
 import { simulatedCampaigns } from '@/fixtures/index'
 import { PageHeader } from '@/components/app/PageHeader'
 import { Panel } from '@/components/app/Panel'
+import { PollingIndicator } from '@/components/app/PollingIndicator'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -31,6 +32,28 @@ type RunStatus =
   | 'FAILED'
   | 'INTERRUPTED'
   | 'CANCELLED'
+
+// Schéma camelCase retourné par GET /api/campaigns/{id}/runs
+interface BackendRun {
+  id: string
+  campaignId: string
+  adapterType: string
+  status: string
+  executionId: string
+  createdAt: string
+  completedAt: string | null
+  heartbeatAt: string | null
+  runSnapshotId: string | null
+  experimentId: string | null
+  experimentOrder: number | null
+}
+
+interface RunListResponse {
+  items: BackendRun[]
+  total: number
+  limit: number
+  offset: number
+}
 
 interface RunDetails {
   id: string
@@ -85,22 +108,46 @@ export default function LiveMonitor() {
   const effectiveRun = IS_SIMULATED ? simulatedRun : runData
   const isRunning = effectiveRun?.status === 'RUNNING'
 
-  const pollUrl = targetId
-    ? (runId ? `/api/runs/${runId}` : `/api/campaigns/${campaignId}/runs/active`)
+  // GET /api/campaigns/{id}/runs?limit=10 est la seule route qui existe.
+  // Si runId est passé, on filtre côté client dans handleData.
+  const pollUrl = campaignId
+    ? `/api/campaigns/${campaignId}/runs?limit=10`
     : ''
 
-  const handleData = useCallback((data: RunDetails) => {
-    setRunData(data)
-  }, [])
+  const handleData = useCallback((data: RunListResponse) => {
+    const items = data.items
+    let found: BackendRun | undefined
+    if (runId) {
+      found = items.find((r) => r.id === runId)
+    } else {
+      // Run actif en priorité, sinon le plus récent
+      found =
+        items.find(
+          (r) =>
+            r.status === 'RUNNING' ||
+            r.status === 'ADAPTER_READY' ||
+            r.status === 'PENDING',
+        ) ?? items[0]
+    }
+    if (!found) return
+    setRunData({
+      id: found.id,
+      campaign_id: found.campaignId,
+      adapter: found.adapterType,
+      status: found.status as RunStatus,
+      data_completeness: null,
+      metrics: undefined,
+    })
+  }, [runId])
 
   const handleError = useCallback((_err: Error) => {
     // Backoff géré dans usePolling, on ne fait rien ici
   }, [])
 
-  const { pollingStatus, backoffDelay, lastRefresh } = usePolling<RunDetails>({
+  const { pollingStatus, backoffDelay, lastRefresh } = usePolling<RunListResponse>({
     url: pollUrl,
     isRunning,
-    enabled: !IS_SIMULATED && !!targetId,
+    enabled: !IS_SIMULATED && !!campaignId,
     onData: handleData,
     onError: handleError,
   })
@@ -264,46 +311,7 @@ export default function LiveMonitor() {
   )
 }
 
-// ── PollingIndicator ──────────────────────────────────────────────────────────
-
-function PollingIndicator({
-  pollingStatus,
-  backoffDelay,
-  lastRefresh,
-}: {
-  pollingStatus: string
-  backoffDelay: number
-  lastRefresh: Date | null
-}) {
-  const { t } = useTranslation('ui')
-
-  const label = pollingStatus === 'paused'
-    ? t('live_monitor.polling_paused')
-    : pollingStatus === 'backoff'
-    ? t('live_monitor.polling_backoff')
-    : t('live_monitor.polling_active')
-
-  return (
-    <div className="flex flex-col items-end gap-0.5" data-testid="polling-indicator">
-      <span
-        className={`text-xs ${pollingStatus === 'backoff' ? 'text-yellow-400' : pollingStatus === 'paused' ? 'text-[var(--color-text-secondary)]' : 'text-green-400'}`}
-        data-testid="polling-status-label"
-      >
-        {label}
-      </span>
-      {pollingStatus === 'backoff' && backoffDelay > 0 && (
-        <span className="text-xs text-[var(--color-text-secondary)]" data-testid="backoff-delay">
-          {t('common.data_pending')} ({backoffDelay / 1000}s)
-        </span>
-      )}
-      {lastRefresh && (
-        <span className="text-xs text-[var(--color-text-secondary)]" data-testid="last-refresh">
-          {t('common.last_refresh', { time: lastRefresh.toLocaleTimeString() })}
-        </span>
-      )}
-    </div>
-  )
-}
+// PollingIndicator est maintenant dans @/components/app/PollingIndicator
 
 // ── RunStatusBadge ─────────────────────────────────────────────────────────────
 

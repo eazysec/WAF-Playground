@@ -13,13 +13,11 @@ interface PanelProps {
 export function Panel({ title, action, children, className = '' }: PanelProps) {
   return (
     <section
-      className={`min-w-0 rounded-lg border border-[var(--color-border)] overflow-hidden ${className}`}
-      style={{ background: 'linear-gradient(145deg, var(--color-bg-surface), var(--color-bg-primary) 90%)' }}
+      className={`min-w-0 rounded-lg border border-[var(--color-border)] overflow-hidden bg-panel-surface ${className}`}
     >
       {(title || action) && (
         <div
-          className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[var(--color-border)]"
-          style={{ background: 'linear-gradient(90deg, var(--color-bg-elevated), var(--color-bg-surface))' }}
+          className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[var(--color-border)] bg-panel-header"
         >
           {title && (
             <h2 className="text-xs font-semibold uppercase tracking-widest text-[var(--color-text-secondary)]">

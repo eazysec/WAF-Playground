@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import './Investigation.css'
 import { RequestJourney, type RequestState } from '@/components/app/RequestJourney'
 import { UnknownIndicator } from '@/components/app/UnknownIndicator'
 import { PageHeader } from '@/components/app/PageHeader'
@@ -79,13 +80,8 @@ function makeData(state: RequestState): JourneyData {
 
 function PanelSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div style={{ marginBottom: 14 }}>
-      <div style={{
-        fontSize: 10, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase',
-        color: '#6b7280', marginBottom: 8, paddingBottom: 5, borderBottom: '1px solid #1e2535',
-      }}>
-        {title}
-      </div>
+    <div className="inv-section">
+      <div className="inv-section-title">{title}</div>
       {children}
     </div>
   )
@@ -93,35 +89,24 @@ function PanelSection({ title, children }: { title: string; children: React.Reac
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div style={{ display: 'flex', gap: 8, marginBottom: 6, alignItems: 'flex-start' }}>
-      <span style={{ color: '#8b98a9', fontSize: 11, minWidth: 115, flexShrink: 0 }}>{label}</span>
-      <span style={{ color: '#cdd6e0', fontSize: 11, fontFamily: 'monospace', wordBreak: 'break-all' }}>
-        {value ?? <UnknownIndicator />}
-      </span>
+    <div className="inv-row">
+      <span className="inv-row-label">{label}</span>
+      <span className="inv-row-value">{value ?? <UnknownIndicator />}</span>
     </div>
   )
 }
 
 function MonoBlock({ children }: { children: React.ReactNode }) {
-  return (
-    <div style={{
-      background: '#0a0d13', border: '1px solid #2d3748', borderRadius: 5,
-      padding: '8px 10px', fontFamily: 'monospace', fontSize: 11,
-      color: '#cdd6e0', lineHeight: 1.6, wordBreak: 'break-all',
-    }}>
-      {children}
-    </div>
-  )
+  return <div className="inv-mono">{children}</div>
 }
 
 function ConfidencePill({ level }: { level: 'confirmed' | 'inferred' | 'unknown' }) {
   const c = { confirmed: '#22c55e', inferred: '#eab308', unknown: '#6b7280' }[level]
   return (
-    <span style={{
-      fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 99,
-      border: `1px solid ${c}40`, color: c, background: `${c}12`,
-      textTransform: 'uppercase', letterSpacing: '0.05em',
-    }}>
+    <span
+      className="inv-pill"
+      style={{ border: `1px solid ${c}40`, color: c, background: `${c}12` }}
+    >
       {CONFIDENCE_LABELS[level]}
     </span>
   )
@@ -129,79 +114,51 @@ function ConfidencePill({ level }: { level: 'confirmed' | 'inferred' | 'unknown'
 
 function RuleRow({ rule }: { rule: JourneyRule }) {
   return (
-    <div style={{
-      background: '#0f1117', border: '1px solid #2d3748',
-      borderRadius: 5, padding: '7px 10px', marginBottom: 5,
-    }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
-        <code style={{ color: '#06b6d4', fontSize: 11, fontWeight: 700 }}>{rule.id}</code>
-        <span style={{ color: '#8b98a9', fontSize: 10 }}>
+    <div className="inv-rule">
+      <div className="inv-rule-header">
+        <code className="inv-rule-id">{rule.id}</code>
+        <span className="inv-rule-meta">
           {rule.role === 'evaluation' ? 'Évaluation du seuil' : rule.score != null ? `Contribution : +${rule.score}` : null}
           {rule.phase != null && ` · Phase ${rule.phase}`}
         </span>
       </div>
       {rule.description && (
-        <div style={{ color: '#94a3b8', fontSize: 11, marginBottom: rule.evidence ? 4 : 0 }}>
+        <div className="inv-rule-desc" style={{ marginBottom: rule.evidence ? 4 : 0 }}>
           {rule.description}
         </div>
       )}
       {rule.evidence && (
-        <code style={{
-          display: 'block', fontSize: 10, color: '#fca5a5',
-          background: '#1a0808', border: '1px solid #ef444430',
-          padding: '2px 6px', borderRadius: 3, wordBreak: 'break-all',
-        }}>
-          {rule.evidence}
-        </code>
+        <code className="inv-rule-evidence">{rule.evidence}</code>
       )}
       {(rule.owaspRef || rule.cweRef) && (
-        <div style={{ display: 'flex', gap: 5, marginTop: 5 }}>
-          {rule.owaspRef && (
-            <span style={{ fontSize: 9, color: '#6b7280', border: '1px solid #2d3748', padding: '1px 4px', borderRadius: 3 }}>
-              OWASP {rule.owaspRef}
-            </span>
-          )}
-          {rule.cweRef && (
-            <span style={{ fontSize: 9, color: '#6b7280', border: '1px solid #2d3748', padding: '1px 4px', borderRadius: 3 }}>
-              {rule.cweRef}
-            </span>
-          )}
+        <div className="inv-rule-tags">
+          {rule.owaspRef && <span className="inv-rule-tag">OWASP {rule.owaspRef}</span>}
+          {rule.cweRef && <span className="inv-rule-tag">{rule.cweRef}</span>}
         </div>
       )}
     </div>
   )
 }
 
-/** Panneau gauche — inspection HTTP (requête + réponse) */
-function HttpPanel({ data }: { data: JourneyData }) {
+/** Panneau Runner — ce qui a été envoyé et reçu en retour */
+function RunnerPanel({ data }: { data: JourneyData }) {
   const { request, response } = data
 
   return (
-    <div style={{
-      background: '#0d1f30', border: '1px solid #1f3a56', borderRadius: 8,
-      padding: '14px 16px', overflowY: 'auto', height: '100%',
-      fontSize: 12, boxSizing: 'border-box',
-    }}>
-      <PanelSection title="Requête HTTP">
-        <Row label="Méthode" value={<code style={{ color: '#06b6d4' }}>{request.method}</code>} />
-        <Row label="URI" value={request.uri} />
+    <div className="inv-panel">
+      <PanelSection title="Runner — Envoi">
+        {/* Méthode + ressource en avant */}
+        <div className="inv-request-header">
+          <code className="inv-method">{request.method}</code>
+          <code className="inv-uri">{request.uri}</code>
+        </div>
 
         {request.originalPath && request.normalizedPath &&
           request.originalPath !== request.normalizedPath && (
           <>
-            <Row
-              label="Chemin brut (WAF)"
-              value={<code style={{ color: '#fbbf24' }}>{request.originalPath}</code>}
-            />
-            <Row
-              label="Transformation théorique"
-              value={<code style={{ color: '#94a3b8' }}>{request.normalizedPath}</code>}
-            />
-            <div style={{
-              fontSize: 9, color: '#fbbf24', background: '#1a1200',
-              border: '1px solid #fbbf2430', borderRadius: 4, padding: '5px 8px',
-              marginBottom: 8, lineHeight: 1.5,
-            }}>
+            <Row label="Chemin brut (WAF)" value={<code style={{ color: '#fbbf24' }}>{request.originalPath}</code>} />
+            <Row label="Transformation" value={<code style={{ color: '#94a3b8' }}>{request.normalizedPath}</code>} />
+            <div className="inv-norm-warning">
               ⚠ Écart de normalisation — WAF-NORM-001
             </div>
           </>
@@ -209,7 +166,7 @@ function HttpPanel({ data }: { data: JourneyData }) {
 
         {request.headers && Object.keys(request.headers).length > 0 && (
           <div style={{ marginTop: 6 }}>
-            <div style={{ color: '#6b7280', fontSize: 9, marginBottom: 4 }}>En-têtes</div>
+            <div className="inv-sublabel">En-têtes</div>
             <MonoBlock>
               {Object.entries(request.headers).map(([k, v]) => (
                 <div key={k}><span style={{ color: '#67e8f9' }}>{k}</span>: {v}</div>
@@ -220,13 +177,13 @@ function HttpPanel({ data }: { data: JourneyData }) {
 
         {request.bodyExcerpt && (
           <div style={{ marginTop: 6 }}>
-            <div style={{ color: '#6b7280', fontSize: 9, marginBottom: 4 }}>Corps</div>
+            <div className="inv-sublabel">Corps</div>
             <MonoBlock>{request.bodyExcerpt}</MonoBlock>
           </div>
         )}
       </PanelSection>
 
-      <PanelSection title="Réponse HTTP">
+      <PanelSection title="Réponse reçue">
         <Row
           label="Code HTTP"
           value={response.statusCode != null
@@ -246,12 +203,10 @@ function HttpPanel({ data }: { data: JourneyData }) {
             </span>
           }
         />
-        {response.latencyMs != null && (
-          <Row label="Latence totale" value={`${response.latencyMs} ms`} />
-        )}
+        {response.latencyMs != null && <Row label="Latence totale" value={`${response.latencyMs} ms`} />}
         {response.headers && (
           <div style={{ marginTop: 6 }}>
-            <div style={{ color: '#6b7280', fontSize: 9, marginBottom: 4 }}>En-têtes de réponse</div>
+            <div className="inv-sublabel">En-têtes de réponse</div>
             <MonoBlock>
               {Object.entries(response.headers).map(([k, v]) => (
                 <div key={k}><span style={{ color: '#67e8f9' }}>{k}</span>: {v}</div>
@@ -261,15 +216,12 @@ function HttpPanel({ data }: { data: JourneyData }) {
         )}
         {response.bodyExcerpt && (
           <div style={{ marginTop: 6 }}>
-            <div style={{ color: '#6b7280', fontSize: 9, marginBottom: 4 }}>Corps (extrait)</div>
+            <div className="inv-sublabel">Corps (extrait)</div>
             <MonoBlock>{response.bodyExcerpt}</MonoBlock>
           </div>
         )}
         {response.source === 'unknown' && (
-          <div style={{
-            fontSize: 9, color: '#8b98a9', background: '#0f1117',
-            border: '1px solid #2d3748', borderRadius: 4, padding: '5px 8px', marginTop: 6, lineHeight: 1.5,
-          }}>
+          <div className="inv-note">
             Un code HTTP 403 ne prouve pas que le WAF a bloqué. Un signal explicite est requis.
           </div>
         )}
@@ -278,28 +230,28 @@ function HttpPanel({ data }: { data: JourneyData }) {
   )
 }
 
-/** Panneau droit — analyse WAF (décision, règles, télémétrie) */
+/** Panneau ModSecurity — décision WAF, motif, score, règles */
 function WafPanel({ data }: { data: JourneyData }) {
-  const { waf, target } = data
+  const { waf } = data
   const stateColor = STATE_COLORS[waf.decision]
 
   return (
-    <div style={{
-      background: '#0d1f30', border: '1px solid #1f3a56', borderRadius: 8,
-      padding: '14px 16px', overflowY: 'auto', height: '100%',
-      fontSize: 12, boxSizing: 'border-box',
-    }}>
-      <PanelSection title={`Analyse WAF — ${waf.engine}${waf.version ? ` v${waf.version}` : ''}`}>
-        <Row
-          label="Décision"
-          value={
-            <span style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
-              <span style={{ color: stateColor, fontWeight: 700 }}>{STATE_LABELS[waf.decision]}</span>
-              <ConfidencePill level={waf.decisionConfidence} />
-            </span>
-          }
-        />
-        {waf.decisionReason && <Row label="Motif" value={waf.decisionReason} />}
+    <div className="inv-panel">
+      <PanelSection title={`${waf.engine}${waf.version ? ` v${waf.version}` : ''} — Décision`}>
+        {/* Décision en avant */}
+        <div
+          className="inv-decision"
+          style={{ background: `${stateColor}0d`, border: `1px solid ${stateColor}30` }}
+        >
+          <div className="inv-decision-header" style={{ marginBottom: waf.decisionReason ? 4 : 0 }}>
+            <span className="inv-decision-label" style={{ color: stateColor }}>{STATE_LABELS[waf.decision]}</span>
+            <ConfidencePill level={waf.decisionConfidence} />
+          </div>
+          {waf.decisionReason && (
+            <div className="inv-decision-reason">{waf.decisionReason}</div>
+          )}
+        </div>
+
         {waf.anomalyScore != null && (
           <Row
             label="Score d'anomalie"
@@ -313,43 +265,57 @@ function WafPanel({ data }: { data: JourneyData }) {
             }
           />
         )}
-        {waf.processingTimeMs != null && (
-          <Row label="Temps traitement WAF" value={`${waf.processingTimeMs} ms`} />
-        )}
+        {waf.processingTimeMs != null && <Row label="Temps traitement" value={`${waf.processingTimeMs} ms`} />}
       </PanelSection>
 
       <PanelSection title="Règles déclenchées">
         {waf.rulesTriggered.length > 0 ? (
           waf.rulesTriggered.map(rule => <RuleRow key={rule.id} rule={rule} />)
         ) : (
-          <div style={{ color: '#6b7280', fontSize: 10, fontStyle: 'italic' }}>
+          <div className="inv-rule-meta" style={{ fontStyle: 'italic' }}>
             {waf.decision === 'unknown' ? 'Déclenchement des règles inconnu.' : 'Aucune règle relevée dans cette simulation.'}
           </div>
         )}
       </PanelSection>
+    </div>
+  )
+}
 
-      <PanelSection title="Cible">
+/** Panneau Target App — réception en premier, URL, source d'observation */
+function CiblePanel({ data }: { data: JourneyData }) {
+  const { target, waf } = data
+  const receptionUnknown = target.reached == null
+  const receptionReceived = target.reached === true
+  const receptionColor = receptionUnknown ? '#6b7280' : receptionReceived ? '#22c55e' : '#ef4444'
+  const receptionLabel = receptionUnknown ? 'Réception inconnue' : receptionReceived ? 'Atteinte' : 'Non atteinte'
+
+  return (
+    <div className="inv-panel">
+      <PanelSection title="Target App — Réception">
+        {/* Réception en avant */}
+        <div
+          className="inv-decision"
+          style={{ background: `${receptionColor}0d`, border: `1px solid ${receptionColor}30` }}
+        >
+          <div className="inv-decision-header" style={{ marginBottom: receptionUnknown ? 4 : 0 }}>
+            <span className="inv-decision-label" style={{ color: receptionColor }}>{receptionLabel}</span>
+            <ConfidencePill level={target.reachedConfidence} />
+          </div>
+          {receptionUnknown && (
+            <div className="inv-note" style={{ marginTop: 0 }}>
+              L'absence de trace ne suffit pas à conclure que la cible n'a rien reçu.
+            </div>
+          )}
+        </div>
+
         <Row label="URL" value={target.url} />
-        <Row
-          label="Réception"
-          value={
-            target.reached == null
-              ? <UnknownIndicator label="Non confirmée" />
-              : target.reached
-              ? <span style={{ color: '#22c55e' }}>Atteinte</span>
-              : <span style={{ color: '#ef4444' }}>Non atteinte</span>
-          }
-        />
-        <Row label="Confiance" value={<ConfidencePill level={target.reachedConfidence} />} />
-        {target.processingTimeMs != null && (
-          <Row label="Temps traitement cible" value={`${target.processingTimeMs} ms`} />
-        )}
+        {target.processingTimeMs != null && <Row label="Temps traitement" value={`${target.processingTimeMs} ms`} />}
       </PanelSection>
 
       <PanelSection title="Sources de télémétrie">
         <Row label="Décision WAF" value={<ConfidencePill level={waf.decisionConfidence} />} />
-        <Row label="Réception cible" value={<ConfidencePill level={target.reachedConfidence} />} />
-        <div style={{ color: '#6b7280', fontSize: 9, marginTop: 6, lineHeight: 1.6 }}>
+        <Row label="Réception target" value={<ConfidencePill level={target.reachedConfidence} />} />
+        <div className="inv-note">
           <strong style={{ color: '#8b98a9' }}>Confirmé</strong> : signal WAF explicite
           (log, en-tête, réponse signée). <strong style={{ color: '#8b98a9' }}>Inféré</strong> :
           déduit d'indices concordants. Un statut HTTP seul ne suffit pas.
@@ -377,7 +343,7 @@ export default function Investigation() {
     <main className="flex-1 flex flex-col min-h-0 overflow-x-hidden">
       <PageHeader
         title="Analyse de requêtes"
-        subtitle="Inspection détaillée du trajet requête → WAF → cible. Données simulées à titre pédagogique."
+        subtitle="Inspection détaillée du trajet requête → WAF → Target App. Données simulées à titre pédagogique."
         action={
           <Link
             to="/investigation/studio"
@@ -391,8 +357,8 @@ export default function Investigation() {
       {/* Zone principale : graphe + panneaux — remplit l'espace restant */}
       <div className="flex-1 min-h-0 flex flex-col gap-3 p-4 overflow-y-auto overflow-x-hidden">
         {/* Barre de contrôle : sélecteurs + badge — déplacés hors du PageHeader pour le responsive */}
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div className="flex flex-wrap gap-1.5">
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-1 gap-1.5">
             {STATES.map(s => {
               const active = state === s.value
               const c = STATE_COLORS[s.value]
@@ -402,7 +368,7 @@ export default function Investigation() {
                   aria-pressed={active}
                   onClick={() => { setState(s.value); setSelectedNode(null) }}
                   style={{
-                    padding: '5px 10px', borderRadius: 5, fontSize: 12, fontWeight: 600,
+                    flex: 1, padding: '5px 10px', borderRadius: 5, fontSize: 12, fontWeight: 600,
                     cursor: 'pointer', border: `1px solid ${active ? c : '#1f3a56'}`,
                     background: active ? `${c}18` : 'transparent',
                     color: active ? c : '#8b98a9',
@@ -414,15 +380,15 @@ export default function Investigation() {
             })}
           </div>
           <span
-            className="text-xs text-[var(--color-text-secondary)]"
+            className="text-xs text-[var(--color-text-secondary)] shrink-0"
             data-testid="simulated-badge"
           >
             Données simulées
           </span>
         </div>
         {/* Graphe — hauteur fixe, scroll horizontal si écran étroit */}
-        <div className="overflow-x-auto" style={{ flexShrink: 0 }}>
-          <div style={{ height: 290, minWidth: 560 }}>
+        <div className="overflow-x-auto w-full" style={{ flexShrink: 0 }}>
+          <div style={{ height: 360, minWidth: 560, width: '100%' }}>
             <RequestJourney
               data={data}
               selectedNode={selectedNode}
@@ -431,25 +397,16 @@ export default function Investigation() {
           </div>
         </div>
 
-        {/* 2 panneaux — remplissent l'espace restant. L'outline suit le nœud sélectionné. */}
-        <div className="flex-1 min-h-0 grid gap-3 md:grid-cols-2">
-          <div
-            style={{
-              borderRadius: 8,
-              outline: selectedNode === 'runner' ? '2px solid #60a5fa' : undefined,
-              outlineOffset: 2,
-            }}
-          >
-            <HttpPanel data={data} />
+        {/* 3 panneaux — un par nœud, dans l'ordre Runner → WAF → Target App */}
+        <div className="flex-1 min-h-0 grid gap-3 grid-cols-3">
+          <div style={{ borderRadius: 8, outline: selectedNode === 'runner' ? '2px solid #60a5fa' : undefined, outlineOffset: 2 }}>
+            <RunnerPanel data={data} />
           </div>
-          <div
-            style={{
-              borderRadius: 8,
-              outline: (selectedNode === 'waf' || selectedNode === 'target') ? '2px solid #60a5fa' : undefined,
-              outlineOffset: 2,
-            }}
-          >
+          <div style={{ borderRadius: 8, outline: selectedNode === 'waf' ? '2px solid #60a5fa' : undefined, outlineOffset: 2 }}>
             <WafPanel data={data} />
+          </div>
+          <div style={{ borderRadius: 8, outline: selectedNode === 'target' ? '2px solid #60a5fa' : undefined, outlineOffset: 2 }}>
+            <CiblePanel data={data} />
           </div>
         </div>
       </div>

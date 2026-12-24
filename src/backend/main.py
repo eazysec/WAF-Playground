@@ -14,10 +14,9 @@ from backend.api.middleware.size_limit import ContentSizeLimitMiddleware
 from backend.api.middleware.audit import AuditMiddleware
 import backend.infrastructure.db.session as _session_module
 from backend.infrastructure.db.session import engine
-from backend.infrastructure.db.models import Base, EnvStatus, WafTuningOperation
+from backend.infrastructure.db.models import Base
 from backend.infrastructure.collector_worker import collect_periodically
 from backend.infrastructure.repositories.collector_recovery import interrupt_expired_runs
-from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
 from backend.api.routers import health, campaigns, adapters, dashboard, stubs, observations, experiments, checkpoints
 from backend.api.routers import observability, learning, waf_config, scenarios
 
@@ -30,31 +29,6 @@ redoc_url = "/redoc" if settings.env == "development" else None
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    # Une preuve validée avant un arrêt du backend ne peut pas autoriser
-    # le runner à reprendre des réservations au démarrage suivant.
-    if os.environ.get("WATCHDOG_VERIFY_ON_STARTUP") == "1":
-        with _session_module.SessionLocal() as db, db.begin():
-            CheckpointRepository(db).set_env_status("needs-verification")
-    # LOT-08 — Réconciliation INTENT au démarrage
-    # Si une opération de tuning WAF est restée en statut INTENT (arrêt brutal entre l'étape 5
-    # et l'étape 10 de la saga), l'état WAF effectif est inconnu. On passe env_status en
-    # tuning_uncertain pour bloquer toute nouvelle modification jusqu'à intervention manuelle.
-    with _session_module.SessionLocal() as db, db.begin():
-        pending = (
-            db.query(WafTuningOperation)
-            .filter(WafTuningOperation.status == "INTENT")
-            .first()
-        )
-        if pending:
-            env_row = db.get(EnvStatus, 1)
-            if env_row is None:
-                db.add(EnvStatus(id=1, status="tuning_uncertain"))
-            else:
-                env_row.status = "tuning_uncertain"
-            logging.getLogger(__name__).warning(
-                "Startup: WafTuningOperation %s INTENT non finalisée — env_status -> tuning_uncertain",
-                pending.id,
-            )
     root = settings.observability_collector_root
     if root is not None:
         try:

@@ -44,7 +44,13 @@ class CampaignRepository:
 
     def list(self, limit: int = 20, offset: int = 0) -> tuple[list[Campaign], int]:
         total = self.db.query(func.count(CampaignModel.id)).scalar()
-        rows = self.db.query(CampaignModel).offset(offset).limit(limit).all()
+        rows = (
+            self.db.query(CampaignModel)
+            .order_by(CampaignModel.created_at.desc())
+            .offset(offset)
+            .limit(limit)
+            .all()
+        )
         items = [
             Campaign(
                 id=r.id,
