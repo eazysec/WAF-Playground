@@ -46,6 +46,16 @@ LOT-09 est le **lot de clôture V1**. Il couvre 5 axes :
 
 ## Architecture
 
+### C-09 — Exigence permanente : watchdog non intrusif
+
+**Décision architecturale (LOT-09, 2026-12-24) :** le watchdog ne bloque pas et n'interrompt pas le parcours apprenant. Cette règle est un critère bloquant de C-09.
+
+Conséquences techniques :
+- Le mécanisme `env_status` (singleton SQLite healthy/needs-verification) est supprimé. `GET /api/jobs`, `POST /runs/{id}/adapter-ready` et `POST /experiments/{id}/start` ne vérifient plus l'état de l'environnement.
+- L'endpoint `POST /api/watchdog/alert` est supprimé. Le watchdog hôte (N1) ne notifie plus le backend via HTTP ; il journalise les incidents localement et arrête la VM (fail-closed) si nécessaire.
+- Le frontend affiche l'état watchdog à titre informatif (`WatchdogStatus`, `role=alert` si FAILED) sans bloquer la création de campagnes.
+- Le backend est la **source de vérité unique** pour l'évaluation de l'état watchdog : `GET /api/health` retourne `watchdog.status` (HEALTHY/FAILED/STALE/UNKNOWN). Le frontend ne recalcule pas cet état.
+
 ### D-47 Alt-C — état réel de l'implémentation (LOT-08)
 
 D-47 Alt-C est **entièrement implémenté** pour Coraza et ModSecurity depuis LOT-08 :
@@ -142,7 +152,7 @@ T-09-B et T-09-C peuvent avancer en parallèle après T-09-A.
 - Watchdog HEALTHY observable depuis l'API (`GET /api/health`) PASS.
 - Watchdog HEALTHY reflété dans le dashboard (G27-wd) PASS.
 - Watchdog FAILED simulé (arrêt service watchdog-guest) → état FAILED observable depuis l'UI et l'API (G28) PASS.
-- BlockingBanner visible quand Watchdog FAILED (G28) PASS.
+- Watchdog FAILED affiché en `role=alert` dans le composant WatchdogStatus (non bloquant pour les campagnes — C-09 non-intrusivité) PASS.
 - Non-régression V-LOT03-1 à V-LOT03-11 : toujours PASS PASS.
 
 ---
@@ -307,7 +317,7 @@ Non-régression G1–G49 en tête de script (bloquant si FAIL).
 |----|----------|--------------|
 | G50 | check_isolation_host.sh et check_isolation_vm.sh → exit 0 sur pile V1 complète (T-03-E résolu, D-39) | Oui |
 | G51 | Watchdog HEALTHY observable via port série (G27-wd résolu) | Oui |
-| G52 | BlockingBanner visible sur Watchdog FAILED simulé (G28 résolu) | Oui |
+| G52 | Watchdog FAILED simulé : état FAILED visible dans WatchdogStatus (`role=alert`), campagne créable sans blocage (C-09 non-intrusivité — G28 résolu) | Oui |
 | G53 | Coraza : watcher opérationnel, paranoia level 1→2 comportemental PASS, exclusion comportementale PASS (G41-coraza) | Oui |
 | G54 | Studio D5 : timeline/graphe sur run WAF réel (G30-G31) ; recall_det dans DOM G33 (6 cas : row, value, N/A, partial, unknown, sans run) ; correlation_quality=none scénario passthrough et scénario WAF-miss (G32) ; data_completeness=partial sur run COMPLETED avec drops (G34) | Oui |
 | G55 | Démarrage atelier W-09 depuis l'UI : checkpoint restauré, consignes affichées, run possible (G37-start résolu, A-07-2) | Oui |

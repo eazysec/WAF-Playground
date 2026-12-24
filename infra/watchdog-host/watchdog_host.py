@@ -6,6 +6,9 @@ Architecture :
     - Niveau 1 (N1 — hôte) : lit le pipe série VirtualBox, analyse les trames heartbeat N2.
     - Arrête la VM via VBoxManage si l'état FAILED est détecté ou si le heartbeat expire.
     - Ne relance JAMAIS la VM automatiquement après un arrêt (fail-closed strict).
+    - Principe de non-intrusivité (C-09) : le watchdog n'interrompt pas les runs
+      expérimentaux et ne notifie plus le backend via HTTP. L'arrêt VM (fail-closed)
+      reste le seul levier d'action N1. Les incidents sont journalisés localement.
 
 Protocole heartbeat :
     Trame 26 octets (même format que watchdog_guest.py §11) :
@@ -22,7 +25,6 @@ Protocole heartbeat :
 Configuration :
     Variable SERIAL_PIPE : chemin du pipe série (défaut /tmp/waf-serial-pipe).
     Variable VM_NAME     : nom VirtualBox de la VM (défaut waf-playground-vm).
-    Variable WATCHDOG_CA_BUNDLE : certificat de la CA du labo pour l'alerte HTTPS.
 """
 from __future__ import annotations
 
@@ -32,13 +34,10 @@ import json as _json
 import logging
 import os
 import pathlib
-import queue
-import ssl
 import struct
 import subprocess
 import threading
 import time
-import urllib.request
 import uuid
 from typing import Optional
 
@@ -60,10 +59,6 @@ MAX_INVALID_FRAMES = 3
 
 # Nombre maximal de tentatives d'arrêt VM depuis les gestionnaires d'exception de run()
 _MAX_STOP_RETRIES = int(os.environ.get("WATCHDOG_STOP_RETRIES", "3"))
-
-_WATCHDOG_BACKEND_URL = os.environ.get("WATCHDOG_BACKEND_URL", "")
-_WATCHDOG_ALERT_TOKEN = os.environ.get("WATCHDOG_ALERT_TOKEN", "")
-_WATCHDOG_CA_BUNDLE = os.environ.get("WATCHDOG_CA_BUNDLE") or None
 
 # Port du serveur HTTP de statut N1 (0 = désactivé).
 # Sert au check_isolation_lot05.sh pour détecter N1 depuis la VM via GET /status.
@@ -268,38 +263,6 @@ def _stop_vm(vm_name: str, dry_run: bool = False) -> bool:
         return False
 
 
-# ── Notification backend ──────────────────────────────────────────────────────
-
-def _post_watchdog_alert(payload: dict, timeout: float) -> int:
-    context = ssl.create_default_context(cafile=_WATCHDOG_CA_BUNDLE)
-    request = urllib.request.Request(
-        f"{_WATCHDOG_BACKEND_URL}/api/watchdog/alert",
-        data=_json.dumps(payload).encode("utf-8"),
-        headers={
-            "Content-Type": "application/json",
-            "X-Watchdog-Token": _WATCHDOG_ALERT_TOKEN,
-        },
-        method="POST",
-    )
-    with urllib.request.urlopen(request, timeout=timeout, context=context) as response:
-        return response.status
-
-
-def _notify_backend_stop_failed(reason: str) -> None:
-    """Notifie le backend que l'arrêt VM a échoué → env_status=needs-verification.
-
-    Utilisé uniquement si WATCHDOG_BACKEND_URL et WATCHDOG_ALERT_TOKEN sont configurés.
-    Best-effort : les erreurs réseau sont ignorées.
-    """
-    if not _WATCHDOG_BACKEND_URL or not _WATCHDOG_ALERT_TOKEN:
-        return
-    try:
-        _post_watchdog_alert({"reason": reason}, timeout=5)
-        log.warning("Backend notifié : env_status=needs-verification (raison : %s).", reason)
-    except Exception as exc:
-        log.error("Impossible de notifier le backend (%s) : %s", reason, exc)
-
-
 # ── Journal d'incidents hôte ──────────────────────────────────────────────────
 
 _INCIDENT_DIR = pathlib.Path(
@@ -364,71 +327,29 @@ def _notify_incident_before_stop(
     reason: str,
     vm_name: str,
     dry_run: bool,
-    budget_s: float = 2.0,
+    budget_s: float = 2.0,  # conservé pour compatibilité de signature, non utilisé
 ) -> None:
-    """Notifie le backend et journalise l'incident avant le poweroff.
+    """Journalise l'incident avant le poweroff (C-09 : pas de notification HTTP).
 
-    L'attente de l'alerte HTTP est bornée à budget_s secondes.
-    L'arrêt de la VM est déclenché à l'issue, quel que soit le résultat.
-    En mode dry_run : journal écrit, pas d'appel HTTP.
+    L'arrêt de la VM est déclenché à l'issue, quel que soit l'état du journal.
     """
     journal_ready = _ensure_incident_dir()
     if journal_ready:
-        _write_incident_journal(incident_id, reason, vm_name, dry_run, "pending")
-
-    if dry_run or not _WATCHDOG_BACKEND_URL or not _WATCHDOG_ALERT_TOKEN:
-        status = "dry_run" if dry_run else "no_backend"
-        if journal_ready:
-            _write_incident_journal(incident_id, reason, vm_name, dry_run, status)
-        return
-
-    result: queue.Queue[int | Exception] = queue.Queue(maxsize=1)
-
-    def send_alert() -> None:
-        try:
-            result.put(_post_watchdog_alert({"incident_id": incident_id, "reason": reason}, budget_s))
-        except Exception as exc:
-            result.put(exc)
-
-    # Le délai de socket ne borne pas la résolution DNS ni toute la transaction.
-    # Seul le thread appelant écrit le verdict dans le journal.
-    threading.Thread(target=send_alert, name="watchdog-alert", daemon=True).start()
-    try:
-        outcome = result.get(timeout=budget_s)
-        if isinstance(outcome, Exception):
-            raise outcome
-        log.info("Alerte incident %s → backend HTTP %d.", incident_id, outcome)
-        if journal_ready:
-            _write_incident_journal(incident_id, reason, vm_name, dry_run, "alert_sent", outcome)
-    except Exception as exc:
-        err_str = "Délai de l'alerte dépassé" if isinstance(exc, queue.Empty) else str(exc)[:120]
-        log.warning("Alerte incident %s échouée : %s", incident_id, err_str)
-        if journal_ready:
-            _write_incident_journal(incident_id, reason, vm_name, dry_run, "alert_failed",
-                                    alert_error=err_str)
+        status = "dry_run" if dry_run else "logged"
+        _write_incident_journal(incident_id, reason, vm_name, dry_run, status)
 
 
 def _replay_incident(incident_id: str, vm_name: str) -> None:
+    """Affiche le contenu d'un journal d'incident local.
+
+    La notification HTTP backend a été supprimée (C-09 — non-intrusivité).
+    Cette commande permet uniquement de consulter le journal existant.
+    """
     incident_id = str(uuid.UUID(incident_id))
     record = _json.loads((_INCIDENT_DIR / f"{incident_id}.json").read_text())
     if record.get("incident_id") != incident_id or record.get("vm_name") != vm_name:
         raise ValueError("Le journal ne correspond pas à l'incident et à la VM demandés.")
-    if record.get("dry_run") is not False:
-        raise ValueError("Le journal ne provient pas d'un arrêt réel.")
-    status = record.get("status")
-    if status == "alert_sent":
-        log.info("Incident %s déjà acquitté.", incident_id)
-        return
-    if status not in {"pending", "alert_failed", "no_backend"}:
-        raise ValueError("Statut du journal incompatible avec le rejeu.")
-    if not _WATCHDOG_BACKEND_URL or not _WATCHDOG_ALERT_TOKEN:
-        raise ValueError("Configurer WATCHDOG_BACKEND_URL et WATCHDOG_ALERT_TOKEN.")
-    reason = record["reason"]
-    code = _post_watchdog_alert({"incident_id": incident_id, "reason": reason}, timeout=5)
-    if code != 200:
-        raise ValueError(f"Incident {incident_id} non acquitté : HTTP {code}.")
-    _write_incident_journal(incident_id, reason, vm_name, False, "alert_sent", code)
-    log.info("Incident %s réconcilié : HTTP %d.", incident_id, code)
+    log.info("Incident %s : statut=%s raison=%s", incident_id, record.get("status"), record.get("reason"))
 
 
 # ── Boucle principale N1 ──────────────────────────────────────────────────────
@@ -563,10 +484,6 @@ class WatchdogHost:
             _MAX_STOP_RETRIES + 1,
             reason,
         )
-        try:
-            _notify_backend_stop_failed(f"{reason}-echec-arret")
-        except Exception:
-            pass
         import sys
         sys.exit(2)
 
