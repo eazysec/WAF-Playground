@@ -2487,3 +2487,15 @@ Claude Code a challengé le correctif des confirmations et juge le rejet des cl�
 Reste à faire pour C-08 : T-08-B/C/D/E qualification VM (G40-G49), non-régression G1-G39 VM, mesures ressources, mise à jour LOT-08/README.md et TRACEABILITY.md.
 
 **23/12 — F29, captures nginx après déploiement.** Bundle index-7jbpYMdp.js, 14 pages et 404 applicative aux deux largeurs, 30 captures. Six débordements documentaires corrigés sur la VM. L’interface indique encore Watchdog UNKNOWN. [Preuve frontend C-09](docs/preuves/T-09-J-VM-20261223/nginx-deploye/README.md).
+
+**24/12 — C-09 watchdog non-intrusif : implémentation et qualification.**
+
+Décision architecturale : le watchdog ne bloque pas et n'interrompt pas le parcours apprenant. Cette règle est un critère bloquant de C-09.
+
+**Suppression env_status (commit `8e9f30d`).** Le mécanisme env_status (singleton SQLite healthy/needs-verification) est supprimé du backend. Les endpoints `/api/jobs`, `/runs/{id}/adapter-ready` et `/experiments/{id}/start` ne vérifient plus l'état de l'environnement avant d'accorder un run. L'endpoint `POST /api/watchdog/alert` est supprimé. Fichiers modifiés : `main.py`, `models.py` (EnvStatus et WatchdogIncident retirés), `experiments.py`, `checkpoints.py` (4 endpoints supprimés), `waf_config.py`, `lab_reset_service.py`, `checkpoint_repository.py` (stubs no-op pour compatibilité image legacy), `external_pv_store.py` supprimé. Migration Alembic `7182930415b6` : DROP TABLE env_status + watchdog_incidents. Frontend : BlockingBanner watchdog retiré de Campaigns et Dashboard (campagne créable quel que soit l'état watchdog). Qualification VM : parcours complet campaign → RUNNING → ADAPTER_READY → COMPLETED sans intervention env_status.
+
+**Backend source de vérité unique pour l'état watchdog (commit `02a55cc`).** `computeWatchdogState` côté frontend recalculait STALE depuis last_heartbeat avec un seuil de 2 min, en doublon du backend qui utilise 3 min (`_STALE_THRESHOLD_S` dans `health.py`). Suppression de `STALE_THRESHOLD_MS` et du calcul d'âge dans le frontend. `computeWatchdogState(status)` devient un simple cast du statut renvoyé par `/api/health`. Dashboard affiche l'heure du dernier poll réussi (`lastRefresh` depuis `usePolling`). Tests `t07b.test.tsx` mis à jour. `WafEngines.tsx` aligné.
+
+**Dashboard : polling /api/health pour éviter STALE (commit `0a65de7`).** `useData` chargeait la santé une seule fois au montage ; après 2 min la donnée affichée devenait périmée. Remplacement par `useState` + `usePolling` (10 s idle). Corrigé avant la refactorisation de source de vérité unique.
+
+**Scripts et specs (commit `05b1b73`).** `infra/watchdog-host/watchdog_host.py` : suppression de `_post_watchdog_alert`, `_notify_backend_stop_failed`, constantes WATCHDOG_ALERT_TOKEN/WATCHDOG_BACKEND_URL/WATCHDOG_CA_BUNDLE, imports ssl/urllib.request/queue. `_notify_incident_before_stop` journalise localement uniquement. `_replay_incident` supprime le POST HTTP. `WAF-Playground-Specifications/docs/development/lots/LOT-09/README.md` : section C-09 architecturale ajoutée, G52 et T-09-A mis à jour. Fichiers LOT-05 conservés comme archives historiques.
