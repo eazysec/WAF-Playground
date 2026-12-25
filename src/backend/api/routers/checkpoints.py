@@ -14,6 +14,8 @@ from backend.api.schemas.checkpoints import (
     CheckpointResponse,
     ResetLabRequest,
     ResetWafRequest,
+    ResetStatusResponse,
+    RestoreResponse,
 )
 
 router = APIRouter(tags=["checkpoints"])
@@ -144,7 +146,7 @@ async def delete_checkpoint(
     return {"ok": True, "deleted": checkpoint_id}
 
 
-@router.post("/checkpoints/{checkpoint_id}/restore")
+@router.post("/checkpoints/{checkpoint_id}/restore", response_model=RestoreResponse)
 async def restore_checkpoint(
     checkpoint_id: str,
     db: Session = Depends(get_db),
@@ -161,6 +163,20 @@ async def restore_checkpoint(
 
 
 # ── Resets ───────────────────────────────────────────────────────────────────
+
+@router.get("/resets/status", response_model=ResetStatusResponse)
+async def get_resets_status(db: Session = Depends(get_db)):
+    """État courant du lab : nombre de runs actifs et statut global."""
+    from backend.infrastructure.db.models import Run as RunModel
+    _ACTIVE = {"PENDING", "ADAPTER_READY", "RUNNING"}
+    active_runs = (
+        db.query(RunModel)
+        .filter(RunModel.status.in_(_ACTIVE))
+        .count()
+    )
+    status = "idle" if active_runs == 0 else "healthy"
+    return ResetStatusResponse(status=status, active_runs=active_runs)
+
 
 @router.post("/resets/target")
 async def reset_target(db: Session = Depends(get_db)):
