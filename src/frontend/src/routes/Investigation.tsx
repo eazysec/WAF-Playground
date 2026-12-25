@@ -349,7 +349,7 @@ export default function Investigation() {
             to="/investigation/studio"
             className="rounded border border-sky-700 bg-sky-950 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-900 whitespace-nowrap"
           >
-            Studio : données réelles →
+            Investigation Studio →
           </Link>
         }
       />
