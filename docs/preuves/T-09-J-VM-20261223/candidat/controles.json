@@ -1,0 +1,168 @@
+[
+  [
+    "G35",
+    "",
+    {
+      "tag": "A",
+      "visible": true,
+      "name": null
+    }
+  ],
+  [
+    "G35",
+    "investigation/studio",
+    {
+      "tag": "A",
+      "visible": true,
+      "name": "Retour à RequestJourney"
+    }
+  ],
+  [
+    "G35",
+    "benchmark",
+    {
+      "tag": "A",
+      "visible": true,
+      "name": null
+    }
+  ],
+  [
+    "G35",
+    "learning",
+    {
+      "tag": "A",
+      "visible": true,
+      "name": null
+    }
+  ],
+  [
+    "G39",
+    "en",
+    "",
+    "Dashboard",
+    "WAF Playground\nDashboard\nSecurity & Health\nScenarios\nCampaigns\nLive Monitor\nEvents\nInvestigation\nBenchmark\nRule Lab\nLearning Center\nReports\nAdapters\nCheckpoints\nSettings\nDashboard\n\nÉtat du lab, campagnes récentes et liens rapides.\n\nIsolation not HEALTHY — launch blocked\n\nWatchdog UNKNOWN\n\nIsolation : INDÉTERMINÉ — Traité comme FAIL\n\nWATCHDOG\n\nWatchdog status : UNKNOWN\n\nACTIVE ADAPTER\n\nUnknown\n\nRECENT CAMPAIGNS\ng13-state-validation-316224\ng13-state-validation-329335\ng13-state-validation-357050\ng13-state-validation-367101\ng13-state-validation-558119\nLIENS RAPIDES\nInvestigation\nBenchmark\nLearning\nReports"
+  ],
+  [
+    "G39",
+    "en",
+    "learning",
+    "Learning Center",
+    "WAF Playground\nDashboard\nSecurity & Health\nScenarios\nCampaigns\nLive Monitor\nEvents\nInvestigation\nBenchmark\nRule Lab\nLearning Center\nReports\nAdapters\nCheckpoints\nSettings\nLearning Center\n\nAteliers pratiques de cybersécurité WAF. Lancez un atelier depuis cette page.\n\nInstructor view\n\nW-01\n\nDécouverte du laboratoire et de son isolation\n\nAvailable\nLevel\ndébutant\nEstimated duration\n30 min\nMinimum required lot\n0\nStart workshop\n\nW-02\n\nComprendre le parcours HTTP\n\nDraft\nLevel\ninitié\nEstimated duration\n45 min\nMinimum required lot\n4\n\nWorkshop not available — draft\n\nW-03\n\nDécouverte des modes applicatifs de la cible\n\nAvailable\nLevel\ndébutant\nEstimated duration\n30 min\nMinimum required lot\n3\nStart workshop\n\nW-07\n\nInvestigation et corrélation : diagnostiquer un faux positif ou faux négatif\n\nAvailable\nLevel\nintermédiaire\nEstimated duration\n60 min\nMinimum required lot\n7\nStart workshop\n\nW-08\n\nConfiguration, exclusions et tuning : éliminer un faux positif sans introduire de faux négatif\n\nAvailable\nLevel\nintermédiaire\nEstimated duration\n60 min\nMinimum required lot\n8\n\nWorkshop not available — minimum lot not reached\n\nW-09\n\nComparaison A/B/C et benchmark multi-WAF\n\nAvailable\nLevel\navancé\nEstimated duration\n90 min\nMinimum required lot\n5\nStart workshop"
+  ],
+  [
+    "G39",
+    "en",
+    "checkpoints",
+    "Checkpoints",
+    "WAF Playground\nDashboard\nSecurity & Health\nScenarios\nCampaigns\nLive Monitor\nEvents\nInvestigation\nBenchmark\nRule Lab\nLearning Center\nReports\nAdapters\nCheckpoints\nSettings\nCheckpoints\n\nSnapshots de l'état du lab. Restauration avec confirmation. Création via CLI uniquement.\n\nCreate checkpoint\n\nCLI only: waf checkpoint save. Lab metadata (mode, digests, corpus hash) is not available via the API.\n\ncp-lot05-qualification\n\nCheckpoint qualification G11-G18 — valeurs réelles target\n\nuser\nCreated at\n14/12/2026 10:28:56\nCorpus hash\nsha256:lot05-corpus\nImage digest\nsha256:lot05-target\nRestore\n\ncp-factory-lot09-qualification\n\nCheckpoint factory pour qualification LOT-09\n\nfactory\nCreated at\n22/12/2026 08:47:36\nCorpus hash\nsha256:lot05-corpus\nImage digest\nsha256:lot05-target\nRestore"
+  ],
+  [
+    "G39",
+    "en",
+    "settings",
+    "Settings",
+    "WAF Playground\nDashboard\nSecurity & Health\nScenarios\nCampaigns\nLive Monitor\nEvents\nInvestigation\nBenchmark\nRule Lab\nLearning Center\nReports\nAdapters\nCheckpoints\nSettings\nSettings\n\nPréférences de l'interface WAF Playground.\n\nLANGUAGE\nLanguage\nFrançais\nEnglish\n\nLa langue choisie est conservée entre les sessions.\n\nÀ VENIR\n\nD'autres préférences (thème, notifications) seront disponibles dans une version ultérieure."
+  ],
+  [
+    "G39",
+    "en",
+    "rule-lab",
+    "Rule Lab",
+    "WAF Playground\nDashboard\nSecurity & Health\nScenarios\nCampaigns\nLive Monitor\nEvents\nInvestigation\nBenchmark\nRule Lab\nLearning Center\nReports\nAdapters\nCheckpoints\nSettings\nRule Lab\n\nConfigure le niveau de paranoïa et les exclusions. Bloqué si run actif.\n\nEFFECTIVE CONFIGURATION\nParanoia level\n\nLevels 1-4 — higher levels activate more CRS rules\n\n1\n2\n3\n4\nCRS exclusions\n\nNumeric IDs only (1-999999). These exclusions disable specific CRS rules.\n\nComments in rule files (pedagogical annotations) are not sent to the WAF engine and are not shown here.\n\nCHANGE PREVIEW\n\nNo changes.\n\nApply\nReset\nSNAPSHOT HISTORY\n\n22/12/2026 13:19:06 · ROLLBACK_APPLIED\n\nBeforeParanoia level: 1\n→\nAfterParanoia level: 1\n\n22/12/2026 13:11:59 · ROLLBACK_APPLIED\n\nBeforeParanoia level: 1\n→\nAfterParanoia level: 1\n\n22/12/2026 13:02:30 · ROLLBACK_APPLIED\n\nBeforeParanoia level: 1\n→\nAfterParanoia level: 1\n\n22/12/2026 12:54:38 · ROLLBACK_APPLIED\n\nBeforeParanoia level: 1\n→\nAfterParanoia level: 1\n\n22/12/2026 10:58:43 · APPLIED\n\nBeforeParanoia level: 1\n→\nAfterParanoia level: 1\n\n22/12/2026 10:53:29 · ROLLBACK_APPLIED\n\nBeforeParanoia level: 1\n→\nAfterParanoia level: 1\n\n22/12/2026 10:46:56 · ROLLBACK_APPLIED\n\nBeforeParanoia level: 1\n→\nAfterParanoia level: 1\n\n22/12/2026 09:07:32 · ROLLBACK_APPLIED\n\nBeforeParanoia level: 1\n→\nAfterParanoia level: 1\n\n22/12/2026 08:17:47 · ROLLBACK_APPLIED\n\nBeforeParanoia level: 1\n→\nAfterParanoia level: 1\n\n22/12/2026 08:15:52 · APPLIED\n\nBeforeParanoia level: 1\n→\nAfterParanoia level: 1\n\n22/12/2026 08:15:38 · APPLIED\n\nBeforeParanoia level: 1\n→\nAfterParanoia level: 1\nRollback"
+  ],
+  [
+    "G39",
+    "fr",
+    "",
+    "Tableau de bord",
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nTableau de bord\n\nÉtat du lab, campagnes récentes et liens rapides.\n\nIsolation non HEALTHY — lancement bloqué\n\nWatchdog UNKNOWN\n\nIsolation : INDÉTERMINÉ — Traité comme FAIL\n\nWATCHDOG\n\nÉtat du Watchdog : UNKNOWN\n\nADAPTATEUR ACTIF\n\nInconnu\n\nCAMPAGNES RÉCENTES\ng13-state-validation-316224\ng13-state-validation-329335\ng13-state-validation-357050\ng13-state-validation-367101\ng13-state-validation-558119\nLIENS RAPIDES\nInvestigation\nBenchmark\nApprentissage\nRapports"
+  ],
+  [
+    "G39",
+    "fr",
+    "learning",
+    "Centre d'apprentissage",
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nCentre d'apprentissage\n\nAteliers pratiques de cybersécurité WAF. Lancez un atelier depuis cette page.\n\nVue formateur\n\nW-01\n\nDécouverte du laboratoire et de son isolation\n\nDisponible\nNiveau\ndébutant\nDurée estimée\n30 min\nLot minimum requis\n0\nDémarrer l'atelier\n\nW-02\n\nComprendre le parcours HTTP\n\nBrouillon\nNiveau\ninitié\nDurée estimée\n45 min\nLot minimum requis\n4\n\nAtelier non disponible — brouillon\n\nW-03\n\nDécouverte des modes applicatifs de la cible\n\nDisponible\nNiveau\ndébutant\nDurée estimée\n30 min\nLot minimum requis\n3\nDémarrer l'atelier\n\nW-07\n\nInvestigation et corrélation : diagnostiquer un faux positif ou faux négatif\n\nDisponible\nNiveau\nintermédiaire\nDurée estimée\n60 min\nLot minimum requis\n7\nDémarrer l'atelier\n\nW-08\n\nConfiguration, exclusions et tuning : éliminer un faux positif sans introduire de faux négatif\n\nDisponible\nNiveau\nintermédiaire\nDurée estimée\n60 min\nLot minimum requis\n8\n\nAtelier non disponible — lot minimum non atteint\n\nW-09\n\nComparaison A/B/C et benchmark multi-WAF\n\nDisponible\nNiveau\navancé\nDurée estimée\n90 min\nLot minimum requis\n5\nDémarrer l'atelier"
+  ],
+  [
+    "G39",
+    "fr",
+    "checkpoints",
+    "Points de contrôle",
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nPoints de contrôle\n\nSnapshots de l'état du lab. Restauration avec confirmation. Création via CLI uniquement.\n\nCréer un point de contrôle\n\nCréation via CLI uniquement : waf checkpoint save. Les métadonnées du lab (mode, digests, hash corpus) ne sont pas disponibles via l'API.\n\ncp-lot05-qualification\n\nCheckpoint qualification G11-G18 — valeurs réelles target\n\nuser\nCréé le\n14/12/2026 10:28:56\nHash corpus\nsha256:lot05-corpus\nDigest image\nsha256:lot05-target\nRestaurer\n\ncp-factory-lot09-qualification\n\nCheckpoint factory pour qualification LOT-09\n\nfactory\nCréé le\n22/12/2026 08:47:36\nHash corpus\nsha256:lot05-corpus\nDigest image\nsha256:lot05-target\nRestaurer"
+  ],
+  [
+    "G39",
+    "fr",
+    "settings",
+    "Paramètres",
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nParamètres\n\nPréférences de l'interface WAF Playground.\n\nLANGUE\nLangue\nFrançais\nEnglish\n\nLa langue choisie est conservée entre les sessions.\n\nÀ VENIR\n\nD'autres préférences (thème, notifications) seront disponibles dans une version ultérieure."
+  ],
+  [
+    "G39",
+    "fr",
+    "rule-lab",
+    "Atelier de règles",
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nAtelier de règles\n\nConfigure le niveau de paranoïa et les exclusions. Bloqué si run actif.\n\nCONFIGURATION EFFECTIVE\nNiveau de paranoïa\n\nNiveaux 1-4 — plus le niveau est élevé, plus les règles CRS actives sont nombreuses\n\n1\n2\n3\n4\nExclusions CRS\n\nIdentifiants numériques uniquement (1-999999). Ces exclusions désactivent des règles CRS spécifiques.\n\nCommentaires dans les fichiers de règles (annotations pédagogiques) : non envoyés au moteur WAF et non affichés ici.\n\nAPERÇU DES MODIFICATIONS\n\nAucune modification.\n\nAppliquer\nRéinitialiser\nHISTORIQUE DES SNAPSHOTS\n\n22/12/2026 13:19:06 · ROLLBACK_APPLIED\n\nAvantNiveau de paranoïa : 1\n→\nAprèsNiveau de paranoïa : 1\n\n22/12/2026 13:11:59 · ROLLBACK_APPLIED\n\nAvantNiveau de paranoïa : 1\n→\nAprèsNiveau de paranoïa : 1\n\n22/12/2026 13:02:30 · ROLLBACK_APPLIED\n\nAvantNiveau de paranoïa : 1\n→\nAprèsNiveau de paranoïa : 1\n\n22/12/2026 12:54:38 · ROLLBACK_APPLIED\n\nAvantNiveau de paranoïa : 1\n→\nAprèsNiveau de paranoïa : 1\n\n22/12/2026 10:58:43 · APPLIED\n\nAvantNiveau de paranoïa : 1\n→\nAprèsNiveau de paranoïa : 1\n\n22/12/2026 10:53:29 · ROLLBACK_APPLIED\n\nAvantNiveau de paranoïa : 1\n→\nAprèsNiveau de paranoïa : 1\n\n22/12/2026 10:46:56 · ROLLBACK_APPLIED\n\nAvantNiveau de paranoïa : 1\n→\nAprèsNiveau de paranoïa : 1\n\n22/12/2026 09:07:32 · ROLLBACK_APPLIED\n\nAvantNiveau de paranoïa : 1\n→\nAprèsNiveau de paranoïa : 1\n\n22/12/2026 08:17:47 · ROLLBACK_APPLIED\n\nAvantNiveau de paranoïa : 1\n→\nAprèsNiveau de paranoïa : 1\n\n22/12/2026 08:15:52 · APPLIED\n\nAvantNiveau de paranoïa : 1\n→\nAprèsNiveau de paranoïa : 1\n\n22/12/2026 08:15:38 · APPLIED\n\nAvantNiveau de paranoïa : 1\n→\nAprèsNiveau de paranoïa : 1\nRollback"
+  ],
+  [
+    "G56",
+    {
+      "modsecurity-crs": 12,
+      "no-waf": 1,
+      "coraza-crs": 3
+    }
+  ],
+  [
+    "D46",
+    200,
+    [
+      "comparability",
+      "comparabilityReasons",
+      "configDiff",
+      "dataCompleteness",
+      "effectiveScope",
+      "fnCorrected",
+      "fnIntroduced",
+      "fpCorrected",
+      "fpIntroduced",
+      "metrics",
+      "notes",
+      "provenance",
+      "runA",
+      "runB",
+      "verdictTransitions"
+    ],
+    "comparable_with_reservations"
+  ],
+  [
+    "G55",
+    200,
+    [
+      [
+        "W-01",
+        "READY"
+      ],
+      [
+        "W-02",
+        "DRAFT"
+      ],
+      [
+        "W-03",
+        "READY"
+      ],
+      [
+        "W-07",
+        "READY"
+      ],
+      [
+        "W-08",
+        "READY"
+      ],
+      [
+        "W-09",
+        "READY"
+      ]
+    ]
+  ]
+]
