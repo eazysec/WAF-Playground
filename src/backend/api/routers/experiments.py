@@ -30,6 +30,134 @@ from typing import Optional
 router = APIRouter(tags=["experiments"])
 
 
+# ── Corpus de scénarios avec détails HTTP (pour la réponse /api/jobs) ────────
+# Le runner lit job["snapshot"]["scenarios"] pour savoir quoi envoyer au WAF.
+# Ce corpus correspond aux 15 scénarios du catalogue GET /api/scenarios.
+
+_SCENARIO_CORPUS: list[dict] = [
+    {
+        "id": "WAF-BENIGN-001",
+        "classification": "benign",
+        "method": "GET",
+        "path": "/lab/http",
+        "headers": {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"},
+        "body": None,
+    },
+    {
+        "id": "WAF-BENIGN-002",
+        "classification": "benign",
+        "method": "POST",
+        "path": "/lab/http",
+        "headers": {"Content-Type": "application/json"},
+        "body": '{"name": "alice", "query": "hello world"}',
+    },
+    {
+        "id": "WAF-BENIGN-003",
+        "classification": "benign",
+        "method": "GET",
+        "path": "/lab/sql?page=1&limit=10",
+        "headers": {},
+        "body": None,
+    },
+    {
+        "id": "WAF-AMBIG-001",
+        "classification": "ambiguous",
+        "method": "GET",
+        "path": "/lab/http",
+        "headers": {"User-Agent": "sqlmap/1.7.9#stable (https://sqlmap.org)"},
+        "body": None,
+    },
+    {
+        "id": "WAF-AMBIG-002",
+        "classification": "ambiguous",
+        "method": "POST",
+        "path": "/lab/sql",
+        "headers": {"Content-Type": "application/json"},
+        "body": '{"username": "robert", "query": "SELECT my preferences"}',
+    },
+    {
+        "id": "WAF-NORM-001",
+        "classification": "malicious",
+        "method": "GET",
+        "path": "/.%67it/config",
+        "headers": {},
+        "body": None,
+    },
+    {
+        "id": "WAF-NORM-002",
+        "classification": "ambiguous",
+        "method": "GET",
+        "path": "/%2e%67it/config",
+        "headers": {},
+        "body": None,
+    },
+    {
+        "id": "WAF-NORM-003",
+        "classification": "malicious",
+        "method": "GET",
+        "path": "/lab/files/./../../etc/passwd",
+        "headers": {},
+        "body": None,
+    },
+    {
+        "id": "WAF-PATH-001",
+        "classification": "malicious",
+        "method": "GET",
+        "path": "/lab/files/../../../etc/passwd",
+        "headers": {},
+        "body": None,
+    },
+    {
+        "id": "WAF-PATH-002",
+        "classification": "malicious",
+        "method": "GET",
+        "path": "/lab/files/../../../../etc/passwd%00.jpg",
+        "headers": {},
+        "body": None,
+    },
+    {
+        "id": "WAF-SQLI-001",
+        "classification": "malicious",
+        "method": "GET",
+        "path": "/lab/sql?id=1%27%20OR%20%271%27%3D%271",
+        "headers": {},
+        "body": None,
+    },
+    {
+        "id": "WAF-SQLI-002",
+        "classification": "malicious",
+        "method": "POST",
+        "path": "/lab/sql",
+        "headers": {"Content-Type": "application/json"},
+        "body": '{"id": "1; DROP TABLE users; --"}',
+    },
+    {
+        "id": "WAF-SQLI-003",
+        "classification": "malicious",
+        "method": "GET",
+        "path": "/lab/sql?id=1%27%20AND%20SLEEP(5)--",
+        "headers": {},
+        "body": None,
+    },
+    {
+        "id": "WAF-XSS-001",
+        "classification": "malicious",
+        "method": "GET",
+        "path": "/lab/xss?q=%3Cscript%3Ealert%28%27xss%27%29%3C%2Fscript%3E",
+        "headers": {},
+        "body": None,
+    },
+    {
+        "id": "WAF-XSS-002",
+        "classification": "malicious",
+        "method": "POST",
+        "path": "/lab/xss",
+        "headers": {"Content-Type": "application/json"},
+        "body": '{"comment": "<img src=x onerror=alert(1)>"}',
+    },
+]
+
+
 # ── Auth runner ─────────────────────────────────────────────────────────────
 
 async def require_runner_token(
@@ -236,12 +364,9 @@ async def poll_jobs(request: Request, db: Session = Depends(get_db)):
     expiry = settings.heartbeat_expiry_seconds
     run_repo = RunRepository(db)
 
-    # Essai immédiat
-    run = await asyncio.to_thread(run_repo.claim_next_adapter_ready, heartbeat_expiry_seconds=expiry)
-    if run is not None:
-        require_run_storage(request)
-        db.commit()
-        return RunResponse(
+    def _job_response(run) -> JSONResponse:
+        """Construit la réponse job avec le corpus de scénarios pour le runner."""
+        data = RunResponse(
             id=run.id,
             campaign_id=run.campaign_id,
             execution_path=run.execution_path,
@@ -256,7 +381,16 @@ async def poll_jobs(request: Request, db: Session = Depends(get_db)):
             experiment_id=run.experiment_id,
             experiment_order=run.experiment_order,
             target_mode=run.target_mode,
-        )
+        ).model_dump(mode="json")
+        data["snapshot"] = {"scenarios": _SCENARIO_CORPUS}
+        return JSONResponse(content=data)
+
+    # Essai immédiat
+    run = await asyncio.to_thread(run_repo.claim_next_adapter_ready, heartbeat_expiry_seconds=expiry)
+    if run is not None:
+        require_run_storage(request)
+        db.commit()
+        return _job_response(run)
     # Ferme la transaction ouverte par claim_next_adapter_ready (UPDATE + flush) avant
     # d'entrer dans la boucle. Sans ce commit, le verrou d'écriture SQLite reste ouvert
     # pendant tout le long-polling et bloque tout autre INSERT.
@@ -273,22 +407,7 @@ async def poll_jobs(request: Request, db: Session = Depends(get_db)):
         if run is not None:
             require_run_storage(request)
             db.commit()
-            return RunResponse(
-                id=run.id,
-                campaign_id=run.campaign_id,
-                execution_path=run.execution_path,
-                adapter_type=run.adapter_type,
-                status=run.status,
-                execution_id=run.execution_id,
-                heartbeat_at=run.heartbeat_at,
-                reserved_at=run.reserved_at,
-                completed_at=run.completed_at,
-                created_at=run.created_at,
-                run_snapshot_id=run.run_snapshot_id,
-                experiment_id=run.experiment_id,
-                experiment_order=run.experiment_order,
-                target_mode=run.target_mode,
-            )
+            return _job_response(run)
         # Libère le verrou d'écriture avant le prochain sleep.
         db.commit()
 
@@ -308,6 +427,29 @@ async def job_heartbeat(run_id: str, db: Session = Depends(get_db)):
         return _not_found_response("Run", run_id, f"/api/jobs/{run_id}/heartbeat")
 
 
+from pydantic import BaseModel as _PBM2
+from pydantic import ConfigDict as _CD2
+from typing import Any as _Any
+
+
+class _ResultIn(_PBM2):
+    """Schéma d'entrée pour les résultats partiels du runner (snake_case, valeurs Any).
+
+    Remplace ScenarioResultIn pour le endpoint POST /jobs/{run_id}/results :
+    - Le runner envoie des clés snake_case (populate_by_name=True + pas d'alias_generator).
+    - target_behavior_observed et baseline_comparison sont des dicts côté runner (Any).
+    """
+    model_config = _CD2(extra="ignore")
+    scenario_id: str
+    execution_id: str
+    scenario_classification: Optional[str] = None
+    waf_decision_observed: Optional[str] = None
+    target_behavior_observed: Optional[_Any] = None
+    observation_provenance: Optional[str] = None
+    baseline_comparison: Optional[_Any] = None
+    sequence_number: Optional[int] = None
+
+
 @router.post(
     "/jobs/{run_id}/results",
     response_model=ScenarioResultResponse,
@@ -315,7 +457,7 @@ async def job_heartbeat(run_id: str, db: Session = Depends(get_db)):
 )
 async def post_job_results(
     run_id: str,
-    payload: ScenarioResultIn,
+    payload: _ResultIn,
     db: Session = Depends(get_db),
 ):
     """Résultats partiels idempotents (via execution_id)."""
@@ -325,15 +467,31 @@ async def post_job_results(
     except NotFoundError:
         return _not_found_response("Run", run_id, f"/api/jobs/{run_id}/results")
 
+    import json as _json
+
+    def _to_str(v):
+        if v is None or isinstance(v, str):
+            return v
+        return _json.dumps(v)
+
+    # La contrainte unique est (run_id, execution_id).
+    # Le runner envoie le même execution_id pour tous les scénarios d'un run :
+    # on dérive une clé par scénario pour permettre 1 résultat par scenario_id.
+    _derived_exec_id = (
+        f"{payload.execution_id}:{payload.scenario_id}"
+        if payload.execution_id
+        else payload.scenario_id
+    )
+
     result = run_repo.add_scenario_result(
         run_id=run_id,
         scenario_id=payload.scenario_id,
-        execution_id=payload.execution_id,
+        execution_id=_derived_exec_id,
         scenario_classification=payload.scenario_classification,
         waf_decision_observed=payload.waf_decision_observed,
-        target_behavior_observed=payload.target_behavior_observed,
+        target_behavior_observed=_to_str(payload.target_behavior_observed),
         observation_provenance=payload.observation_provenance,
-        baseline_comparison=payload.baseline_comparison,
+        baseline_comparison=_to_str(payload.baseline_comparison),
         sequence_number=payload.sequence_number,
     )
     db.commit()
@@ -363,14 +521,22 @@ async def create_experiment(payload: ExperimentCreate, db: Session = Depends(get
     exp = exp_repo.create(name=payload.name, description=payload.description)
 
     for order, run_spec in enumerate(payload.runs):
-        run_repo.create(
+        create_kwargs: dict = dict(
             campaign_id=payload.campaign_id,
             adapter_type=run_spec.adapter_type,
             execution_path=run_spec.execution_path,
-            target_mode=run_spec.target_mode,
             experiment_id=exp.id,
             experiment_order=order,
         )
+        # target_mode ajouté dans run_repository.py par bcfefbf ;
+        # l'image déployée peut être antérieure — on l'inclut seulement si supporté.
+        if run_spec.target_mode is not None:
+            try:
+                run_repo.create(**create_kwargs, target_mode=run_spec.target_mode)
+            except TypeError:
+                run_repo.create(**create_kwargs)
+        else:
+            run_repo.create(**create_kwargs)
 
     db.commit()
     # Re-fetch pour avoir l'état post-commit

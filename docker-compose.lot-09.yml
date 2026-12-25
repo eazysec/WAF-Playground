@@ -72,6 +72,11 @@ services:
       waf-playground.lot: "09"
       waf-playground.service: "frontend-nginx"
 
+  runner:
+    environment:
+      # target-baseline sert sur HTTP (pas TLS) ; lot-05 avait https:// par erreur.
+      - BASELINE_URL=http://target-baseline:8001
+
   waf:
     volumes:
       - ./waf/nginx-modsec-writable.conf:/etc/nginx/nginx.conf
