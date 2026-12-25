@@ -108,8 +108,19 @@ export const simulatedCampaigns = {
       runs: [
         {
           id: 'run-demo-01',
-          adapter: 'modsecurity',
+          campaign_id: 'camp-demo-01',
+          adapter_type: 'modsecurity-crs',
+          execution_path: 'A',
+          target_mode: 'simulate',
+          execution_id: 'exec-demo-01',
           status: 'COMPLETED',
+          heartbeat_at: null,
+          reserved_at: '2026-12-20T14:00:10Z',
+          completed_at: '2026-12-20T14:30:00Z',
+          created_at: '2026-12-20T14:00:05Z',
+          run_snapshot_id: null,
+          experiment_id: null,
+          experiment_order: null,
           metrics: {
             recall_det: 0.92,
             fpr_det: 0.04,
@@ -127,8 +138,19 @@ export const simulatedCampaigns = {
       runs: [
         {
           id: 'run-demo-02',
-          adapter: 'coraza',
+          campaign_id: 'camp-demo-02',
+          adapter_type: 'coraza-crs',
+          execution_path: 'A',
+          target_mode: 'simulate',
+          execution_id: 'exec-demo-02',
           status: 'COMPLETED',
+          heartbeat_at: null,
+          reserved_at: '2026-12-21T09:00:10Z',
+          completed_at: '2026-12-21T09:30:00Z',
+          created_at: '2026-12-21T09:00:05Z',
+          run_snapshot_id: null,
+          experiment_id: null,
+          experiment_order: null,
           metrics: {
             recall_det: 0.88,
             fpr_det: 0.02,

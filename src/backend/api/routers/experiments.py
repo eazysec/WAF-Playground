@@ -220,6 +220,7 @@ async def run_adapter_ready(run_id: str, db: Session = Depends(get_db)):
             run_snapshot_id=run.run_snapshot_id,
             experiment_id=run.experiment_id,
             experiment_order=run.experiment_order,
+            target_mode=run.target_mode,
         )
     except NotFoundError:
         return _not_found_response("Run", run_id, f"/api/runs/{run_id}/adapter-ready")
@@ -254,6 +255,7 @@ async def poll_jobs(request: Request, db: Session = Depends(get_db)):
             run_snapshot_id=run.run_snapshot_id,
             experiment_id=run.experiment_id,
             experiment_order=run.experiment_order,
+            target_mode=run.target_mode,
         )
     # Ferme la transaction ouverte par claim_next_adapter_ready (UPDATE + flush) avant
     # d'entrer dans la boucle. Sans ce commit, le verrou d'écriture SQLite reste ouvert
@@ -285,6 +287,7 @@ async def poll_jobs(request: Request, db: Session = Depends(get_db)):
                 run_snapshot_id=run.run_snapshot_id,
                 experiment_id=run.experiment_id,
                 experiment_order=run.experiment_order,
+                target_mode=run.target_mode,
             )
         # Libère le verrou d'écriture avant le prochain sleep.
         db.commit()
@@ -364,6 +367,7 @@ async def create_experiment(payload: ExperimentCreate, db: Session = Depends(get
             campaign_id=payload.campaign_id,
             adapter_type=run_spec.adapter_type,
             execution_path=run_spec.execution_path,
+            target_mode=run_spec.target_mode,
             experiment_id=exp.id,
             experiment_order=order,
         )
@@ -393,6 +397,13 @@ async def start_experiment(experiment_id: str, db: Session = Depends(get_db)):
         return _not_found_response("Experiment", experiment_id, f"/api/experiments/{experiment_id}/start")
 
     runs = exp_repo.list_runs(experiment_id)
+    # Propagate RUNNING to parent campaign
+    if runs and runs[0].campaign_id:
+        camp_repo = CampaignRepository(db)
+        try:
+            camp_repo.update_status(runs[0].campaign_id, "RUNNING")
+        except NotFoundError:
+            pass
     # Premier run → PENDING (déjà PENDING à la création, on s'assure)
     if runs:
         first = runs[0]
@@ -427,6 +438,7 @@ async def start_experiment(experiment_id: str, db: Session = Depends(get_db)):
             run_snapshot_id=r.run_snapshot_id,
             experiment_id=r.experiment_id,
             experiment_order=r.experiment_order,
+            target_mode=r.target_mode,
         )
         for r in runs
     ]
@@ -483,6 +495,7 @@ async def get_experiment(experiment_id: str, db: Session = Depends(get_db)):
             run_snapshot_id=r.run_snapshot_id,
             experiment_id=r.experiment_id,
             experiment_order=r.experiment_order,
+            target_mode=r.target_mode,
         )
         for r in runs
     ]
@@ -607,6 +620,12 @@ async def complete_run(
             exp = exp_repo.get(updated.experiment_id)
             if exp.status == "RUNNING":
                 exp_repo.update_status(updated.experiment_id, "COMPLETED")
+                if updated.campaign_id:
+                    camp_repo = CampaignRepository(db)
+                    try:
+                        camp_repo.update_status(updated.campaign_id, payload.status)
+                    except NotFoundError:
+                        pass
         except NotFoundError:
             pass
 
@@ -626,6 +645,7 @@ async def complete_run(
         run_snapshot_id=updated.run_snapshot_id,
         experiment_id=updated.experiment_id,
         experiment_order=updated.experiment_order,
+        target_mode=updated.target_mode,
     )
 
 
@@ -679,6 +699,12 @@ async def interrupt_run(
             exp = exp_repo.get(updated.experiment_id)
             if exp.status == "RUNNING":
                 exp_repo.update_status(updated.experiment_id, "INTERRUPTED")
+                if updated.campaign_id:
+                    camp_repo = CampaignRepository(db)
+                    try:
+                        camp_repo.update_status(updated.campaign_id, "INTERRUPTED")
+                    except NotFoundError:
+                        pass
         except NotFoundError:
             pass
 
@@ -698,4 +724,5 @@ async def interrupt_run(
         run_snapshot_id=updated.run_snapshot_id,
         experiment_id=updated.experiment_id,
         experiment_order=updated.experiment_order,
+        target_mode=updated.target_mode,
     )

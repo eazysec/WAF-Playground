@@ -61,6 +61,7 @@ class Run:
     run_snapshot_id: Optional[str] = None
     experiment_id: Optional[str] = None
     experiment_order: Optional[int] = None
+    target_mode: Optional[str] = None
 
 
 @dataclass
@@ -75,6 +76,7 @@ class RunSnapshot:
     scenario_corpus_hash: Optional[str] = None
     runtime_profile: Optional[str] = None
     config_data: Optional[str] = None
+    target_mode: Optional[str] = None
     created_at: str = field(default_factory=_utcnow)
 
 

@@ -31,8 +31,19 @@ type RunStatus =
 
 interface Run {
   id: string
+  campaignId?: string
   adapterType?: string
+  executionPath?: string | null
+  executionId?: string
   status: RunStatus
+  heartbeatAt?: string | null
+  reservedAt?: string | null
+  completedAt?: string | null
+  createdAt?: string
+  runSnapshotId?: string | null
+  experimentId?: string | null
+  experimentOrder?: number | null
+  targetMode?: string | null
   metrics?: {
     recall_det: number | null
     fpr_det: number | null
@@ -88,6 +99,34 @@ const CLASSIFICATION_COLORS: Record<string, string> = {
   unknown: 'text-gray-400',
 }
 
+// ── Helpers libellés ───────────────────────────────────────────────────────────
+
+function wafLabel(adapterType?: string): string {
+  if (adapterType === 'coraza-crs') return 'Coraza + CRS'
+  if (adapterType === 'modsecurity-crs') return 'ModSecurity + CRS'
+  if (adapterType === 'no-waf') return 'Aucun WAF'
+  return adapterType ?? 'WAF inconnu'
+}
+
+function pathLabel(path?: string | null): string {
+  if (path === 'A') return 'A · WAF actif'
+  if (path === 'B') return 'B · WAF transparent'
+  if (path === 'C') return 'C · Baseline directe'
+  return path ?? '—'
+}
+
+const TARGET_MODE_STYLES: Record<string, string> = {
+  simulate: 'border-blue-700/60 text-blue-400',
+  observe:  'border-gray-700/60 text-gray-400',
+  secure:   'border-green-700/60 text-green-400',
+}
+function targetModeLabel(mode?: string | null): string {
+  if (mode === 'simulate') return 'simulate'
+  if (mode === 'observe')  return 'observe'
+  if (mode === 'secure')   return 'secure'
+  return mode ?? '—'
+}
+
 // États run actifs (polling fréquent 2 s) vs terminaux (polling lent 10 s)
 const ACTIVE_STATUSES = new Set<RunStatus>(['PENDING', 'ADAPTER_READY', 'RUNNING'])
 
@@ -101,6 +140,8 @@ export default function Campaigns() {
   const [runsPerCampaign, setRunsPerCampaign] = useState<Record<string, Run[]>>({})
   const [registeredAdapter, setRegisteredAdapter] = useState<{ id: string; name: string; version?: string; adapterType: string } | null>(null)
   const sessionId = getOrCreateSessionId()
+  const [formExecutionPath, setFormExecutionPath] = useState('A')
+  const [formTargetMode, setFormTargetMode] = useState('simulate')
 
   // ── Campagnes : polling adaptatif (usePolling) ────────────────────────────
   const [campaignsData, setCampaignsData] = useState<CampaignListResponse | null>(
@@ -247,7 +288,7 @@ export default function Campaigns() {
         body: JSON.stringify({
           name,
           campaignId: campaign.id,
-          runs: [{ adapterType: adapter.adapterType }],
+          runs: [{ adapterType: adapter.adapterType, executionPath: formExecutionPath, targetMode: formTargetMode }],
         }),
       })
 
@@ -351,6 +392,58 @@ export default function Campaigns() {
                     ))}
                   </select>
                 )}
+              </div>
+
+              {/* Application cible — info statique */}
+              <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-2 text-xs text-[var(--color-text-secondary)]">
+                <span className="font-medium text-[var(--color-text-primary)]">Application cible :</span>{' '}
+                playground-target · modules HTTP, SQL, XSS, Fichiers, Commandes
+              </div>
+
+              {/* Chemin expérimental */}
+              <div>
+                <label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">
+                  Chemin expérimental
+                </label>
+                <div className="space-y-1.5">
+                  {[
+                    { value: 'A', label: 'A — WAF actif', desc: 'Runner → WAF → Cible. Le WAF inspecte et peut bloquer.' },
+                    { value: 'B', label: 'B — WAF transparent', desc: 'Runner → WAF passthrough → Cible. Proxy pur, aucune règle appliquée.' },
+                    { value: 'C', label: 'C — Baseline directe', desc: 'Runner → Cible. Aucun proxy. Référence pour mesurer l\'effet net du WAF.' },
+                  ].map(({ value, label, desc }) => (
+                    <label key={value} className="flex items-start gap-2 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="executionPath"
+                        value={value}
+                        checked={formExecutionPath === value}
+                        onChange={() => setFormExecutionPath(value)}
+                        className="mt-0.5 shrink-0 accent-[var(--color-accent)]"
+                      />
+                      <span>
+                        <span className="text-sm text-[var(--color-text-primary)] font-medium">{label}</span>
+                        <span className="ml-1 text-xs text-[var(--color-text-secondary)]">{desc}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              {/* Mode de la cible */}
+              <div>
+                <label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1" htmlFor="camp-target-mode">
+                  Mode de la cible
+                </label>
+                <select
+                  id="camp-target-mode"
+                  value={formTargetMode}
+                  onChange={(e) => setFormTargetMode(e.target.value)}
+                  className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-1.5 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent)] focus:outline-none"
+                >
+                  <option value="simulate">simulate — effets fictifs déterministes, aucune exécution réelle</option>
+                  <option value="observe">observe — enregistre la requête brute, aucun effet</option>
+                  <option value="secure">secure — l'application valide et rejette les payloads malveillants</option>
+                </select>
               </div>
 
               {/* Corpus — scénarios validés D-32, groupés par classification, tous présélectionnés */}
@@ -522,9 +615,19 @@ export default function Campaigns() {
                           className="flex items-center gap-3 px-4 py-2.5 text-xs"
                           data-testid={`run-${run.id}`}
                         >
-                          <span className="text-[var(--color-text-secondary)] font-mono shrink-0">
-                            {run.adapterType ?? 'run'}
+                          <span className="text-[var(--color-text-secondary)] shrink-0">
+                            {wafLabel(run.adapterType)}
                           </span>
+                          {run.executionPath && (
+                            <span className="rounded-full border border-[var(--color-border)] px-2 py-0.5 text-xs text-[var(--color-text-secondary)] shrink-0">
+                              {pathLabel(run.executionPath)}
+                            </span>
+                          )}
+                          {run.targetMode && (
+                            <span className={`rounded-full border px-2 py-0.5 text-xs shrink-0 ${TARGET_MODE_STYLES[run.targetMode] ?? 'border-gray-700/60 text-gray-400'}`}>
+                              {targetModeLabel(run.targetMode)}
+                            </span>
+                          )}
                           <RunStatusBadge status={run.status} />
                           {run.status === 'ADAPTER_READY' && <AdapterReadyInstruction />}
                           <div className="ml-auto flex items-center gap-3">

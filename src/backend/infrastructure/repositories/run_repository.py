@@ -34,6 +34,7 @@ def _run_from_model(obj: RunModel) -> Run:
         run_snapshot_id=obj.run_snapshot_id,
         experiment_id=obj.experiment_id,
         experiment_order=obj.experiment_order,
+        target_mode=obj.target_mode,
     )
 
 
@@ -49,6 +50,7 @@ def _snapshot_from_model(obj: RunSnapshotModel) -> RunSnapshot:
         scenario_corpus_hash=obj.scenario_corpus_hash,
         runtime_profile=obj.runtime_profile,
         config_data=obj.config_data,
+        target_mode=obj.target_mode,
         created_at=obj.created_at,
     )
 
@@ -80,6 +82,7 @@ class RunRepository:
         execution_path: Optional[str] = None,
         experiment_id: Optional[str] = None,
         experiment_order: Optional[int] = None,
+        target_mode: Optional[str] = None,
     ) -> Run:
         obj = RunModel(
             campaign_id=campaign_id,
@@ -87,6 +90,7 @@ class RunRepository:
             execution_path=execution_path,
             experiment_id=experiment_id,
             experiment_order=experiment_order,
+            target_mode=target_mode,
         )
         self.db.add(obj)
         self.db.flush()
@@ -135,6 +139,7 @@ class RunRepository:
             scenario_corpus_hash=os.environ.get("SCENARIO_CORPUS_HASH"),
             runtime_profile=os.environ.get("RUNTIME_PROFILE"),
             config_data=os.environ.get("WAF_CONFIG_DATA", "{}"),
+            target_mode=obj.target_mode,
         )
         self.db.add(snapshot)
         self.db.flush()

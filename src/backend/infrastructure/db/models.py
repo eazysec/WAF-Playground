@@ -387,6 +387,7 @@ class Run(Base):
         Text(36), ForeignKey("runs.id", ondelete="SET NULL"), nullable=True
     )
     corpus_hash = Column(Text, nullable=True)
+    target_mode = Column(Text, nullable=True)  # observe | simulate | secure
     experiment = relationship("Experiment", back_populates="runs")
     run_snapshot = relationship(
         "RunSnapshot",
@@ -411,6 +412,7 @@ class RunSnapshot(Base):
     scenario_corpus_hash = Column(Text)
     runtime_profile = Column(Text)
     config_data = Column(Text)
+    target_mode = Column(Text, nullable=True)  # observe | simulate | secure
     created_at = Column(Text, nullable=False, default=utcnow)
     run = relationship(
         "Run",

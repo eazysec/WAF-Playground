@@ -23,6 +23,7 @@ class RunResponse(_Base):
     run_snapshot_id: Optional[str]
     experiment_id: Optional[str]
     experiment_order: Optional[int]
+    target_mode: Optional[str] = None
 
 
 class RunSnapshotResponse(_Base):
@@ -36,6 +37,7 @@ class RunSnapshotResponse(_Base):
     scenario_corpus_hash: Optional[str]
     runtime_profile: Optional[str]
     config_data: Optional[str]
+    target_mode: Optional[str] = None
     created_at: str
 
 
@@ -95,6 +97,7 @@ class RunSpec(_Base):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=False, extra="forbid")
     adapter_type: str
     execution_path: Optional[str] = None
+    target_mode: Optional[str] = None
 
 
 class ExperimentCreate(_Base):

@@ -40,11 +40,14 @@ async def xss_endpoint(request: Request) -> JSONResponse:
             return JSONResponse(
                 {"module": "xss", "mode": "secure",
                  "blocked": True, "reason": "xss-pattern",
+                 "protection_layer": "application",
                  "correlation_id": cid},
                 status_code=400,
             )
         return JSONResponse({"module": "xss", "mode": "secure",
-                             "reflected": html.escape(param), "correlation_id": cid})
+                             "blocked": False, "reflected": html.escape(param),
+                             "protection_layer": "application",
+                             "correlation_id": cid})
 
     if mode == TargetMode.VULNERABLE:
         # Réflexion encodée (aucune exécution JS réelle)

@@ -47,11 +47,14 @@ async def sql_endpoint(request: Request) -> JSONResponse:
             return JSONResponse(
                 {"module": "sql", "mode": "secure",
                  "blocked": True, "reason": "sql-injection-pattern",
+                 "protection_layer": "application",
                  "correlation_id": cid},
                 status_code=400,
             )
         return JSONResponse({"module": "sql", "mode": "secure",
-                             "rows": _SIMULATED_ROWS[:1], "correlation_id": cid})
+                             "blocked": False, "rows": _SIMULATED_ROWS[:1],
+                             "protection_layer": "application",
+                             "correlation_id": cid})
 
     if mode == TargetMode.VULNERABLE:
         # Simule une fuite de données interne (sans accès DB réelle)

@@ -46,6 +46,8 @@ interface BackendRun {
   runSnapshotId: string | null
   experimentId: string | null
   experimentOrder: number | null
+  executionPath: string | null
+  targetMode: string | null
 }
 
 interface RunListResponse {
@@ -59,6 +61,8 @@ interface RunDetails {
   id: string
   campaign_id: string
   adapter: string
+  executionPath: string | null
+  targetMode: string | null
   status: RunStatus
   data_completeness: string | null
   metrics?: {
@@ -70,6 +74,26 @@ interface RunDetails {
 }
 
 // ── Composant principal ────────────────────────────────────────────────────────
+
+function wafLabel(adapterType?: string): string {
+  if (adapterType === 'coraza-crs') return 'Coraza + CRS'
+  if (adapterType === 'modsecurity-crs') return 'ModSecurity + CRS'
+  if (adapterType === 'no-waf') return 'Aucun WAF'
+  return adapterType ?? 'WAF inconnu'
+}
+
+function pathLabel(path?: string | null): string {
+  if (path === 'A') return 'A · WAF actif'
+  if (path === 'B') return 'B · WAF transparent'
+  if (path === 'C') return 'C · Baseline directe'
+  return path ?? '—'
+}
+
+const TARGET_MODE_STYLES: Record<string, string> = {
+  simulate: 'border-blue-700/60 text-blue-400',
+  observe:  'border-gray-700/60 text-gray-400',
+  secure:   'border-green-700/60 text-green-400',
+}
 
 export default function LiveMonitor() {
   const { t } = useTranslation(['ui', 'domains'])
@@ -96,6 +120,8 @@ export default function LiveMonitor() {
           id: run.id,
           campaign_id: camp.id,
           adapter: run.adapter,
+          executionPath: null,
+          targetMode: 'simulate',
           status: run.status as RunStatus,
           data_completeness: run.data_completeness ?? null,
           metrics: run.metrics
@@ -134,6 +160,8 @@ export default function LiveMonitor() {
       id: found.id,
       campaign_id: found.campaignId,
       adapter: found.adapterType,
+      executionPath: found.executionPath ?? null,
+      targetMode: found.targetMode ?? null,
       status: found.status as RunStatus,
       data_completeness: null,
       metrics: undefined,
@@ -162,8 +190,6 @@ export default function LiveMonitor() {
     try {
       const res = await fetch(`/api/campaigns/${effectiveRun.campaign_id}/cancel`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ run_id: effectiveRun.id }),
       })
       if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
       // Le prochain cycle de polling va mettre à jour le statut
@@ -244,9 +270,19 @@ export default function LiveMonitor() {
             <div className="space-y-4" data-testid="run-status-section">
               <div className="flex flex-wrap items-center gap-3">
                 <RunStatusBadge status={effectiveRun.status} />
-                <span className="font-mono text-xs text-[var(--color-text-secondary)]">
-                  {effectiveRun.adapter}
+                <span className="text-xs text-[var(--color-text-secondary)]">
+                  {wafLabel(effectiveRun.adapter)}
                 </span>
+                {effectiveRun.executionPath && (
+                  <span className="rounded-full border border-[var(--color-border)] px-2 py-0.5 text-xs text-[var(--color-text-secondary)]">
+                    {pathLabel(effectiveRun.executionPath)}
+                  </span>
+                )}
+                {effectiveRun.targetMode && (
+                  <span className={`rounded-full border px-2 py-0.5 text-xs ${TARGET_MODE_STYLES[effectiveRun.targetMode] ?? 'border-gray-700/60 text-gray-400'}`}>
+                    {effectiveRun.targetMode}
+                  </span>
+                )}
               </div>
 
               {/* data_completeness en temps réel */}
