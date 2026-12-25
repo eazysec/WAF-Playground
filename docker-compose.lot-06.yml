@@ -1,0 +1,114 @@
+# docker-compose.lot-06.yml — Profil RUNTIME LOT-06 (Observabilité)
+#
+# Surcharge la pile lot-04 + lot-05 avec les modules d'observabilité LOT-06.
+# D-45 (group_add 1003, volume :ro) déjà dans docker-compose.lot-04.yml.
+#
+# Usage :
+#   docker compose -f docker-compose.lot-04.yml \
+#                  -f docker-compose.lot-04.modsecurity.yml \
+#                  -f docker-compose.lot-05.yml \
+#                  -f docker-compose.lot-06.yml up -d
+#
+# Après un commit sur une branche lot-06 et un rebuild (--build),
+# les bind-mounts de cette section pourront être retirés.
+
+services:
+
+  # ── backend ─────────────────────────────────────────────────────────────────
+  # Ajout des modules LOT-06 par bind-mount (image lot-04 non reconstruite).
+  # Les env vars WAF_OBSERVABILITY_* activent le collecteur dans le lifespan.
+  backend:
+    environment:
+      # Chemin du volume collecteur monté en :ro (D-45).
+      - WAF_OBSERVABILITY_COLLECTOR_ROOT=/data/observations
+      # Intervalle de lecture du volume collecteur (secondes, défaut 2).
+      - WAF_OBSERVABILITY_POLL_SECONDS=2
+      # Délai de réconciliation finale au moment de la clôture d'un run (secondes).
+      - WAF_OBSERVABILITY_RECONCILE_SECONDS=60
+      # Persistance des observations runner (POST /api/observations) dans SQLite.
+      - WAF_PERSIST_TARGET_OBSERVATIONS=true
+      # Quota disque d'observabilité : 500 Mo. 0 = pas de quota.
+      - WAF_OBSERVABILITY_QUOTA_BYTES=524288000
+      # Seuil d'avertissement (% du quota) → GET /api/resets/status.
+      - WAF_OBSERVABILITY_WARNING_PERCENT=80
+      # Seuil critique (% du quota) → refus de nouvelle campagne.
+      - WAF_OBSERVABILITY_CRITICAL_PERCENT=95
+    volumes:
+      # ── Nouveaux modules LOT-06 ──────────────────────────────────────────────
+      - ./src/backend/api/storage_guard.py:/app/backend/api/storage_guard.py:ro
+      - ./src/backend/infrastructure/collector_worker.py:/app/backend/infrastructure/collector_worker.py:ro
+      - ./src/backend/infrastructure/repositories/collector_poll.py:/app/backend/infrastructure/repositories/collector_poll.py:ro
+      - ./src/backend/infrastructure/repositories/collector_recovery.py:/app/backend/infrastructure/repositories/collector_recovery.py:ro
+      - ./src/backend/infrastructure/repositories/observability_retention.py:/app/backend/infrastructure/repositories/observability_retention.py:ro
+      - ./src/backend/infrastructure/repositories/storage_pressure.py:/app/backend/infrastructure/repositories/storage_pressure.py:ro
+      - ./src/backend/infrastructure/repositories/target_observations.py:/app/backend/infrastructure/repositories/target_observations.py:ro
+      - ./src/backend/infrastructure/repositories/telemetry_correlations.py:/app/backend/infrastructure/repositories/telemetry_correlations.py:ro
+      - ./src/backend/observability_import.py:/app/backend/observability_import.py:ro
+      - ./src/backend/observability_maintenance.py:/app/backend/observability_maintenance.py:ro
+      # ── Nouvelles migrations Alembic LOT-06 ──────────────────────────────────
+      - ./src/backend/infrastructure/db/migrations/versions/1b2c3d4e5f60_link_test_executions_to_runs.py:/app/backend/infrastructure/db/migrations/versions/1b2c3d4e5f60_link_test_executions_to_runs.py:ro
+      - ./src/backend/infrastructure/db/migrations/versions/2c3d4e5f6071_run_backed_test_executions.py:/app/backend/infrastructure/db/migrations/versions/2c3d4e5f6071_run_backed_test_executions.py:ro
+      - ./src/backend/infrastructure/db/migrations/versions/3d4e5f607182_freeze_orphaned_collection.py:/app/backend/infrastructure/db/migrations/versions/3d4e5f607182_freeze_orphaned_collection.py:ro
+      # ── Fichiers backend modifiés LOT-06 ────────────────────────────────────
+      - ./src/backend/main.py:/app/backend/main.py:ro
+      - ./src/backend/config/settings.py:/app/backend/config/settings.py:ro
+      - ./src/backend/api/middleware/audit.py:/app/backend/api/middleware/audit.py:ro
+      - ./src/backend/api/routers/campaigns.py:/app/backend/api/routers/campaigns.py:ro
+      - ./src/backend/api/routers/checkpoints.py:/app/backend/api/routers/checkpoints.py:ro
+      - ./src/backend/api/routers/experiments.py:/app/backend/api/routers/experiments.py:ro
+      - ./src/backend/api/routers/health.py:/app/backend/api/routers/health.py:ro
+      - ./src/backend/api/routers/observability.py:/app/backend/api/routers/observability.py:ro
+      - ./src/backend/api/routers/observations.py:/app/backend/api/routers/observations.py:ro
+      - ./src/backend/api/schemas/checkpoints.py:/app/backend/api/schemas/checkpoints.py:ro
+      - ./src/backend/infrastructure/db/models.py:/app/backend/infrastructure/db/models.py:ro
+      - ./src/backend/infrastructure/db/session.py:/app/backend/infrastructure/db/session.py:ro
+      - ./src/backend/infrastructure/repositories/collector_repository.py:/app/backend/infrastructure/repositories/collector_repository.py:ro
+      - ./src/backend/infrastructure/repositories/run_repository.py:/app/backend/infrastructure/repositories/run_repository.py:ro
+      # ── Fichiers core modifiés LOT-06 ───────────────────────────────────────
+      - ./src/core/services/metrics_engine.py:/app/core/services/metrics_engine.py:ro
+      - ./src/core/services/report_generator.py:/app/core/services/report_generator.py:ro
+      # ── SDK adaptateur modifié LOT-06 (events/normalize) ────────────────────
+      - ./src/waf_sdk/adapter.py:/app/waf_sdk/adapter.py:ro
+      - ./src/waf_sdk/adapters/coraza.py:/app/waf_sdk/adapters/coraza.py:ro
+      - ./src/waf_sdk/adapters/generic_http.py:/app/waf_sdk/adapters/generic_http.py:ro
+      - ./src/waf_sdk/adapters/modsecurity.py:/app/waf_sdk/adapters/modsecurity.py:ro
+      - ./src/waf_sdk/adapters/no_waf.py:/app/waf_sdk/adapters/no_waf.py:ro
+      - ./src/waf_sdk/errors.py:/app/waf_sdk/errors.py:ro
+      - ./src/waf_sdk/collector_events.py:/app/waf_sdk/collector_events.py:ro
+      # ── Script de démarrage mis à jour ──────────────────────────────────────
+      - ./src/start-backend.sh:/app/start.sh:ro
+    labels:
+      waf-playground.lot: "06"
+      waf-playground.service: "backend"
+
+  # ── collecteur ──────────────────────────────────────────────────────────────
+  # collecteur.py mis à jour LOT-06 : sceau source_done, journal mode WAF.
+  collecteur:
+    volumes:
+      - ./collecteur/collecteur.py:/app/collecteur.py:ro
+    labels:
+      waf-playground.lot: "06"
+      waf-playground.service: "collecteur"
+
+  # ── target ──────────────────────────────────────────────────────────────────
+  # app.py et transmission.py mis à jour LOT-06 (observations via collecteur).
+  target:
+    volumes:
+      - ./targets/playground-target/src/target/app.py:/app/src/target/app.py:ro
+      - ./targets/playground-target/src/target/transmission.py:/app/src/target/transmission.py:ro
+    labels:
+      waf-playground.lot: "06"
+      waf-playground.service: "target"
+
+  # target-baseline : pas de changement LOT-06 (sert les requêtes de référence).
+
+networks:
+  waf-lab-management:
+    external: true
+    name: waf_waf-lab-management
+  waf-lab-ingress:
+    external: true
+    name: waf_waf-lab-ingress
+  waf-lab-baseline:
+    external: true
+    name: waf_waf-lab-baseline
