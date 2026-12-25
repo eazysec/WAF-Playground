@@ -1,0 +1,45 @@
+{
+  "timestamp": "2026-12-25T23:22:50.874Z",
+  "results": [
+    {
+      "id": "G59",
+      "verdict": "PASS",
+      "detail": "Badge \"Bloqué\" dans le panneau Résultat pour path=\"/lab/?id=1' OR '1'='1\""
+    },
+    {
+      "id": "G59-native",
+      "verdict": "PASS",
+      "detail": "Provenance native affichée : \"audit log WAF\""
+    },
+    {
+      "id": "G59-rules",
+      "verdict": "PASS",
+      "detail": "1 règle(s) WAF affichée(s) : 942100"
+    },
+    {
+      "id": "G60",
+      "verdict": "PASS",
+      "detail": "Verdict \"allowed\" pour requête légitime \"/lab/http\" — non-bloqué"
+    },
+    {
+      "id": "G61-composer",
+      "verdict": "PASS",
+      "detail": "Composeur rechargé : path=\"/lab/?id=1' OR '1'='1\""
+    },
+    {
+      "id": "G61",
+      "verdict": "PASS",
+      "detail": "Nouveau shot soumis et COMPLETED dans le panneau Résultat pour path=\"/lab/?id=1' OR '1'='1\""
+    },
+    {
+      "id": "G63-btn",
+      "verdict": "PASS",
+      "detail": "Bouton \"Comparer les 2 shots\" apparu après sélection"
+    },
+    {
+      "id": "G63",
+      "verdict": "PASS",
+      "detail": "Panneau comparaison : 2 colonnes avec verdicts \"blocked\" vs \"allowed\""
+    }
+  ]
+}
