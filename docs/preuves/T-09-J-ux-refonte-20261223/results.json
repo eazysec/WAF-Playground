@@ -1,0 +1,200 @@
+{
+  "captures": [
+    {
+      "route": "dashboard",
+      "viewport": "1440",
+      "docWidth": 1440,
+      "overflow": false,
+      "status": "OK"
+    },
+    {
+      "route": "engines",
+      "viewport": "1440",
+      "docWidth": 1440,
+      "overflow": false,
+      "status": "OK"
+    },
+    {
+      "route": "scenarios",
+      "viewport": "1440",
+      "docWidth": 1440,
+      "overflow": false,
+      "status": "OK"
+    },
+    {
+      "route": "campaigns",
+      "viewport": "1440",
+      "docWidth": 1440,
+      "overflow": false,
+      "status": "OK"
+    },
+    {
+      "route": "monitor",
+      "viewport": "1440",
+      "docWidth": 1440,
+      "overflow": false,
+      "status": "OK"
+    },
+    {
+      "route": "events",
+      "viewport": "1440",
+      "docWidth": 1440,
+      "overflow": false,
+      "status": "OK"
+    },
+    {
+      "route": "investigation",
+      "viewport": "1440",
+      "docWidth": 1440,
+      "overflow": false,
+      "status": "OK"
+    },
+    {
+      "route": "benchmark",
+      "viewport": "1440",
+      "docWidth": 1440,
+      "overflow": false,
+      "status": "OK"
+    },
+    {
+      "route": "rule-lab",
+      "viewport": "1440",
+      "docWidth": 1440,
+      "overflow": false,
+      "status": "OK"
+    },
+    {
+      "route": "learning",
+      "viewport": "1440",
+      "docWidth": 1440,
+      "overflow": false,
+      "status": "OK"
+    },
+    {
+      "route": "reports",
+      "viewport": "1440",
+      "docWidth": 1440,
+      "overflow": false,
+      "status": "OK"
+    },
+    {
+      "route": "adapters",
+      "viewport": "1440",
+      "docWidth": 1440,
+      "overflow": false,
+      "status": "OK"
+    },
+    {
+      "route": "settings",
+      "viewport": "1440",
+      "docWidth": 1440,
+      "overflow": false,
+      "status": "OK"
+    },
+    {
+      "route": "checkpoints",
+      "viewport": "1440",
+      "docWidth": 1440,
+      "overflow": false,
+      "status": "OK"
+    },
+    {
+      "route": "dashboard",
+      "viewport": "390",
+      "docWidth": 390,
+      "overflow": false,
+      "status": "OK"
+    },
+    {
+      "route": "engines",
+      "viewport": "390",
+      "docWidth": 390,
+      "overflow": false,
+      "status": "OK"
+    },
+    {
+      "route": "scenarios",
+      "viewport": "390",
+      "docWidth": 390,
+      "overflow": false,
+      "status": "OK"
+    },
+    {
+      "route": "campaigns",
+      "viewport": "390",
+      "docWidth": 390,
+      "overflow": false,
+      "status": "OK"
+    },
+    {
+      "route": "monitor",
+      "viewport": "390",
+      "docWidth": 390,
+      "overflow": false,
+      "status": "OK"
+    },
+    {
+      "route": "events",
+      "viewport": "390",
+      "docWidth": 390,
+      "overflow": false,
+      "status": "OK"
+    },
+    {
+      "route": "investigation",
+      "viewport": "390",
+      "docWidth": 390,
+      "overflow": false,
+      "status": "OK"
+    },
+    {
+      "route": "benchmark",
+      "viewport": "390",
+      "docWidth": 390,
+      "overflow": false,
+      "status": "OK"
+    },
+    {
+      "route": "rule-lab",
+      "viewport": "390",
+      "docWidth": 390,
+      "overflow": false,
+      "status": "OK"
+    },
+    {
+      "route": "learning",
+      "viewport": "390",
+      "docWidth": 390,
+      "overflow": false,
+      "status": "OK"
+    },
+    {
+      "route": "reports",
+      "viewport": "390",
+      "docWidth": 390,
+      "overflow": false,
+      "status": "OK"
+    },
+    {
+      "route": "adapters",
+      "viewport": "390",
+      "docWidth": 390,
+      "overflow": false,
+      "status": "OK"
+    },
+    {
+      "route": "settings",
+      "viewport": "390",
+      "docWidth": 390,
+      "overflow": false,
+      "status": "OK"
+    },
+    {
+      "route": "checkpoints",
+      "viewport": "390",
+      "docWidth": 390,
+      "overflow": false,
+      "status": "OK"
+    }
+  ]
+}

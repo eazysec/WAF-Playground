@@ -1,0 +1,10 @@
+# Dockerfile.frontend-nginx.lot09 — Image frontend lot-09 (G33 fix dist uniquement)
+#
+# Stratégie : réutilise l'image lot-08 et remplace seulement le bundle React.
+# Évite le npm ci --offline (cache incomplet pour @testing-library/dom).
+
+FROM waf-playground-frontend-nginx:lot-08
+
+COPY --chown=nginx:nginx src/frontend/dist/ /usr/share/nginx/html/
+
+LABEL waf-playground.lot="09"

@@ -1,0 +1,33 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "tests_passed", "tests_total", "needs_human", "blocking_reason", "pending_actions", "proof_files_written"],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": ["complete", "partial", "blocked", "needs_human"]
+    },
+    "tests_passed": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "tests_total": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "needs_human": {
+      "type": "boolean"
+    },
+    "blocking_reason": {
+      "type": "string"
+    },
+    "pending_actions": {
+      "type": "array",
+      "items": {"type": "string"}
+    },
+    "proof_files_written": {
+      "type": "array",
+      "items": {"type": "string"}
+    }
+  }
+}

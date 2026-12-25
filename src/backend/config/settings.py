@@ -1,3 +1,6 @@
+from pathlib import Path
+
+from pydantic import PositiveFloat, PositiveInt
 from pydantic_settings import BaseSettings
 
 
@@ -9,6 +12,22 @@ class Settings(BaseSettings):
     env: str = "production"  # development | production
     max_body_bytes: int = 1 * 1024 * 1024
     allowed_origins: list[str] = ["http://127.0.0.1:8000", "http://127.0.0.1:5173"]
+    runner_api_token: str = ""
+    heartbeat_expiry_seconds: int = 90
+    observability_collector_root: Path | None = None
+    observability_poll_seconds: PositiveFloat = 2
+    observability_reconcile_seconds: PositiveInt = 60
+    persist_target_observations: bool = False
+    observability_quota_bytes: PositiveInt | None = None
+    observability_warning_percent: int = 0
+    observability_critical_percent: int = 0
+    learning_root: Path | None = None
+    current_lot: int = 0  # Lot le plus récent accordé (WAF_CURRENT_LOT). 0 = aucun.
+    waf_config_volume_path: Path | None = None
+    # Chemin du journal d'audit WAF natif partagé (WAF_AUDIT_LOG_PATH).
+    # Si défini, le collecteur lit ce fichier en mode shared_source pour tous les runs terminaux.
+    # Format attendu : JSON ModSecurity (SecAuditLogFormat JSON, une transaction par ligne).
+    audit_log_path: Path | None = None
 
     @property
     def database_path(self) -> str:

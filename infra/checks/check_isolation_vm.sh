@@ -203,9 +203,10 @@ if require_tool docker; then
 fi
 
 # --- V-9 : Publications Docker conformes à la whitelist ---
-# Whitelist LOT-00 : vide (aucun service déployé)
-# La whitelist sera définie et versionnée à partir de LOT-01.
-# Format attendu : "nom_service IP:PORT->CONTAINER_PORT/proto"
+# Whitelist versionnée : chaque déploiement déclare ses publications autorisées (D-17).
+# Format de chaque entrée : sortie exacte de `docker ps --format '{{.Names}} {{.Ports}}'`
+#   filtrée sur les lignes contenant une IP:PORT (bindings effectifs uniquement).
+# Seule IP autorisée : 192.168.56.x (host-only). Jamais 0.0.0.0 (V-6 couvre ce cas).
 WHITELIST_FILE="$(dirname "$0")/whitelist-ports.txt"
 
 if require_tool docker; then
@@ -213,12 +214,12 @@ if require_tool docker; then
         | grep -E '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:[0-9]+' || true)
 
     if [[ -z "$ALL_PORTS" ]]; then
-        log_pass "V-9 | Aucun port publié — conforme à la whitelist LOT-00 (vide)"
+        log_pass "V-9 | Aucun port publié — aucun binding IP actif"
     elif [[ -f "$WHITELIST_FILE" ]]; then
         UNAUTHORIZED=""
         while IFS= read -r line; do
             [[ -z "$line" || "$line" == \#* ]] && continue
-            if ! grep -qF "$line" <<< "$ALL_PORTS"; then
+            if ! grep -qF "$line" "$WHITELIST_FILE"; then
                 UNAUTHORIZED="${UNAUTHORIZED}\n  Hors whitelist : ${line}"
             fi
         done <<< "$ALL_PORTS"

@@ -1,0 +1,172 @@
+# docker-compose.lot-05.yml — Profil RUNTIME LOT-05
+#
+# Surcharge les services runner, backend, frontend-nginx et target de docker-compose.lot-04.yml.
+# Conformité : ADR-001, B2, D-36, D-37, D-39.
+# Le runner LOT-05 remplace le runner LOT-04 (Dockerfile.lot05, runner_lot05.py).
+# D-37 : liaison runner→backend via TLS directe sur backend:8000 (Option B, C-05).
+#   - Backend porte le cert serveur signé par la CA T-04-B.
+#   - Runner valide la CA locale, envoie le Bearer token sur HTTPS.
+#   - Chemin runner→frontend-nginx interdit (G3-6, Règle 4 iptables-lot05.sh).
+#   - Chemin nginx→backend:8000 : HTTPS, proxy_ssl_verify off (réseau interne Docker).
+# TLS rechiffrement WAF→target (G8-5, chemins A et B, LOT-05/README.md §Flux expérimental) :
+#   - Target sert TLS sur :8001 (cert target/server.crt, CA T-04-B).
+#   - Healthcheck target passé en HTTPS.
+#
+# Usage : docker compose -f docker-compose.lot-04.yml -f docker-compose.lot-05.yml up -d
+
+services:
+  runner:
+    build:
+      context: .
+      dockerfile: runner/Dockerfile.lot05
+    image: waf-playground/runner-lot05:latest
+    restart: unless-stopped
+    environment:
+      - BACKEND_URL=https://backend:8000
+      - WAF_URL=https://waf:443
+      - BASELINE_URL=https://target-baseline:8001
+      - TLS_CA=/etc/waf-tls/ca/ca.crt
+      - RUNNER_API_TOKEN=${RUNNER_API_TOKEN}
+      - RUNNER_POLL_INTERVAL=5
+      - RUNNER_JOB_TIMEOUT=15
+      - RUNNER_HEARTBEAT_INTERVAL=10
+    volumes:
+      - waf-tls-lot04:/etc/waf-tls:ro
+    networks:
+      - waf-lab-management
+      - waf-lab-ingress
+      - waf-lab-baseline
+    depends_on:
+      backend:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+    labels:
+      waf-playground.lot: "05"
+      waf-playground.service: "runner"
+
+  backend:
+    # command : démarre uvicorn en HTTPS si BACKEND_TLS_CERT/KEY sont définis (D-37 Option B).
+    # L'image lot-05 embarque l'ancien CMD (plain uvicorn) — cet override active le TLS.
+    command: ["sh", "-c", "exec python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000 --ssl-certfile $$BACKEND_TLS_CERT --ssl-keyfile $$BACKEND_TLS_KEY --log-level info"]
+    environment:
+      # WAF_RUNNER_API_TOKEN : jeton Bearer runner→backend (D-37, settings.runner_api_token).
+      # Le préfixe WAF_ correspond à env_prefix="WAF_" dans Settings (settings.py).
+      - WAF_RUNNER_API_TOKEN=${RUNNER_API_TOKEN}
+      # WATCHDOG_ALERT_TOKEN : jeton partagé watchdog→backend pour POST /api/watchdog/alert.
+      # Injecté ici pour que le backend puisse valider les alertes N1.
+      - WATCHDOG_ALERT_TOKEN=${WATCHDOG_ALERT_TOKEN:-}
+      - WATCHDOG_VERIFY_ON_STARTUP=1
+      # WAF_ADAPTER_TYPE : type d'adaptateur actif, positionné par .waf-adapter.env via Compose.
+      # Transmis au backend pour cross-validation avec l'identité auto-reportée par le WAF.
+      - WAF_ADAPTER_TYPE=${WAF_ADAPTER_TYPE:-}
+      # EXTERNAL_CHECK_TOKEN : jeton pour POST /api/env/external-pv (check script externe PV-7/11/12).
+      - EXTERNAL_CHECK_TOKEN=${EXTERNAL_CHECK_TOKEN:-}
+      # MAX_ENV_STATUS_AGE_SECONDS : durée de validité de env_status=healthy (défaut 300s).
+      # 600s donne assez de marge pour le check complet (~3-4 min) sans re-verify mid-run.
+      - MAX_ENV_STATUS_AGE_SECONDS=600
+      # Métadonnées de qualification requises par POST /api/runs/{id}/adapter-ready (G13-4).
+      # Valeurs déclarées pour le déploiement LOT-05 (coraza, CRS 3.3.5, profil equilibre).
+      - WAF_ADAPTER_VERSION=1.0.0
+      - WAF_CRS_VERSION=3.3.5
+      - RUNTIME_PROFILE=equilibre
+      # Pré-validations restore_checkpoint (PV-pre-2/3/4) : digests requis pour cohérence fail-closed.
+      # Valeurs déclarées dans le checkpoint cp-lot05-qualification (4f5afbaa).
+      - SCENARIO_CORPUS_HASH=sha256:lot05-corpus
+      - TARGET_IMAGE_DIGEST=sha256:lot05-target
+      - WAF_IMAGE_DIGEST=sha256:lot05-waf
+      # PV-2 : healthcheck target via target-baseline (HTTP, pas TLS).
+      # target-baseline est le service HTTP de référence (lot-04) accessible depuis waf-lab-baseline.
+      - TARGET_URL=http://target-baseline:8001
+      # TLS_CA : CA du labo pour les sondes HTTPS backend→WAF (GET /api/waf/health proxy, C6).
+      # Doit correspondre au volume waf-tls-lot04 monté ci-dessous.
+      - TLS_CA=/etc/waf-tls/ca/ca.crt
+      # BACKEND_TLS_CERT / BACKEND_TLS_KEY : cert serveur backend (D-37 Option B).
+      # Générés par gen-ca-and-certs.sh (section 7), chargés depuis le volume waf-tls-lot04.
+      - BACKEND_TLS_CERT=/etc/waf-tls/backend/server.crt
+      - BACKEND_TLS_KEY=/etc/waf-tls/backend/server.key
+    healthcheck:
+      # Healthcheck HTTPS explicite — remplace le healthcheck HTTP de docker-compose.lot-04.yml.
+      test: ["CMD", "python", "-c", "import ssl,urllib.request; ctx=ssl._create_unverified_context(); urllib.request.urlopen('https://localhost:8000/api/health', context=ctx)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    volumes:
+      # waf-tls-lot04 : CA et certificats du labo, requis pour les sondes TLS backend→WAF (C6).
+      - waf-tls-lot04:/etc/waf-tls:ro
+      # session.py avec busy_timeout=5000 pour éviter les "database is locked" sous charge.
+      - ./src/backend/infrastructure/db/session.py:/app/backend/infrastructure/db/session.py:ro
+      # run_repository.py avec threading.Lock sur claim_next_adapter_ready pour sérialiser
+      # les appels concurrents runner+qualification (évite SQLITE_BUSY simultané).
+      - ./src/backend/infrastructure/repositories/run_repository.py:/app/backend/infrastructure/repositories/run_repository.py:ro
+      # checkpoint_repository.py avec set_env_status forcant updated_at=utcnow() même si
+      # status=healthy→healthy (fix f92d9d0 : sans ça, updated_at reste figé et env_status expire).
+      - ./src/backend/infrastructure/repositories/checkpoint_repository.py:/app/backend/infrastructure/repositories/checkpoint_repository.py:ro
+      # models.py avec WatchdogIncident (C4/C8) : registre d'incidents idempotent.
+      - ./src/backend/infrastructure/db/models.py:/app/backend/infrastructure/db/models.py:ro
+      # experiments.py : extension watchdog_alert (incident_id, interruption runs, sans commit anticipé).
+      - ./src/backend/api/routers/experiments.py:/app/backend/api/routers/experiments.py:ro
+      - ./src/backend/main.py:/app/backend/main.py:ro
+      # Migration watchdog_incidents : appliquée au démarrage via alembic upgrade head.
+      - ./src/backend/infrastructure/db/migrations/versions/f8b9c0d1e2f3_watchdog_incidents.py:/app/backend/infrastructure/db/migrations/versions/f8b9c0d1e2f3_watchdog_incidents.py:ro
+    networks:
+      # waf-lab-ingress ajouté en LOT-05 : permet au backend de sonder GET {WAF_URL}/health
+      # via GET /api/waf/health (proxy backend→WAF). Exception justifiée : sonde santé
+      # post-bascule uniquement, pas de flux de données expérimentaux.
+      - waf-lab-ingress
+      # waf-lab-baseline ajouté en LOT-05 : permet à PV-2 de sonder target-baseline:8001
+      # via GET {TARGET_URL}/health depuis verify_integrity(). Exception justifiée :
+      # sonde healthcheck uniquement, pas de flux de données expérimentaux.
+      - waf-lab-baseline
+
+  frontend-nginx:
+    environment:
+      # NGINX_BACKEND_SCHEME=https : proxy_pass vers le backend HTTPS (D-37 Option B).
+      # proxy_ssl_verify off dans nginx.conf.template (réseau waf-lab-management interne Docker).
+      - NGINX_BACKEND_SCHEME=https
+    volumes:
+      # nginx.conf.template mis à jour LOT-05 : proxy_pass https:// + proxy_read_timeout 35s.
+      # L'image embarque l'ancienne version (http, 30s) — ce bind-mount écrase au démarrage.
+      - ./infra/frontend-nginx/nginx.conf.template:/etc/nginx/nginx.conf.template:ro
+      # entrypoint.sh mis à jour LOT-05 : substitue NGINX_BACKEND_SCHEME (D-37).
+      # L'image embarque l'ancienne version — ce bind-mount écrase au démarrage.
+      - ./infra/frontend-nginx/entrypoint.sh:/entrypoint.sh:ro
+
+  waf:
+    # Chemin B (LOT-05) : nginx-no-waf-tls.conf remplace nginx-skeleton.conf.
+    # Pass-through sans filtrage + proxy_pass https://target:8001 (session TLS 2).
+    volumes:
+      - ./waf/nginx-no-waf-tls.conf:/etc/nginx/nginx.conf:ro
+
+  target:
+    # TLS rechiffrement WAF→target (G8-5) : uvicorn démarre avec --ssl-certfile/--ssl-keyfile.
+    # WAF_TLS_CERT et WAF_TLS_KEY sont définis dans docker-compose.lot-04.yml (service target).
+    command: ["sh", "-c", "exec python -m uvicorn target.app:create_app --factory --host 0.0.0.0 --port 8001 --ssl-certfile $$WAF_TLS_CERT --ssl-keyfile $$WAF_TLS_KEY --log-level info"]
+    healthcheck:
+      # Healthcheck HTTPS : remplace le healthcheck HTTP de docker-compose.lot-04.yml.
+      # Chemin CA hardcodé (/etc/waf-tls/ca/ca.crt) : les ENV vars ne sont pas expansées en mode CMD.
+      test: ["CMD", "python", "-c", "import ssl,urllib.request; ctx=ssl.create_default_context(); ctx.load_verify_locations('/etc/waf-tls/ca/ca.crt'); urllib.request.urlopen('https://localhost:8001/health', context=ctx)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+
+networks:
+  waf-lab-management:
+    external: true
+    name: waf_waf-lab-management
+  waf-lab-ingress:
+    external: true
+    name: waf_waf-lab-ingress
+  waf-lab-baseline:
+    external: true
+    name: waf_waf-lab-baseline
+
+volumes:
+  waf-tls-lot04:
+    external: true
+    name: waf-playground_waf-tls-lot04

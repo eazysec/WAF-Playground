@@ -1,0 +1,58 @@
+# docker-compose.lot-09.coraza.yml — Override LOT-09 : active Coraza + watcher D-47 Alt-C
+#
+# Utilisé pour qualifier G41-coraza (T-09-B) et le benchmark T-09-F.
+# Remplace le service waf par l'image Coraza lot-09 avec le volume waf-config-rw.
+#
+# Coraza lot-09 intègre le watcher D-47 Alt-C (coraza-watcher.sh) —
+# même mécanisme que ModSecurity lot-08 mais avec les variables CRS Coraza :
+#   tx.paranoia_level (minuscule), id 900099, fichiers 99-paranoia.conf / 98-exclusions.conf.
+#
+# Différences vs ModSecurity documentées (D-14) :
+#   - Moteur Go (libcoraza) vs C (libmodsecurity3)
+#   - Variable paranoia : tx.paranoia_level vs TX.paranoia_level + TX.blocking_paranoia_level
+#   - Score : coraza.score (non comparable à TX:anomaly_score)
+#   - SecAuditLog2 absent de Coraza
+#
+# Usage (qualification Coraza seule — après docker compose lot-09 de base) :
+#   docker compose \
+#     -f docker-compose.lot-04.yml \
+#     -f docker-compose.lot-04.modsecurity.yml \
+#     -f docker-compose.lot-05.yml \
+#     -f docker-compose.lot-06.yml \
+#     -f docker-compose.lot-07.yml \
+#     -f docker-compose.lot-08.yml \
+#     -f docker-compose.lot-09.yml \
+#     -f docker-compose.lot-09.coraza.yml \
+#     up -d waf
+#
+# Usage (qualification benchmark alternée — basculer entre ModSecurity et Coraza) :
+#   # Basculer vers Coraza :
+#   docker compose [...] -f docker-compose.lot-09.coraza.yml up -d waf
+#   # Revenir à ModSecurity :
+#   docker compose [...] up -d waf  (sans -f lot-09.coraza.yml)
+
+services:
+  waf:
+    image: waf-playground-coraza:lot-09
+    build:
+      context: waf
+      dockerfile: Dockerfile.coraza
+    volumes:
+      - waf-config-rw:/var/waf-config:ro
+    environment:
+      WAF_CONFIG_VOLUME: /var/waf-config
+      WAF_ADAPTER: "coraza-crs"
+      PARANOIA: "1"
+      ANOMALY_INBOUND: "5"
+      ANOMALY_OUTBOUND: "4"
+      CORAZA_RULE_ENGINE: "On"
+      WAF_TARGET_HOST: "target"
+      WAF_TARGET_PORT: "8001"
+      WAF_TLS_CA: "/etc/waf-tls/ca/ca.crt"
+    labels:
+      waf-playground.lot: "09"
+      waf-playground.service: "waf-coraza"
+
+volumes:
+  waf-config-rw:
+    name: waf_waf-config

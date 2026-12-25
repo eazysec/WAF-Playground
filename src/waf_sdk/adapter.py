@@ -16,11 +16,18 @@ Méthodes optionnelles (par défaut : lèvent UnsupportedOperationError) :
     config_validate(cfg)    Validation d'une configuration candidate.
     config_apply(cfg)       Application d'une configuration.
     config_export()         Export de la configuration active.
+    reload_config(params)   Rechargement dynamique de configuration (LOT-08, T-08-A).
     rules_list()            Liste des règles actives.
     exclusions_list()       Liste des exclusions actives.
     reset()                 Remise à l'état initial.
     events(cursor)          Flux d'événements (pagination par curseur).
     normalize(event)        Normalisation d'un événement natif (sans perte).
+
+Capacité config.hot_reload (LOT-08) :
+    Chaque adaptateur déclare la capacité 'config.hot_reload' dans capabilities().
+    metadata={'supported': True}       → rechargement dynamique disponible.
+    metadata={'supported': False, ...} → modification bloquée, D-47 requis.
+    metadata={'supported': 'unsupported'} → non applicable (pas de config WAF).
 
 Contrat :
     - Opérations absentes → UnsupportedOperationError (l'adaptateur ne les prend pas en charge).
@@ -109,6 +116,21 @@ class WafAdapterBase(abc.ABC):
         """
         raise UnsupportedOperationError("config_apply")
 
+    def reload_config(self, params: dict[str, Any]) -> dict[str, Any]:
+        """
+        Recharge dynamiquement la configuration du moteur WAF (LOT-08, T-08-A).
+
+        params : dict des paramètres à appliquer. Clés reconnues :
+            - 'paranoia_level' (int, 1-4) : niveau CRS
+            - 'exclusions' (list[str]) : identifiants de règles à exclure
+
+        Retourne un dict {"ok": True, "applied": {...}} si le rechargement réussit.
+        Lève UnsupportedOperationError si l'adaptateur ne supporte pas cette opération.
+        La capacité 'config.hot_reload' (metadata['supported']) indique si cette
+        méthode est utilisable sur cette instance.
+        """
+        raise UnsupportedOperationError("reload_config")
+
     def config_export(self) -> dict[str, Any]:
         """
         Exporte la configuration active dans un format portable.
@@ -137,7 +159,7 @@ class WafAdapterBase(abc.ABC):
         """
         raise UnsupportedOperationError("reset")
 
-    def events(self, cursor: Optional[str]) -> Iterator[Event]:
+    def events(self, cursor: Optional[str]) -> Iterator[dict[str, Any]]:
         """
         Retourne un itérateur d'événements WAF depuis le curseur donné.
         cursor=None signifie "depuis le début" ou "depuis maintenant" selon l'implémentation.
@@ -147,7 +169,7 @@ class WafAdapterBase(abc.ABC):
 
     def normalize(self, event: dict[str, Any]) -> Event:
         """
-        Normalise un événement natif en Event SDK sans perte des données d'origine.
+        Normalise un événement natif en Event SDK avec minimisation des données sensibles.
         Lève UnsupportedOperationError si non implémenté.
         """
         raise UnsupportedOperationError("normalize")

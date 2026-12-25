@@ -1,11 +1,12 @@
-# infra/frontend-nginx/nginx.conf.template — Gateway Nginx LOT-04 (D-29-A B2, PKG-06)
+# infra/frontend-nginx/nginx.conf.template — Gateway Nginx LOT-07 (D-29-A B2, PKG-06)
 #
 # Fichier template : variables substituées par envsubst au démarrage (entrypoint.sh).
 # Variables injectées (defaults dans entrypoint.sh) :
-#   NGINX_BACKEND_HOST  — nom du service backend (défaut : backend)
-#   NGINX_BACKEND_PORT  — port backend (défaut : 8000)
-#   NGINX_TLS_CERT      — chemin absolu du certificat TLS (volume CA ou fallback /run/tls)
-#   NGINX_TLS_KEY       — chemin absolu de la clé TLS (volume CA ou fallback /run/tls)
+#   NGINX_BACKEND_HOST    — nom du service backend (défaut : backend)
+#   NGINX_BACKEND_PORT    — port backend (défaut : 8000)
+#   NGINX_BACKEND_SCHEME  — scheme proxy_pass vers le backend (défaut : http ; https pour LOT-05 D-37)
+#   NGINX_TLS_CERT        — chemin absolu du certificat TLS (volume CA ou fallback /run/tls)
+#   NGINX_TLS_KEY         — chemin absolu de la clé TLS (volume CA ou fallback /run/tls)
 #
 # La variable Nginx $upstream (set par set) diffère la résolution DNS à la première
 # requête : Nginx démarre même si le backend est temporairement indisponible.
@@ -60,6 +61,17 @@ http {
         root /usr/share/nginx/html;
         index index.html;
 
+        # ── En-têtes de sécurité (T-07-A, C-07) ─────────────────────────────
+        # CSP stricte : default-src 'self' — même origine uniquement.
+        # React Flow v11+ et ECharts 5+ validés sans violation avec ce niveau.
+        # Ne jamais affaiblir silencieusement pour une dépendance (voir T-07-A tests).
+        # img-src data: autorisé pour les exports ECharts (canvas toDataURL).
+        # worker-src blob: autorisé pour les web workers ECharts (OffscreenCanvas).
+        add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; worker-src blob: 'self';" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
         # Endpoint de santé TLS (accessible depuis l'hôte via HTTPS pour tests externes G8)
         location /health {
             return 200 '{"status":"healthy","service":"frontend-nginx"}\n';
@@ -71,12 +83,13 @@ http {
         # Cela permet à Nginx de démarrer avant que backend soit disponible.
         location /api/ {
             set $upstream "${NGINX_BACKEND_HOST}:${NGINX_BACKEND_PORT}";
-            proxy_pass         http://$upstream;
+            proxy_pass         ${NGINX_BACKEND_SCHEME}://$upstream;
+            proxy_ssl_verify   off;  # réseau waf-lab-management interne Docker (jamais exposé à l'hôte)
             proxy_set_header   Host              $host;
             proxy_set_header   X-Real-IP         $remote_addr;
             proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
             proxy_set_header   X-Forwarded-Proto https;
-            proxy_read_timeout    30s;
+            proxy_read_timeout    35s;
             proxy_connect_timeout  5s;
         }
 

@@ -39,8 +39,12 @@ COPY --from=builder /deps /app/deps
 COPY backend/ /app/backend/
 COPY core/ /app/core/
 COPY cli/ /app/cli/
+# waf_sdk — stub SDK adaptateur (fourni par le build)
+COPY waf_sdk/ /app/waf_sdk/
 COPY __init__.py /app/__init__.py
 COPY alembic.ini /app/alembic.ini
+COPY start-backend.sh /app/start.sh
+RUN chmod +x /app/start.sh
 
 ENV PYTHONPATH=/app:/app/deps
 ENV WAF_ENV=production
@@ -50,10 +54,9 @@ USER backend
 
 EXPOSE 8000
 
+# Healthcheck adaptatif : HTTPS si BACKEND_TLS_CERT défini (LOT-05), HTTP sinon (LOT-04).
+# ssl._create_unverified_context() est acceptable pour un healthcheck interne au conteneur.
 HEALTHCHECK --interval=10s --timeout=5s --start-period=15s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"
+    CMD python -c "import ssl,urllib.request,os; ctx=ssl._create_unverified_context() if os.environ.get('BACKEND_TLS_CERT') else None; urllib.request.urlopen(('https' if ctx else 'http')+'://localhost:8000/api/health', context=ctx)"
 
-CMD ["python", "-m", "uvicorn", "backend.main:app", \
-     "--host", "0.0.0.0", \
-     "--port", "8000", \
-     "--log-level", "info"]
+CMD ["/app/start.sh"]

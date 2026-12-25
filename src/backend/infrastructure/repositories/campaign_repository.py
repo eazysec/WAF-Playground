@@ -11,8 +11,8 @@ class CampaignRepository:
     def __init__(self, db: Session):
         self.db = db
 
-    def create(self, name: str, description: Optional[str] = None) -> Campaign:
-        obj = CampaignModel(name=name, description=description)
+    def create(self, name: str, description: Optional[str] = None, type: str = "technical", corpus_scenario_ids: Optional[str] = None) -> Campaign:
+        obj = CampaignModel(name=name, description=description, type=type, corpus_scenario_ids=corpus_scenario_ids)
         self.db.add(obj)
         try:
             self.db.flush()
@@ -25,6 +25,8 @@ class CampaignRepository:
             name=obj.name,
             description=obj.description,
             status=obj.status,
+            type=obj.type,
+            corpus_scenario_ids=obj.corpus_scenario_ids,
             created_at=obj.created_at,
             updated_at=obj.updated_at,
         )
@@ -38,19 +40,34 @@ class CampaignRepository:
             name=obj.name,
             description=obj.description,
             status=obj.status,
+            type=obj.type,
+            corpus_scenario_ids=obj.corpus_scenario_ids,
             created_at=obj.created_at,
             updated_at=obj.updated_at,
         )
 
     def list(self, limit: int = 20, offset: int = 0) -> tuple[list[Campaign], int]:
-        total = self.db.query(func.count(CampaignModel.id)).scalar()
-        rows = self.db.query(CampaignModel).offset(offset).limit(limit).all()
+        total = (
+            self.db.query(func.count(CampaignModel.id))
+            .filter(CampaignModel.type != "playground")
+            .scalar()
+        )
+        rows = (
+            self.db.query(CampaignModel)
+            .filter(CampaignModel.type != "playground")
+            .order_by(CampaignModel.created_at.desc())
+            .offset(offset)
+            .limit(limit)
+            .all()
+        )
         items = [
             Campaign(
                 id=r.id,
                 name=r.name,
                 description=r.description,
                 status=r.status,
+                type=r.type,
+                corpus_scenario_ids=r.corpus_scenario_ids,
                 created_at=r.created_at,
                 updated_at=r.updated_at,
             )
@@ -70,6 +87,34 @@ class CampaignRepository:
             name=obj.name,
             description=obj.description,
             status=obj.status,
+            type=obj.type,
+            corpus_scenario_ids=obj.corpus_scenario_ids,
             created_at=obj.created_at,
             updated_at=obj.updated_at,
         )
+
+    def get_by_name(self, name: str) -> Optional[Campaign]:
+        obj = self.db.query(CampaignModel).filter(CampaignModel.name == name).first()
+        if obj is None:
+            return None
+        return Campaign(id=obj.id, name=obj.name, description=obj.description,
+                        status=obj.status, type=obj.type, corpus_scenario_ids=obj.corpus_scenario_ids,
+                        created_at=obj.created_at, updated_at=obj.updated_at)
+
+    def get_or_create_playground(self) -> Campaign:
+        """Retourne la campagne __playground__ (singleton, type='playground')."""
+        existing = self.get_by_name("__playground__")
+        if existing is not None:
+            return existing
+        obj = CampaignModel(name="__playground__", description=None,
+                            status="RUNNING", type="playground")
+        self.db.add(obj)
+        try:
+            self.db.flush()
+            self.db.refresh(obj)
+        except IntegrityError:
+            self.db.rollback()
+            obj = self.db.query(CampaignModel).filter(CampaignModel.name == "__playground__").first()
+        return Campaign(id=obj.id, name=obj.name, description=obj.description,
+                        status=obj.status, type=obj.type, corpus_scenario_ids=obj.corpus_scenario_ids,
+                        created_at=obj.created_at, updated_at=obj.updated_at)

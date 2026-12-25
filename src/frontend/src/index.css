@@ -3,12 +3,12 @@
 /* WAF Playground — Design System v1 (D-22 : thème sombre uniquement) */
 
 @theme {
-  /* Fond */
-  --color-bg-primary:    #0f1117;
-  --color-bg-surface:    #1a1f2e;
-  --color-bg-elevated:   #232a3b;
-  --color-border:        #2d3748;
-  --color-border-subtle: #1e2535;
+  /* Fond — aligné avec le bleu marine du Studio (D-22) */
+  --color-bg-primary:    #06111e;
+  --color-bg-surface:    #0d1f30;
+  --color-bg-elevated:   #132840;
+  --color-border:        #1f3a56;
+  --color-border-subtle: #142233;
 
   /* Texte */
   --color-text-primary:   #e2e8f0;
@@ -42,6 +42,7 @@ html, body {
   font-size: 14px;
   line-height: 1.5;
   margin: 0;
+  overflow-x: hidden;
 }
 
 #root {
@@ -54,6 +55,14 @@ html, body {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
   border-radius: 2px;
+}
+
+/* Utilitaires de fond — gradients réutilisés dans les panneaux */
+.bg-panel-surface {
+  background: linear-gradient(145deg, var(--color-bg-surface), var(--color-bg-primary) 90%);
+}
+.bg-panel-header {
+  background: linear-gradient(90deg, var(--color-bg-elevated), var(--color-bg-surface));
 }
 
 /* Réduction de mouvement */

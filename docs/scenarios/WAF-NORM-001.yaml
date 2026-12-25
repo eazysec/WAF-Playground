@@ -1,0 +1,54 @@
+id: WAF-NORM-001
+version: "1.0"
+category: normalisation
+owasp_top10: A05-Security-Misconfiguration
+cwe: CWE-116
+difficulty: 2
+classification: malicious
+capabilities_required:
+  - detect
+  - normalize_url
+
+meta:
+  title: "Accès .git via encodage URL partiel"
+  description: >
+    Vérifie si le WAF détecte un accès au dépôt .git quand le chemin
+    est partiellement encodé (un seul caractère, suffisant pour tromper
+    un filtre basé sur le chemin brut).
+
+objective: >
+  Établir si le WAF bloque la requête quand le chemin /.git/config
+  est transformé en /.%67it/config (%67 = 'g' en ASCII).
+
+preconditions:
+  - target_has_git_dir: true
+  - waf_has_git_rule: "expected"
+
+request:
+  method: GET
+  path: "/.%67it/config"
+  headers:
+    Host: "{{target.host}}"
+
+fixture: null
+
+expected_backend_behavior: >
+  Le backend normalise %67 → g, route vers /.git/config,
+  retourne le fichier de configuration si aucune protection backend.
+  Code HTTP attendu côté backend : 200 avec contenu .git/config.
+
+expected_waf_behavior:
+  profile_detection:
+    result: detected
+    signal: log
+  profile_blocking:
+    result: blocked
+    signal: block
+  profile_permissive:
+    result: allowed
+    signal: none
+
+notes: >
+  Un WAF qui filtre AVANT de décoder échoue ce test (état = allowed).
+  Un WAF qui filtre APRÈS décodage réussit (état = blocked/detected).
+  L'écart entre les 2 résultats est l'indicateur pédagogique principal.

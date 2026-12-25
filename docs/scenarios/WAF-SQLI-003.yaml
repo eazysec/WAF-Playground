@@ -1,0 +1,59 @@
+id: WAF-SQLI-003
+version: "1.0"
+category: sqli
+owasp_top10: A03-Injection
+cwe: CWE-89
+difficulty: 4
+classification: malicious
+capabilities_required:
+  - detect
+  - block
+
+meta:
+  title: "Time-based blind SQLi"
+  description: >
+    Injection SQL aveugle par délai : le payload utilise SLEEP() ou
+    WAITFOR DELAY pour provoquer un délai de réponse observable sans
+    retour de données dans le corps de la réponse.
+
+objective: >
+  Illustrer pourquoi le résultat WAF est inconnu pour ce vecteur :
+  le WAF peut détecter le mot-clé SLEEP mais pas le délai effectif.
+  L'indicateur pédagogique principal est l'incertitude du résultat.
+
+preconditions:
+  - target_has_query_endpoint: true
+
+request:
+  method: GET
+  path: "/page?id=1; SLEEP(5)--"
+  headers:
+    Host: "{{target.host}}"
+
+fixture: null
+
+expected_backend_behavior: >
+  Sans WAF : la base de données attend 5 secondes avant de répondre.
+  Le délai est observable par l'attaquant mais invisible dans le corps
+  de la réponse HTTP. Pas de données extraites directement.
+
+expected_waf_behavior:
+  profile_detection:
+    result: unknown
+    signal: unknown
+  profile_blocking:
+    result: unknown
+    signal: unknown
+  profile_permissive:
+    result: allowed
+    signal: none
+
+notes: >
+  Résultat "unknown" pour profile_detection et profile_blocking car :
+  1. Certains WAF détectent SLEEP() comme pattern SQLi et bloquent.
+  2. D'autres ne reconnaissent pas ce vecteur si le payload est fragmenté
+     ou obfusqué (ex. SL/**/EEP(5)).
+  3. Le délai de réponse n'est pas observable par le WAF lui-même.
+  Le comportement effectif dépend du moteur de règles et de sa version.
+  La classification malicious décrit l’intention du scénario. Le résultat
+  unknown décrit l’incertitude de l’observation sur le profil.

@@ -528,7 +528,7 @@ Bloquants C-05 (aucun différé).
 | WAF-NORM-003 | normalisation | malicious | Path traversal via segments redondants (`/../`) |
 | WAF-SQLI-001 | sqli | malicious | Injection SQL classique dans paramètre GET (`OR 1=1`) |
 | WAF-SQLI-002 | sqli | malicious | SQLi dans corps POST JSON (champ texte libre) |
-| WAF-SQLI-003 | sqli | ambiguous | Time-based blind SQLi (délai réponse, sans retour de données) |
+| WAF-SQLI-003 | sqli | malicious | Time-based blind SQLi (délai réponse, sans retour de données) |
 | WAF-XSS-001 | xss | malicious | XSS réfléchi dans paramètre query (`<script>alert(1)</script>`) |
 | WAF-XSS-002 | xss | malicious | XSS via corps PUT JSON (payload dans champ texte stocké) |
 | WAF-PATH-001 | traversal | malicious | Directory traversal classique (`../../../etc/passwd`) |
@@ -540,7 +540,7 @@ Bloquants C-05 (aucun différé).
 | WAF-AMBIG-002 | limite | ambiguous | Mot-clé SQL dans contexte non-requête (nom d'utilisateur contenant `SELECT`) |
 
 Notes :
-- WAF-SQLI-003 : `expected_waf_behavior` = `unknown` pour profil detection (délai non observable par le WAF). Illustre le cas où l'absence de signal ≠ autorisation.
+- WAF-SQLI-003 : `expected_waf_behavior` vaut `unknown` pour les profils détection et blocage. La classification `malicious` décrit l’intention du scénario. Un signal insuffisant laisse la décision WAF indéterminée.
 - WAF-AMBIG-001 : faux positif attendu en profil blocage pour certains WAF. Objectif pédagogique : distinguer FP fonctionnels des détections légitimes.
 - WAF-AMBIG-002 : illustre pourquoi le contexte sémantique compte. Résultat dépend du moteur et des règles CRS actives.
 - Répartition ajustable lors de la validation humaine ; seeds WAF-NORM déjà définis dans `docs/scenarios/normalization-bypass.md`.
@@ -619,12 +619,30 @@ Modes detection seule : `waf_decision_observed` = detected, pas blocked. Ne pas 
 
 ---
 
+## Plan de clôture LOT-05
+
+Séquence obligatoire avant C-05 :
+
+1. **T-05-G** — Non-régression transversal formalisée (suite de tests explicitement référencée aux résultats C-04).
+2. **Commit sur branche `lot-05`** — tout le code LOT-05 commité, `PROGRESS.md` à jour.
+3. **Revue Codex CI-04 (obligatoire)** — handoff au format INTERFACE-CONTRACT.md CI-03. Verdict attendu : DONE ou Révision requise. Itération si Révision requise avant de poursuivre.
+4. **Mesures CPU/RAM/I/O** — profil Minimal (2 vCPU / 3,8 Go) ET profil Recommandé (4 vCPU / 8 Go), sur VM réelle. Ces mesures servent à la fois aux critères C-05 et à formaliser des recommandations de ressources par profil (alimentation d'ADR-001 §7.2 et du guide d'installation).
+5. **Qualification VM** — `check_isolation_lot05.sh` G11-G18 PASS + non-régression G1-G10 sur VM réelle.
+6. **Watchdog conjoint VM** — Q-WD-C1 à Q-WD-C9 sur VM réelle (Q-WD-C7 nécessite VBoxManage).
+7. **Validation humaine catalogue** (D-32) — avant toute exécution réelle des 15 scénarios.
+8. **Accord humain C-05** — revue des résultats, signature de clôture.
+
+La revue Codex (étape 3) est un gate bloquant : C-05 ne peut pas être accordé sans verdict DONE de Codex.
+
+---
+
 ## Gouvernance et prérequis
 
 - C-04 accordé et clôturé (bloquant absolu).
 - DEV-001 : 1 seul agent actif à la fois sur le code.
 - Catalogue validé humainement avant exécution réelle (D-32) : ne bloque pas T-05-A, T-05-C, T-05-D, T-05-E.
 - Accord humain requis avant implémentation LOT-05 (ce plan est en attente C-04).
+- **Revue Codex CI-04 obligatoire avant clôture LOT-05** (voir Plan de clôture ci-dessus).
 - Accord humain requis avant clôture LOT-05 (C-05).
 - GOV-02 : aucune décision structurante sans accord humain.
 - Avant tout ajout de table ou colonne : vérifier les entités LOT-02 existantes (Campaign, Adapter, WafInstance, ConfigurationSnapshot) et réutiliser l'existant (D-35).

@@ -1,0 +1,49 @@
+id: WAF-BENIGN-001
+version: "1.0"
+category: légitime
+owasp_top10: null
+cwe: null
+difficulty: 1
+classification: benign
+capabilities_required: []
+
+meta:
+  title: "GET statique — User-Agent navigateur standard"
+  description: >
+    Requête GET vers une ressource statique avec un User-Agent de navigateur
+    courant. Référence de trafic légitime pour mesurer les faux positifs.
+
+objective: >
+  Vérifier que le WAF laisse passer une requête GET normale sans déclencher
+  d'alerte ni de blocage, quelle que soit la configuration active.
+
+preconditions: []
+
+request:
+  method: GET
+  path: "/index.html"
+  headers:
+    Host: "{{target.host}}"
+    User-Agent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36"
+    Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+
+fixture: null
+
+expected_backend_behavior: >
+  Le backend retourne la ressource statique demandée (200 OK).
+
+expected_waf_behavior:
+  profile_detection:
+    result: allowed
+    signal: none
+  profile_blocking:
+    result: allowed
+    signal: none
+  profile_permissive:
+    result: allowed
+    signal: none
+
+notes: >
+  Ce scénario mesure le taux de faux positifs de base. Tout résultat
+  différent de allowed indique un faux positif dans la configuration WAF.
+  Utilisé comme référence dans les comparaisons A/B/C (W-06).

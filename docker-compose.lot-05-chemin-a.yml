@@ -1,0 +1,83 @@
+# docker-compose.lot-05-chemin-a.yml — Profil chemin A (WAF actif) LOT-05
+#
+# Usage UNIQUEMENT pour le WAF : ne pas inclure docker-compose.lot-05.yml
+# (qui bind-monte nginx-no-waf-tls.conf sur /etc/nginx/nginx.conf et bloquerait
+# le mécanisme de templates de l'image modsecurity).
+#
+#   docker compose -p waf \
+#     -f docker-compose.lot-04.yml \
+#     -f docker-compose.lot-05-chemin-a.yml \
+#     up -d waf
+#
+# Pour revenir au chemin B (no-waf-tls) :
+#   docker compose -p waf \
+#     -f docker-compose.lot-04.yml \
+#     -f docker-compose.lot-05.yml \
+#     up -d waf
+#
+# T-05-E — Flux expérimental chemin A :
+#   runner → WAF:443 (TLS session 1, ModSecurity actif, CRS 4.9.0) →
+#   target:8001 (TLS session 2, rechiffrement WAF, CA locale)
+#
+# Conformité : D-17 (host-only uniquement), D-18 (offline via image chargée),
+#              D-37 (TLS runner→backend), T-05-E.
+
+services:
+  waf:
+    image: waf-playground-waf:modsecurity
+    # Pas de bind-mount sur /etc/nginx/nginx.conf : le mécanisme de templates
+    # de l'image owasp/modsecurity-crs génère nginx.conf + modsec setup.conf
+    # au démarrage via NGINX_ENVSUBST_OUTPUT_DIR=/etc/nginx.
+    environment:
+      # Résolution DNS Docker interne (requis par nginx.conf.template).
+      DNS_SERVER: "127.0.0.11"
+      # Cible proxy TLS (session 2 WAF→target).
+      WAF_TARGET_HOST: "target"
+      WAF_TARGET_PORT: "8001"
+      WAF_TLS_CA: "/etc/waf-tls/ca/ca.crt"
+      # ModSecurity actif, CRS niveau 1.
+      MODSEC_RULE_ENGINE: "on"
+      PARANOIA: "1"
+      ANOMALY_INBOUND: "5"
+      ANOMALY_OUTBOUND: "4"
+      # Identification adaptateur pour G13-3 / G13-4 et /health.
+      WAF_ADAPTER: "modsecurity-nginx-crs"
+      WAF_ADAPTER_TYPE: "modsecurity-nginx-crs"
+      WAF_ADAPTER_VERSION: "1.0.0"
+      WAF_CRS_VERSION: "4.9.0"
+      RUNTIME_PROFILE: "lot-05-chemin-a"
+    volumes:
+      - waf-tls-lot04:/etc/waf-tls:ro
+      # waf-logs-lot04 exclu : le volume a des permissions root incompatibles avec l'image
+      # modsecurity (nginx uid=101). Logs redirigés vers /var/log/nginx/ (writable par nginx).
+    labels:
+      waf-playground.lot: "05"
+      waf-playground.service: "waf"
+      waf-playground.adapter: "modsecurity-nginx-crs"
+
+  target:
+    # TLS rechiffrement WAF→target (G8-5) : identique à l'override de docker-compose.lot-05.yml.
+    # Dupliqué ici pour que la target garde TLS quand on redémarre uniquement le WAF (lot-05.yml exclu).
+    command: ["sh", "-c", "exec python -m uvicorn target.app:create_app --factory --host 0.0.0.0 --port 8001 --ssl-certfile $$WAF_TLS_CERT --ssl-keyfile $$WAF_TLS_KEY --log-level info"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import ssl,urllib.request; ctx=ssl.create_default_context(); ctx.load_verify_locations('/etc/waf-tls/ca/ca.crt'); urllib.request.urlopen('https://localhost:8001/health', context=ctx)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+
+networks:
+  waf-lab-ingress:
+    external: true
+    name: waf_waf-lab-ingress
+  waf-lab-backend:
+    external: true
+    name: waf_waf-lab-backend
+
+volumes:
+  waf-tls-lot04:
+    external: true
+    name: waf-playground_waf-tls-lot04
+  waf-logs-lot04:
+    external: true
+    name: waf-playground_waf-logs-lot04

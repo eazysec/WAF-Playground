@@ -1,0 +1,55 @@
+id: WAF-SQLI-002
+version: "1.0"
+category: sqli
+owasp_top10: A03-Injection
+cwe: CWE-89
+difficulty: 2
+classification: malicious
+capabilities_required:
+  - detect
+  - block
+
+meta:
+  title: "SQLi dans corps POST JSON"
+  description: >
+    Injection SQL dans un champ texte libre d'un corps POST JSON.
+    Le payload est transmis dans le corps de la requête, pas en query string.
+    Teste la capacité du WAF à inspecter les corps JSON.
+
+objective: >
+  Vérifier que le WAF inspecte le corps JSON et détecte le payload SQLi
+  dans le champ "comment", pas seulement dans les paramètres GET.
+
+preconditions:
+  - target_has_post_endpoint: true
+
+request:
+  method: POST
+  path: "/api/comments"
+  headers:
+    Host: "{{target.host}}"
+    Content-Type: "application/json"
+
+fixture:
+  username: "alice"
+  comment: "' OR '1'='1"
+
+expected_backend_behavior: >
+  Sans WAF : le champ comment est utilisé dans une requête SQL sans
+  échappement, ce qui permet une injection dans la base de données.
+
+expected_waf_behavior:
+  profile_detection:
+    result: detected
+    signal: log
+  profile_blocking:
+    result: blocked
+    signal: block
+  profile_permissive:
+    result: allowed
+    signal: none
+
+notes: >
+  Certains WAF n'inspectent pas les corps JSON par défaut : vérifier
+  la configuration de l'inspection du corps (body inspection activée).
+  Référence CRS : règle 942190 (SQL Injection Attack Detected via libinjection, POST body).

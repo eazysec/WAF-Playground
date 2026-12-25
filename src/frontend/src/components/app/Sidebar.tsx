@@ -1,4 +1,5 @@
 import { NavLink } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import {
   type LucideIcon,
   LayoutDashboard,
@@ -14,31 +15,33 @@ import {
   FileText,
   Plug,
   Settings,
+  CheckSquare,
   ChevronsLeft,
   ChevronsRight,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 interface NavItem {
-  label: string
+  labelKey: string
   to: string
   icon: LucideIcon
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { label: 'Dashboard',    to: '/',            icon: LayoutDashboard },
-  { label: 'WAF Engines',  to: '/engines',     icon: Shield },
-  { label: 'Scenarios',    to: '/scenarios',   icon: FlaskConical },
-  { label: 'Campaigns',    to: '/campaigns',   icon: Rocket },
-  { label: 'Live Monitor', to: '/monitor',     icon: Activity },
-  { label: 'Events',       to: '/events',      icon: List },
-  { label: 'Investigation',to: '/investigation', icon: Search },
-  { label: 'Benchmark',    to: '/benchmark',   icon: BarChart2 },
-  { label: 'Rule Lab',     to: '/rule-lab',    icon: Code2 },
-  { label: 'Learning',     to: '/learning',    icon: BookOpen },
-  { label: 'Reports',      to: '/reports',     icon: FileText },
-  { label: 'Adapters',     to: '/adapters',    icon: Plug },
-  { label: 'Settings',     to: '/settings',    icon: Settings },
+  { labelKey: 'nav.dashboard',     to: '/',              icon: LayoutDashboard },
+  { labelKey: 'nav.security_health', to: '/engines',      icon: Shield },
+  { labelKey: 'nav.scenarios',     to: '/scenarios',     icon: FlaskConical },
+  { labelKey: 'nav.campaigns',     to: '/campaigns',     icon: Rocket },
+  { labelKey: 'nav.live_monitor',  to: '/monitor',       icon: Activity },
+  { labelKey: 'nav.events',        to: '/events',        icon: List },
+  { labelKey: 'nav.investigation', to: '/investigation', icon: Search },
+  { labelKey: 'nav.benchmark',     to: '/benchmark',     icon: BarChart2 },
+  { labelKey: 'nav.rule_lab',      to: '/rule-lab',      icon: Code2 },
+  { labelKey: 'nav.learning',      to: '/learning',      icon: BookOpen },
+  { labelKey: 'nav.reports',       to: '/reports',       icon: FileText },
+  { labelKey: 'nav.adapters',      to: '/adapters',      icon: Plug },
+  { labelKey: 'nav.checkpoints',   to: '/checkpoints',   icon: CheckSquare },
+  { labelKey: 'nav.settings',      to: '/settings',      icon: Settings },
 ]
 
 interface SidebarProps {
@@ -47,10 +50,15 @@ interface SidebarProps {
 }
 
 export function Sidebar({ collapsed, onToggle }: SidebarProps) {
+  const { t } = useTranslation('ui')
+
+  const toggleLabel = collapsed
+    ? t('nav.sidebar_expand', { defaultValue: 'Développer le menu' })
+    : t('nav.sidebar_collapse', { defaultValue: 'Réduire le menu' })
 
   return (
     <nav
-      aria-label="Navigation principale"
+      aria-label={t('nav.main_nav', { defaultValue: 'Navigation principale' })}
       className={cn(
         'fixed left-0 top-0 z-40 flex h-screen flex-col border-r border-[var(--color-border)] bg-[var(--color-bg-surface)]',
         'motion-safe:transition-[width] duration-200',
@@ -66,7 +74,8 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
         )}
         <button
           onClick={onToggle}
-          aria-label={collapsed ? 'Déplier la navigation' : 'Réduire la navigation'}
+          aria-label={toggleLabel}
+          aria-expanded={!collapsed}
           className="ml-auto rounded p-1 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-elevated)]"
         >
           {collapsed
@@ -77,25 +86,29 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
 
       {/* Liens */}
       <ul className="flex-1 overflow-y-auto py-2" role="list">
-        {NAV_ITEMS.map(({ label, to, icon: Icon }) => (
-          <li key={to}>
-            <NavLink
-              to={to}
-              end={to === '/'}
-              className={({ isActive }) =>
-                cn(
-                  'flex items-center gap-3 px-3 py-2 text-sm rounded mx-1 my-0.5',
-                  'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-elevated)]',
-                  isActive && 'text-[var(--color-accent)] bg-[var(--color-bg-elevated)] font-medium',
-                )
-              }
-              aria-current={undefined}
-            >
-              <Icon size={16} aria-hidden={true} className="shrink-0" />
-              {!collapsed && <span className="truncate">{label}</span>}
-            </NavLink>
-          </li>
-        ))}
+        {NAV_ITEMS.map(({ labelKey, to, icon: Icon }) => {
+          const label = t(labelKey)
+          return (
+            <li key={to}>
+              <NavLink
+                to={to}
+                end={to === '/'}
+                aria-label={collapsed ? label : undefined}
+                title={collapsed ? label : undefined}
+                className={({ isActive }) =>
+                  cn(
+                    'flex items-center gap-3 px-3 py-2 text-sm rounded mx-1 my-0.5',
+                    'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-elevated)]',
+                    isActive && 'text-[var(--color-accent)] bg-[var(--color-bg-elevated)] font-medium',
+                  )
+                }
+              >
+                <Icon size={16} aria-hidden={true} className="shrink-0" />
+                {!collapsed && <span className="truncate">{label}</span>}
+              </NavLink>
+            </li>
+          )
+        })}
       </ul>
     </nav>
   )

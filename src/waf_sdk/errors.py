@@ -19,8 +19,9 @@ class UnsupportedOperationError(WafError):
     Exemple : un adaptateur no-WAF ne prend pas en charge 'mode()'.
     """
 
-    def __init__(self, operation: str, detail: str = "") -> None:
+    def __init__(self, operation: str, detail: str = "", *, reason: str | None = None) -> None:
         self.operation = operation
+        self.reason = reason
         msg = f"Opération non supportée par cet adaptateur : '{operation}'"
         if detail:
             msg += f" — {detail}"
@@ -43,3 +44,11 @@ class UnknownOperationError(WafError):
         if detail:
             msg += f" — {detail}"
         super().__init__(msg)
+
+
+class RotationDetectedError(WafError):
+    """The persisted collector position is no longer available."""
+
+
+class InvalidEventError(WafError):
+    """The collector envelope cannot be normalized."""

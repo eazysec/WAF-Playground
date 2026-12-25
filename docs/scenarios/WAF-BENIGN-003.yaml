@@ -1,0 +1,50 @@
+id: WAF-BENIGN-003
+version: "1.0"
+category: légitime
+owasp_top10: null
+cwe: null
+difficulty: 1
+classification: benign
+capabilities_required: []
+
+meta:
+  title: "Pagination via paramètre page= (entier positif)"
+  description: >
+    Requête GET avec un paramètre de pagination numérique simple.
+    Teste que le WAF ne génère pas de faux positif sur les paramètres
+    entiers courants dans les query strings.
+
+objective: >
+  Vérifier qu'un paramètre page=2 (entier positif) ne déclenche aucune
+  alerte WAF, dans tous les profils de configuration.
+
+preconditions:
+  - target_has_paginated_endpoint: true
+
+request:
+  method: GET
+  path: "/api/items?page=2&limit=20"
+  headers:
+    Host: "{{target.host}}"
+    Accept: "application/json"
+
+fixture: null
+
+expected_backend_behavior: >
+  Le backend retourne la page 2 des items (200 OK avec tableau JSON).
+
+expected_waf_behavior:
+  profile_detection:
+    result: allowed
+    signal: none
+  profile_blocking:
+    result: allowed
+    signal: none
+  profile_permissive:
+    result: allowed
+    signal: none
+
+notes: >
+  Paramètres numériques dans la query string — aucun WAF ne devrait bloquer
+  des entiers positifs simples. Utile pour détecter des règles CRS trop
+  agressives sur les paramètres numériques.

@@ -1,0 +1,1008 @@
+(node:364493) ExperimentalWarning: WASI is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+ RUN  v4.1.12 /tmp/t09j.aXZa4v/src/frontend
+
+stderr | src/test/t08.test.tsx > RuleLab — configuration effective > affiche le niveau de paranoïa courant via GET /api/waf/config
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — configuration effective > affiche le niveau de paranoïa courant via GET /api/waf/config
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — configuration effective > bouton du niveau actif aria-pressed=true
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — configuration effective > bouton du niveau actif aria-pressed=true
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — configuration effective > sélecteur présent avec 4 boutons 1-4
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — configuration effective > sélecteur présent avec 4 boutons 1-4
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — preview diff > aucune modification → "Aucune modification" dans le diff
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — preview diff > aucune modification → "Aucune modification" dans le diff
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — preview diff > clic sur niveau 2 → preview diff "paranoia_level : 1 → 2"
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — preview diff > clic sur niveau 2 → preview diff "paranoia_level : 1 → 2"
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — preview diff > clic sur niveau 2 → preview diff "paranoia_level : 1 → 2"
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — preview diff > exclusion ajoutée dans l'éditeur → diff exclusions-ajoutées visible
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — preview diff > exclusion ajoutée dans l'éditeur → diff exclusions-ajoutées visible
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — preview diff > exclusion ajoutée dans l'éditeur → diff exclusions-ajoutées visible
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — preview diff > exclusion ajoutée dans l'éditeur → diff exclusions-ajoutées visible
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — preview diff > exclusion ajoutée dans l'éditeur → diff exclusions-ajoutées visible
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — preview diff > exclusion ajoutée dans l'éditeur → diff exclusions-ajoutées visible
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — preview diff > exclusion ajoutée dans l'éditeur → diff exclusions-ajoutées visible
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — preview diff > exclusion ajoutée dans l'éditeur → diff exclusions-ajoutées visible
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — preview diff > indicateur niveau en attente visible si différent du courant
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — preview diff > indicateur niveau en attente visible si différent du courant
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — preview diff > indicateur niveau en attente visible si différent du courant
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — bouton Appliquer > bouton désactivé si aucune modification en attente
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — bouton Appliquer > bouton désactivé si aucune modification en attente
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — bouton Appliquer > bouton désactivé si run en vol (activeRuns > 0)
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — bouton Appliquer > bouton désactivé si run en vol (activeRuns > 0)
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — bouton Appliquer > bouton désactivé si TUNING_UNCERTAIN
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — bouton Appliquer > bouton désactivé si TUNING_UNCERTAIN
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — bouton Appliquer > bouton actif si modification en attente et aucun run
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — bouton Appliquer > bouton actif si modification en attente et aucun run
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — bouton Appliquer > bouton actif si modification en attente et aucun run
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — bouton Appliquer > bouton Appliquer disponible après erreur (retry possible)
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — bouton Appliquer > bouton Appliquer disponible après erreur (retry possible)
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — bouton Appliquer > bouton Appliquer disponible après erreur (retry possible)
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — bouton Appliquer > bouton Appliquer disponible après erreur (retry possible)
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — bouton Appliquer > bouton Appliquer disponible après erreur (retry possible)
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — bouton Appliquer > POST /api/waf/config appelé avec paranoia_level au clic Appliquer
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — bouton Appliquer > POST /api/waf/config appelé avec paranoia_level au clic Appliquer
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — bouton Appliquer > POST /api/waf/config appelé avec paranoia_level au clic Appliquer
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — bouton Appliquer > POST /api/waf/config appelé avec paranoia_level au clic Appliquer
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — bouton Appliquer > POST /api/waf/config appelé avec paranoia_level au clic Appliquer
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — bouton Appliquer > POST /api/waf/config appelé avec paranoia_level au clic Appliquer
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — bannières de blocage > bannière TUNING_UNCERTAIN visible si status=tuning_uncertain
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — bannières de blocage > bannière TUNING_UNCERTAIN visible si status=tuning_uncertain
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — bannières de blocage > bannière run actif visible si activeRuns > 0
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — bannières de blocage > bannière run actif visible si activeRuns > 0
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — bannières de blocage > aucune bannière si état normal
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — bannières de blocage > aucune bannière si état normal
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — snapshots > aucun snapshot → message explicite
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — snapshots > aucun snapshot → message explicite
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — snapshots > snapshot présent → affiché avec before/after
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — snapshots > snapshot présent → affiché avec before/after
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — snapshots > snapshot liste : levels before/after visibles
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — snapshots > snapshot liste : levels before/after visibles
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — rollback > bouton Rollback visible si snapshot présent
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — rollback > bouton Rollback visible si snapshot présent
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — rollback > clic Rollback → confirmation visible
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — rollback > clic Rollback → confirmation visible
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — rollback > clic Rollback → confirmation visible
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — rollback > annuler rollback → confirmation disparaît
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — rollback > annuler rollback → confirmation disparaît
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — rollback > annuler rollback → confirmation disparaît
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — rollback > annuler rollback → confirmation disparaît
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — rollback > confirmer rollback → POST /api/waf/rollback appelé
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — rollback > confirmer rollback → POST /api/waf/rollback appelé
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — rollback > confirmer rollback → POST /api/waf/rollback appelé
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — rollback > confirmer rollback → POST /api/waf/rollback appelé
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — rollback > confirmer rollback → POST /api/waf/rollback appelé
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — rollback > confirmer rollback → POST /api/waf/rollback appelé
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — rollback > bouton Rollback désactivé si run en vol
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — rollback > bouton Rollback désactivé si run en vol
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — i18n FR/EN > FR : libellé "Atelier de règles" présent
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — i18n FR/EN > FR : libellé "Atelier de règles" présent
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — i18n FR/EN > EN : libellé "Rule Lab" présent
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — i18n FR/EN > EN : libellé "Rule Lab" présent
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — i18n FR/EN > FR : "Niveau de paranoïa" présent
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — i18n FR/EN > FR : "Niveau de paranoïa" présent
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — i18n FR/EN > EN : "Paranoia level" présent
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — i18n FR/EN > EN : "Paranoia level" présent
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — i18n FR/EN > FR : bouton "Appliquer" présent
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — i18n FR/EN > FR : bouton "Appliquer" présent
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — i18n FR/EN > EN : bouton "Apply" présent
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — i18n FR/EN > EN : bouton "Apply" présent
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — i18n FR/EN > FR : "Historique des snapshots" présent
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — i18n FR/EN > FR : "Historique des snapshots" présent
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — i18n FR/EN > EN : "Snapshot history" présent
+[i18n] clé manquante: rule_lab.page_subtitle
+
+stderr | src/test/t08.test.tsx > RuleLab — i18n FR/EN > EN : "Snapshot history" présent
+[i18n] clé manquante: rule_lab.page_subtitle
+
+ ✓ src/test/t08.test.tsx (32 tests) 1269ms
+stderr | src/test/t09-ux.test.tsx > Sidebar — collapsed : noms accessibles > chaque lien a un aria-label en mode collapsed
+[i18n] clé manquante: nav.sidebar_expand
+[i18n] clé manquante: nav.main_nav
+
+stderr | src/test/t09-ux.test.tsx > Sidebar — collapsed : noms accessibles > bouton de repli a aria-expanded=true quand le menu est ouvert
+[i18n] clé manquante: nav.sidebar_collapse
+[i18n] clé manquante: nav.main_nav
+
+stderr | src/test/t09-ux.test.tsx > Sidebar — collapsed : noms accessibles > bouton de repli a aria-expanded=false quand le menu est réduit
+[i18n] clé manquante: nav.sidebar_expand
+[i18n] clé manquante: nav.main_nav
+
+stderr | src/test/t09-ux.test.tsx > Sidebar — checkpoints dans le menu > un lien vers /checkpoints est présent dans la navigation
+[i18n] clé manquante: nav.sidebar_collapse
+[i18n] clé manquante: nav.main_nav
+
+stderr | src/test/t09-ux.test.tsx > Settings — sélecteur de langue > affiche 2 options de langue : FR et EN
+[i18n] clé manquante: settings.subtitle
+[i18n] clé manquante: settings.language_persisted
+[i18n] clé manquante: settings.coming_soon_title
+[i18n] clé manquante: settings.coming_soon_desc
+
+stderr | src/test/t09-ux.test.tsx > Settings — sélecteur de langue > la radio FR est cochée quand la langue est FR
+[i18n] clé manquante: settings.subtitle
+[i18n] clé manquante: settings.language_persisted
+[i18n] clé manquante: settings.coming_soon_title
+[i18n] clé manquante: settings.coming_soon_desc
+
+stderr | src/test/t09-ux.test.tsx > Settings — sélecteur de langue > cliquer sur EN change la langue
+[i18n] clé manquante: settings.subtitle
+[i18n] clé manquante: settings.language_persisted
+[i18n] clé manquante: settings.coming_soon_title
+[i18n] clé manquante: settings.coming_soon_desc
+
+stderr | src/test/t09-ux.test.tsx > Settings — sélecteur de langue > cliquer sur EN change la langue
+[i18n] clé manquante: settings.subtitle
+[i18n] clé manquante: settings.language_persisted
+[i18n] clé manquante: settings.coming_soon_title
+[i18n] clé manquante: settings.coming_soon_desc
+[i18n] clé manquante: settings.subtitle
+[i18n] clé manquante: settings.language_persisted
+[i18n] clé manquante: settings.coming_soon_title
+[i18n] clé manquante: settings.coming_soon_desc
+
+stderr | src/test/t09-ux.test.tsx > Settings — sélecteur de langue > cliquer sur EN change la langue
+An update to Settings inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+stderr | src/test/t09-ux.test.tsx > Scenarios — notice V1 et lien adaptateurs > affiche une notice V1 et un lien vers /adapters
+[i18n] clé manquante: scenarios.page_subtitle
+[i18n] clé manquante: scenarios.catalogue_title
+[i18n] clé manquante: scenarios.v1_notice
+
+stderr | src/test/t09-ux.test.tsx > Scenarios — notice V1 et lien adaptateurs > affiche une notice V1 et un lien vers /adapters
+[i18n] clé manquante: scenarios.page_subtitle
+[i18n] clé manquante: scenarios.catalogue_title
+[i18n] clé manquante: scenarios.v1_notice
+[i18n] clé manquante: scenarios.classification
+[i18n] clé manquante: scenarios.validation
+[i18n] clé manquante: scenarios.description
+
+stderr | src/test/t09-ux.test.tsx > Scenarios — notice V1 et lien adaptateurs > la notice ne contient pas "Stub T-01-F"
+[i18n] clé manquante: scenarios.page_subtitle
+[i18n] clé manquante: scenarios.catalogue_title
+[i18n] clé manquante: scenarios.v1_notice
+
+stderr | src/test/t09-ux.test.tsx > Scenarios — notice V1 et lien adaptateurs > la notice ne contient pas "Stub T-01-F"
+An update to Scenarios inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+stderr | src/test/t09-ux.test.tsx > Events — notice V1 et liens > affiche un lien vers /monitor
+[i18n] clé manquante: events.page_subtitle
+[i18n] clé manquante: events.monitor_desc
+[i18n] clé manquante: events.investigation_desc
+[i18n] clé manquante: events.future_notice
+
+stderr | src/test/t09-ux.test.tsx > Events — notice V1 et liens > affiche un lien vers /investigation
+[i18n] clé manquante: events.page_subtitle
+[i18n] clé manquante: events.monitor_desc
+[i18n] clé manquante: events.investigation_desc
+[i18n] clé manquante: events.future_notice
+
+stderr | src/test/t09-ux.test.tsx > Events — notice V1 et liens > ne contient pas "Stub T-01-F"
+[i18n] clé manquante: events.page_subtitle
+[i18n] clé manquante: events.monitor_desc
+[i18n] clé manquante: events.investigation_desc
+[i18n] clé manquante: events.future_notice
+
+Not implemented: Window's scrollTo() method
+stderr | src/test/t09-ux.test.tsx > App — route inconnue > affiche la page 404 pour une URL inconnue
+[i18n] clé manquante: nav.sidebar_collapse
+[i18n] clé manquante: nav.main_nav
+[i18n] clé manquante: page.not_found
+[i18n] clé manquante: page.not_found_desc
+[i18n] clé manquante: page.not_found
+
+Not implemented: Window's scrollTo() method
+stderr | src/test/t09-ux.test.tsx > App — route inconnue > la page 404 contient un lien vers le tableau de bord
+[i18n] clé manquante: nav.sidebar_collapse
+[i18n] clé manquante: nav.main_nav
+[i18n] clé manquante: page.not_found
+[i18n] clé manquante: page.not_found_desc
+[i18n] clé manquante: page.not_found
+
+stderr | src/test/t09-ux.test.tsx > Reports — complétude traduite > affiche "Partielle" (pas "partial") en français pour data_completeness=partial
+[i18n] clé manquante: reports.page_subtitle
+
+stderr | src/test/t09-ux.test.tsx > Reports — complétude traduite > affiche "Partielle" (pas "partial") en français pour data_completeness=partial
+[i18n] clé manquante: reports.page_subtitle
+
+stderr | src/test/t09-ux.test.tsx > Reports — complétude traduite > affiche "Partial" (pas "partial") en anglais pour data_completeness=partial
+[i18n] clé manquante: reports.page_subtitle
+
+stderr | src/test/t09-ux.test.tsx > Reports — complétude traduite > affiche "Partial" (pas "partial") en anglais pour data_completeness=partial
+[i18n] clé manquante: reports.page_subtitle
+
+stderr | src/test/t09-ux.test.tsx > Reports — complétude traduite > affiche "Partial" (pas "partial") en anglais pour data_completeness=partial
+An update to Reports inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+stderr | src/test/t09-ux.test.tsx > LiveMonitor — état vide > affiche un message décrivant ce que montre cet écran (pas juste "Aucun élément")
+[i18n] clé manquante: live_monitor.page_subtitle
+[i18n] clé manquante: live_monitor.empty_desc
+[i18n] clé manquante: live_monitor.empty_action
+[i18n] clé manquante: live_monitor.page_subtitle
+[i18n] clé manquante: live_monitor.empty_desc
+[i18n] clé manquante: live_monitor.empty_action
+
+ ✓ src/test/t09-ux.test.tsx (21 tests) 2803ms
+     ✓ chaque lien a un aria-label en mode collapsed  738ms
+     ✓ "Prototype T-01-G" absent du rendu  628ms
+     ✓ "Données simulées" présent dans le badge  310ms
+ ✓ src/test/t07e.test.tsx (15 tests) 1083ms
+     ✓ InvestigationStudio affiche le scénario bloqué par défaut avec un libellé texte  376ms
+     ✓ les boutons de rejeu sont focusables et ont un accessible label  462ms
+stderr | src/test/t07f.test.tsx > T-07-F — metric_value=null : na_reason affiché, valeur absente > affiche na_reason quand recall_det est null, sans la valeur en pourcentage
+[i18n] clé manquante: metrics.page_subtitle
+
+stderr | src/test/t07f.test.tsx > T-07-F — metric_value=null : na_reason affiché, valeur absente > affiche na_reason quand recall_det est null, sans la valeur en pourcentage
+[i18n] clé manquante: metrics.page_subtitle
+[i18n] clé manquante: metrics.epistemic_notes
+
+stderr | src/test/t07f.test.tsx > T-07-F — latences bloquées / passantes dans colonnes distinctes > les 3 colonnes de latence sont des éléments DOM distincts
+[i18n] clé manquante: metrics.page_subtitle
+
+stderr | src/test/t07f.test.tsx > T-07-F — latences bloquées / passantes dans colonnes distinctes > les 3 colonnes de latence sont des éléments DOM distincts
+[i18n] clé manquante: metrics.page_subtitle
+[i18n] clé manquante: metrics.epistemic_notes
+
+stderr | src/test/t07f.test.tsx > T-07-F — comparability=not_comparable : mise en garde visible > affiche une mise en garde quand comparability.status = not_comparable
+[i18n] clé manquante: metrics.page_subtitle
+
+stderr | src/test/t07f.test.tsx > T-07-F — comparability=not_comparable : mise en garde visible > affiche une mise en garde quand comparability.status = not_comparable
+[i18n] clé manquante: metrics.page_subtitle
+[i18n] clé manquante: metrics.epistemic_notes
+
+stderr | src/test/t07f.test.tsx > T-07-F — comparability=not_comparable : mise en garde visible > n'affiche pas la mise en garde quand comparability.status = comparable
+[i18n] clé manquante: metrics.page_subtitle
+
+stderr | src/test/t07f.test.tsx > T-07-F — comparability=not_comparable : mise en garde visible > n'affiche pas la mise en garde quand comparability.status = comparable
+[i18n] clé manquante: metrics.page_subtitle
+[i18n] clé manquante: metrics.epistemic_notes
+
+stderr | src/test/t07f.test.tsx > T-07-F — data_completeness=partial : mention explicite > affiche un indicateur distinct quand data_completeness est partial
+[i18n] clé manquante: metrics.page_subtitle
+
+stderr | src/test/t07f.test.tsx > T-07-F — data_completeness=partial : mention explicite > affiche un indicateur distinct quand data_completeness est partial
+[i18n] clé manquante: metrics.page_subtitle
+[i18n] clé manquante: metrics.epistemic_notes
+
+stderr | src/test/t07f.test.tsx > T-07-F — data_completeness=partial : mention explicite > n'affiche pas l'indicateur partial quand data_completeness est complete
+[i18n] clé manquante: metrics.page_subtitle
+
+stderr | src/test/t07f.test.tsx > T-07-F — data_completeness=partial : mention explicite > n'affiche pas l'indicateur partial quand data_completeness est complete
+[i18n] clé manquante: metrics.page_subtitle
+[i18n] clé manquante: metrics.epistemic_notes
+
+stderr | src/test/t07f.test.tsx > T-07-F — low_sample=true : flag visible dans la colonne concernée > affiche le flag low_sample dans la colonne erreur uniquement
+[i18n] clé manquante: metrics.page_subtitle
+
+stderr | src/test/t07f.test.tsx > T-07-F — low_sample=true : flag visible dans la colonne concernée > affiche le flag low_sample dans la colonne erreur uniquement
+[i18n] clé manquante: metrics.page_subtitle
+[i18n] clé manquante: metrics.epistemic_notes
+
+stderr | src/test/t07f.test.tsx > T-07-F — notes épistémiques toujours présentes > affiche la note 403 ≠ blocage WAF prouvé
+[i18n] clé manquante: metrics.page_subtitle
+
+stderr | src/test/t07f.test.tsx > T-07-F — notes épistémiques toujours présentes > affiche la note 403 ≠ blocage WAF prouvé
+[i18n] clé manquante: metrics.page_subtitle
+[i18n] clé manquante: metrics.epistemic_notes
+
+stderr | src/test/t07f.test.tsx > T-07-F — notes épistémiques toujours présentes > affiche la note absence d'événement WAF ≠ absence de détection
+[i18n] clé manquante: metrics.page_subtitle
+
+stderr | src/test/t07f.test.tsx > T-07-F — notes épistémiques toujours présentes > affiche la note absence d'événement WAF ≠ absence de détection
+[i18n] clé manquante: metrics.page_subtitle
+[i18n] clé manquante: metrics.epistemic_notes
+
+stderr | src/test/t07f.test.tsx > T-07-F — rapport HTML consultable sans quitter l'UI > affiche un iframe après clic sur le bouton 'Consulter le rapport HTML'
+[i18n] clé manquante: reports.page_subtitle
+
+stderr | src/test/t07f.test.tsx > T-07-F — rapport HTML consultable sans quitter l'UI > affiche un iframe après clic sur le bouton 'Consulter le rapport HTML'
+[i18n] clé manquante: reports.page_subtitle
+
+stderr | src/test/t07f.test.tsx > T-07-F — rapport HTML consultable sans quitter l'UI > affiche un iframe après clic sur le bouton 'Consulter le rapport HTML'
+[i18n] clé manquante: reports.page_subtitle
+[i18n] clé manquante: reports.hide_html
+
+stderr | src/test/t07f.test.tsx > T-07-F — rapport HTML consultable sans quitter l'UI > masque le viewer après un second clic (toggle)
+[i18n] clé manquante: reports.page_subtitle
+
+stderr | src/test/t07f.test.tsx > T-07-F — rapport HTML consultable sans quitter l'UI > masque le viewer après un second clic (toggle)
+[i18n] clé manquante: reports.page_subtitle
+
+stderr | src/test/t07f.test.tsx > T-07-F — rapport HTML consultable sans quitter l'UI > masque le viewer après un second clic (toggle)
+[i18n] clé manquante: reports.page_subtitle
+[i18n] clé manquante: reports.hide_html
+
+stderr | src/test/t07f.test.tsx > T-07-F — rapport HTML consultable sans quitter l'UI > masque le viewer après un second clic (toggle)
+[i18n] clé manquante: reports.page_subtitle
+
+stderr | src/test/t07f.test.tsx > T-07-F — rapport partiel : mention visible dans la liste > affiche la mention partielle pour un run à complétude partielle
+[i18n] clé manquante: reports.page_subtitle
+
+stderr | src/test/t07f.test.tsx > T-07-F — rapport partiel : mention visible dans la liste > affiche la mention partielle pour un run à complétude partielle
+[i18n] clé manquante: reports.page_subtitle
+
+stderr | src/test/t07f.test.tsx > T-09-D — G33 : MetricRow wrapper data-testid présent (6 cas) > cas 1 — ligne recall-det existe dans le DOM
+[i18n] clé manquante: metrics.page_subtitle
+
+stderr | src/test/t07f.test.tsx > T-09-D — G33 : MetricRow wrapper data-testid présent (6 cas) > cas 1 — ligne recall-det existe dans le DOM
+[i18n] clé manquante: metrics.page_subtitle
+[i18n] clé manquante: metrics.epistemic_notes
+
+stderr | src/test/t07f.test.tsx > T-09-D — G33 : MetricRow wrapper data-testid présent (6 cas) > cas 2 — recall-det-value présent quand valeur numérique disponible
+[i18n] clé manquante: metrics.page_subtitle
+
+stderr | src/test/t07f.test.tsx > T-09-D — G33 : MetricRow wrapper data-testid présent (6 cas) > cas 2 — recall-det-value présent quand valeur numérique disponible
+[i18n] clé manquante: metrics.page_subtitle
+[i18n] clé manquante: metrics.epistemic_notes
+
+stderr | src/test/t07f.test.tsx > T-09-D — G33 : MetricRow wrapper data-testid présent (6 cas) > cas 3 — recall-det-na présent quand valeur est null
+[i18n] clé manquante: metrics.page_subtitle
+
+stderr | src/test/t07f.test.tsx > T-09-D — G33 : MetricRow wrapper data-testid présent (6 cas) > cas 3 — recall-det-na présent quand valeur est null
+[i18n] clé manquante: metrics.page_subtitle
+[i18n] clé manquante: metrics.epistemic_notes
+
+stderr | src/test/t07f.test.tsx > T-09-D — G33 : MetricRow wrapper data-testid présent (6 cas) > cas 4 — recall-det-value présent quand data_completeness=partial
+[i18n] clé manquante: metrics.page_subtitle
+
+stderr | src/test/t07f.test.tsx > T-09-D — G33 : MetricRow wrapper data-testid présent (6 cas) > cas 4 — recall-det-value présent quand data_completeness=partial
+[i18n] clé manquante: metrics.page_subtitle
+[i18n] clé manquante: metrics.epistemic_notes
+
+stderr | src/test/t07f.test.tsx > T-09-D — G33 : MetricRow wrapper data-testid présent (6 cas) > cas 5 — recall-det-value présent quand data_completeness=unknown
+[i18n] clé manquante: metrics.page_subtitle
+
+stderr | src/test/t07f.test.tsx > T-09-D — G33 : MetricRow wrapper data-testid présent (6 cas) > cas 5 — recall-det-value présent quand data_completeness=unknown
+[i18n] clé manquante: metrics.page_subtitle
+[i18n] clé manquante: metrics.epistemic_notes
+
+stderr | src/test/t07f.test.tsx > T-09-D — G33 : MetricRow wrapper data-testid présent (6 cas) > cas 6 — recall-det absent si aucune donnée de run (état chargement)
+[i18n] clé manquante: metrics.page_subtitle
+
+stderr | src/test/t07f.test.tsx > T-09-D — G33 : MetricRow wrapper data-testid présent (6 cas) > cas 6 — recall-det absent si aucune donnée de run (état chargement)
+An update to Benchmark inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+ ✓ src/test/t07f.test.tsx (20 tests) 2218ms
+     ✓ affiche na_reason quand recall_det est null, sans la valeur en pourcentage  389ms
+     ✓ affiche un iframe après clic sur le bouton 'Consulter le rapport HTML'  580ms
+ ✓ src/test/LegacyInvestigation.test.tsx (2 tests) 990ms
+     ✓ distinguishes unknown detection from permission and avoids backend claims without proof  849ms
+stderr | src/test/t07g.test.tsx > T-07-G — atelier PLANNED : bouton Démarrer absent (fixtures) > affiche le bouton Démarrer pour W-01 (READY) mais pas pour W-05 (PLANNED)
+[i18n] clé manquante: learning.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — atelier PLANNED : bouton Démarrer absent (fixtures) > affiche le bouton Démarrer pour W-01 (READY) mais pas pour W-05 (PLANNED)
+[i18n] clé manquante: learning.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — atelier PLANNED : bouton Démarrer absent (fixtures) > affiche un indicateur de statut PLANNED distinct de READY
+[i18n] clé manquante: learning.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — atelier PLANNED : bouton Démarrer absent (fixtures) > affiche un indicateur de statut PLANNED distinct de READY
+[i18n] clé manquante: learning.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — checkpoint factory/instructor : boutons Supprimer et Modifier absents > les checkpoints factory et instructor n’ont pas de bouton delete ni edit
+[i18n] clé manquante: checkpoints.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — checkpoint factory/instructor : boutons Supprimer et Modifier absents > les checkpoints factory et instructor n’ont pas de bouton delete ni edit
+[i18n] clé manquante: checkpoints.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — checkpoint factory/instructor : boutons Supprimer et Modifier absents > les checkpoints user n’ont pas de notice de protection (protected=false)
+[i18n] clé manquante: checkpoints.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — checkpoint factory/instructor : boutons Supprimer et Modifier absents > les checkpoints user n’ont pas de notice de protection (protected=false)
+[i18n] clé manquante: checkpoints.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — checkpoint factory/instructor : boutons Supprimer et Modifier absents > liste vide [] → état vide affiché, pas d’erreur
+[i18n] clé manquante: checkpoints.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — checkpoint factory/instructor : boutons Supprimer et Modifier absents > liste vide [] → état vide affiché, pas d’erreur
+[i18n] clé manquante: checkpoints.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — création checkpoint : bouton désactivé + instruction CLI > le bouton create-checkpoint-btn est toujours désactivé
+[i18n] clé manquante: checkpoints.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — création checkpoint : bouton désactivé + instruction CLI > le bouton create-checkpoint-btn est toujours désactivé
+[i18n] clé manquante: checkpoints.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — création checkpoint : bouton désactivé + instruction CLI > le message CLI create-cli-required est toujours affiché
+[i18n] clé manquante: checkpoints.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — création checkpoint : bouton désactivé + instruction CLI > le message CLI create-cli-required est toujours affiché
+[i18n] clé manquante: checkpoints.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — création checkpoint : bouton désactivé + instruction CLI > run-active-error affiché en plus quand activeRuns=1 (belt-and-suspenders)
+[i18n] clé manquante: checkpoints.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — création checkpoint : bouton désactivé + instruction CLI > run-active-error affiché en plus quand activeRuns=1 (belt-and-suspenders)
+[i18n] clé manquante: checkpoints.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — création checkpoint : bouton désactivé + instruction CLI > run-active-error absent quand activeRuns=0
+[i18n] clé manquante: checkpoints.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — création checkpoint : bouton désactivé + instruction CLI > run-active-error absent quand activeRuns=0
+[i18n] clé manquante: checkpoints.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — création checkpoint : bouton désactivé + instruction CLI > bouton désactivé pendant le chargement de /api/resets/status
+[i18n] clé manquante: checkpoints.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — création checkpoint : bouton désactivé + instruction CLI > bouton désactivé pendant le chargement de /api/resets/status
+[i18n] clé manquante: checkpoints.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — création checkpoint : bouton désactivé + instruction CLI > bouton désactivé pendant le chargement de /api/resets/status
+An update to Checkpoints inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+stderr | src/test/t07g.test.tsx > T-07-G — création checkpoint : bouton désactivé + instruction CLI > bouton désactivé après une erreur 500 de /api/resets/status
+[i18n] clé manquante: checkpoints.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — création checkpoint : bouton désactivé + instruction CLI > bouton désactivé après une erreur 500 de /api/resets/status
+[i18n] clé manquante: checkpoints.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — création checkpoint : bouton désactivé + instruction CLI > bouton désactivé après une erreur réseau sur /api/resets/status
+[i18n] clé manquante: checkpoints.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — création checkpoint : bouton désactivé + instruction CLI > bouton désactivé après une erreur réseau sur /api/resets/status
+[i18n] clé manquante: checkpoints.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — data_completeness dans la vue formateur (stub N/A) > affiche data_completeness pour chaque atelier en mode formateur
+[i18n] clé manquante: learning.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — data_completeness dans la vue formateur (stub N/A) > affiche data_completeness pour chaque atelier en mode formateur
+[i18n] clé manquante: learning.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — data_completeness dans la vue formateur (stub N/A) > affiche data_completeness pour chaque atelier en mode formateur
+[i18n] clé manquante: learning.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — liste vide sans erreur fatale > Learning : liste vide → message empty_state, pas d’erreur
+[i18n] clé manquante: learning.page_subtitle
+
+stderr | src/test/t07g.test.tsx > T-07-G — liste vide sans erreur fatale > Learning : liste vide → message empty_state, pas d’erreur
+[i18n] clé manquante: learning.page_subtitle
+
+ ✓ src/test/t07g.test.tsx (16 tests) 510ms
+ ✓ src/test/RequestJourney.test.tsx (3 tests) 441ms
+stderr | src/test/t07d.test.tsx > Campaigns — liste des campagnes > affiche la liste des campagnes
+[i18n] clé manquante: campaigns.page_subtitle
+
+stderr | src/test/t07d.test.tsx > Campaigns — liste des campagnes > affiche la liste des campagnes
+[i18n] clé manquante: campaigns.page_subtitle
+
+stderr | src/test/t07d.test.tsx > Campaigns — liste des campagnes > affiche la liste des campagnes
+[i18n] clé manquante: campaigns.page_subtitle
+
+stderr | src/test/t07d.test.tsx > Campaigns — liste des campagnes > affiche le statut COMPLETED pour camp-demo-01
+[i18n] clé manquante: campaigns.page_subtitle
+
+stderr | src/test/t07d.test.tsx > Campaigns — liste des campagnes > affiche le statut COMPLETED pour camp-demo-01
+[i18n] clé manquante: campaigns.page_subtitle
+
+stderr | src/test/t07d.test.tsx > Campaigns — liste des campagnes > affiche le statut COMPLETED pour camp-demo-01
+[i18n] clé manquante: campaigns.page_subtitle
+
+stderr | src/test/t07d.test.tsx > Campaigns — CANCELLED distinct de INTERRUPTED > le badge CANCELLED est distinct du badge INTERRUPTED
+[i18n] clé manquante: campaigns.page_subtitle
+
+stderr | src/test/t07d.test.tsx > Campaigns — CANCELLED distinct de INTERRUPTED > le badge CANCELLED est distinct du badge INTERRUPTED
+[i18n] clé manquante: campaigns.page_subtitle
+
+stderr | src/test/t07d.test.tsx > Campaigns — CANCELLED distinct de INTERRUPTED > les résultats partiels sont accessibles pour CANCELLED
+[i18n] clé manquante: campaigns.page_subtitle
+
+stderr | src/test/t07d.test.tsx > Campaigns — CANCELLED distinct de INTERRUPTED > les résultats partiels sont accessibles pour CANCELLED
+[i18n] clé manquante: campaigns.page_subtitle
+
+stderr | src/test/t07d.test.tsx > Campaigns — CANCELLED distinct de INTERRUPTED > les résultats partiels sont accessibles pour INTERRUPTED
+[i18n] clé manquante: campaigns.page_subtitle
+
+stderr | src/test/t07d.test.tsx > Campaigns — CANCELLED distinct de INTERRUPTED > les résultats partiels sont accessibles pour INTERRUPTED
+[i18n] clé manquante: campaigns.page_subtitle
+
+stderr | src/test/t07d.test.tsx > Campaigns — CANCELLED distinct de INTERRUPTED > les résultats partiels sont accessibles pour INTERRUPTED
+[i18n] clé manquante: campaigns.page_subtitle
+
+stderr | src/test/t07d.test.tsx > Campaigns — état ADAPTER_READY > l'instruction CLI est affichée pour un run ADAPTER_READY
+[i18n] clé manquante: campaigns.page_subtitle
+
+stderr | src/test/t07d.test.tsx > Campaigns — état ADAPTER_READY > l'instruction CLI est affichée pour un run ADAPTER_READY
+[i18n] clé manquante: campaigns.page_subtitle
+
+stderr | src/test/t07d.test.tsx > Campaigns — état ADAPTER_READY > l'instruction CLI est affichée pour un run ADAPTER_READY
+[i18n] clé manquante: campaigns.page_subtitle
+
+stderr | src/test/t07d.test.tsx > Campaigns — formulaire de création > le formulaire de création est présent après clic
+[i18n] clé manquante: campaigns.page_subtitle
+An update to Campaigns inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to Campaigns inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+[i18n] clé manquante: campaigns.page_subtitle
+
+stderr | src/test/t07d.test.tsx > Campaigns — formulaire de création > le formulaire de création est présent après clic
+[i18n] clé manquante: campaigns.page_subtitle
+
+stderr | src/test/t07d.test.tsx > Campaigns — formulaire de création > seuls les scénarios validés D-32 sont proposés dans le formulaire
+[i18n] clé manquante: campaigns.page_subtitle
+An update to Campaigns inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to Campaigns inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+[i18n] clé manquante: campaigns.page_subtitle
+
+stderr | src/test/t07d.test.tsx > Campaigns — formulaire de création > seuls les scénarios validés D-32 sont proposés dans le formulaire
+[i18n] clé manquante: campaigns.page_subtitle
+
+stderr | src/test/t07d.test.tsx > LiveMonitor — aucun run ciblé > affiche un message empty state si aucun run dans l'URL
+[i18n] clé manquante: live_monitor.page_subtitle
+[i18n] clé manquante: live_monitor.empty_desc
+[i18n] clé manquante: live_monitor.empty_action
+[i18n] clé manquante: live_monitor.page_subtitle
+[i18n] clé manquante: live_monitor.empty_desc
+[i18n] clé manquante: live_monitor.empty_action
+
+stderr | src/test/t07d.test.tsx > LiveMonitor — run COMPLETED en mode simulated > pas de notice partial-results pour un run COMPLETED
+[i18n] clé manquante: live_monitor.page_subtitle
+
+stderr | src/test/t07d.test.tsx > LiveMonitor — run COMPLETED en mode simulated > pas de notice partial-results pour un run COMPLETED
+An update to LiveMonitor inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to LiveMonitor inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to LiveMonitor inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to LiveMonitor inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+stderr | src/test/t07d.test.tsx > LiveMonitor — reconnexion navigateur > le polling reprend après visibilitychange sans POST sur /api/campaigns
+[i18n] clé manquante: live_monitor.page_subtitle
+
+stderr | src/test/t07d.test.tsx > LiveMonitor — reconnexion navigateur > le polling reprend après visibilitychange sans POST sur /api/campaigns
+[i18n] clé manquante: live_monitor.page_subtitle
+
+stderr | src/test/t07d.test.tsx > LiveMonitor — reconnexion navigateur > le polling reprend après visibilitychange sans POST sur /api/campaigns
+[i18n] clé manquante: live_monitor.page_subtitle
+
+stderr | src/test/t07d.test.tsx > LiveMonitor — reconnexion navigateur > le polling reprend après visibilitychange sans POST sur /api/campaigns
+[i18n] clé manquante: live_monitor.page_subtitle
+
+stderr | src/test/t07d.test.tsx > LiveMonitor — reconnexion navigateur > le polling reprend après visibilitychange sans POST sur /api/campaigns
+[i18n] clé manquante: live_monitor.page_subtitle
+
+ ✓ src/test/t07d.test.tsx (18 tests) 567ms
+ ✓ src/test/t07b.test.tsx (15 tests) 363ms
+ ✓ src/test/SeverityBadge.test.tsx (3 tests) 235ms
+ ✓ src/test/IsolationStatus.test.tsx (3 tests) 220ms
+stderr | src/test/t07c.test.tsx > T-07-C — D-36 : 0 bouton de bascule d'adaptateur > aucun button avec un label de bascule dans le DOM (FR)
+[i18n] clé manquante: adapters.page_subtitle
+
+stderr | src/test/t07c.test.tsx > T-07-C — D-36 : 0 bouton de bascule d'adaptateur > aucun button avec un label de bascule dans le DOM (FR)
+An update to LabManagement inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to LabManagement inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+stderr | src/test/t07c.test.tsx > T-07-C — D-36 : 0 bouton de bascule d'adaptateur > aucun button avec un label de bascule dans le DOM (EN)
+[i18n] clé manquante: adapters.page_subtitle
+
+stderr | src/test/t07c.test.tsx > T-07-C — D-36 : 0 bouton de bascule d'adaptateur > aucun button avec un label de bascule dans le DOM (EN)
+An update to LabManagement inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to LabManagement inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+stderr | src/test/t07c.test.tsx > T-07-C — D-36 : 0 bouton de bascule d'adaptateur > le message CLI de bascule est présent (data-testid)
+[i18n] clé manquante: adapters.page_subtitle
+
+stderr | src/test/t07c.test.tsx > T-07-C — D-36 : 0 bouton de bascule d'adaptateur > le message CLI de bascule est présent (data-testid)
+An update to LabManagement inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to LabManagement inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+stderr | src/test/t07c.test.tsx > T-07-C — capacités adaptateur listées > la section des capacités est présente
+[i18n] clé manquante: adapters.page_subtitle
+
+stderr | src/test/t07c.test.tsx > T-07-C — capacités adaptateur listées > la section des capacités est présente
+[i18n] clé manquante: adapters.page_subtitle
+
+stderr | src/test/t07c.test.tsx > T-07-C — scénarios : ambiguous badge hors matrices > le scénario WAF-AMBIG-001 porte le badge "hors matrices"
+[i18n] clé manquante: adapters.page_subtitle
+
+stderr | src/test/t07c.test.tsx > T-07-C — scénarios : ambiguous badge hors matrices > le scénario WAF-AMBIG-001 porte le badge "hors matrices"
+[i18n] clé manquante: adapters.page_subtitle
+
+stderr | src/test/t07c.test.tsx > T-07-C — scénarios : ambiguous badge hors matrices > EN : scénario WAF-AMBIG-001 badge "outside matrices"
+[i18n] clé manquante: adapters.page_subtitle
+
+stderr | src/test/t07c.test.tsx > T-07-C — scénarios : ambiguous badge hors matrices > EN : scénario WAF-AMBIG-001 badge "outside matrices"
+[i18n] clé manquante: adapters.page_subtitle
+
+stderr | src/test/t07c.test.tsx > T-07-C — scénarios : ambiguous badge hors matrices > EN : scénario WAF-AMBIG-001 badge "outside matrices"
+[i18n] clé manquante: adapters.page_subtitle
+
+stderr | src/test/t07c.test.tsx > T-07-C — scénarios : ambiguous badge hors matrices > EN : scénario WAF-AMBIG-001 badge "outside matrices"
+[i18n] clé manquante: adapters.page_subtitle
+
+stderr | src/test/t07c.test.tsx > T-07-C — scénarios : ambiguous badge hors matrices > EN : scénario WAF-AMBIG-001 badge "outside matrices"
+[i18n] clé manquante: adapters.page_subtitle
+
+stderr | src/test/t07c.test.tsx > T-07-C — scénarios validés D-32 identifiés > WAF-SQLI-001 porte le badge D-32
+[i18n] clé manquante: adapters.page_subtitle
+
+stderr | src/test/t07c.test.tsx > T-07-C — scénarios validés D-32 identifiés > WAF-SQLI-001 porte le badge D-32
+[i18n] clé manquante: adapters.page_subtitle
+
+stderr | src/test/t07c.test.tsx > T-07-C — scénarios validés D-32 identifiés > WAF-SQLI-001 porte le badge D-32
+[i18n] clé manquante: adapters.page_subtitle
+
+stderr | src/test/t07c.test.tsx > T-07-C — scénarios validés D-32 identifiés > WAF-SQLI-003 ne porte pas le badge D-32 (non validé)
+[i18n] clé manquante: adapters.page_subtitle
+
+stderr | src/test/t07c.test.tsx > T-07-C — scénarios validés D-32 identifiés > WAF-SQLI-003 ne porte pas le badge D-32 (non validé)
+[i18n] clé manquante: adapters.page_subtitle
+
+stderr | src/test/t07c.test.tsx > T-07-C — scénarios validés D-32 identifiés > WAF-SQLI-003 ne porte pas le badge D-32 (non validé)
+[i18n] clé manquante: adapters.page_subtitle
+
+stderr | src/test/t07c.test.tsx > T-07-C — adaptateur actif présent > l'adaptateur actif est affiché
+[i18n] clé manquante: adapters.page_subtitle
+
+stderr | src/test/t07c.test.tsx > T-07-C — adaptateur actif présent > l'adaptateur actif est affiché
+[i18n] clé manquante: adapters.page_subtitle
+
+stderr | src/test/t07c.test.tsx > T-07-C — adaptateur actif présent > l'adaptateur actif est affiché
+[i18n] clé manquante: adapters.page_subtitle
+
+ ✓ src/test/t07c.test.tsx (9 tests) 338ms
+ ✓ src/test/i18n.test.tsx (37 tests) 146ms
+stderr | src/test/t07h.test.tsx > T-07-H — XSS comportemental : payload affiché comme texte brut > le titre d'atelier contenant un payload XSS est rendu comme texte, 0 alert exécuté
+[i18n] clé manquante: learning.page_subtitle
+
+stderr | src/test/t07h.test.tsx > T-07-H — XSS comportemental : payload affiché comme texte brut > le titre d'atelier contenant un payload XSS est rendu comme texte, 0 alert exécuté
+[i18n] clé manquante: learning.page_subtitle
+
+stderr | src/test/t07h.test.tsx > T-07-H — XSS comportemental : payload affiché comme texte brut > un lien Markdown malveillant dans le titre est rendu comme texte brut, non comme lien
+[i18n] clé manquante: learning.page_subtitle
+
+stderr | src/test/t07h.test.tsx > T-07-H — XSS comportemental : payload affiché comme texte brut > un lien Markdown malveillant dans le titre est rendu comme texte brut, non comme lien
+[i18n] clé manquante: learning.page_subtitle
+
+stderr | src/test/t07h.test.tsx > T-07-H — XSS comportemental : nom checkpoint affiché comme texte brut > le nom de checkpoint contenant un payload XSS est rendu comme texte, 0 alert exécuté
+[i18n] clé manquante: checkpoints.page_subtitle
+
+stderr | src/test/t07h.test.tsx > T-07-H — XSS comportemental : nom checkpoint affiché comme texte brut > le nom de checkpoint contenant un payload XSS est rendu comme texte, 0 alert exécuté
+[i18n] clé manquante: checkpoints.page_subtitle
+
+ ✓ src/test/t07h.test.tsx (15 tests) 440ms
+ ✓ src/test/StudioInspector.test.tsx (1 test) 150ms
+ ✓ src/test/dataProvider.test.ts (12 tests) 38ms
+ ✓ src/test/StudioJourney.test.ts (7 tests) 28ms
+ ✓ src/test/fixtures.test.ts (18 tests) 13ms
+
+ Test Files  18 passed (18)
+      Tests  247 passed (247)
+   Start at  04:43:00
+   Duration  46.33s (transform 2.33s, setup 1.69s, import 8.51s, tests 11.85s, environment 18.85s)
+

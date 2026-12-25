@@ -1,0 +1,370 @@
+// Tests T-07-F — Métriques, Benchmark et Reports
+// Items couverts : na_reason, latences colonnes distinctes, comparability,
+// data_completeness partiel, low_sample, notes 403 et absence événement WAF,
+// HTML inline viewer, libellés FR/EN.
+
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import { I18nextProvider } from 'react-i18next'
+import i18n from '@/i18n/index'
+import Benchmark from '@/routes/Benchmark'
+import Reports from '@/routes/Reports'
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+const baseMetrics = {
+  run_id: 'run-test-01',
+  detection: {
+    recall: { value: 0.92, numerator: 23, denominator: 25, na_reason: null },
+    fpr: { value: 0.04, numerator: 2, denominator: 50, na_reason: null },
+  },
+  prevention: {
+    recall: { value: 0.88, numerator: 22, denominator: 25, na_reason: null },
+    fpr: { value: 0.02, numerator: 1, denominator: 50, na_reason: null },
+  },
+  latencies: {
+    blocked: { p50: 12, p95: 45, p99: 120, sample_size: 22, low_sample: false, percentile_method: 'nearest' },
+    passing: { p50: 8, p95: 30, p99: 85, sample_size: 50, low_sample: false, percentile_method: 'nearest' },
+    error: { p50: null, p95: null, p99: null, sample_size: 0, low_sample: false, percentile_method: 'nearest' },
+  },
+  unknowns: { count: 0, reasons: [] as string[] },
+  coverage: { covered: 24, total: 25 },
+  data_completeness: 'complete',
+  comparability: { status: 'comparable', reasons: [] as string[] },
+}
+
+const baseReports = {
+  items: [
+    {
+      run_id: 'run-demo-01',
+      data_completeness: 'complete',
+      html_content: '<h1>Rapport de démonstration</h1><p>Résultats complets.</p>',
+      json_available: true,
+    },
+  ],
+}
+
+function mockFetch(data: unknown) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve(data),
+    }),
+  )
+}
+
+function renderBenchmark(lng = 'fr') {
+  i18n.changeLanguage(lng)
+  return render(
+    <MemoryRouter initialEntries={['/benchmark?run=run-test-01']}>
+      <I18nextProvider i18n={i18n}>
+        <Benchmark />
+      </I18nextProvider>
+    </MemoryRouter>,
+  )
+}
+
+function renderReports(lng = 'fr') {
+  i18n.changeLanguage(lng)
+  return render(
+    <MemoryRouter initialEntries={['/reports']}>
+      <I18nextProvider i18n={i18n}>
+        <Reports />
+      </I18nextProvider>
+    </MemoryRouter>,
+  )
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+// ── Item : metric_value=null → na_reason affiché, valeur absente ──────────────
+
+describe('T-07-F — metric_value=null : na_reason affiché, valeur absente', () => {
+  it('affiche na_reason quand recall_det est null, sans la valeur en pourcentage', async () => {
+    mockFetch({
+      ...baseMetrics,
+      detection: {
+        recall: { value: null, numerator: 0, denominator: 25, na_reason: 'insufficient_data' },
+        fpr: baseMetrics.detection.fpr,
+      },
+    })
+    renderBenchmark()
+
+    // Attend que la matrice soit rendue
+    await waitFor(() => screen.getByTestId('detection-matrix'))
+
+    // La valeur numérique est absente
+    expect(screen.queryByTestId('recall-det-value')).toBeNull()
+
+    // Le na_reason est présent
+    const naEl = screen.getByTestId('recall-det-na')
+    expect(naEl.textContent).toContain('insufficient_data')
+  })
+})
+
+// ── Item : latences dans colonnes distinctes ──────────────────────────────────
+
+describe('T-07-F — latences bloquées / passantes dans colonnes distinctes', () => {
+  it('les 3 colonnes de latence sont des éléments DOM distincts', async () => {
+    mockFetch(baseMetrics)
+    renderBenchmark()
+
+    await waitFor(() => screen.getByTestId('latencies-section'))
+
+    const blocked = screen.getByTestId('latency-blocked')
+    const passing = screen.getByTestId('latency-passing')
+    const error = screen.getByTestId('latency-error')
+
+    expect(blocked).toBeTruthy()
+    expect(passing).toBeTruthy()
+    expect(error).toBeTruthy()
+
+    // 3 éléments distincts
+    expect(blocked).not.toBe(passing)
+    expect(passing).not.toBe(error)
+    expect(blocked).not.toBe(error)
+  })
+})
+
+// ── Item : comparability=not_comparable → mise en garde ──────────────────────
+
+describe('T-07-F — comparability=not_comparable : mise en garde visible', () => {
+  it('affiche une mise en garde quand comparability.status = not_comparable', async () => {
+    mockFetch({
+      ...baseMetrics,
+      comparability: { status: 'not_comparable', reasons: ['different_corpus', 'different_adapter_version'] },
+    })
+    renderBenchmark()
+
+    await waitFor(() => screen.getByTestId('not-comparable-warning'))
+
+    const warning = screen.getByTestId('not-comparable-warning')
+    expect(warning.getAttribute('role')).toBe('alert')
+    expect(warning.textContent).toContain('different_corpus')
+  })
+
+  it("n'affiche pas la mise en garde quand comparability.status = comparable", async () => {
+    mockFetch(baseMetrics)
+    renderBenchmark()
+
+    await waitFor(() => screen.getByTestId('detection-matrix'))
+
+    expect(screen.queryByTestId('not-comparable-warning')).toBeNull()
+  })
+})
+
+// ── Item : data_completeness=partial → mention explicite ─────────────────────
+
+describe('T-07-F — data_completeness=partial : mention explicite', () => {
+  it('affiche un indicateur distinct quand data_completeness est partial', async () => {
+    mockFetch({ ...baseMetrics, data_completeness: 'partial' })
+    renderBenchmark()
+
+    await waitFor(() => screen.getByTestId('data-completeness-partial'))
+
+    const partial = screen.getByTestId('data-completeness-partial')
+    expect(partial.textContent!.trim().length).toBeGreaterThan(0)
+  })
+
+  it("n'affiche pas l'indicateur partial quand data_completeness est complete", async () => {
+    mockFetch(baseMetrics)
+    renderBenchmark()
+
+    await waitFor(() => screen.getByTestId('data-completeness-value'))
+
+    expect(screen.queryByTestId('data-completeness-partial')).toBeNull()
+  })
+})
+
+// ── Item : low_sample=true → flag visible ─────────────────────────────────────
+
+describe('T-07-F — low_sample=true : flag visible dans la colonne concernée', () => {
+  it('affiche le flag low_sample dans la colonne erreur uniquement', async () => {
+    mockFetch({
+      ...baseMetrics,
+      latencies: {
+        ...baseMetrics.latencies,
+        error: { ...baseMetrics.latencies.error, low_sample: true },
+      },
+    })
+    renderBenchmark()
+
+    await waitFor(() => screen.getByTestId('latency-error-low-sample'))
+
+    expect(screen.queryByTestId('latency-blocked-low-sample')).toBeNull()
+    expect(screen.queryByTestId('latency-passing-low-sample')).toBeNull()
+  })
+})
+
+// ── Item : note 403 et note absence événement WAF ─────────────────────────────
+
+describe('T-07-F — notes épistémiques toujours présentes', () => {
+  it('affiche la note 403 ≠ blocage WAF prouvé', async () => {
+    mockFetch(baseMetrics)
+    renderBenchmark()
+
+    await waitFor(() => screen.getByTestId('note-403'))
+
+    expect(screen.getByTestId('note-403').textContent!.length).toBeGreaterThan(0)
+  })
+
+  it("affiche la note absence d'événement WAF ≠ absence de détection", async () => {
+    mockFetch(baseMetrics)
+    renderBenchmark()
+
+    await waitFor(() => screen.getByTestId('note-no-waf-event'))
+
+    expect(screen.getByTestId('note-no-waf-event').textContent!.length).toBeGreaterThan(0)
+  })
+})
+
+// ── Item : rapport HTML consultable sans quitter l'UI ─────────────────────────
+
+describe("T-07-F — rapport HTML consultable sans quitter l'UI", () => {
+  it("affiche un iframe après clic sur le bouton 'Consulter le rapport HTML'", async () => {
+    mockFetch(baseReports)
+    renderReports()
+    const user = userEvent.setup()
+
+    await waitFor(() => screen.getByTestId('report-list'))
+
+    // L'iframe n'est pas encore visible
+    expect(screen.queryByTestId('html-viewer-run-demo-01')).toBeNull()
+
+    // Clic sur le bouton
+    await user.click(screen.getByTestId('view-html-btn-run-demo-01'))
+
+    // L'iframe apparaît dans la page
+    const iframe = screen.getByTestId('html-viewer-run-demo-01')
+    expect(iframe.tagName.toLowerCase()).toBe('iframe')
+    expect(iframe.getAttribute('srcdoc')).toContain('Rapport de démonstration')
+    expect(iframe.getAttribute('sandbox')).toBeTruthy()
+  })
+
+  it('masque le viewer après un second clic (toggle)', async () => {
+    mockFetch(baseReports)
+    renderReports()
+    const user = userEvent.setup()
+
+    await waitFor(() => screen.getByTestId('report-list'))
+
+    const btn = screen.getByTestId('view-html-btn-run-demo-01')
+    await user.click(btn)
+    expect(screen.getByTestId('html-viewer-run-demo-01')).toBeTruthy()
+
+    await user.click(btn)
+    expect(screen.queryByTestId('html-viewer-run-demo-01')).toBeNull()
+  })
+})
+
+// ── Item : complétude partielle dans les rapports ─────────────────────────────
+
+describe('T-07-F — rapport partiel : mention visible dans la liste', () => {
+  it('affiche la mention partielle pour un run à complétude partielle', async () => {
+    mockFetch({
+      items: [
+        {
+          run_id: 'run-partial-01',
+          data_completeness: 'partial',
+          html_content: '<p>Partiel</p>',
+          json_available: true,
+        },
+      ],
+    })
+    renderReports()
+
+    await waitFor(() => screen.getByTestId('partial-completeness-run-partial-01'))
+
+    expect(screen.queryByTestId('partial-completeness-run-demo-01')).toBeNull()
+  })
+})
+
+// ── Item : G33 — MetricRow wrapper testid ─────────────────────────────────────
+
+describe('T-09-D — G33 : MetricRow wrapper data-testid présent (6 cas)', () => {
+  it('cas 1 — ligne recall-det existe dans le DOM', async () => {
+    mockFetch(baseMetrics)
+    renderBenchmark()
+    await waitFor(() => screen.getByTestId('detection-matrix'))
+    expect(screen.getByTestId('recall-det')).toBeTruthy()
+  })
+
+  it('cas 2 — recall-det-value présent quand valeur numérique disponible', async () => {
+    mockFetch(baseMetrics)
+    renderBenchmark()
+    await waitFor(() => screen.getByTestId('recall-det'))
+    expect(screen.getByTestId('recall-det-value')).toBeTruthy()
+    expect(screen.queryByTestId('recall-det-na')).toBeNull()
+  })
+
+  it('cas 3 — recall-det-na présent quand valeur est null', async () => {
+    mockFetch({
+      ...baseMetrics,
+      detection: {
+        recall: { value: null, numerator: 0, denominator: 0, na_reason: 'no_data' },
+        fpr: baseMetrics.detection.fpr,
+      },
+    })
+    renderBenchmark()
+    await waitFor(() => screen.getByTestId('recall-det'))
+    expect(screen.getByTestId('recall-det-na')).toBeTruthy()
+    expect(screen.queryByTestId('recall-det-value')).toBeNull()
+  })
+
+  it('cas 4 — recall-det-value présent quand data_completeness=partial', async () => {
+    mockFetch({ ...baseMetrics, data_completeness: 'partial' })
+    renderBenchmark()
+    await waitFor(() => screen.getByTestId('recall-det'))
+    // La ligne est toujours présente ; la valeur dépend des données, pas de la complétude
+    expect(screen.getByTestId('recall-det-value')).toBeTruthy()
+  })
+
+  it('cas 5 — recall-det-value présent quand data_completeness=unknown', async () => {
+    mockFetch({ ...baseMetrics, data_completeness: 'unknown' })
+    renderBenchmark()
+    await waitFor(() => screen.getByTestId('recall-det'))
+    expect(screen.getByTestId('recall-det-value')).toBeTruthy()
+  })
+
+  it('cas 6 — recall-det absent si aucune donnée de run (état chargement)', async () => {
+    // Sans mock fetch → le composant affiche l'état de chargement, pas de matrice
+    renderBenchmark()
+    // La matrice n'est pas encore rendue → recall-det absent
+    expect(screen.queryByTestId('recall-det')).toBeNull()
+  })
+})
+
+// ── Item : libellés FR/EN corrects ────────────────────────────────────────────
+
+describe('T-07-F — libellés FR/EN métriques', () => {
+  it('les libellés de matrices et notes sont distincts en FR et EN', () => {
+    // Vérification directe des clés i18n — pas besoin de rendu
+    expect(i18n.t('metrics.detection_matrix', { lng: 'fr', ns: 'ui' })).toBe('Matrice de détection')
+    expect(i18n.t('metrics.detection_matrix', { lng: 'en', ns: 'ui' })).toBe('Detection matrix')
+    expect(i18n.t('metrics.recall_det', { lng: 'fr', ns: 'domains' })).toBe('Rappel (détection)')
+    expect(i18n.t('metrics.recall_det', { lng: 'en', ns: 'domains' })).toBe('Recall (detection)')
+    expect(i18n.t('metrics.403_not_proof', { lng: 'fr', ns: 'ui' })).not.toBe(
+      i18n.t('metrics.403_not_proof', { lng: 'en', ns: 'ui' }),
+    )
+    expect(i18n.t('metrics.no_waf_event_not_proof', { lng: 'fr', ns: 'ui' })).not.toBe(
+      i18n.t('metrics.no_waf_event_not_proof', { lng: 'en', ns: 'ui' }),
+    )
+    expect(i18n.t('metrics.low_sample_warning', { lng: 'fr', ns: 'ui' })).not.toBe(
+      i18n.t('metrics.low_sample_warning', { lng: 'en', ns: 'ui' }),
+    )
+  })
+
+  it('les libellés de rapports sont différents en FR et EN', () => {
+    expect(i18n.t('reports.title', { lng: 'fr', ns: 'ui' })).toBe('Rapports')
+    expect(i18n.t('reports.title', { lng: 'en', ns: 'ui' })).toBe('Reports')
+    expect(i18n.t('reports.view_html', { lng: 'fr', ns: 'ui' })).not.toBe(
+      i18n.t('reports.view_html', { lng: 'en', ns: 'ui' }),
+    )
+  })
+})

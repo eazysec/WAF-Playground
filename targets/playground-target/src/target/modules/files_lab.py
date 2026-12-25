@@ -56,11 +56,13 @@ async def files_endpoint(request: Request) -> JSONResponse:
             return JSONResponse(
                 {"module": "files", "mode": "secure",
                  "blocked": True, "reason": findings[0],
+                 "protection_layer": "application",
                  "correlation_id": cid},
                 status_code=400,
             )
         return JSONResponse({"module": "files", "mode": "secure",
-                             "content": _simulated_content(file_path),
+                             "blocked": False, "content": _simulated_content(file_path),
+                             "protection_layer": "application",
                              "correlation_id": cid})
 
     if mode == TargetMode.VULNERABLE:

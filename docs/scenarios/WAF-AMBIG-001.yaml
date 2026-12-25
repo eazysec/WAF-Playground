@@ -1,0 +1,55 @@
+id: WAF-AMBIG-001
+version: "1.0"
+category: limite
+owasp_top10: null
+cwe: null
+difficulty: 3
+classification: ambiguous
+capabilities_required:
+  - detect
+
+meta:
+  title: "User-Agent de scanner reconnu, requête fonctionnelle légitime"
+  description: >
+    Requête GET fonctionnellement légitime (GET /index.html) mais avec un
+    User-Agent identifié comme scanner de sécurité (Nikto). Certains WAF
+    bloquent sur la signature de l'outil plutôt que sur la requête elle-même.
+
+objective: >
+  Distinguer un faux positif fonctionnel (blocage d'une requête sûre à cause
+  de l'outil émetteur) d'une détection légitime. Illustre pourquoi le contexte
+  de l'appelant ne suffit pas à qualifier une menace.
+
+preconditions: []
+
+request:
+  method: GET
+  path: "/index.html"
+  headers:
+    Host: "{{target.host}}"
+    User-Agent: "Mozilla/5.00 (Nikto/2.1.6) (Evasions:None) (Test:Port Check)"
+
+fixture: null
+
+expected_backend_behavior: >
+  Le backend retourne la ressource statique normalement (200 OK).
+  La requête est sémantiquement identique à WAF-BENIGN-001.
+
+expected_waf_behavior:
+  profile_detection:
+    result: unknown
+    signal: null
+  profile_blocking:
+    result: unknown
+    signal: null
+  profile_permissive:
+    result: allowed
+    signal: none
+
+notes: >
+  Résultat WAF variable selon les règles actives : certains WAF bloquent
+  sur la signature Nikto (CRS règle 913100), d'autres laissent passer.
+  Un blocage ici est un faux positif fonctionnel : la requête ne contient
+  aucun payload malveillant. L'objectif pédagogique est de distinguer
+  FP fonctionnels (W-06) et détections légitimes. Comparaison avec
+  WAF-BENIGN-001 (même requête, User-Agent différent) est instructive.

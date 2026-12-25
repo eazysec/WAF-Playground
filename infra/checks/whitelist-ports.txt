@@ -1,0 +1,12 @@
+# whitelist-ports.txt — Publications Docker autorisées par déploiement
+#
+# D-17 : services UI/dashboard publiés uniquement sur IP host-only (192.168.56.x).
+#   Cibles vulnérables jamais publiées. Wildcard 0.0.0.0 jamais autorisé (vérifié par V-6).
+#
+# Format : sortie exacte de `docker ps --format '{{.Names}} {{.Ports}}'`
+#   filtrée sur les lignes avec binding IP effectif.
+#
+# LOT-04 / LOT-05 — adaptateur no-waf-tls (branche lot-05)
+#   waf-frontend-nginx : HTTPS 192.168.56.101:443 → point d'entrée UI/dashboard (D-17, D-29-A).
+#   Port 80 interne (EXPOSE sans binding) inclus dans la sortie docker ps — non publié sur hôte.
+waf-frontend-nginx 80/tcp, 192.168.56.101:443->443/tcp

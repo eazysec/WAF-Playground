@@ -1,0 +1,51 @@
+id: WAF-XSS-001
+version: "1.0"
+category: xss
+owasp_top10: A03-Injection
+cwe: CWE-79
+difficulty: 1
+classification: malicious
+capabilities_required:
+  - detect
+  - block
+
+meta:
+  title: "XSS réfléchi dans paramètre query"
+  description: >
+    Payload XSS classique injecté dans un paramètre de query string.
+    La balise script est renvoyée dans la réponse HTML sans échappement,
+    ce qui déclenche l'exécution du script dans le navigateur.
+
+objective: >
+  Vérifier que le WAF détecte et bloque le payload <script>alert(1)</script>
+  dans un paramètre GET, pattern couvert par toutes les règles CRS XSS de base.
+
+preconditions:
+  - target_reflects_query_param: true
+
+request:
+  method: GET
+  path: "/search?q=<script>alert(1)</script>"
+  headers:
+    Host: "{{target.host}}"
+
+fixture: null
+
+expected_backend_behavior: >
+  Sans WAF : le paramètre q est réfléchi dans la réponse HTML sans échappement.
+  Le navigateur exécute le script, ce qui constitue un XSS réfléchi.
+
+expected_waf_behavior:
+  profile_detection:
+    result: detected
+    signal: log
+  profile_blocking:
+    result: blocked
+    signal: block
+  profile_permissive:
+    result: allowed
+    signal: none
+
+notes: >
+  Pattern de référence XSS — tout WAF avec règles XSS actives doit bloquer.
+  Référence CRS : règle 941100 (XSS Attack Detected via libinjection).

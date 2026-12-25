@@ -1,0 +1,80 @@
+{
+  "timestamp": "2026-12-25T17:28:15.086Z",
+  "results": [
+    {
+      "id": "G30-34-dashboard-390",
+      "verdict": "PASS",
+      "detail": "scrollWidth=390px ≤ 390"
+    },
+    {
+      "id": "G30-34-campaigns-390",
+      "verdict": "PASS",
+      "detail": "scrollWidth=390px ≤ 390"
+    },
+    {
+      "id": "G30-34-investigation-390",
+      "verdict": "PASS",
+      "detail": "scrollWidth=390px ≤ 390"
+    },
+    {
+      "id": "G30-34-benchmark-390",
+      "verdict": "PASS",
+      "detail": "scrollWidth=390px ≤ 390"
+    },
+    {
+      "id": "G30-34-rule-lab-390",
+      "verdict": "PASS",
+      "detail": "scrollWidth=390px ≤ 390"
+    },
+    {
+      "id": "G30-34-learning-390",
+      "verdict": "PASS",
+      "detail": "scrollWidth=390px ≤ 390"
+    },
+    {
+      "id": "G30-34-settings-390",
+      "verdict": "PASS",
+      "detail": "scrollWidth=390px ≤ 390"
+    },
+    {
+      "id": "G30-34-checkpoints-390",
+      "verdict": "PASS",
+      "detail": "scrollWidth=390px ≤ 390"
+    },
+    {
+      "id": "G35-dashboard",
+      "verdict": "PASS",
+      "detail": "focus-visible sur A[href]"
+    },
+    {
+      "id": "G35-studio",
+      "verdict": "PASS",
+      "detail": "focus-visible sur A[href]"
+    },
+    {
+      "id": "G35-benchmark",
+      "verdict": "PASS",
+      "detail": "focus-visible sur A[href]"
+    },
+    {
+      "id": "G35-learning",
+      "verdict": "PASS",
+      "detail": "focus-visible sur A[href]"
+    },
+    {
+      "id": "G39-fr-settings",
+      "verdict": "PASS",
+      "detail": "Paramètres/Langue détecté en FR"
+    },
+    {
+      "id": "G39-switch-en",
+      "verdict": "PASS",
+      "detail": "Passage EN: \"Settings\"/\"Language\" détecté"
+    },
+    {
+      "id": "G39-persist-en",
+      "verdict": "PASS",
+      "detail": "Langue EN persistante après rechargement (waf-lang=en)"
+    }
+  ]
+}

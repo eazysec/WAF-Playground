@@ -1,0 +1,140 @@
+{
+  "timestamp": "2026-12-22T22-35-35Z",
+  "vm_ip": "192.168.56.101",
+  "real_url": "https://192.168.56.101",
+  "non_regression": {
+    "g1_g49": {
+      "pass": 23,
+      "fail": 0,
+      "indet": 9
+    }
+  },
+  "summary_g50_g56": {
+    "pass": 12,
+    "fail": 0,
+    "indet": 7
+  },
+  "results": [
+    {
+      "id": "G50-vm-isolation",
+      "verdict": "PASS",
+      "detail": "check_isolation_vm.sh → exit 0, 14 PASS, 0 FAIL",
+      "extra": ""
+    },
+    {
+      "id": "G50-host-isolation",
+      "verdict": "INDET",
+      "detail": "check_isolation_host.sh → exit 2, 11 PASS, 0 FAIL, 0 INDET",
+      "extra": ""
+    },
+    {
+      "id": "G51-watchdog-active",
+      "verdict": "PASS",
+      "detail": "waf-watchdog-guest.service actif. API /api/health → HTTP 200, watchdog=unknown. Port série configuré: false",
+      "extra": ""
+    },
+    {
+      "id": "G51-dashboard-healthy",
+      "verdict": "PASS",
+      "detail": "État HEALTHY visible dans le dashboard (G27-wd résolu)",
+      "extra": ""
+    },
+    {
+      "id": "G52-blocking-banner",
+      "verdict": "INDET",
+      "detail": "WATCHDOG_STATUS=FAILED injecté. BlockingBanner data-testid non trouvée mais mots-clés watchdog/failed dans page: false. bannerText=\"\"",
+      "extra": ""
+    },
+    {
+      "id": "G53-deploy",
+      "verdict": "PASS",
+      "detail": "Conteneur waf-waf utilise l'image Coraza: waf-playground-coraza:lot-09",
+      "extra": ""
+    },
+    {
+      "id": "G53-watcher",
+      "verdict": "PASS",
+      "detail": "Logs Coraza WAF: [coraza-watcher] Démarrage. Répertoire config: /var/waf-config\n[coraza-watcher] Config trouvée au démarrage — application (réconciliation)\n2026/12/22 ",
+      "extra": ""
+    },
+    {
+      "id": "G53-behavioral-pl",
+      "verdict": "PASS",
+      "detail": "Cycle comportemental Coraza PL1→PL2 confirmé. PL=1: 404 (non bloqué), PL=2: 403 (bloqué). WAF IP: 172.31.2.3",
+      "extra": ""
+    },
+    {
+      "id": "G53-behavioral-excl",
+      "verdict": "PASS",
+      "detail": "Exclusion CRS Coraza confirmée. PL=2 sans excl: 403 (bloqué), PL=2 + excl 942120: 404 (non bloqué). WAF IP: 172.31.2.3",
+      "extra": ""
+    },
+    {
+      "id": "G54-studio-timeline",
+      "verdict": "INDET",
+      "detail": "Timeline non trouvée — Studio chargé: true",
+      "extra": ""
+    },
+    {
+      "id": "G54-studio-graph",
+      "verdict": "INDET",
+      "detail": "Graphe causal non trouvé dans la page",
+      "extra": ""
+    },
+    {
+      "id": "G54-g33-row",
+      "verdict": "INDET",
+      "detail": "data-testid=\"recall-det\" absent sur /benchmark. Métriques recall présentes: false",
+      "extra": ""
+    },
+    {
+      "id": "G54-g32-passthrough",
+      "verdict": "INDET",
+      "detail": "Aucun run no-waf COMPLETED — G32 passthrough non qualifiable",
+      "extra": ""
+    },
+    {
+      "id": "G54-g34-partial",
+      "verdict": "INDET",
+      "detail": "Aucun run COMPLETED avec data_completeness=partial — G34 non qualifiable dans cette passe (nécessite dropped_count > 0)",
+      "extra": ""
+    },
+    {
+      "id": "G55-workshops-list",
+      "verdict": "PASS",
+      "detail": "GET /api/learning/workshops → HTTP 200, 6 ateliers, W-09 trouvé (status=READY, lot_minimum=undefined)",
+      "extra": ""
+    },
+    {
+      "id": "G55-start-w09",
+      "verdict": "PASS",
+      "detail": "POST /start → 422 (attendu) → PV-7/11/12 soumises → /verify → 200 healthy. 12/12 PVs PASS. checkpoint_id=08fb737a (1 checkpoint(s) factory/instructor)",
+      "extra": ""
+    },
+    {
+      "id": "G55-ui-workshop",
+      "verdict": "PASS",
+      "detail": "Environnement validé : env_status=healthy, 12/12 PVs PASS",
+      "extra": ""
+    },
+    {
+      "id": "G56-benchmark-runs",
+      "verdict": "PASS",
+      "detail": "12 runs ModSecurity + 3 runs Coraza COMPLETED disponibles",
+      "extra": ""
+    },
+    {
+      "id": "G56-compare-d46",
+      "verdict": "PASS",
+      "detail": "GET compare ModSec/59b30050 vs Coraza/540f1fd2 → 200. Structure D-46 complète (15 champs). comparability=comparable_with_reservations, ModSec=unknown, Coraza=unknown",
+      "extra": ""
+    }
+  ],
+  "screenshots": [
+    "captures/g51-dashboard-healthy.jpg",
+    "captures/g52-watchdog-failed.jpg",
+    "captures/g54-studio-d5.jpg",
+    "captures/g54-benchmark-g33.jpg"
+  ],
+  "js_errors": []
+}

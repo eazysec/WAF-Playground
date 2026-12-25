@@ -1,12 +1,23 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from backend.infrastructure.db.session import get_db
+from backend.infrastructure.repositories.storage_pressure import observability_pressure
 from backend.infrastructure.repositories.campaign_repository import CampaignRepository
+from backend.infrastructure.repositories.run_repository import RunRepository
 from backend.api.schemas.campaigns import CampaignCreate, CampaignResponse, CampaignListResponse
+from backend.api.schemas.experiments import RunResponse
 from backend.api.schemas.errors import ProblemDetail
 from core.domain.exceptions import NotFoundError, ConflictError
 from typing import Optional
+
+
+class _RunListResponse(BaseModel):
+    items: list[RunResponse]
+    total: int
+    limit: int
+    offset: int
 
 router = APIRouter(tags=["campaigns"])
 
@@ -30,7 +41,14 @@ async def list_campaigns(limit: int = 20, offset: int = 0, db: Session = Depends
     )
 
 
-@router.post("/campaigns", response_model=CampaignResponse, status_code=201, responses=_CONFLICT_RESPONSE)
+def require_observability_capacity(db: Session = Depends(get_db)):
+    pressure = observability_pressure(db)
+    if pressure and pressure["state"] in {"critical", "unknown"}:
+        raise HTTPException(507, "Capacité SQLite insuffisante ou indéterminée")
+
+
+@router.post("/campaigns", response_model=CampaignResponse, status_code=201, responses=_CONFLICT_RESPONSE,
+             dependencies=[Depends(require_observability_capacity)])
 async def create_campaign(payload: CampaignCreate, db: Session = Depends(get_db)):
     repo = CampaignRepository(db)
     try:
@@ -66,3 +84,21 @@ async def get_campaign(campaign_id: str, db: Session = Depends(get_db)):
                 "instance": f"/api/campaigns/{campaign_id}",
             },
         )
+
+
+@router.get("/campaigns/{campaign_id}/runs", response_model=_RunListResponse)
+async def list_campaign_runs(
+    campaign_id: str,
+    limit: int = 100,
+    offset: int = 0,
+    db: Session = Depends(get_db),
+):
+    """Liste les runs d'une campagne (toutes expériences confondues)."""
+    repo = RunRepository(db)
+    runs, total = repo.list_by_campaign(campaign_id, limit=limit, offset=offset)
+    return _RunListResponse(
+        items=[RunResponse(**vars(r)) for r in runs],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )

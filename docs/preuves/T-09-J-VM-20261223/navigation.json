@@ -1,0 +1,284 @@
+[
+  [
+    390,
+    "",
+    200,
+    "Tableau de bord — WAF Playground",
+    "Tableau de bord",
+    390,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nTableau de bord\n\nIsolation non H"
+  ],
+  [
+    390,
+    "engines",
+    200,
+    "Moteurs WAF — WAF Playground",
+    "Sécurité et état",
+    390,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nSécurité et état\n\nSurveille l'ét"
+  ],
+  [
+    390,
+    "scenarios",
+    200,
+    "Scénarios — WAF Playground",
+    "Scénarios",
+    390,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nScénarios\nEn V1, le catalogue co"
+  ],
+  [
+    390,
+    "campaigns",
+    200,
+    "Campagnes — WAF Playground",
+    "Campagnes",
+    445,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nCampagnes\nNouvelle campagne"
+  ],
+  [
+    390,
+    "monitor",
+    200,
+    "Surveillance en direct — WAF Playground",
+    "Surveillance en direct",
+    390,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nSurveillance en direct\n\nCette vu"
+  ],
+  [
+    390,
+    "events",
+    200,
+    "Événements — WAF Playground",
+    "Événements",
+    390,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nÉvénements\n\nEn V1, les événement"
+  ],
+  [
+    390,
+    "investigation",
+    200,
+    "Investigation — WAF Playground",
+    "Investigation",
+    700,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nInvestigation\nBloqué\nDétecté\nAut"
+  ],
+  [
+    390,
+    "benchmark",
+    200,
+    "Benchmark — WAF Playground",
+    "Benchmark et métriques",
+    390,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nBenchmark et métriques\nAPI /api/"
+  ],
+  [
+    390,
+    "rule-lab",
+    200,
+    "Atelier de règles — WAF Playground",
+    "Atelier de règles",
+    448,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nAtelier de règles\nCONFIGURATION "
+  ],
+  [
+    390,
+    "learning",
+    200,
+    "Centre d'apprentissage — WAF Playground",
+    "Centre d'apprentissage",
+    487,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nCentre d'apprentissage\nVue forma"
+  ],
+  [
+    390,
+    "reports",
+    200,
+    "Rapports — WAF Playground",
+    "Rapports",
+    390,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nRapports\nAPI /api/reports : 404 "
+  ],
+  [
+    390,
+    "adapters",
+    200,
+    "Adaptateurs — WAF Playground",
+    "Gestion du labo",
+    390,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nGestion du labo\nActif\nLa bascule"
+  ],
+  [
+    390,
+    "settings",
+    200,
+    "Paramètres — WAF Playground",
+    "Paramètres",
+    417,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nParamètres\nLangue\nLangue\nFrançai"
+  ],
+  [
+    390,
+    "checkpoints",
+    200,
+    "Points de contrôle — WAF Playground",
+    "Points de contrôle",
+    406,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nPoints de contrôle\nCréer un poin"
+  ],
+  [
+    390,
+    "url-inconnue-xyz",
+    200,
+    "Page introuvable — WAF Playground",
+    "Page introuvable",
+    390,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nPage introuvable\n\nCette adresse "
+  ],
+  [
+    390,
+    "langue persistée",
+    "Settings",
+    true
+  ],
+  [
+    1440,
+    "",
+    200,
+    "Tableau de bord — WAF Playground",
+    "Tableau de bord",
+    1440,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nTableau de bord\n\nIsolation non H"
+  ],
+  [
+    1440,
+    "engines",
+    200,
+    "Moteurs WAF — WAF Playground",
+    "Sécurité et état",
+    1440,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nSécurité et état\n\nSurveille l'ét"
+  ],
+  [
+    1440,
+    "scenarios",
+    200,
+    "Scénarios — WAF Playground",
+    "Scénarios",
+    1440,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nScénarios\nEn V1, le catalogue co"
+  ],
+  [
+    1440,
+    "campaigns",
+    200,
+    "Campagnes — WAF Playground",
+    "Campagnes",
+    1440,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nCampagnes\nNouvelle campagne"
+  ],
+  [
+    1440,
+    "monitor",
+    200,
+    "Surveillance en direct — WAF Playground",
+    "Surveillance en direct",
+    1440,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nSurveillance en direct\n\nCette vu"
+  ],
+  [
+    1440,
+    "events",
+    200,
+    "Événements — WAF Playground",
+    "Événements",
+    1440,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nÉvénements\n\nEn V1, les événement"
+  ],
+  [
+    1440,
+    "investigation",
+    200,
+    "Investigation — WAF Playground",
+    "Investigation",
+    1440,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nInvestigation\nBloqué\nDétecté\nAut"
+  ],
+  [
+    1440,
+    "benchmark",
+    200,
+    "Benchmark — WAF Playground",
+    "Benchmark et métriques",
+    1440,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nBenchmark et métriques\nAPI /api/"
+  ],
+  [
+    1440,
+    "rule-lab",
+    200,
+    "Atelier de règles — WAF Playground",
+    "Atelier de règles",
+    1440,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nAtelier de règles\nCONFIGURATION "
+  ],
+  [
+    1440,
+    "learning",
+    200,
+    "Centre d'apprentissage — WAF Playground",
+    "Centre d'apprentissage",
+    1440,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nCentre d'apprentissage\nVue forma"
+  ],
+  [
+    1440,
+    "reports",
+    200,
+    "Rapports — WAF Playground",
+    "Rapports",
+    1440,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nRapports\nAPI /api/reports : 404 "
+  ],
+  [
+    1440,
+    "adapters",
+    200,
+    "Adaptateurs — WAF Playground",
+    "Gestion du labo",
+    1440,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nGestion du labo\nActif\nLa bascule"
+  ],
+  [
+    1440,
+    "settings",
+    200,
+    "Paramètres — WAF Playground",
+    "Paramètres",
+    1440,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nParamètres\nLangue\nLangue\nFrançai"
+  ],
+  [
+    1440,
+    "checkpoints",
+    200,
+    "Points de contrôle — WAF Playground",
+    "Points de contrôle",
+    1440,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nPoints de contrôle\nCréer un poin"
+  ],
+  [
+    1440,
+    "url-inconnue-xyz",
+    200,
+    "Page introuvable — WAF Playground",
+    "Page introuvable",
+    1440,
+    "WAF Playground\nTableau de bord\nSécurité et état\nScénarios\nCampagnes\nSurveillance en direct\nÉvénements\nInvestigation\nBenchmark\nAtelier de règles\nCentre d'apprentissage\nRapports\nAdaptateurs\nPoints de contrôle\nParamètres\nPage introuvable\n\nCette adresse "
+  ],
+  [
+    1440,
+    "langue persistée",
+    "Settings",
+    true
+  ]
+]

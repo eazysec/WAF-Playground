@@ -30,9 +30,9 @@ La qualification d'un lot technique ne constitue pas automatiquement la qualific
 | W-04 | Fonctionnement et décisions d'un WAF | PLANNED | LOT-04 | 2/5 |
 | W-05 | OWASP CRS et normalisation | PLANNED | LOT-05 | 3/5 |
 | W-06 | Faux positifs et faux négatifs | PLANNED | LOT-05 | 3/5 |
-| W-07 | Investigation et corrélation | PLANNED | LOT-06 + LOT-07 | 3/5 |
-| W-08 | Configuration, exclusions et tuning | PLANNED | LOT-08 | 4/5 |
-| W-09 | Comparaison A/B/C et benchmark multi-WAF | PLANNED | LOT-05 | 4/5 |
+| W-07 | Investigation et corrélation | READY | LOT-07 | 3/5 |
+| W-08 | Configuration, exclusions et tuning | READY | LOT-08 | 3/5 |
+| W-09 | Comparaison A/B/C et benchmark multi-WAF | READY | LOT-05 | 4/5 |
 | W-10 | Sauvegarde, restauration et reset pédagogique | PLANNED | LOT-05 | 3/5 |
 | W-11 | Diagnostic et résolution de problèmes | PLANNED | LOT-07 | 4/5 |
 | CTF-01 | Futurs challenges offensifs et défensifs | PLANNED | LOT-09+ V2 | 5/5 |

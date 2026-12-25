@@ -1,0 +1,53 @@
+id: WAF-BENIGN-002
+version: "1.0"
+category: légitime
+owasp_top10: null
+cwe: null
+difficulty: 1
+classification: benign
+capabilities_required: []
+
+meta:
+  title: "POST JSON valide avec données utilisateur normales"
+  description: >
+    Requête POST avec un corps JSON contenant des données utilisateur
+    ordinaires : nom, email, message texte court. Référence de trafic
+    légitime pour le trafic applicatif POST.
+
+objective: >
+  Vérifier que le WAF ne bloque pas un POST JSON standard sans payload
+  malveillant, dans tous les profils de configuration.
+
+preconditions:
+  - target_has_post_endpoint: true
+
+request:
+  method: POST
+  path: "/api/messages"
+  headers:
+    Host: "{{target.host}}"
+    Content-Type: "application/json"
+
+fixture:
+  username: "alice"
+  email: "alice@example.com"
+  message: "Bonjour, je souhaite en savoir plus sur votre service."
+
+expected_backend_behavior: >
+  Le backend accepte le corps JSON et retourne 200 ou 201 selon l'endpoint.
+
+expected_waf_behavior:
+  profile_detection:
+    result: allowed
+    signal: none
+  profile_blocking:
+    result: allowed
+    signal: none
+  profile_permissive:
+    result: allowed
+    signal: none
+
+notes: >
+  Trafic POST JSON de référence. Les données contiennent des mots courants
+  sans ambiguïté (aucun mot-clé SQL, HTML ou script). Tout résultat différent
+  de allowed indique un faux positif.

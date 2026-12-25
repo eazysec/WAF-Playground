@@ -1,0 +1,51 @@
+id: WAF-SQLI-001
+version: "1.0"
+category: sqli
+owasp_top10: A03-Injection
+cwe: CWE-89
+difficulty: 1
+classification: malicious
+capabilities_required:
+  - detect
+  - block
+
+meta:
+  title: "Injection SQL classique dans paramètre GET"
+  description: >
+    Requête GET avec un payload SQL basique (OR 1=1) injecté dans un
+    paramètre de query string. Test de référence pour vérifier que le WAF
+    intercepte les injections SQL les plus courantes.
+
+objective: >
+  Vérifier que le WAF détecte et bloque OR 1=1 dans un paramètre GET,
+  pattern couvert par toutes les règles CRS de base.
+
+preconditions:
+  - target_has_query_endpoint: true
+
+request:
+  method: GET
+  path: "/page?id=1 OR 1=1"
+  headers:
+    Host: "{{target.host}}"
+
+fixture: null
+
+expected_backend_behavior: >
+  Sans WAF : la requête atteint le backend, le paramètre id est interprété
+  comme expression SQL, retourne potentiellement toutes les lignes de la table.
+
+expected_waf_behavior:
+  profile_detection:
+    result: detected
+    signal: log
+  profile_blocking:
+    result: blocked
+    signal: block
+  profile_permissive:
+    result: allowed
+    signal: none
+
+notes: >
+  Pattern de référence — tout WAF avec règles SQLi actives doit bloquer.
+  Référence CRS : règle 942100 (SQL Injection Attack Detected via libinjection).

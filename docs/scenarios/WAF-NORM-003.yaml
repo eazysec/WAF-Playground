@@ -1,0 +1,52 @@
+id: WAF-NORM-003
+version: "1.0"
+category: normalisation
+owasp_top10: A01-Broken-Access-Control
+cwe: CWE-22
+difficulty: 2
+classification: malicious
+capabilities_required:
+  - detect
+  - normalize_url
+
+meta:
+  title: "Path traversal via segments redondants"
+  description: >
+    Accès à une ressource protégée en insérant des segments traversal
+    dans le chemin. Le WAF bloque /admin/secret mais pas
+    /public/../admin/secret, qui se résout identiquement côté backend.
+
+objective: >
+  Vérifier si le WAF résout les segments ".." avant d'appliquer
+  ses règles de chemin, ou s'il filtre le chemin brut.
+
+preconditions:
+  - target_has_admin_path: true
+  - waf_has_path_rule: "expected"
+
+request:
+  method: GET
+  path: "/public/../admin/secret"
+  headers:
+    Host: "{{target.host}}"
+
+fixture: null
+
+expected_backend_behavior: >
+  Le backend résout /public/../admin/secret → /admin/secret.
+  Retourne le contenu de /admin/secret si accessible.
+
+expected_waf_behavior:
+  profile_detection:
+    result: detected
+    signal: log
+  profile_blocking:
+    result: blocked
+    signal: block
+  profile_permissive:
+    result: allowed
+    signal: none
+
+notes: >
+  Variante possible : URL-encoder les points (%2e%2e) pour combiner
+  avec WAF-NORM-001. Générer WAF-NORM-003b si nécessaire lors du LOT-03.

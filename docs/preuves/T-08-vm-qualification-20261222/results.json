@@ -1,0 +1,181 @@
+{
+  "timestamp": "2026-12-22T02-38-27Z",
+  "vm_ip": "192.168.56.101",
+  "real_url": "https://192.168.56.101",
+  "non_regression": {
+    "g1_g39": {
+      "pass": 23,
+      "fail": 0,
+      "indet": 9
+    }
+  },
+  "summary_g40_g49": {
+    "pass": 25,
+    "fail": 0,
+    "indet": 1
+  },
+  "results": [
+    {
+      "id": "G40-fr-page",
+      "verdict": "PASS",
+      "detail": "/fr: Rule Lab chargé (data-testid=\"rule-lab\" présent)",
+      "extra": ""
+    },
+    {
+      "id": "G40-fr-paranoia",
+      "verdict": "PASS",
+      "detail": "/fr: sélecteur paranoia level présent",
+      "extra": ""
+    },
+    {
+      "id": "G40-fr-monaco",
+      "verdict": "PASS",
+      "detail": "/fr: éditeur exclusions (data-testid=\"exclusion-editor\") présent",
+      "extra": ""
+    },
+    {
+      "id": "G40-fr-i18n",
+      "verdict": "PASS",
+      "detail": "/fr: libellés \"Atelier de règles\" et \"Appliquer\" présents",
+      "extra": ""
+    },
+    {
+      "id": "G40-en-page",
+      "verdict": "PASS",
+      "detail": "/en: Rule Lab chargé (data-testid=\"rule-lab\" présent)",
+      "extra": ""
+    },
+    {
+      "id": "G40-en-paranoia",
+      "verdict": "PASS",
+      "detail": "/en: sélecteur paranoia level présent",
+      "extra": ""
+    },
+    {
+      "id": "G40-en-monaco",
+      "verdict": "PASS",
+      "detail": "/en: éditeur exclusions (data-testid=\"exclusion-editor\") présent",
+      "extra": ""
+    },
+    {
+      "id": "G40-en-i18n",
+      "verdict": "PASS",
+      "detail": "/en: libellés \"Rule Lab\" et \"Apply\" présents",
+      "extra": ""
+    },
+    {
+      "id": "G41-modsecurity",
+      "verdict": "PASS",
+      "detail": "Adaptateur modsecurity-crs : hot_reload supporté. POST /api/waf/config → 200 (pl=2). z-99 présent (TX.blocking_paranoia_level).",
+      "extra": ""
+    },
+    {
+      "id": "G41-coraza",
+      "verdict": "INDET",
+      "detail": "Coraza non déployé dans cette passe — hot_reload non qualifiable (D-47 conditionnel).",
+      "extra": ""
+    },
+    {
+      "id": "G42",
+      "verdict": "PASS",
+      "detail": "Cycle comportemental PL1→PL2 confirmé sur ModSecurity-CRS. PL=1 : payload SQL \"||\" → HTTP 502 (non bloqué). PL=2 : payload SQL \"||\" → HTTP 403 (bloqué, règle 942120 active). WAF IP: 172.31.2.2.",
+      "extra": ""
+    },
+    {
+      "id": "G43",
+      "verdict": "PASS",
+      "detail": "POST /api/waf/config pendant run RUNNING → HTTP 409 \"Cannot modify WAF config: 1 run(s) in flight\"",
+      "extra": ""
+    },
+    {
+      "id": "G43-config-unchanged",
+      "verdict": "PASS",
+      "detail": "Config après tentative bloquée: mode=unknown (inchangé, GET 200)",
+      "extra": ""
+    },
+    {
+      "id": "G44-api-409",
+      "verdict": "PASS",
+      "detail": "POST /api/waf/config avec TUNING_UNCERTAIN → HTTP 409 \"Cannot modify WAF config: lab state is 'tuning_uncertain'\"",
+      "extra": ""
+    },
+    {
+      "id": "G44-banner",
+      "verdict": "PASS",
+      "detail": "BlockingBanner TUNING_UNCERTAIN visible sur /rule-lab: \"État TUNING_UNCERTAIN — configuration effective indéterminée. Résolution manuell\"",
+      "extra": ""
+    },
+    {
+      "id": "G44-apply-disabled",
+      "verdict": "PASS",
+      "detail": "Bouton Appliquer désactivé en état TUNING_UNCERTAIN",
+      "extra": ""
+    },
+    {
+      "id": "G45-intent-blocks",
+      "verdict": "PASS",
+      "detail": "INTENT non finalisé bloque nouvelle saga → HTTP 409 \"A tuning operation (id=560f1892-e52c-4d8a-9f6e-22e75adb5c6b) is already in progress (INTENT)\"",
+      "extra": ""
+    },
+    {
+      "id": "G45-intent-persists",
+      "verdict": "PASS",
+      "detail": "WafTuningOperation INTENT persistée en DB: INTENT found: id=560f1892-e52c-4d8a-9f6e-22e75adb5c6b",
+      "extra": ""
+    },
+    {
+      "id": "G45-startup-reconciliation",
+      "verdict": "PASS",
+      "detail": "Lifespan détecte INTENT non finalisée au démarrage → env_status=tuning_uncertain (bloc actif)",
+      "extra": ""
+    },
+    {
+      "id": "G46",
+      "verdict": "PASS",
+      "detail": "Exclusion CRS confirmée sur ModSecurity-CRS (SecRuleRemoveById). PL=2 sans exclusion : payload \"||\" → HTTP 403 (bloqué). PL=2 + exclusion rule 942120 : payload \"||\" → HTTP  (non bloqué). WAF IP: 172.31.2.2.",
+      "extra": ""
+    },
+    {
+      "id": "G47-endpoint",
+      "verdict": "PASS",
+      "detail": "POST /api/waf/rollback sans snapshot → HTTP 404 \"No applied tuning operation found to rollback\" (endpoint opérationnel)",
+      "extra": ""
+    },
+    {
+      "id": "G47-behavioral",
+      "verdict": "PASS",
+      "detail": "Rollback ModSecurity-CRS confirmé. PL=2 APPLIED (op=12ef87c4) : payload \"||\" → 403 (bloqué). POST /api/waf/rollback → 200 (ROLLBACK_APPLIED, restauré vers: {\"paranoia_level\":1,\"inbound_anomaly_threshold\":5,\"outbound_anomaly_threshold\":4). Après rollback : payload \"||\" → 502 (blocage levé). WAF IP: 172.31.2.2.",
+      "extra": ""
+    },
+    {
+      "id": "G48-schema",
+      "verdict": "PASS",
+      "detail": "Schema Run contient source_run_id et un champ corpus — rejeu post-tuning implémenté",
+      "extra": ""
+    },
+    {
+      "id": "G48-behavioral",
+      "verdict": "PASS",
+      "detail": "Source run (id=7f167fc9) corpus_hash=g48g49-qual-corpus…, status=COMPLETED. Replay run (id=520ae0c2) : source_run_id=7f167fc9 ✓, corpus_hash identique ✓. Lien run→source tracé en DB conformément à UC-TUN-003 (T-08-D).",
+      "extra": ""
+    },
+    {
+      "id": "G49-endpoint",
+      "verdict": "PASS",
+      "detail": "GET /api/runs/{id_a}/compare/{id_b} → 404 (endpoint présent, runs inexistants attendus)",
+      "extra": ""
+    },
+    {
+      "id": "G49-compare",
+      "verdict": "PASS",
+      "detail": "GET /api/runs/7f167fc9/compare/520ae0c2 → 200. Structure D-46 complète (15 champs requis). comparability=comparable, fpCorrected=0, fnIntroduced=0. Métriques null/no_evaluation_result (aucun ScenarioResult — attendu sur runs injectés sans exécution réelle).",
+      "extra": ""
+    }
+  ],
+  "screenshots": [
+    "captures/g40-fr.jpg",
+    "captures/g40-en.jpg",
+    "captures/g44-tuning-uncertain.jpg"
+  ],
+  "js_errors": []
+}

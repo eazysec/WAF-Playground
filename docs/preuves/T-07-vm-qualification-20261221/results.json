@@ -1,0 +1,239 @@
+{
+  "timestamp": "2026-12-21T21-58-12Z",
+  "vm_ip": "192.168.56.101",
+  "real_url": "https://192.168.56.101",
+  "simulated_url": "https://192.168.56.101:8080",
+  "summary": {
+    "pass": 26,
+    "fail": 0,
+    "indet": 8
+  },
+  "results": [
+    {
+      "id": "G27-1",
+      "verdict": "PASS",
+      "detail": "Dashboard chargé, HTTP 200, sidebar visible",
+      "extra": ""
+    },
+    {
+      "id": "G27-2",
+      "verdict": "PASS",
+      "detail": "Page renderisée (549 caractères de contenu)",
+      "extra": ""
+    },
+    {
+      "id": "G27-3",
+      "verdict": "PASS",
+      "detail": "0 erreur JS console sur le dashboard",
+      "extra": ""
+    },
+    {
+      "id": "G27-watchdog",
+      "verdict": "INDET",
+      "detail": "État watchdog observé=\"État du Watchdog : UNKNOWN\" — HEALTHY non vérifiable; config série: aucune ligne Serial Port trouvée",
+      "extra": ""
+    },
+    {
+      "id": "G28",
+      "verdict": "INDET",
+      "detail": "Watchdog status observé=\"État du Watchdog : UNKNOWN\" — FAILED non observable, critère G28 non applicable",
+      "extra": ""
+    },
+    {
+      "id": "G29-1",
+      "verdict": "PASS",
+      "detail": "Scène Studio D5 rendue (élément .d5-studio ou main présent)",
+      "extra": ""
+    },
+    {
+      "id": "G29-2",
+      "verdict": "PASS",
+      "detail": "36 élément(s) SVG présent(s) dans la page",
+      "extra": ""
+    },
+    {
+      "id": "G29-3",
+      "verdict": "PASS",
+      "detail": "0 requête externe bloquée — toutes les ressources servies localement",
+      "extra": ""
+    },
+    {
+      "id": "G30",
+      "verdict": "INDET",
+      "detail": "Run 59b30050-03b4-4366-8b88-c37fa0548f94: HTTP 200 mais 0 événement via API — timeline vide attendue, rendu correct mais non vérifiable",
+      "extra": ""
+    },
+    {
+      "id": "G31",
+      "verdict": "INDET",
+      "detail": "Run 59b30050-03b4-4366-8b88-c37fa0548f94: HTTP 200 mais 0 événement via API — graphe vide attendu, rendu correct mais non vérifiable",
+      "extra": ""
+    },
+    {
+      "id": "G32",
+      "verdict": "INDET",
+      "detail": "Run 59b30050-03b4-4366-8b88-c37fa0548f94: 0 événements total, 0 avec correlation_quality=none",
+      "extra": ""
+    },
+    {
+      "id": "G33",
+      "verdict": "INDET",
+      "detail": "Run 59b30050-03b4-4366-8b88-c37fa0548f94: detection.recall et detection.fpr null côté API (recall_det=null, FPR_det=null) — comparaison UI impossible",
+      "extra": ""
+    },
+    {
+      "id": "G34",
+      "verdict": "INDET",
+      "detail": "Run 59b30050-03b4-4366-8b88-c37fa0548f94: data_completeness observé=\"unknown\" (partial requis pour ce contrôle)",
+      "extra": ""
+    },
+    {
+      "id": "G35-overview",
+      "verdict": "PASS",
+      "detail": "Focus visible sur <a>  (/)",
+      "extra": ""
+    },
+    {
+      "id": "G35-studio-d5",
+      "verdict": "PASS",
+      "detail": "Focus visible sur <a>  (/investigation/studio)",
+      "extra": ""
+    },
+    {
+      "id": "G35-benchmark",
+      "verdict": "PASS",
+      "detail": "Focus visible sur <a>  (/benchmark)",
+      "extra": ""
+    },
+    {
+      "id": "G35-learning",
+      "verdict": "PASS",
+      "detail": "Focus visible sur <a>  (/learning)",
+      "extra": ""
+    },
+    {
+      "id": "G36-benchmark",
+      "verdict": "PASS",
+      "detail": "/benchmark chargé sans réseau externe",
+      "extra": ""
+    },
+    {
+      "id": "G36-learning",
+      "verdict": "PASS",
+      "detail": "/learning chargé sans réseau externe",
+      "extra": ""
+    },
+    {
+      "id": "G36-settings",
+      "verdict": "PASS",
+      "detail": "/settings chargé sans réseau externe",
+      "extra": ""
+    },
+    {
+      "id": "G36-no-external",
+      "verdict": "PASS",
+      "detail": "0 requête externe bloquée sur toutes les routes testées",
+      "extra": ""
+    },
+    {
+      "id": "G37-no-fatal",
+      "verdict": "PASS",
+      "detail": "Page /learning chargée sans erreur fatale",
+      "extra": ""
+    },
+    {
+      "id": "G37-start",
+      "verdict": "INDET",
+      "detail": "Bouton démarrer cliqué mais vue checkpoint non détectée",
+      "extra": ""
+    },
+    {
+      "id": "G38-1",
+      "verdict": "PASS",
+      "detail": "Studio D5 rendu en mode simulated",
+      "extra": ""
+    },
+    {
+      "id": "G38-2",
+      "verdict": "PASS",
+      "detail": "0 appel API réel détecté (mode simulated — données fixtures)",
+      "extra": ""
+    },
+    {
+      "id": "G38-3",
+      "verdict": "PASS",
+      "detail": "Libellé mode simulé visible : \"Simulation\" (.d5-simulation présent)",
+      "extra": ""
+    },
+    {
+      "id": "G39-fr-overview",
+      "verdict": "PASS",
+      "detail": "/ en fr: 0 clé brute, témoin \"Tableau de bord\" présent",
+      "extra": ""
+    },
+    {
+      "id": "G39-fr-learning",
+      "verdict": "PASS",
+      "detail": "/learning en fr: 0 clé brute, témoin \"Centre d'apprentissage\" présent",
+      "extra": ""
+    },
+    {
+      "id": "G39-fr-checkpoints",
+      "verdict": "PASS",
+      "detail": "/checkpoints en fr: 0 clé brute, témoin \"Points de contrôle\" présent",
+      "extra": ""
+    },
+    {
+      "id": "G39-fr-settings",
+      "verdict": "PASS",
+      "detail": "/settings en fr: 0 clé brute, témoin \"Paramètres\" présent",
+      "extra": ""
+    },
+    {
+      "id": "G39-en-overview",
+      "verdict": "PASS",
+      "detail": "/ en en: 0 clé brute, témoin \"Dashboard\" présent",
+      "extra": ""
+    },
+    {
+      "id": "G39-en-learning",
+      "verdict": "PASS",
+      "detail": "/learning en en: 0 clé brute, témoin \"Learning Center\" présent",
+      "extra": ""
+    },
+    {
+      "id": "G39-en-checkpoints",
+      "verdict": "PASS",
+      "detail": "/checkpoints en en: 0 clé brute, témoin \"Checkpoints\" présent",
+      "extra": ""
+    },
+    {
+      "id": "G39-en-settings",
+      "verdict": "PASS",
+      "detail": "/settings en en: 0 clé brute, témoin \"Settings\" présent",
+      "extra": ""
+    }
+  ],
+  "screenshots": [
+    "captures/g27-dashboard.jpg",
+    "captures/g28-watchdog.jpg",
+    "captures/g29-studio-d5.jpg",
+    "captures/g30-timeline.jpg",
+    "captures/g35-keyboard-overview.jpg",
+    "captures/g35-keyboard-studio-d5.jpg",
+    "captures/g35-keyboard-benchmark.jpg",
+    "captures/g35-keyboard-learning.jpg",
+    "captures/g36-offline.jpg",
+    "captures/g37-learning.jpg",
+    "captures/g38-simulated-studio.jpg",
+    "captures/g39-fr-overview.jpg",
+    "captures/g39-fr-learning.jpg",
+    "captures/g39-fr-checkpoints.jpg",
+    "captures/g39-fr-settings.jpg",
+    "captures/g39-en-overview.jpg",
+    "captures/g39-en-learning.jpg",
+    "captures/g39-en-checkpoints.jpg",
+    "captures/g39-en-settings.jpg"
+  ],
+  "js_errors": []
+}

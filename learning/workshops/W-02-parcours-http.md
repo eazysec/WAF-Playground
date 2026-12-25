@@ -104,9 +104,9 @@ Observer :
 > *Non qualifiable actuellement. LOT-04 requis (WAF actif, profil Compose lot-04).*
 
 Cette étape montrera comment un WAF s'intercale entre le runner et la cible selon 3 chemins :
-- Chemin A : runner → WAF actif → cible (filtrage effectif).
-- Chemin B : runner → WAF passthrough (no-WAF) → cible (effet proxy pur).
-- Chemin C : runner → target-baseline (baseline sans proxy).
+- Chemin A — WAF actif : runner → WAF actif → cible. Le WAF inspecte et peut bloquer avant que la requête atteigne la cible.
+- Chemin B — WAF transparent : runner → WAF passthrough → cible. Proxy pur, aucune règle appliquée. Isole l'effet du proxy de l'effet des règles.
+- Chemin C — Baseline directe : runner → cible sans proxy. Référence pure pour mesurer l'effet net du WAF (différence A↔C).
 
 La comparaison A↔C permet de mesurer l'effet net du WAF.
 

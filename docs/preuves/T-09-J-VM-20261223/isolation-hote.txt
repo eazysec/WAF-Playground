@@ -1,0 +1,13 @@
+[PASS] H-1 | NIC 1 = HostOnly
+[PASS] H-1-NIC2 | NIC 2 = disabled
+[PASS] H-1-NIC3 | NIC 3 = disabled
+[PASS] H-1-NIC4 | NIC 4 = disabled
+[PASS] H-1-NIC5 | NIC 5 = disabled
+[PASS] H-1-NIC6 | NIC 6 = disabled
+[PASS] H-1-NIC7 | NIC 7 = disabled
+[PASS] H-1-NIC8 | NIC 8 = disabled
+[PASS] H-2-NAT | Aucun adaptateur NAT détecté
+[PASS] H-2-BRIDGE | Aucun adaptateur Bridged détecté
+[INDÉTERMINÉ] H-3 | Fichier /etc/nftables-waf-playground.conf présent — règles effectives non vérifiables (relancer en sudo)
+[PASS] H-4 | État VM : running (since 2026-12-23T04:37:28.509000000)
+[INDÉTERMINÉ] Au moins 1 contrôle est INDÉTERMINÉ (environnement incompatible). Voir stderr.

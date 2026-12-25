@@ -56,11 +56,13 @@ async def commands_endpoint(request: Request) -> JSONResponse:
             return JSONResponse(
                 {"module": "commands", "mode": "secure",
                  "blocked": True, "reason": "command-injection-pattern",
+                 "protection_layer": "application",
                  "correlation_id": cid},
                 status_code=400,
             )
         return JSONResponse({"module": "commands", "mode": "secure",
-                             "output": "Command execution disabled.",
+                             "blocked": False, "output": "Command execution disabled.",
+                             "protection_layer": "application",
                              "correlation_id": cid})
 
     if mode == TargetMode.VULNERABLE:

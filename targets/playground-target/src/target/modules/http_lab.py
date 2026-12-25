@@ -49,11 +49,14 @@ async def http_endpoint(request: Request) -> JSONResponse:
             return JSONResponse(
                 {"module": "http", "mode": "secure",
                  "blocked": True, "reason": "suspicious-headers",
+                 "protection_layer": "application",
                  "correlation_id": cid},
                 status_code=400,
             )
         return JSONResponse({"module": "http", "mode": "secure",
-                             "blocked": False, "correlation_id": cid})
+                             "blocked": False,
+                             "protection_layer": "application",
+                             "correlation_id": cid})
 
     if mode == TargetMode.VULNERABLE:
         # Effets internes uniquement, sans sortie vers le réseau ou le système hôte

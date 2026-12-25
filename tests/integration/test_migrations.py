@@ -44,6 +44,7 @@ def test_migration_creates_all_tables(tmp_path):
         "normalized_events",
         "evaluation_results",
         "metric_results",
+        "collector_cursors",
         "reports",
         "audit_logs",
     }
@@ -196,3 +197,41 @@ def test_wal_mode(tmp_path):
     with engine.connect() as conn:
         result = conn.execute(text("PRAGMA journal_mode")).fetchone()
         assert result[0] == "wal"
+
+
+def test_lot06_migration_preserves_existing_metrics(tmp_path):
+    from sqlalchemy.exc import IntegrityError
+
+    url = f"sqlite:///{tmp_path / 'lot05.db'}"
+    cfg = _make_cfg(url)
+    command.upgrade(cfg, "f8b9c0d1e2f3")
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(text("INSERT INTO metric_results "
+                          "(id,evaluation_result_id,metric_name,metric_value,computed_at) "
+                          "VALUES ('old','fixture','latency',12,'fixture')"))
+    command.upgrade(cfg, "head")
+    with engine.begin() as conn:
+        assert conn.execute(text("SELECT metric_value FROM metric_results WHERE id='old'")).scalar() == 12
+        with pytest.raises(IntegrityError):
+            conn.execute(text("UPDATE metric_results SET metric_value=NULL WHERE id='old'"))
+        conn.execute(text("UPDATE metric_results SET metric_value=NULL, na_reason='zero_denominator'"))
+        assert conn.execute(text("SELECT na_reason FROM metric_results")).scalar() == "zero_denominator"
+    assert inspect(engine).get_unique_constraints("collector_cursors")[0]["column_names"] == [
+        "run_id", "adapter_instance_id", "source_name",
+    ]
+
+def test_lot06_downgrade_refuses_null_metrics(tmp_path):
+    url = f"sqlite:///{tmp_path / 'lot06.db'}"
+    cfg = _make_cfg(url)
+    command.upgrade(cfg, "head")
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(text("INSERT INTO metric_results "
+                          "(id,evaluation_result_id,metric_name,na_reason,computed_at) "
+                          "VALUES ('fixture','fixture','latency','unavailable','fixture')"))
+    with pytest.raises(RuntimeError, match="cannot represent metrics with a null value"):
+        command.downgrade(cfg, "f8b9c0d1e2f3")
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT na_reason FROM metric_results")).scalar_one() == "unavailable"
+    assert "collector_cursors" in inspect(engine).get_table_names()

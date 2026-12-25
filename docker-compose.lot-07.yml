@@ -1,0 +1,45 @@
+# docker-compose.lot-07.yml — Profil RUNTIME LOT-07 (Frontend Dashboard)
+#
+# Surcharge la pile lot-04 + lot-05 + lot-06 avec le dashboard React LOT-07.
+# Remplace l'image frontend-nginx:lot-04 (skeleton) par frontend-nginx:lot-07 (dashboard).
+#
+# Usage :
+#   docker compose -f docker-compose.lot-04.yml \
+#                  -f docker-compose.lot-04.modsecurity.yml \
+#                  -f docker-compose.lot-05.yml \
+#                  -f docker-compose.lot-06.yml \
+#                  -f docker-compose.lot-07.yml up -d
+#
+# L'image waf-playground-frontend-nginx:lot-07 doit être disponible localement.
+# Sur VM sans réseau : transférer via docker save | gzip / docker load.
+# Sur hôte connecté : docker build -f src/frontend/Dockerfile --tag waf-playground-frontend-nginx:lot-07 .
+
+services:
+  backend:
+    image: waf-playground-backend:lot-07
+    build:
+      context: src
+      dockerfile: ../Dockerfile.backend
+    volumes:
+      - ./learning:/data/learning:ro
+      - ./src/backend/api/routers/learning.py:/app/backend/api/routers/learning.py:ro
+    environment:
+      WAF_LEARNING_ROOT: /data/learning
+    labels:
+      waf-playground.lot: "07"
+      waf-playground.service: "backend"
+
+  frontend-nginx:
+    image: waf-playground-frontend-nginx:lot-07
+    restart: unless-stopped
+    labels:
+      waf-playground.lot: "07"
+      waf-playground.service: "frontend-nginx"
+
+networks:
+  waf-lab-management:
+    external: true
+    name: waf_waf-lab-management
+  waf-lab-public:
+    external: true
+    name: waf_waf-lab-public

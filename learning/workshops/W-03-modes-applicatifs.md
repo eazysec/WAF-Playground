@@ -188,6 +188,52 @@ docker compose -f docker-compose.lot-03.yml ps
 
 **Note :** le mode Vulnerable n'est pas utilisé dans cet atelier. Cette étape démontre uniquement le verrou de sécurité. L'activation réelle du mode Vulnerable nécessite également `WAF_TARGET_VULNERABLE_AUTHORIZED=1` et une autorisation explicite (LOT-05 minimum requis).
 
+### Étape 5 — Les 2 lignes de défense (10 min)
+
+Cette étape compare l'effet du WAF (chemin A) avec l'effet de l'application elle-même (mode `secure`), sur le même payload SQL.
+
+> **Prérequis :** profil LOT-04 démarré (WAF actif sur le chemin A) ou, à défaut, un seul chemin disponible suffit pour l'observation partielle.
+
+**Observation 1 — chemin A, cible en mode simulate** : c'est le WAF qui filtre.
+
+```bash
+# Depuis la VM, envoyer le payload via le chemin WAF actif (chemin A)
+# Le WAF inspecte la requête avant qu'elle atteigne la cible
+curl -s "http://192.168.56.101:8000/lab/sql?q=1+OR+1=1--" | python3 -m json.tool
+# Champ attendu si WAF bloque : waf_decision_observed = "blocked" (réponse 403 du WAF)
+# Champ attendu si WAF laisse passer : waf_decision_observed = "allowed" + champ simulated_query côté cible
+```
+
+**Observation 2 — chemin C, cible en mode secure** : c'est l'application qui filtre, sans WAF.
+
+```bash
+# Passer la cible en mode secure
+WAF_TARGET_MODE=secure docker compose -f docker-compose.lot-03.yml up -d target
+sleep 3
+
+# Envoyer le même payload directement (chemin C, sans WAF)
+curl -s "http://192.168.56.101:8000/lab/sql?q=1+OR+1=1--" | python3 -m json.tool
+# Champs attendus :
+#   "mode": "secure"
+#   "blocked": true
+#   "reason": "sql-injection-pattern"
+#   "protection_layer": "application"   ← c'est l'application qui a rejeté, pas le WAF
+
+# Remettre en mode simulate
+WAF_TARGET_MODE=simulate docker compose -f docker-compose.lot-03.yml up -d target
+sleep 3
+```
+
+**Ce que montre cet exercice :**
+
+| Situation | Qui bloque | Champ clé |
+|---|---|---|
+| Chemin A (WAF actif) + cible simulate | Le WAF | `waf_decision_observed: "blocked"` |
+| Chemin C (sans WAF) + cible secure | L'application | `protection_layer: "application"` |
+| Chemin A (WAF actif) + cible secure | Les 2 (défense en profondeur) | Les 2 champs présents |
+
+Dans un déploiement réel, les 2 lignes coexistent. Le lab les rend observables séparément. Le mode `secure` ne remplace pas le WAF : il représente une application qui valide ses propres entrées. Le WAF reste la première ligne de défense réseau.
+
 ## Observations attendues
 
 - Modules opérationnels : réponses JSON déterministes, champs `observed` et `simulated` distincts.

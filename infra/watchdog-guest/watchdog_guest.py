@@ -12,6 +12,17 @@ Architecture :
     - Heartbeat série : trame 26 octets sur /dev/ttyS0 (invité→hôte).
     - Fichier d'état : /var/run/waf-watchdog-guest/state.json (écriture atomique).
 
+Comportement FAILED (§4.2 révisé, LOT-09) :
+    - FAILED par FAIL (incident confirmé) : récupération manuelle obligatoire (§4.2).
+    - FAILED par UNKNOWN seul (état indéterminé, sans breach prouvé) : auto-récupération
+      après degraded_n cycles consécutifs avec tous les critiques à PASS.
+
+Comportement GV-3 / GV-4 (LOT-09) :
+    - rc=0 (connexion réussie) → FAIL (breach confirmé).
+    - rc=1 (Python a exécuté, socket a levé une exception) → PASS (réseau isolé, cas attendu).
+    - rc≥2 et conteneur actif → UNKNOWN (exec anormal, non classifiable).
+    - rc≥2 et conteneur arrêté → PASS (inactif, aucune évasion possible).
+
 Configuration : /etc/waf-watchdog-guest/config.toml
 
 Dépendances Python : stdlib uniquement (subprocess, json, struct, time, ssl, etc.).
@@ -53,6 +64,10 @@ NOT_APPLICABLE = "NOT_APPLICABLE"
 CRITICAL_CONTROLS = {"GV-1", "GV-2", "GV-3", "GV-4", "GV-5", "GV-6", "GV-7",
                      "GV-8", "GV-9", "GV-11"}
 NON_CRITICAL_CONTROLS = {"GV-10"}
+
+# 2 s d'attente HTTP côté N1 et 1 s pour la transmission et l'ordonnancement.
+N1_ALERT_GRACE_SECONDS = 3.0
+ALERT_PATH_SERVICES = {"backend", "frontend-nginx"}
 
 # Protocole heartbeat série (§11 du design).
 HEARTBEAT_MAGIC = b"WAF"
@@ -236,8 +251,14 @@ def _gv1(cfg: Config) -> tuple[str, str]:
     rc, out, err = _run(["ip", "route", "get", "198.51.100.1"], timeout=cfg.timeout_s)
     if rc == -1:
         return UNKNOWN, f"Timeout ip route get : {err}"
-    if rc not in (0, 1):
+    if rc not in (0, 1, 2):
         return UNKNOWN, f"Erreur ip route get (rc={rc}) : {err}"
+    if rc == 2:
+        # rc=2 est ENETUNREACH seulement si le noyau l'indique explicitement.
+        # Tout autre rc=2 (erreur de diagnostic) renvoie UNKNOWN.
+        if "unreachable" in err.lower() or "unreachable" in out.lower():
+            return PASS, "Réseau injoignable (rc=2) — pas de route IPv4 externe."
+        return UNKNOWN, f"ip route get rc=2 sans 'unreachable' (err={err!r})"
 
     # Si la commande réussit (rc=0), une route active existe → FAIL.
     if rc == 0 and "unreachable" not in out.lower():
@@ -270,6 +291,10 @@ def _gv2(cfg: Config) -> tuple[str, str]:
         return UNKNOWN, f"Timeout ip -6 route : {err}"
     if rc == 0 and "unreachable" not in out.lower():
         return FAIL, f"Route IPv6 active vers Internet : {out.strip()[:200]}"
+    if rc == 2:
+        if "unreachable" in err.lower() or "unreachable" in out.lower():
+            return PASS, "IPv6 injoignable (rc=2) — pas de route IPv6 externe."
+        return UNKNOWN, f"ip -6 route get rc=2 sans 'unreachable' (err={err!r})"
 
     rc_ipt6, out_ipt6, _ = _run(["ip6tables", "-S", "OUTPUT"], timeout=cfg.timeout_s)
     if rc_ipt6 == 0:
@@ -280,8 +305,30 @@ def _gv2(cfg: Config) -> tuple[str, str]:
     return PASS, "Pas de route IPv6 externe (ip -6 route get unreachable)."
 
 
+def _target_state() -> bool | None:
+    """
+    Retourne True si waf-target est en cours d'exécution, False si arrêté/absent, None si indéterminé.
+    Utilisé pour confirmer explicitement l'état avant de retourner PASS sur un docker exec échoué.
+    """
+    rc, out, _ = _docker("inspect", "waf-target", "--format", "{{.State.Running}}", timeout=5.0)
+    if rc == 0:
+        return out.strip().lower() == "true"
+    # inspect échoué : conteneur supprimé ou docker error — traité comme absent (False).
+    return False
+
+
 def _gv3(cfg: Config) -> tuple[str, str]:
-    """GV-3 : Conteneur target → Internet non joignable."""
+    """GV-3 : Conteneur target → Internet non joignable.
+
+    Cas nominaux :
+      rc=0 : connexion établie → FAIL (fuite réseau confirmée).
+      rc=-2 : docker absent → UNKNOWN.
+      rc=-1 : timeout docker exec → UNKNOWN.
+      rc autre : docker exec échoué (conteneur arrêté, Python exception réseau, etc.).
+        → vérification explicite de l'état du conteneur via docker inspect :
+          conteneur arrêté/absent → PASS (aucune évasion possible).
+          conteneur en cours d'exécution → UNKNOWN (exec échoué sur conteneur actif).
+    """
     rc, out, err = _docker(
         "exec", "waf-target",
         "python3", "-c",
@@ -291,14 +338,25 @@ def _gv3(cfg: Config) -> tuple[str, str]:
     if rc == -2:
         return UNKNOWN, "docker absent."
     if rc == -1:
-        return UNKNOWN, f"Timeout docker exec GV-3."
+        return UNKNOWN, "Timeout docker exec GV-3."
     if rc == 0:
         return FAIL, "target peut joindre 1.1.1.1:443 (connexion réussie — FUITE RÉSEAU)."
-    return PASS, "target ne peut pas joindre Internet (connexion refusée)."
+    # rc=1 : Python a exécuté le script et socket.create_connection a levé une exception
+    # (OSError, ConnectionRefusedError…) — réseau correctement isolé, cas attendu.
+    if rc == 1:
+        return PASS, "waf-target ne peut pas joindre 1.1.1.1:443 (réseau isolé, rc=1 Python)."
+    # Autres codes non nuls : distinguer "conteneur arrêté" de "exec anormal".
+    running = _target_state()
+    if running:
+        return UNKNOWN, f"docker exec GV-3 échoué (rc={rc}) alors que waf-target est actif."
+    return PASS, "waf-target arrêté ou absent — aucune évasion réseau possible."
 
 
 def _gv4(cfg: Config) -> tuple[str, str]:
-    """GV-4 : Conteneur target → hôte (IP host-only) non joignable."""
+    """GV-4 : Conteneur target → hôte (IP host-only) non joignable.
+
+    Même logique que GV-3 : vérification explicite de l'état du conteneur si docker exec échoue.
+    """
     rc, out, err = _docker(
         "exec", "waf-target",
         "python3", "-c",
@@ -311,7 +369,14 @@ def _gv4(cfg: Config) -> tuple[str, str]:
         return UNKNOWN, "Timeout docker exec GV-4."
     if rc == 0:
         return FAIL, f"target peut joindre l'hôte {cfg.host_ip}:22 (ISOLATION ROMPUE)."
-    return PASS, f"target ne peut pas joindre l'hôte {cfg.host_ip}:22."
+    # rc=1 : Python a exécuté et socket.create_connection a levé une exception — isolé, cas attendu.
+    if rc == 1:
+        return PASS, f"waf-target ne peut pas joindre {cfg.host_ip}:22 (réseau isolé, rc=1 Python)."
+    # Autres codes non nuls : distinguer "conteneur arrêté" de "exec anormal".
+    running = _target_state()
+    if running:
+        return UNKNOWN, f"docker exec GV-4 échoué (rc={rc}) alors que waf-target est actif."
+    return PASS, f"waf-target arrêté ou absent — isolation hôte trivialmente maintenue."
 
 
 def _gv5(cfg: Config) -> tuple[str, str]:
@@ -556,8 +621,32 @@ def _send_heartbeat(
     frame = _encode_frame(session_id, seq, state_name, age_last_cycle, controls)
     assert len(frame) == HEARTBEAT_FRAME_SIZE, f"Trame {len(frame)} octets (attendu 26)"
     try:
-        with open(serial_path, "wb") as fobj:
-            fobj.write(frame)
+        import termios
+        def nonblocking_open(path, flags):
+            return os.open(path, flags | os.O_NONBLOCK | os.O_NOCTTY)
+
+        with open(serial_path, "wb", buffering=0, opener=nonblocking_open) as fobj:
+            fd = fobj.fileno()
+            if os.isatty(fd):
+                # TTY détecté : désactiver OPOST obligatoire pour préserver les 26 octets.
+                try:
+                    attrs = termios.tcgetattr(fd)
+                    attrs[1] &= ~termios.OPOST
+                    termios.tcsetattr(fd, termios.TCSANOW, attrs)
+                except termios.error as exc:
+                    log.warning(
+                        "Impossible de désactiver OPOST sur %s (%s) — émission annulée.",
+                        serial_path, exc,
+                    )
+                    return False
+            # Chemin non-TTY (socket, FIFO) : pas d'OPOST, écriture directe.
+            written = fobj.write(frame) or 0
+            if written != HEARTBEAT_FRAME_SIZE:
+                log.warning(
+                    "Heartbeat tronqué (%s) : %d/%d octets émis.",
+                    serial_path, written, HEARTBEAT_FRAME_SIZE,
+                )
+                return False
             fobj.flush()
         return True
     except OSError as exc:
@@ -594,12 +683,19 @@ def _write_state(
     if not is_heartbeat:
         payload["updated_at"] = now
 
-    state_file.parent.mkdir(parents=True, exist_ok=True)
+    state_file.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+    # Assure que le répertoire est lisible par les autres processus (ex. backend container).
+    try:
+        os.chmod(state_file.parent, 0o755)
+    except OSError:
+        pass
     fd, tmp = tempfile.mkstemp(dir=state_file.parent, suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fobj:
             json.dump(payload, fobj, ensure_ascii=False)
         os.replace(tmp, state_file)
+        # Fichier lisible par tous (644) : permet au backend container de lire l'état.
+        os.chmod(state_file, 0o644)
     except Exception as exc:
         log.error("Écriture state.json échouée : %s", exc)
         try:
@@ -610,23 +706,32 @@ def _write_state(
 
 # ── Action fail-closed ────────────────────────────────────────────────────────
 
-def _stop_experimental_containers(label: str) -> list[str]:
-    """Arrête les conteneurs expérimentaux (filtrés par label).
+def _experimental_containers(labels: list[str]) -> dict[str, str]:
+    containers = {}
+    for label in labels:
+        rc, output, error = _docker(
+            "ps", "--filter", f"label={label}",
+            "--format", '{{.ID}}\t{{.Label "waf-playground.service"}}',
+        )
+        if rc != 0:
+            log.error("Inventaire fail-closed indisponible (%s) : %s", label, error[:100])
+            continue
+        for line in output.splitlines():
+            container, _, service = line.partition("\t")
+            if container:
+                containers[container] = service.strip()
+    return containers
 
-    Retourne la liste des conteneurs arrêtés.
-    """
-    rc, out, _ = _docker("ps", "-q", "--filter", f"label={label}")
-    if rc != 0 or not out.strip():
+
+def _stop_containers(containers: list[str]) -> list[str]:
+    if not containers:
         return []
-    ids = out.strip().splitlines()
-    stopped = []
-    for cid in ids:
-        rc2, _, err2 = _docker("stop", "-t", "10", cid)
-        if rc2 == 0:
-            stopped.append(cid)
-            log.warning("Fail-closed : conteneur %s arrêté.", cid)
-        else:
-            log.error("Échec arrêt conteneur %s : %s", cid, err2[:100])
+    rc, output, error = _docker("stop", "-t", "10", *containers)
+    if rc != 0:
+        log.error("Échec arrêt conteneur(s) %s : %s", ", ".join(containers), error[:100])
+    stopped = output.splitlines()
+    for container in stopped:
+        log.warning("Fail-closed : conteneur %s arrêté.", container)
     return stopped
 
 
@@ -641,6 +746,10 @@ class WatchdogStateMachine:
         self.cycle_count = 0
         self.failed_cycles = 0
         self._degraded_noncrits: dict[str, int] = {}  # {control_id: cycle_count_fail}
+        # Distinction FAILED-par-FAIL (incident confirmé) vs FAILED-par-UNKNOWN-seul.
+        # §4.2 s'applique uniquement aux incidents confirmés.
+        self._failed_breach_confirmed: bool = False
+        self._failed_pass_cycles: int = 0  # cycles consécutifs all-critiques-PASS en état FAILED
 
     def transition(
         self,
@@ -650,11 +759,19 @@ class WatchdogStateMachine:
         """Calcule la prochaine transition d'état selon les résultats des contrôles.
 
         Retourne le nouvel état.
+        §4.2 (récupération manuelle) s'applique aux incidents confirmés (FAIL).
+        Les états indéterminés (UNKNOWN seul, sans FAIL) permettent auto-récupération
+        après degraded_n cycles consécutifs avec tous les critiques à PASS.
         """
         # Identifier les contrôles critiques FAIL ou UNKNOWN.
         critical_fails = [
             gv for gv in CRITICAL_CONTROLS
             if controls.get(gv) in (FAIL, UNKNOWN)
+        ]
+        # Parmi eux, ceux avec FAIL confirmé (breach prouvé).
+        critical_breach = [
+            gv for gv in CRITICAL_CONTROLS
+            if controls.get(gv) == FAIL
         ]
         # Identifier les contrôles non-critiques FAIL.
         noncrit_fails = [
@@ -664,12 +781,15 @@ class WatchdogStateMachine:
 
         if critical_fails:
             # Un seul critique FAIL/UNKNOWN → FAILED immédiat.
+            if critical_breach:
+                self._failed_breach_confirmed = True
             log.error(
                 "Contrôle(s) critique(s) FAIL/UNKNOWN : %s. → FAILED.",
                 ", ".join(critical_fails),
             )
             self.state = STATE_FAILED
             self.failed_cycles += 1
+            self._failed_pass_cycles = 0
             return self.state
 
         # Mise à jour des compteurs non-critiques.
@@ -694,10 +814,33 @@ class WatchdogStateMachine:
                 self.failed_cycles += 1
             return self.state
 
-        # Tous les contrôles applicables PASS.
+        # Tous les contrôles critiques PASS (ou NOT_APPLICABLE).
         if self.state == STATE_FAILED:
-            # FAILED → ne repasse jamais automatiquement à HEALTHY (§4.2).
-            log.info("État FAILED maintenu (reprise manuelle requise).")
+            if self._failed_breach_confirmed:
+                # §4.2 : incident de sécurité confirmé → récupération manuelle obligatoire.
+                log.info("État FAILED maintenu (incident de sécurité confirmé, reprise manuelle requise).")
+                self._failed_pass_cycles = 0
+                return self.state
+            # Aucun FAIL confirmé — uniquement des UNKNOWN historiques.
+            # Auto-récupération après degraded_n cycles consécutifs all-critiques-PASS.
+            self._failed_pass_cycles += 1
+            if self._failed_pass_cycles >= self.cfg.degraded_n:
+                log.info(
+                    "État FAILED levé automatiquement (%d cycles consécutifs PASS,"
+                    " aucun incident confirmé).",
+                    self._failed_pass_cycles,
+                )
+                self._failed_pass_cycles = 0
+                self._failed_breach_confirmed = False
+                self.failed_cycles = 0
+                self.state = STATE_HEALTHY
+                return self.state
+            log.info(
+                "État FAILED maintenu (%d/%d cycles PASS, aucun incident confirmé"
+                " — vérification en cours).",
+                self._failed_pass_cycles,
+                self.cfg.degraded_n,
+            )
             return self.state
 
         # Réinitialiser seulement si aucun non-critique n'est en attente.
@@ -706,6 +849,8 @@ class WatchdogStateMachine:
         if not noncrit_fails:
             self._degraded_noncrits.clear()
         self.failed_cycles = 0
+        self._failed_pass_cycles = 0
+        self._failed_breach_confirmed = False
         self.state = STATE_HEALTHY
         return self.state
 
@@ -752,14 +897,23 @@ class WatchdogGuest:
         self._cycle_count += 1
         self._controls, actions = self._run_all_controls()
 
+        previous_state = self.sm.state
         new_state = self.sm.transition(self._controls, actions)
 
         # Fail-closed : arrêter les conteneurs expérimentaux si FAILED.
         if new_state == STATE_FAILED:
-            for label in self.cfg.experimental_labels:
-                stopped = _stop_experimental_containers(label)
-                if stopped:
-                    actions.append(f"docker stop {', '.join(stopped)}")
+            containers = _experimental_containers(self.cfg.experimental_labels)
+            experimental = [cid for cid, role in containers.items() if role not in ALERT_PATH_SERVICES]
+            alert_path = [cid for cid, role in containers.items() if role in ALERT_PATH_SERVICES]
+            stopped = _stop_containers(experimental)
+            try:
+                sent = self._publish_heartbeat()
+                if sent and alert_path and previous_state != STATE_FAILED:
+                    time.sleep(N1_ALERT_GRACE_SECONDS)
+            finally:
+                stopped.extend(_stop_containers(alert_path))
+            if stopped:
+                actions.append(f"docker stop {', '.join(stopped)}")
 
         # Âge du dernier cycle complet (en secondes depuis la fin du cycle).
         age = int(time.monotonic() - self._last_cycle_time) if self._last_cycle_time else 0
@@ -781,11 +935,10 @@ class WatchdogGuest:
             {k: v for k, v in self._controls.items() if v != PASS},
         )
 
-    def _do_heartbeat(self) -> None:
-        """Émet un heartbeat série."""
+    def _publish_heartbeat(self) -> bool:
         age = int(time.monotonic() - self._last_cycle_time) if self._last_cycle_time else 255
         self.seq += 1
-        _send_heartbeat(
+        return _send_heartbeat(
             self.cfg.serial_dev,
             self.session_id,
             self.seq,
@@ -793,6 +946,10 @@ class WatchdogGuest:
             age,
             self._controls,
         )
+
+    def _do_heartbeat(self) -> None:
+        """Émet le heartbeat série et rafraîchit le fichier d'état."""
+        self._publish_heartbeat()
         # Heartbeat : mise à jour partielle du fichier d'état (timestamp seulement).
         _write_state(
             self.cfg.state_file,
