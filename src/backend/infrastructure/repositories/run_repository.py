@@ -35,6 +35,8 @@ def _run_from_model(obj: RunModel) -> Run:
         experiment_id=obj.experiment_id,
         experiment_order=obj.experiment_order,
         target_mode=obj.target_mode,
+        corpus_hash=obj.corpus_hash,
+        hidden=getattr(obj, 'hidden', False),
     )
 
 
@@ -304,3 +306,27 @@ class RunRepository:
             .all()
         )
         return [_scenario_result_from_model(r) for r in rows], total
+
+    def hide_shot(self, run_id: str) -> Run:
+        """Soft delete : hidden=True. Interdit sur PENDING/RUNNING (409)."""
+        obj = self.db.get(RunModel, run_id)
+        if obj is None:
+            raise NotFoundError("Run", run_id)
+        if obj.status in {"PENDING", "ADAPTER_READY", "RUNNING"}:
+            from core.domain.exceptions import ConflictError
+            raise ConflictError(f"Run {run_id} ne peut pas être masqué (état: {obj.status!r})")
+        obj.hidden = True
+        self.db.flush()
+        self.db.refresh(obj)
+        return _run_from_model(obj)
+
+    def list_playground_shots(self, campaign_id: str, limit: int = 20) -> list[Run]:
+        """Retourne les shots visibles du playground (hidden=False), tri desc."""
+        rows = (
+            self.db.query(RunModel)
+            .filter(RunModel.campaign_id == campaign_id, RunModel.hidden == False)
+            .order_by(RunModel.created_at.desc())
+            .limit(limit)
+            .all()
+        )
+        return [_run_from_model(r) for r in rows]

@@ -192,9 +192,39 @@ def _not_found_response(entity: str, id: str, path: str):
              dependencies=[Depends(require_observability_capacity)])
 async def create_campaign_v2(payload: CampaignCreateV2, db: Session = Depends(get_db)):
     """Crée une campagne avec status PENDING (LOT-05)."""
+    import json as _json
+
+    # Valide les scenario_ids contre le corpus connu (D-32)
+    _valid_ids = {s["id"] for s in _SCENARIO_CORPUS}
+    scenario_ids = payload.scenario_ids
+    if not scenario_ids:
+        return JSONResponse(
+            status_code=422,
+            media_type="application/problem+json",
+            content={
+                "type": "https://waf-playground.local/errors/validation",
+                "title": "Unprocessable Entity",
+                "status": 422,
+                "detail": "Le corpus ne peut pas être vide : sélectionner au moins 1 scénario.",
+            },
+        )
+    _invalid = [sid for sid in scenario_ids if sid not in _valid_ids]
+    if _invalid:
+        return JSONResponse(
+            status_code=422,
+            media_type="application/problem+json",
+            content={
+                "type": "https://waf-playground.local/errors/validation",
+                "title": "Unprocessable Entity",
+                "status": 422,
+                "detail": f"Scénarios inconnus ou non validés : {_invalid}",
+            },
+        )
+
+    corpus_json = _json.dumps(scenario_ids)
     repo = CampaignRepository(db)
     try:
-        c = repo.create(name=payload.name, description=payload.description)
+        c = repo.create(name=payload.name, description=payload.description, corpus_scenario_ids=corpus_json)
         # LOT-05 : status initial PENDING
         c = repo.update_status(c.id, "PENDING")
         db.commit()
@@ -382,7 +412,38 @@ async def poll_jobs(request: Request, db: Session = Depends(get_db)):
             experiment_order=run.experiment_order,
             target_mode=run.target_mode,
         ).model_dump(mode="json")
-        data["snapshot"] = {"scenarios": _SCENARIO_CORPUS}
+        # Playground : corpus = 1 scénario depuis ScenarioVersion
+        from backend.infrastructure.db.models import Campaign as CampaignModel, ScenarioVersion as ScenarioVersionModel
+        import json as _json
+        campaign = db.get(CampaignModel, run.campaign_id)
+        if campaign and getattr(campaign, 'type', 'technical') == 'playground' and run.corpus_hash:
+            sv = db.get(ScenarioVersionModel, run.corpus_hash)
+            if sv:
+                try:
+                    payload = _json.loads(sv.payload_data)
+                    scenarios = [{
+                        "id": sv.scenario_id,
+                        "classification": "playground",
+                        "method": payload.get("method", "GET"),
+                        "path": payload.get("path", "/"),
+                        "headers": payload.get("headers") or {},
+                        "body": payload.get("body"),
+                    }]
+                    data["snapshot"] = {"scenarios": scenarios}
+                    return JSONResponse(content=data)
+                except (ValueError, KeyError):
+                    pass
+        # Campagne technique : filtre le corpus par la sélection de l'apprenant
+        corpus = _SCENARIO_CORPUS
+        if campaign and getattr(campaign, 'corpus_scenario_ids', None):
+            try:
+                selected = set(_json.loads(campaign.corpus_scenario_ids))
+                filtered = [s for s in _SCENARIO_CORPUS if s["id"] in selected]
+                if filtered:
+                    corpus = filtered
+            except (ValueError, TypeError):
+                pass
+        data["snapshot"] = {"scenarios": corpus}
         return JSONResponse(content=data)
 
     # Essai immédiat

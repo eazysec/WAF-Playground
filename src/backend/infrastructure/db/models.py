@@ -126,6 +126,8 @@ class Campaign(Base):
     name = Column(Text, nullable=False, unique=True)
     description = Column(Text)
     status = Column(Text, nullable=False, default="draft", server_default="draft")
+    type = Column(Text, nullable=False, default="technical", server_default="technical")
+    corpus_scenario_ids = Column(Text, nullable=True)  # JSON list of selected scenario IDs
     created_at = Column(Text, nullable=False, default=utcnow)
     updated_at = Column(Text, nullable=False, default=utcnow, onupdate=utcnow)
     runs = relationship("CampaignRun", back_populates="campaign")
@@ -388,6 +390,7 @@ class Run(Base):
     )
     corpus_hash = Column(Text, nullable=True)
     target_mode = Column(Text, nullable=True)  # observe | simulate | secure
+    hidden = Column(Boolean, nullable=False, default=False, server_default=text("0"))
     experiment = relationship("Experiment", back_populates="runs")
     run_snapshot = relationship(
         "RunSnapshot",

@@ -18,6 +18,8 @@ class Campaign:
     name: str = ""
     description: Optional[str] = None
     status: str = "draft"
+    type: str = "technical"
+    corpus_scenario_ids: Optional[str] = None  # JSON list of selected scenario IDs
     created_at: str = field(default_factory=_utcnow)
     updated_at: str = field(default_factory=_utcnow)
 
@@ -62,6 +64,8 @@ class Run:
     experiment_id: Optional[str] = None
     experiment_order: Optional[int] = None
     target_mode: Optional[str] = None
+    corpus_hash: Optional[str] = None
+    hidden: bool = False
 
 
 @dataclass
