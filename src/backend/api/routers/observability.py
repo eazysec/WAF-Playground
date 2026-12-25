@@ -10,6 +10,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from collections import defaultdict
+
 from backend.infrastructure.db.models import (
     CollectorCursor, Experiment, NormalizedEvent, Observation as HttpObservation, Run,
     ScenarioResult, TestExecution,
@@ -42,6 +44,66 @@ def _observation(result: ScenarioResult) -> Observation:
     )
 
 
+def _enriched_observation(result: ScenarioResult, native_events: list) -> Observation:
+    """Construit une Observation enrichie par les NormalizedEvents natifs si disponibles.
+
+    Quand des événements natifs WAF existent pour ce scénario (collectés via audit log),
+    on utilise leur provenance OBSERVED — les métriques deviennent calculables.
+    En l'absence d'événements natifs, retour au résultat runner-inferred (UNKNOWN).
+
+    Note SecAuditEngine RelevantOnly : ModSecurity ne consigne que les transactions
+    bloquées (4xx/5xx hors 404). La présence d'un événement natif confirme donc que
+    le WAF a détecté et bloqué la requête, même si detection_status="unknown" dans
+    NormalizedEvent (car event_type="request_blocked" vs "rule_match" dans normalize_envelope).
+    """
+    if not native_events:
+        return _observation(result)
+    # Toute entrée dans l'audit log natif = WAF a traité la requête (provenance certifiée).
+    # event_type "request_blocked" confirme le blocage ; "rule_match" confirme la détection.
+    any_rule_match = any(
+        e.detection_status == "detected" or e.event_type == "request_blocked"
+        for e in native_events
+    )
+    has_blocked = any(e.event_type == "request_blocked" for e in native_events)
+    action = "blocked" if has_blocked else "unknown"
+    waf_modes = {e.waf_mode for e in native_events if e.waf_mode and e.waf_mode != "unknown"}
+    waf_mode = next(iter(waf_modes), "unknown")
+    return Observation(
+        scenario_id=result.scenario_id,
+        classification=result.scenario_classification or "unknown",
+        detection_status="detected" if any_rule_match else "unknown",
+        action=action,
+        waf_mode=waf_mode,
+        provenance="OBSERVED",
+    )
+
+
+def _runner_inferred_counts(db: Session, run_id: str) -> dict:
+    """Comptages par décision et classification issus du runner (non certifiés)."""
+    rows = db.execute(
+        select(ScenarioResult.waf_decision_observed, ScenarioResult.scenario_classification)
+        .where(ScenarioResult.run_id == run_id)
+    ).all()
+    by_decision: dict = {}
+    by_classification: dict = {}
+    for decision, classification in rows:
+        d = decision or "unknown"
+        c = classification or "unknown"
+        by_decision[d] = by_decision.get(d, 0) + 1
+        by_classification.setdefault(c, {})[d] = by_classification.get(c, {}).get(d, 0) + 1
+    return {
+        "total": len(rows),
+        "by_decision": by_decision,
+        "by_classification": by_classification,
+        "provenance": "runner-inferred",
+        "note": (
+            "Décisions inférées depuis le code HTTP de réponse WAF — "
+            "non certifiées par le journal d'audit natif. "
+            "Métriques de détection/prévention calculées uniquement sur télémétrie native."
+        ),
+    }
+
+
 @router.get("/runs/{run_id}/verdicts")
 def run_verdicts(run_id: str, offset: int = Query(0, ge=0),
                  limit: int = Query(50, ge=1, le=200), db: Session = Depends(get_db)):
@@ -55,10 +117,27 @@ def run_verdicts(run_id: str, offset: int = Query(0, ge=0),
 @router.get("/runs/{run_id}/metrics")
 def run_metrics(run_id: str, db: Session = Depends(get_db)):
     _require_run(db, run_id)
-    rows = db.scalars(select(ScenarioResult).where(ScenarioResult.run_id == run_id))
-    evaluation = evaluate_run(_observation(row) for row in rows)
+    results = list(db.scalars(select(ScenarioResult).where(ScenarioResult.run_id == run_id)))
+
+    # Enrichissement par NormalizedEvents : cherche les événements natifs WAF pour chaque scénario.
+    # Les NormalizedEvents sont liés via TestExecution.scenario_result_id → ScenarioResult.id.
+    native_by_result: dict = {}
+    for result in results:
+        te = db.scalar(select(TestExecution).where(TestExecution.scenario_result_id == result.id))
+        if te is not None:
+            events = list(db.scalars(
+                select(NormalizedEvent).where(NormalizedEvent.test_execution_id == te.id)
+            ))
+            if events:
+                native_by_result[result.id] = events
+
+    observations = (_enriched_observation(r, native_by_result.get(r.id, [])) for r in results)
+    evaluation = evaluate_run(observations)
     evaluation.pop("verdicts")
     evaluation["coverage"]["data_completeness"] = _completeness(db, run_id)["data_completeness"]
+    # Comptages runner-inferred : toujours retournés pour permettre à l'UI
+    # d'afficher les données disponibles même quand la télémétrie native est absente.
+    evaluation["runner_inferred"] = _runner_inferred_counts(db, run_id)
     return evaluation
 
 

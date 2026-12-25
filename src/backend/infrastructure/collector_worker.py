@@ -16,20 +16,42 @@ from backend.infrastructure.repositories.collector_repository import save_batch
 
 _log = logging.getLogger(__name__)
 _TERMINAL = ("COMPLETED", "FAILED", "CANCELLED", "INTERRUPTED")
+# Adaptateurs dont l'audit log partagé est lu en mode mlog (journal d'audit ModSecurity JSON).
+_MLOG_ADAPTERS = {"modsecurity-crs"}
 _AUDIT_CURSOR = select(CollectorCursor.id).where(
     CollectorCursor.run_id == Run.id, CollectorCursor.source_name == "audit",
 )
+_SHARED_AUDIT_CURSOR = select(CollectorCursor.id).where(
+    CollectorCursor.run_id == Run.id, CollectorCursor.source_name == "audit-shared",
+)
 
 
-def collector_tick(session_factory, root: Path, *, reconcile_seconds: int = 60,
-                   now: datetime | None = None):
-    """Poll available runs. A producer-owned seal confirms final source coverage."""
+def collector_tick(session_factory, root: Path | None, *, reconcile_seconds: int = 60,
+                   now: datetime | None = None, audit_log_path: Path | None = None):
+    """Poll available runs. A producer-owned seal confirms final source coverage.
+
+    Si audit_log_path est fourni, les runs terminaux sans curseur finalisé sont
+    également traités en mode shared_source=True sur le journal d'audit partagé.
+    root peut être None quand seul le journal d'audit partagé est configuré.
+    """
     cutoff = (now or datetime.now(timezone.utc)) - timedelta(seconds=reconcile_seconds)
-    sources = {entry.name: entry for entry in root.iterdir()
-               if not entry.is_symlink() and entry.is_dir()}
+    sources: dict = {}
+    if root is not None:
+        sources = {entry.name: entry for entry in root.iterdir()
+                   if not entry.is_symlink() and entry.is_dir()}
+    # Condition primaire : runs avec répertoire individuel ou curseur audit existant.
+    # Si audit_log_path est configuré, on inclut aussi les runs terminaux sans curseur
+    # finalisé "audit-shared" (candidats pour le traitement depuis le journal partagé).
+    primary_cond = Run.id.in_(sources) | _AUDIT_CURSOR.exists()
+    if audit_log_path is not None:
+        primary_cond = primary_cond | (
+            Run.status.in_(_TERMINAL) & ~_SHARED_AUDIT_CURSOR.where(
+                CollectorCursor.finalized.is_(True)
+            ).exists()
+        )
     with session_factory() as session:
         runs = session.execute(select(Run.id, Run.adapter_type, Run.status, Run.completed_at).where(
-            Run.id.in_(sources) | _AUDIT_CURSOR.exists(), Run.adapter_type.in_(AUDIT_ADAPTERS),
+            primary_cond, Run.adapter_type.in_(AUDIT_ADAPTERS),
             Run.status.in_(("RUNNING", *_TERMINAL)), Run.collector_frozen.is_(False),
             ~_AUDIT_CURSOR.where(CollectorCursor.finalized.is_(True)).exists(),
         )).all()
@@ -45,6 +67,15 @@ def collector_tick(session_factory, root: Path, *, reconcile_seconds: int = 60,
                                source_name="audit", sealed_cursor=sealed_cursor, source_done=source_done)
         except Exception as error:
             _log.warning("Collector batch deferred for run %s (%s)", run_id, type(error).__name__)
+        # Traitement shared_source : lecture du journal d'audit partagé pour les runs terminaux.
+        # Limité aux adaptateurs supportant le format mlog (ModSecurity JSON).
+        if audit_log_path is not None and status in _TERMINAL and directory is None and adapter_type in _MLOG_ADAPTERS:
+            try:
+                shared_adapter = AUDIT_ADAPTERS[adapter_type]("", "", mlog_path=audit_log_path)
+                poll_collector(session_factory, run_id=run_id, adapter=shared_adapter,
+                               source_name="audit-shared", shared_source=True)
+            except Exception as error:
+                _log.warning("Shared audit batch deferred for run %s (%s)", run_id, type(error).__name__)
         if status in _TERMINAL and _expired(completed_at, cutoff):
             try:
                 with session_factory() as session, session.begin():
@@ -118,11 +149,12 @@ def _read_seal(directory: Path, run_id: str) -> tuple[str | None, bool]:
 
 
 async def collect_periodically(session_factory, root: Path, interval: float, stop: asyncio.Event, *,
-                               reconcile_seconds: int):
+                               reconcile_seconds: int, audit_log_path: Path | None = None):
     while not stop.is_set():
         try:
             await asyncio.to_thread(collector_tick, session_factory, root,
-                                    reconcile_seconds=reconcile_seconds)
+                                    reconcile_seconds=reconcile_seconds,
+                                    audit_log_path=audit_log_path)
         except Exception as error:
             _log.warning("Collector iteration deferred (%s)", type(error).__name__)
         try:

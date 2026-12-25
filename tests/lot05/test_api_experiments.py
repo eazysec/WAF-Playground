@@ -119,7 +119,7 @@ def invalid_token():
 
 async def _create_campaign(client: AsyncClient, name: str = None) -> dict:
     name = name or f"camp-{uuid.uuid4().hex[:8]}"
-    r = await client.post("/api/campaigns/v2", json={"name": name})
+    r = await client.post("/api/campaigns/v2", json={"name": name, "scenarioIds": ["WAF-BENIGN-001", "WAF-SQLI-001"]})
     assert r.status_code == 201, r.text
     return r.json()
 

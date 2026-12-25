@@ -278,6 +278,8 @@ describe('Campaigns — liste des campagnes', () => {
     const list = await waitFor(() => screen.getByTestId('campaign-list'))
     expect(list).toBeDefined()
     expect(list.children.length).toBeGreaterThan(0)
+    expect(list.tagName).toBe('TABLE')
+    expect(list.querySelectorAll('thead')).toHaveLength(1)
   })
 
   it('affiche le statut COMPLETED pour camp-demo-01', async () => {

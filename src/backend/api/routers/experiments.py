@@ -539,7 +539,7 @@ async def post_job_results(
     # Le runner envoie le même execution_id pour tous les scénarios d'un run :
     # on dérive une clé par scénario pour permettre 1 résultat par scenario_id.
     _derived_exec_id = (
-        f"{payload.execution_id}:{payload.scenario_id}"
+        f"{payload.execution_id}_{payload.scenario_id}"
         if payload.execution_id
         else payload.scenario_id
     )
@@ -555,6 +555,24 @@ async def post_job_results(
         baseline_comparison=_to_str(payload.baseline_comparison),
         sequence_number=payload.sequence_number,
     )
+    # Créer un TestExecution lié au ScenarioResult pour permettre au collecteur
+    # de corréler les événements natifs WAF via X-Correlation-ID.
+    # La clé de corrélation est identique à _derived_exec_id car le runner envoie
+    # X-Correlation-ID: {execution_id}_{scenario_id} dans sa requête WAF.
+    # Le séparateur _ est requis par _IDENTIFIER ([a-zA-Z0-9_-]) dans collector_events.py.
+    from backend.infrastructure.db.models import TestExecution as _TE, utcnow as _now
+    _existing_te = db.query(_TE).filter_by(correlation_id=_derived_exec_id).first()
+    if _existing_te is None:
+        _te = _TE(
+            run_id=run_id,
+            scenario_result_id=result.id,
+            correlation_id=_derived_exec_id,
+            sequence_number=payload.sequence_number or 0,
+            status="completed",
+            started_at=_now(),
+            completed_at=_now(),
+        )
+        db.add(_te)
     db.commit()
     return ScenarioResultResponse(
         id=result.id,

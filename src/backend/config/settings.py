@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     learning_root: Path | None = None
     current_lot: int = 0  # Lot le plus récent accordé (WAF_CURRENT_LOT). 0 = aucun.
     waf_config_volume_path: Path | None = None
+    # Chemin du journal d'audit WAF natif partagé (WAF_AUDIT_LOG_PATH).
+    # Si défini, le collecteur lit ce fichier en mode shared_source pour tous les runs terminaux.
+    # Format attendu : JSON ModSecurity (SecAuditLogFormat JSON, une transaction par ligne).
+    audit_log_path: Path | None = None
 
     @property
     def database_path(self) -> str:

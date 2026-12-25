@@ -36,7 +36,7 @@ async def lifespan(_app: FastAPI):
                 next(entries, None)
         except OSError as error:
             raise RuntimeError("Volume de collecte inaccessible") from error
-    if root is None:
+    if root is None and settings.audit_log_path is None:
         yield
         return
     interrupted = await asyncio.to_thread(
@@ -49,6 +49,7 @@ async def lifespan(_app: FastAPI):
     collector = asyncio.create_task(collect_periodically(
         _session_module.SessionLocal, root, settings.observability_poll_seconds, stop,
         reconcile_seconds=settings.observability_reconcile_seconds,
+        audit_log_path=settings.audit_log_path,
     ))
     def report_collector_exit(task):
         if not stop.is_set() and not task.cancelled():

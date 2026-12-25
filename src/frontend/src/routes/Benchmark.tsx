@@ -33,6 +33,14 @@ interface LatencyGroup {
   percentile_method: string
 }
 
+interface RunnerInferred {
+  total: number
+  by_decision: Record<string, number>
+  by_classification: Record<string, Record<string, number>>
+  provenance: string
+  note: string
+}
+
 interface MetricsData {
   run_id: string
   detection: { recall: MetricValue; fpr: MetricValue }
@@ -42,6 +50,7 @@ interface MetricsData {
   coverage: { covered: number; total: number }
   data_completeness: string
   comparability?: { status: string; reasons: string[] }
+  runner_inferred?: RunnerInferred
 }
 
 // ── Normalisation réponse backend ─────────────────────────────────────────────
@@ -100,6 +109,7 @@ function normalizeMetrics(raw: unknown): MetricsData {
       total: (coverage.eligible as number) ?? 0,
     },
     data_completeness: (coverage.data_completeness as string) ?? 'unknown',
+    runner_inferred: r.runner_inferred as RunnerInferred | undefined,
   }
 }
 
@@ -178,6 +188,13 @@ function BenchmarkContent({ metrics }: { metrics: MetricsData }) {
   const { t } = useTranslation(['ui', 'domains'])
   const isNotComparable = metrics.comparability?.status === 'not_comparable'
   const isPartial = metrics.data_completeness === 'partial'
+  const allNative = [
+    metrics.detection.recall,
+    metrics.detection.fpr,
+    metrics.prevention.recall,
+    metrics.prevention.fpr,
+  ]
+  const noNativeTelemetry = allNative.every(m => m?.value === null || m?.value === undefined)
 
   return (
     <>
@@ -301,6 +318,28 @@ function BenchmarkContent({ metrics }: { metrics: MetricsData }) {
         )}
       </GridLayout>
 
+      {/* Avertissement : télémétrie native absente */}
+      {noNativeTelemetry && (
+        <div
+          role="alert"
+          className="rounded-md border border-yellow-700/60 bg-yellow-950/40 px-4 py-3 text-xs text-yellow-300"
+          data-testid="no-native-telemetry-warning"
+        >
+          <p className="font-semibold mb-1">Métriques de détection/prévention non calculables</p>
+          <p className="text-yellow-400/80">
+            Aucune télémétrie native WAF disponible pour ce run. Les métriques nécessitent
+            des événements confirmés par le journal d'audit du WAF (provenance OBSERVED).
+            Les décisions affichées ci-dessous sont observées par le runner depuis le code
+            HTTP de réponse, sans attestation native.
+          </p>
+        </div>
+      )}
+
+      {/* Section runner-inferred : données disponibles, non certifiées */}
+      {metrics.runner_inferred && metrics.runner_inferred.total > 0 && (
+        <RunnerInferredSection data={metrics.runner_inferred} />
+      )}
+
       {/* Notes épistémiques */}
       <Panel title={t('metrics.epistemic_notes', { ns: 'ui', defaultValue: 'Notes méthodologiques' })}>
         <div className="space-y-1.5">
@@ -313,6 +352,86 @@ function BenchmarkContent({ metrics }: { metrics: MetricsData }) {
         </div>
       </Panel>
     </>
+  )
+}
+
+// ── RunnerInferredSection ──────────────────────────────────────────────────────
+
+const DECISION_LABEL: Record<string, string> = {
+  blocked: 'Bloqué',
+  allowed: 'Autorisé',
+  detected: 'Détecté',
+  unknown: 'Inconnu',
+}
+
+const CLASSIFICATION_LABEL: Record<string, string> = {
+  malicious: 'Malveillant',
+  benign: 'Bénin',
+  ambiguous: 'Ambigu',
+  unknown: 'Non classifié',
+}
+
+function RunnerInferredSection({ data }: { data: RunnerInferred }) {
+  const classifications = Object.entries(data.by_classification)
+
+  return (
+    <Panel
+      title="Observations runner (non certifiées)"
+    >
+      <div className="space-y-3" data-testid="runner-inferred-section">
+        <p className="text-xs text-yellow-400/80 leading-relaxed" data-testid="runner-inferred-note">
+          {data.note}
+        </p>
+
+        {/* Comptage par décision */}
+        <div className="flex flex-wrap gap-3">
+          {Object.entries(data.by_decision).map(([decision, count]) => (
+            <div
+              key={decision}
+              className="flex items-center gap-1.5 rounded border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-1.5"
+              data-testid={`runner-decision-${decision}`}
+            >
+              <span className="text-xs text-[var(--color-text-secondary)]">
+                {DECISION_LABEL[decision] ?? decision}
+              </span>
+              <span className="text-sm font-semibold tabular-nums text-[var(--color-text-primary)]">
+                {count}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        {/* Répartition par classification */}
+        {classifications.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-xs text-[var(--color-text-secondary)]">
+              <thead>
+                <tr className="border-b border-[var(--color-border)]">
+                  <th className="py-1 pr-4 text-left font-medium">Classification</th>
+                  {Object.keys(data.by_decision).map(d => (
+                    <th key={d} className="py-1 px-2 text-right font-medium">
+                      {DECISION_LABEL[d] ?? d}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {classifications.map(([classification, decisions]) => (
+                  <tr key={classification} className="border-b border-[var(--color-border)]/40">
+                    <td className="py-1 pr-4">{CLASSIFICATION_LABEL[classification] ?? classification}</td>
+                    {Object.keys(data.by_decision).map(d => (
+                      <td key={d} className="py-1 px-2 text-right tabular-nums text-[var(--color-text-primary)]">
+                        {decisions[d] ?? 0}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </Panel>
   )
 }
 

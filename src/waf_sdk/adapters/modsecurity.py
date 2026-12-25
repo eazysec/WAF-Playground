@@ -41,6 +41,7 @@ from waf_sdk._version import SDK_VERSION
 from waf_sdk.adapter import WafAdapterBase
 from waf_sdk.collector_events import MAX_EVENT_SIZE, normalize_envelope, read_events
 from waf_sdk.errors import UnsupportedOperationError
+from waf_sdk.modsec_audit_reader import read_modsec_audit_log
 from waf_sdk.types import AdapterMetadata, Capability, CapabilityLevel, Event
 
 
@@ -69,6 +70,7 @@ class ModSecurityAdapter(WafAdapterBase):
         product_version: str = PRODUCT_VERSION,
         *, collector_directory: Path | None = None, max_event_size: int = MAX_EVENT_SIZE,
         config_volume_path: Path | None = None,
+        mlog_path: Path | None = None,
     ) -> None:
         self._base_url = base_url
         self._ca_bundle = ca_bundle
@@ -79,13 +81,16 @@ class ModSecurityAdapter(WafAdapterBase):
         if max_event_size <= 0:
             raise ValueError("max_event_size must be positive")
         self._collector_directory = collector_directory
+        self._mlog_path = mlog_path
         self._max_event_size = max_event_size
         self._config_volume_path = config_volume_path
 
     def events(self, cursor: str | None):
-        if self._collector_directory is None:
-            raise UnsupportedOperationError("events", reason="collector_unconfigured")
-        return read_events(self._collector_directory, cursor, self._max_event_size)
+        if self._mlog_path is not None:
+            return read_modsec_audit_log(self._mlog_path, cursor, self._max_event_size)
+        if self._collector_directory is not None:
+            return read_events(self._collector_directory, cursor, self._max_event_size)
+        raise UnsupportedOperationError("events", reason="collector_unconfigured")
 
     def normalize(self, event: dict):
         return normalize_envelope(event, "modsecurity", "TX:anomaly_score")

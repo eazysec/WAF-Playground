@@ -47,6 +47,7 @@ class CampaignCreateV2(_Base):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=False, extra="forbid")
     name: str = Field(..., min_length=1, max_length=255)
     description: Optional[str] = None
+    scenario_ids: list[str] = Field(default_factory=list)
 
 
 class CampaignRunsResponse(_Base):

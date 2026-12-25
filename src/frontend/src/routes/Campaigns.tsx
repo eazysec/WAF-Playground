@@ -136,6 +136,8 @@ export default function Campaigns() {
   const { t } = useTranslation(['ui', 'domains', 'errors'])
   const [createError, setCreateError] = useState<string | null>(null)
   const [showForm, setShowForm] = useState(false)
+  const [step, setStep] = useState<1 | 2>(1)
+  const [configurationSummary, setConfigurationSummary] = useState('')
   const [checkedScenarios, setCheckedScenarios] = useState<Set<string>>(new Set())
   const [runsPerCampaign, setRunsPerCampaign] = useState<Record<string, Run[]>>({})
   const [registeredAdapter, setRegisteredAdapter] = useState<{ id: string; name: string; version?: string; adapterType: string } | null>(null)
@@ -273,12 +275,23 @@ export default function Campaigns() {
       return
     }
 
+    if (step === 1) {
+      setConfigurationSummary([name, adapter.name, 'playground-target', pathLabel(formExecutionPath), targetModeLabel(formTargetMode)].join(' · '))
+      setStep(2)
+      return
+    }
+
+    if (scenarioIds.length === 0) {
+      setCreateError('Sélectionner au moins 1 scénario.')
+      return
+    }
+
     try {
       // Étape 1 : créer la campagne (description = sessionId pour isolation multi-apprenants)
       const campaign = await apiFetch<{ id: string }>('/api/campaigns/v2', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, description: sessionId }),
+        body: JSON.stringify({ name, description: sessionId, scenarioIds }),
       })
 
       // Étape 2 : créer l'expérience avec un run pour l'adapter sélectionné
@@ -340,7 +353,7 @@ export default function Campaigns() {
             )}
             <button
               className="flex items-center gap-1.5 rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-bg-elevated)]"
-              onClick={() => { setShowForm((v) => !v); setCreateError(null) }}
+              onClick={() => { setStep(1); setShowForm((v) => !v); setCreateError(null) }}
               data-testid="toggle-create-form"
             >
               {showForm ? <X size={13} aria-hidden="true" /> : <Plus size={13} aria-hidden="true" />}
@@ -355,51 +368,60 @@ export default function Campaigns() {
         {showForm && (
           <Panel title={t('campaigns.new_campaign', { ns: 'ui' })}>
             <form onSubmit={handleCreateCampaign} className="space-y-4" data-testid="create-campaign-form">
-              {/* Nom */}
-              <div>
-                <label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1" htmlFor="camp-name">
-                  Nom
-                </label>
-                <input
-                  id="camp-name"
-                  name="name"
-                  type="text"
-                  required
-                  className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-1.5 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent)] focus:outline-none"
-                  data-testid="field-campaign-name"
-                />
-              </div>
+              <h3 aria-live="polite" className="font-semibold">
+                {step === 1 ? 'Étape 1 sur 2 · Configuration' : 'Étape 2 sur 2 · Scénarios validés'}
+              </h3>
+              <section hidden={step !== 1} className="space-y-3">
+              <p className="text-xs text-[var(--color-text-secondary)]"><span className="text-red-400">*</span> Champs obligatoires</p>
+              <div className="grid gap-6 md:grid-cols-2">
+              <div className="space-y-4">
+                    {/* Nom */}
+                    <div>
+                      <label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1" htmlFor="camp-name">
+                        Nom <span className="text-red-400" aria-hidden="true">*</span>
+                      </label>
+                      <input
+                        id="camp-name"
+                        name="name"
+                        type="text"
+                        required
+                        className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-1.5 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent)] focus:outline-none"
+                        data-testid="field-campaign-name"
+                      />
+                    </div>
 
-              {/* Moteur WAF */}
-              <div>
-                <label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1" htmlFor="camp-adapter">
-                  Moteur WAF
-                </label>
-                {adapters.length === 0 ? (
-                  <AdapterRegister onRegistered={setRegisteredAdapter} />
-                ) : (
-                  <select
-                    id="camp-adapter"
-                    name="adapter"
-                    required
-                    className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-1.5 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent)] focus:outline-none"
-                    data-testid="field-adapter"
-                  >
-                    {adapters.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name}{a.version ? ` ${a.version}` : ''}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
+                    {/* Moteur WAF */}
+                    <div>
+                      <label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1" htmlFor="camp-adapter">
+                        Moteur WAF <span className="text-red-400" aria-hidden="true">*</span>
+                      </label>
+                      {adapters.length === 0 ? (
+                        <AdapterRegister onRegistered={setRegisteredAdapter} />
+                      ) : (
+                        <select
+                          id="camp-adapter"
+                          name="adapter"
+                          required
+                          className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-1.5 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent)] focus:outline-none"
+                          data-testid="field-adapter"
+                        >
+                          {adapters.map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {a.name}{a.version ? ` ${a.version}` : ''}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
 
-              {/* Application cible — info statique */}
-              <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-2 text-xs text-[var(--color-text-secondary)]">
-                <span className="font-medium text-[var(--color-text-primary)]">Application cible :</span>{' '}
-                playground-target · modules HTTP, SQL, XSS, Fichiers, Commandes
-              </div>
+                    {/* Application cible — info statique */}
+                    <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-2 text-xs text-[var(--color-text-secondary)]">
+                      <span className="font-medium text-[var(--color-text-primary)]">Application cible :</span>{' '}
+                      playground-target · modules HTTP, SQL, XSS, Fichiers, Commandes
+                    </div>
 
+              </div>
+              <div className="space-y-4">
               {/* Chemin expérimental */}
               <div>
                 <label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">
@@ -445,12 +467,16 @@ export default function Campaigns() {
                   <option value="secure">secure — l'application valide et rejette les payloads malveillants</option>
                 </select>
               </div>
+              </div>
+              </div>
+              </section>
 
               {/* Corpus — scénarios validés D-32, groupés par classification, tous présélectionnés */}
-              <div>
+              <section hidden={step !== 2}>
+                <p className="mb-4 text-sm text-[var(--color-text-secondary)]">{configurationSummary}</p>
                 <div className="flex items-center justify-between mb-2">
                   <label className="text-xs font-medium text-[var(--color-text-secondary)]">
-                    {t('campaigns.corpus', { ns: 'ui' })}
+                    {checkedScenarios.size} sur {validatedScenarios.length} sélectionnés
                   </label>
                   {validatedScenarios.length > 0 && (
                     <div className="flex gap-3">
@@ -516,7 +542,7 @@ export default function Campaigns() {
                     ))}
                   </div>
                 )}
-              </div>
+              </section>
 
               {/* Erreur de création */}
               {createError && (
@@ -530,14 +556,19 @@ export default function Campaigns() {
               )}
 
               <div className="flex gap-2">
+                {step === 2 && (
+                  <button type="button" className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs" onClick={() => { setStep(1); setCreateError(null) }}>
+                    Retour
+                  </button>
+                )}
                 <button
                   type="submit"
                   className="rounded-md bg-[var(--color-action)] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40 disabled:cursor-not-allowed"
-                  data-testid="submit-create-campaign"
+                  data-testid={step === 1 ? "next-campaign-step" : "submit-create-campaign"}
                   disabled={adapters.length === 0}
                   aria-disabled={adapters.length === 0}
                 >
-                  {t('common.create', { ns: 'ui' })}
+                  {step === 1 ? 'Suivant →' : 'Créer et démarrer'}
                 </button>
                 <button
                   type="button"
@@ -565,107 +596,102 @@ export default function Campaigns() {
             </p>
           </Panel>
         ) : (
-          <ul className="space-y-3" data-testid="campaign-list">
-            {campaigns.map((campaign) => {
-              const runs = runsPerCampaign[campaign.id]
-              const hasActiveRun = runs?.some((r) => ACTIVE_STATUSES.has(r.status))
-              return (
-                <li
-                  key={campaign.id}
-                  className="rounded-lg border border-[var(--color-border)] bg-panel-surface"
-                  data-testid={`campaign-${campaign.id}`}
-                >
-                  {/* En-tête campagne */}
-                  <div className="flex items-center justify-between gap-4 px-4 py-3">
-                    <div className="min-w-0">
-                      <p className="font-semibold text-sm text-[var(--color-text-primary)] truncate">
-                        {campaign.name}
-                      </p>
-                      {campaign.createdAt && !isNaN(new Date(campaign.createdAt).getTime()) && (
-                        <p className="text-xs text-[var(--color-text-secondary)] mt-0.5">
-                          {new Date(campaign.createdAt).toLocaleString()}
-                        </p>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-3 shrink-0">
-                      {hasActiveRun && (
-                        <Link
-                          to={`/monitor?campaign=${campaign.id}`}
-                          className="text-xs font-medium text-[var(--color-accent)] hover:underline"
-                          data-testid={`live-monitor-link-${campaign.id}`}
-                        >
-                          Suivi en direct →
-                        </Link>
-                      )}
-                      <RunStatusBadge status={campaign.status as RunStatus} />
-                    </div>
-                  </div>
-
-                  {/* Runs */}
-                  {runs === undefined && (
-                    <div className="border-t border-[var(--color-border)] px-4 py-2">
-                      <div className="h-4 w-32 animate-pulse rounded bg-[var(--color-bg-elevated)]" />
-                    </div>
-                  )}
-                  {runs && runs.length > 0 && (
-                    <ul className="border-t border-[var(--color-border)] divide-y divide-[var(--color-border)]">
-                      {runs.map((run) => (
-                        <li
-                          key={run.id}
-                          className="flex items-center gap-3 px-4 py-2.5 text-xs"
-                          data-testid={`run-${run.id}`}
-                        >
-                          <span className="text-[var(--color-text-secondary)] shrink-0">
-                            {wafLabel(run.adapterType)}
-                          </span>
-                          {run.executionPath && (
-                            <span className="rounded-full border border-[var(--color-border)] px-2 py-0.5 text-xs text-[var(--color-text-secondary)] shrink-0">
+          <div className="min-w-0 overflow-x-auto rounded-lg border border-[var(--color-border)] bg-panel-surface">
+            <table aria-label="Campagnes et runs" className="w-full text-left text-xs" data-testid="campaign-list">
+              <thead className="bg-[var(--color-bg-elevated)] text-[var(--color-text-secondary)]">
+                <tr>
+                  {['Campagne', 'Moteur WAF', 'Chemin', 'Mode cible', 'Statut', 'Données', 'Actions'].map((column) => (
+                    <th key={column} scope="col" className="whitespace-nowrap px-3 py-2">{column}</th>
+                  ))}
+                </tr>
+              </thead>
+              {campaigns.map((campaign) => {
+                const runs = runsPerCampaign[campaign.id]
+                const campaignInfo = (
+                  <>
+                    <span className="block font-semibold">{campaign.name}</span>
+                    {campaign.createdAt && !isNaN(new Date(campaign.createdAt).getTime()) && (
+                      <span className="block text-[var(--color-text-secondary)]">{new Date(campaign.createdAt).toLocaleString()}</span>
+                    )}
+                    <RunStatusBadge status={campaign.status as RunStatus} />
+                  </>
+                )
+                return (
+                  <tbody key={campaign.id} data-testid={`campaign-${campaign.id}`} className="divide-y border-t border-[var(--color-border)] divide-[var(--color-border)]">
+                    {runs?.length ? runs.map((run) => (
+                      <tr key={run.id} data-testid={`run-${run.id}`}>
+                        <td className="px-3 py-2">{campaignInfo}</td>
+                        <td className="px-4 py-2 text-[var(--color-text-secondary)] whitespace-nowrap">
+                          {wafLabel(run.adapterType)}
+                        </td>
+                        <td className="px-2 py-2 whitespace-nowrap">
+                          {run.executionPath ? (
+                            <span className="rounded-full border border-[var(--color-border)] px-2 py-0.5 text-[var(--color-text-secondary)]">
                               {pathLabel(run.executionPath)}
                             </span>
-                          )}
-                          {run.targetMode && (
-                            <span className={`rounded-full border px-2 py-0.5 text-xs shrink-0 ${TARGET_MODE_STYLES[run.targetMode] ?? 'border-gray-700/60 text-gray-400'}`}>
+                          ) : <span className="text-[var(--color-text-secondary)]">—</span>}
+                        </td>
+                        <td className="px-2 py-2 whitespace-nowrap">
+                          {run.targetMode ? (
+                            <span className={`rounded-full border px-2 py-0.5 ${TARGET_MODE_STYLES[run.targetMode] ?? 'border-gray-700/60 text-gray-400'}`}>
                               {targetModeLabel(run.targetMode)}
                             </span>
-                          )}
+                          ) : <span className="text-[var(--color-text-secondary)]">—</span>}
+                        </td>
+                        <td className="px-2 py-2 whitespace-nowrap">
                           <RunStatusBadge status={run.status} />
-                          {run.status === 'ADAPTER_READY' && <AdapterReadyInstruction />}
-                          <div className="ml-auto flex items-center gap-3">
-                            {(run.data_completeness || run.dataCompleteness) && (
-                              <span className="text-[var(--color-text-secondary)]" data-testid={`data-completeness-${run.id}`}>
-                                {formatCompleteness(
-                                  (run.data_completeness || run.dataCompleteness) as string,
-                                  t as (key: string, opts?: object) => string,
-                                )}
-                              </span>
-                            )}
-                            {run.status === 'COMPLETED' && (
-                              <Link
-                                to={`/benchmark?run=${run.id}`}
-                                className="font-medium text-[var(--color-accent)] hover:underline"
-                                data-testid={`results-link-${run.id}`}
-                              >
-                                Résultats →
-                              </Link>
-                            )}
-                            {(run.status === 'CANCELLED' || run.status === 'INTERRUPTED') && (
-                              <Link
-                                to={`/monitor?run=${run.id}`}
-                                className="underline text-[var(--color-text-secondary)] hover:text-[var(--color-accent)]"
-                                data-testid={`partial-results-link-${run.id}`}
-                              >
-                                {t('campaigns.partial_results', { ns: 'ui' })}
-                              </Link>
-                            )}
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
+                        </td>
+                        <td className="px-2 py-2">
+                          {run.status === 'ADAPTER_READY' ? (
+                            <AdapterReadyInstruction />
+                          ) : (run.data_completeness || run.dataCompleteness) ? (
+                            <span className="text-[var(--color-text-secondary)]" data-testid={`data-completeness-${run.id}`}>
+                              {formatCompleteness(
+                                (run.data_completeness || run.dataCompleteness) as string,
+                                t as (key: string, opts?: object) => string,
+                              )}
+                            </span>
+                          ) : <span className="text-[var(--color-text-secondary)]">—</span>}
+                        </td>
+                        <td className="px-4 py-2 text-right whitespace-nowrap">
+                          {ACTIVE_STATUSES.has(run.status) && (
+                            <Link to={`/monitor?campaign=${campaign.id}`} data-testid={`live-monitor-link-${campaign.id}`} className="font-medium text-[var(--color-accent)] hover:underline">
+                              Suivi en direct →
+                            </Link>
+                          )}
+                          {run.status === 'COMPLETED' && (
+                            <Link
+                              to={`/benchmark?run=${run.id}`}
+                              className="font-medium text-[var(--color-accent)] hover:underline"
+                              data-testid={`results-link-${run.id}`}
+                            >
+                              Résultats →
+                            </Link>
+                          )}
+                          {(run.status === 'CANCELLED' || run.status === 'INTERRUPTED') && (
+                            <Link
+                              to={`/monitor?run=${run.id}`}
+                              className="underline text-[var(--color-text-secondary)] hover:text-[var(--color-accent)]"
+                              data-testid={`partial-results-link-${run.id}`}
+                            >
+                              {t('campaigns.partial_results', { ns: 'ui' })}
+                            </Link>
+                          )}
+                        </td>
+                      </tr>
+                    )) : (
+                      <tr>
+                        <td className="px-3 py-2">{campaignInfo}</td>
+                        <td colSpan={6} className="px-3 py-2 text-[var(--color-text-secondary)]">
+                          {runs ? 'Aucun run' : 'Chargement des runs…'}
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                )
+              })}
+            </table>
+          </div>
         )}
       </div>
     </main>

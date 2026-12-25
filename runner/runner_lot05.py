@@ -170,16 +170,21 @@ def _execute_scenario_request(
     client: Any,
     base_url: str,
     scenario: dict[str, Any],
+    correlation_id: str | None = None,
 ) -> tuple[Any, float]:
     """Envoie la requête du scénario et retourne (response, latency_ms).
 
     Vérifie la destination avant l'envoi.
     Suit les redirections uniquement si la destination reste autorisée.
+    Si correlation_id est fourni, l'injecte dans X-Correlation-ID pour permettre
+    la corrélation côté collecteur avec les événements natifs WAF.
     """
     _validate_url(base_url)
     method = scenario.get("method", "GET").upper()
     path = scenario.get("path", "/")
     headers = dict(scenario.get("headers", {}))
+    if correlation_id:
+        headers["X-Correlation-ID"] = correlation_id
     body = scenario.get("body", None)
     url = f"{base_url}{path}"
 
@@ -343,9 +348,14 @@ def execute_run(
             return partial_results
 
         try:
-            # Chemin expérimental (A ou B) : vers WAF
-            waf_resp, waf_lat = _execute_scenario_request(waf_client, WAF_URL, scenario)
-            # Chemin baseline (C) : vers target-baseline
+            # Identifiant de corrélation par scénario (même logique que le backend)
+            scenario_id = scenario.get("id", "")
+            _corr_id = f"{execution_id}_{scenario_id}" if execution_id and scenario_id else None
+            # Chemin expérimental (A ou B) : vers WAF (avec X-Correlation-ID)
+            waf_resp, waf_lat = _execute_scenario_request(
+                waf_client, WAF_URL, scenario, correlation_id=_corr_id
+            )
+            # Chemin baseline (C) : vers target-baseline (sans X-Correlation-ID)
             baseline_resp, baseline_lat = _execute_scenario_request(
                 baseline_client, BASELINE_URL, scenario
             )

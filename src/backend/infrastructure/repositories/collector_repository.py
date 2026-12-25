@@ -4,6 +4,10 @@ from sqlalchemy.orm import Session
 
 from backend.infrastructure.db.models import CollectorCursor, NormalizedEvent, utcnow
 
+# Sentinel value stored in raw_data when a RawWafEvent payload is expired by retention.
+# Not valid JSON — distinguishable from any real WAF event payload.
+EXPIRED_RAW_PAYLOAD: str = "__EXPIRED__"
+
 
 def save_batch(
     session: Session,
@@ -15,6 +19,7 @@ def save_batch(
     events: list[NormalizedEvent],
     dropped_count: int = 0,
     drop_reason: str | None = None,
+    rotation_uncertain: bool = False,
 ) -> CollectorCursor:
     """Flush one batch and its cursor together. The caller owns the transaction."""
     if dropped_count < 0 or bool(dropped_count) != bool(drop_reason):
