@@ -26,8 +26,7 @@ export default function Events() {
           <Link
             to="/monitor"
             data-testid="events-monitor-link"
-            className="flex items-start gap-4 rounded-lg border border-[var(--color-border)] p-5 transition-colors hover:border-[var(--color-accent)]/60 hover:bg-[var(--color-bg-elevated)]"
-            style={{ background: 'linear-gradient(145deg, var(--color-bg-surface), var(--color-bg-primary) 90%)' }}
+            className="bg-panel-surface flex items-start gap-4 rounded-lg border border-[var(--color-border)] p-5 transition-colors hover:border-[var(--color-accent)]/60 hover:bg-[var(--color-bg-elevated)]"
           >
             <div className="mt-0.5 shrink-0 rounded-md bg-[var(--color-bg-elevated)] p-2">
               <Activity size={20} className="text-[var(--color-accent)]" aria-hidden="true" />
@@ -45,8 +44,7 @@ export default function Events() {
           <Link
             to="/investigation"
             data-testid="events-investigation-link"
-            className="flex items-start gap-4 rounded-lg border border-[var(--color-border)] p-5 transition-colors hover:border-[var(--color-accent)]/60 hover:bg-[var(--color-bg-elevated)]"
-            style={{ background: 'linear-gradient(145deg, var(--color-bg-surface), var(--color-bg-primary) 90%)' }}
+            className="bg-panel-surface flex items-start gap-4 rounded-lg border border-[var(--color-border)] p-5 transition-colors hover:border-[var(--color-accent)]/60 hover:bg-[var(--color-bg-elevated)]"
           >
             <div className="mt-0.5 shrink-0 rounded-md bg-[var(--color-bg-elevated)] p-2">
               <Search size={20} className="text-[var(--color-accent)]" aria-hidden="true" />

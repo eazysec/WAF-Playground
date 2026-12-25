@@ -374,8 +374,7 @@ function LatencyColumn({
 
   return (
     <div
-      className="rounded-md border border-[var(--color-border)] p-3 space-y-2"
-      style={{ background: 'var(--color-bg-elevated)' }}
+      className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-3 space-y-2"
       data-testid={testId}
     >
       <p className="text-xs font-semibold text-[var(--color-text-primary)]">{label}</p>

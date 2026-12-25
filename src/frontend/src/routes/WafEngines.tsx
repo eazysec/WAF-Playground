@@ -50,7 +50,7 @@ export default function SecurityHealth() {
   if (healthState.status === 'loading') {
     return (
       <main className="flex-1 flex flex-col min-h-0" aria-busy="true">
-        <div className="border-b border-[var(--color-border)] px-6 py-5 h-20 animate-pulse" style={{ background: 'var(--color-bg-surface)' }} />
+        <div className="border-b border-[var(--color-border)] bg-[var(--color-bg-surface)] px-6 py-5 h-20 animate-pulse" />
         <div className="p-6 grid gap-5 lg:grid-cols-2">
           {[0, 1].map(i => <div key={i} className="h-32 animate-pulse rounded-lg bg-[var(--color-bg-elevated)]" />)}
         </div>

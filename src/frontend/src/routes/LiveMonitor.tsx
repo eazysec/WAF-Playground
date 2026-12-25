@@ -119,7 +119,7 @@ export default function LiveMonitor() {
         return {
           id: run.id,
           campaign_id: camp.id,
-          adapter: run.adapter,
+          adapter: run.adapter_type,
           executionPath: null,
           targetMode: 'simulate',
           status: run.status as RunStatus,
@@ -387,8 +387,7 @@ function MetricsSummary({
 
   return (
     <div
-      className="flex flex-wrap gap-4 rounded-md border border-[var(--color-border)] px-3 py-2 text-xs"
-      style={{ background: 'var(--color-bg-elevated)' }}
+      className="flex flex-wrap gap-4 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-2 text-xs"
       data-testid="metrics-summary"
     >
       <span>

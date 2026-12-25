@@ -28,10 +28,10 @@ export function PollingIndicator({
       <span
         className={`text-xs ${
           pollingStatus === 'backoff'
-            ? 'text-yellow-400'
+            ? 'text-[var(--color-sev-medium)]'
             : pollingStatus === 'paused'
             ? 'text-[var(--color-text-secondary)]'
-            : 'text-green-400'
+            : 'text-[var(--color-sev-ok)]'
         }`}
         data-testid="polling-status-label"
       >

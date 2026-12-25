@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import './Investigation.css'
 import { RequestJourney, type RequestState } from '@/components/app/RequestJourney'
 import { UnknownIndicator } from '@/components/app/UnknownIndicator'
 import { PageHeader } from '@/components/app/PageHeader'
 import type { JourneyData, JourneyRule } from '@/lib/journey'
-import { STATE_COLORS, STATE_LABELS, CONFIDENCE_LABELS } from '@/lib/journey'
+import { STATE_LABELS, CONFIDENCE_LABELS } from '@/lib/journey'
+import { apiFetch, IS_SIMULATED } from '@/lib/dataProvider'
 
 // ─── Données fictives ─────────────────────────────────────────────────────────
 
@@ -101,12 +103,8 @@ function MonoBlock({ children }: { children: React.ReactNode }) {
 }
 
 function ConfidencePill({ level }: { level: 'confirmed' | 'inferred' | 'unknown' }) {
-  const c = { confirmed: '#22c55e', inferred: '#eab308', unknown: '#6b7280' }[level]
   return (
-    <span
-      className="inv-pill"
-      style={{ border: `1px solid ${c}40`, color: c, background: `${c}12` }}
-    >
+    <span className="inv-pill" data-level={level}>
       {CONFIDENCE_LABELS[level]}
     </span>
   )
@@ -123,9 +121,7 @@ function RuleRow({ rule }: { rule: JourneyRule }) {
         </span>
       </div>
       {rule.description && (
-        <div className="inv-rule-desc" style={{ marginBottom: rule.evidence ? 4 : 0 }}>
-          {rule.description}
-        </div>
+        <div className="inv-rule-desc">{rule.description}</div>
       )}
       {rule.evidence && (
         <code className="inv-rule-evidence">{rule.evidence}</code>
@@ -156,8 +152,8 @@ function RunnerPanel({ data }: { data: JourneyData }) {
         {request.originalPath && request.normalizedPath &&
           request.originalPath !== request.normalizedPath && (
           <>
-            <Row label="Chemin brut (WAF)" value={<code style={{ color: '#fbbf24' }}>{request.originalPath}</code>} />
-            <Row label="Transformation" value={<code style={{ color: '#94a3b8' }}>{request.normalizedPath}</code>} />
+            <Row label="Chemin brut (WAF)" value={<code className="inv-code-warn">{request.originalPath}</code>} />
+            <Row label="Transformation" value={<code className="inv-code-muted">{request.normalizedPath}</code>} />
             <div className="inv-norm-warning">
               ⚠ Écart de normalisation — WAF-NORM-001
             </div>
@@ -165,18 +161,18 @@ function RunnerPanel({ data }: { data: JourneyData }) {
         )}
 
         {request.headers && Object.keys(request.headers).length > 0 && (
-          <div style={{ marginTop: 6 }}>
+          <div className="inv-block-gap">
             <div className="inv-sublabel">En-têtes</div>
             <MonoBlock>
               {Object.entries(request.headers).map(([k, v]) => (
-                <div key={k}><span style={{ color: '#67e8f9' }}>{k}</span>: {v}</div>
+                <div key={k}><span className="inv-mono-key">{k}</span>: {v}</div>
               ))}
             </MonoBlock>
           </div>
         )}
 
         {request.bodyExcerpt && (
-          <div style={{ marginTop: 6 }}>
+          <div className="inv-block-gap">
             <div className="inv-sublabel">Corps</div>
             <MonoBlock>{request.bodyExcerpt}</MonoBlock>
           </div>
@@ -187,16 +183,16 @@ function RunnerPanel({ data }: { data: JourneyData }) {
         <Row
           label="Code HTTP"
           value={response.statusCode != null
-            ? <strong style={{ fontSize: 12 }}>{response.statusCode}</strong>
+            ? <strong>{response.statusCode}</strong>
             : <UnknownIndicator />}
         />
         <Row
           label="Source"
           value={
-            <span style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
+            <span className="flex gap-1.5 items-center">
               {response.source === 'unknown'
                 ? <UnknownIndicator label="Non confirmée" />
-                : <span style={{ color: response.source === 'waf' ? '#ef4444' : '#22c55e' }}>
+                : <span className="inv-source" data-source={response.source}>
                     {response.source === 'waf' ? 'WAF (blocage)' : 'Application cible'}
                   </span>}
               <ConfidencePill level={response.sourceConfidence} />
@@ -205,17 +201,17 @@ function RunnerPanel({ data }: { data: JourneyData }) {
         />
         {response.latencyMs != null && <Row label="Latence totale" value={`${response.latencyMs} ms`} />}
         {response.headers && (
-          <div style={{ marginTop: 6 }}>
+          <div className="inv-block-gap">
             <div className="inv-sublabel">En-têtes de réponse</div>
             <MonoBlock>
               {Object.entries(response.headers).map(([k, v]) => (
-                <div key={k}><span style={{ color: '#67e8f9' }}>{k}</span>: {v}</div>
+                <div key={k}><span className="inv-mono-key">{k}</span>: {v}</div>
               ))}
             </MonoBlock>
           </div>
         )}
         {response.bodyExcerpt && (
-          <div style={{ marginTop: 6 }}>
+          <div className="inv-block-gap">
             <div className="inv-sublabel">Corps (extrait)</div>
             <MonoBlock>{response.bodyExcerpt}</MonoBlock>
           </div>
@@ -233,18 +229,14 @@ function RunnerPanel({ data }: { data: JourneyData }) {
 /** Panneau ModSecurity — décision WAF, motif, score, règles */
 function WafPanel({ data }: { data: JourneyData }) {
   const { waf } = data
-  const stateColor = STATE_COLORS[waf.decision]
 
   return (
     <div className="inv-panel">
       <PanelSection title={`${waf.engine}${waf.version ? ` v${waf.version}` : ''} — Décision`}>
         {/* Décision en avant */}
-        <div
-          className="inv-decision"
-          style={{ background: `${stateColor}0d`, border: `1px solid ${stateColor}30` }}
-        >
-          <div className="inv-decision-header" style={{ marginBottom: waf.decisionReason ? 4 : 0 }}>
-            <span className="inv-decision-label" style={{ color: stateColor }}>{STATE_LABELS[waf.decision]}</span>
+        <div className="inv-decision" data-state={waf.decision}>
+          <div className="inv-decision-header">
+            <span className="inv-decision-label">{STATE_LABELS[waf.decision]}</span>
             <ConfidencePill level={waf.decisionConfidence} />
           </div>
           {waf.decisionReason && (
@@ -257,9 +249,9 @@ function WafPanel({ data }: { data: JourneyData }) {
             label="Score d'anomalie"
             value={
               <span>
-                <strong style={{ color: stateColor }}>{waf.anomalyScore}</strong>
+                <strong className="inv-score-state" data-state={waf.decision}>{waf.anomalyScore}</strong>
                 {waf.anomalyThreshold != null && (
-                  <span style={{ color: '#6b7280' }}> / seuil {waf.anomalyThreshold}</span>
+                  <span className="inv-score-muted"> / seuil {waf.anomalyThreshold}</span>
                 )}
               </span>
             }
@@ -272,7 +264,7 @@ function WafPanel({ data }: { data: JourneyData }) {
         {waf.rulesTriggered.length > 0 ? (
           waf.rulesTriggered.map(rule => <RuleRow key={rule.id} rule={rule} />)
         ) : (
-          <div className="inv-rule-meta" style={{ fontStyle: 'italic' }}>
+          <div className="inv-rule-meta-empty">
             {waf.decision === 'unknown' ? 'Déclenchement des règles inconnu.' : 'Aucune règle relevée dans cette simulation.'}
           </div>
         )}
@@ -286,23 +278,20 @@ function CiblePanel({ data }: { data: JourneyData }) {
   const { target, waf } = data
   const receptionUnknown = target.reached == null
   const receptionReceived = target.reached === true
-  const receptionColor = receptionUnknown ? '#6b7280' : receptionReceived ? '#22c55e' : '#ef4444'
+  const reachedAttr = receptionUnknown ? 'null' : String(receptionReceived)
   const receptionLabel = receptionUnknown ? 'Réception inconnue' : receptionReceived ? 'Atteinte' : 'Non atteinte'
 
   return (
     <div className="inv-panel">
       <PanelSection title="Target App — Réception">
         {/* Réception en avant */}
-        <div
-          className="inv-decision"
-          style={{ background: `${receptionColor}0d`, border: `1px solid ${receptionColor}30` }}
-        >
-          <div className="inv-decision-header" style={{ marginBottom: receptionUnknown ? 4 : 0 }}>
-            <span className="inv-decision-label" style={{ color: receptionColor }}>{receptionLabel}</span>
+        <div className="inv-decision" data-reached={reachedAttr}>
+          <div className="inv-decision-header">
+            <span className="inv-decision-label">{receptionLabel}</span>
             <ConfidencePill level={target.reachedConfidence} />
           </div>
           {receptionUnknown && (
-            <div className="inv-note" style={{ marginTop: 0 }}>
+            <div className="inv-note">
               L'absence de trace ne suffit pas à conclure que la cible n'a rien reçu.
             </div>
           )}
@@ -316,11 +305,628 @@ function CiblePanel({ data }: { data: JourneyData }) {
         <Row label="Décision WAF" value={<ConfidencePill level={waf.decisionConfidence} />} />
         <Row label="Réception target" value={<ConfidencePill level={target.reachedConfidence} />} />
         <div className="inv-note">
-          <strong style={{ color: '#8b98a9' }}>Confirmé</strong> : signal WAF explicite
-          (log, en-tête, réponse signée). <strong style={{ color: '#8b98a9' }}>Inféré</strong> :
+          <span className="inv-note-label">Confirmé</span> : signal WAF explicite
+          (log, en-tête, réponse signée). <span className="inv-note-label">Inféré</span> :
           déduit d'indices concordants. Un statut HTTP seul ne suffit pas.
         </div>
       </PanelSection>
+    </div>
+  )
+}
+
+// ─── Types Playground ─────────────────────────────────────────────────────────
+
+interface ShotListItem {
+  run_id: string
+  status: string
+  created_at: string
+  method: string
+  path: string
+  waf_decision: string | null
+}
+
+interface ShotListResponse {
+  items: ShotListItem[]
+  total: number
+}
+
+interface ScenarioResultDetail {
+  id: string
+  scenario_id: string
+  execution_id: string
+  waf_decision_observed: string | null
+  target_behavior_observed: { http_status?: number; latency_ms?: number; body_hash?: string } | null
+  baseline_comparison: { http_status?: number; latency_ms?: number; body_hash?: string } | null
+  observation_provenance: string | null
+  sequence_number: number | null
+  recorded_at: string
+}
+
+interface ShotDetail {
+  run_id: string
+  status: string
+  created_at: string
+  completed_at: string | null
+  method: string
+  path: string
+  headers: Record<string, string> | null
+  body: string | null
+  results: ScenarioResultDetail[]
+}
+
+// ─── Helpers Playground ───────────────────────────────────────────────────────
+
+const WAF_VERDICT_COLORS: Record<string, string> = {
+  blocked:  '#ef4444',
+  allowed:  '#22c55e',
+  detected: '#eab308',
+  unknown:  '#6b7280',
+}
+
+const WAF_VERDICT_LABELS: Record<string, string> = {
+  blocked:  'Bloqué',
+  allowed:  'Autorisé',
+  detected: 'Détecté',
+  unknown:  'Inconnu',
+}
+
+function VerdictBadge({ verdict }: { verdict: string | null | undefined }) {
+  const v = verdict ?? 'unknown'
+  const label = WAF_VERDICT_LABELS[v] ?? v
+  return (
+    <span className="inv-verdict-badge" data-verdict={WAF_VERDICT_COLORS[v] != null ? v : 'unknown'}>
+      {label}
+    </span>
+  )
+}
+
+// ─── PlaygroundTab ────────────────────────────────────────────────────────────
+
+function PlaygroundTab() {
+  const { t } = useTranslation('ui')
+
+  // Composeur
+  const [method, setMethod] = useState('GET')
+  const [path, setPath] = useState('/lab/http')
+  const [headerPairs, setHeaderPairs] = useState<{ key: string; value: string }[]>([])
+  const [body, setBody] = useState('')
+
+  // Shot en cours
+  const [sending, setSending] = useState(false)
+  const [pollingRunId, setPollingRunId] = useState<string | null>(null)
+  const [result, setResult] = useState<ShotDetail | null>(null)
+  const [sendError, setSendError] = useState<string | null>(null)
+
+  // Historique
+  const [history, setHistory] = useState<ShotListItem[]>([])
+  const [historyLoading, setHistoryLoading] = useState(false)
+
+  // Comparaison
+  const [compareIds, setCompareIds] = useState<[string | null, string | null]>([null, null])
+  const [compareData, setCompareData] = useState<[ShotDetail | null, ShotDetail | null]>([null, null])
+  const [compareLoading, setCompareLoading] = useState(false)
+
+  // Suppression
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+
+  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  const hasBodyField = ['POST', 'PUT', 'PATCH'].includes(method)
+  const canSend = path.trim().length > 0 && !sending
+
+  const loadHistory = useCallback(async () => {
+    if (IS_SIMULATED) return
+    setHistoryLoading(true)
+    try {
+      const data = await apiFetch<ShotListResponse>('/api/playground/shots?limit=20')
+      setHistory(data.items)
+    } catch {
+      // erreurs transitoires ignorées
+    } finally {
+      setHistoryLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadHistory()
+  }, [loadHistory])
+
+  // Polling
+  useEffect(() => {
+    if (!pollingRunId) return
+    pollingRef.current = setInterval(async () => {
+      try {
+        const shot = await apiFetch<ShotDetail>(`/api/playground/shots/${pollingRunId}`)
+        if (shot.status === 'COMPLETED' || shot.status === 'FAILED') {
+          if (pollingRef.current) clearInterval(pollingRef.current)
+          pollingRef.current = null
+          setPollingRunId(null)
+          setResult(shot)
+          setSending(false)
+          loadHistory()
+        }
+      } catch {
+        // ignore
+      }
+    }, 2000)
+    return () => {
+      if (pollingRef.current) {
+        clearInterval(pollingRef.current)
+        pollingRef.current = null
+      }
+    }
+  }, [pollingRunId, loadHistory])
+
+  async function sendShot(opts: { method: string; path: string; headers: Record<string, string> | null; body: string | null }) {
+    setSending(true)
+    setSendError(null)
+    setResult(null)
+    try {
+      const { run_id } = await apiFetch<{ run_id: string }>('/api/playground/shots', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(opts),
+      })
+      setPollingRunId(run_id)
+    } catch (e) {
+      setSendError(e instanceof Error ? e.message : 'Erreur inconnue')
+      setSending(false)
+    }
+  }
+
+  async function handleSend() {
+    if (!canSend) return
+    const headerObj: Record<string, string> = {}
+    for (const h of headerPairs) {
+      if (h.key.trim()) headerObj[h.key.trim()] = h.value
+    }
+    await sendShot({
+      method,
+      path: path.trim(),
+      headers: Object.keys(headerObj).length > 0 ? headerObj : null,
+      body: hasBodyField && body.trim() ? body : null,
+    })
+  }
+
+  async function handleReplayShot(shot: ShotListItem) {
+    if (IS_SIMULATED) return
+    try {
+      const detail = await apiFetch<ShotDetail>(`/api/playground/shots/${shot.run_id}`)
+      setMethod(detail.method)
+      setPath(detail.path)
+      setHeaderPairs(
+        detail.headers
+          ? Object.entries(detail.headers).map(([k, v]) => ({ key: k, value: v }))
+          : [],
+      )
+      setBody(detail.body ?? '')
+      await sendShot({
+        method: detail.method,
+        path: detail.path,
+        headers: detail.headers,
+        body: detail.body,
+      })
+    } catch (e) {
+      setSendError(e instanceof Error ? e.message : 'Erreur lors du rechargement')
+    }
+  }
+
+  async function handleDelete(runId: string) {
+    if (IS_SIMULATED) return
+    try {
+      await apiFetch(`/api/playground/shots/${runId}`, { method: 'DELETE' })
+      setConfirmDeleteId(null)
+      setHistory(h => h.filter(s => s.run_id !== runId))
+      if (result?.run_id === runId) setResult(null)
+      // Retire des sélections comparaison
+      setCompareIds(([a, b]) => [a === runId ? null : a, b === runId ? null : b])
+      setCompareData(([a, b]) => [
+        a?.run_id === runId ? null : a,
+        b?.run_id === runId ? null : b,
+      ])
+    } catch (e) {
+      setSendError(e instanceof Error ? e.message : 'Erreur lors de la suppression')
+    }
+  }
+
+  function toggleCompareId(runId: string) {
+    setCompareIds(([a, b]) => {
+      if (a === runId) return [null, b]
+      if (b === runId) return [a, null]
+      if (a === null) return [runId, b]
+      if (b === null) return [a, runId]
+      return [runId, b]  // remplace le premier
+    })
+    setCompareData([null, null])
+  }
+
+  async function handleCompare() {
+    const [idA, idB] = compareIds
+    if (!idA || !idB) return
+    setCompareLoading(true)
+    try {
+      const [detailA, detailB] = await Promise.all([
+        apiFetch<ShotDetail>(`/api/playground/shots/${idA}`),
+        apiFetch<ShotDetail>(`/api/playground/shots/${idB}`),
+      ])
+      setCompareData([detailA, detailB])
+    } catch {
+      // ignore
+    } finally {
+      setCompareLoading(false)
+    }
+  }
+
+  // Rendu des panneaux résultat
+  function renderResultPanels(detail: ShotDetail) {
+    const r = detail.results[0]
+    if (!r) {
+      return (
+        <p className="text-xs text-[var(--color-text-secondary)] italic">
+          {detail.status === 'FAILED' ? 'Échec du shot.' : 'Aucun résultat disponible.'}
+        </p>
+      )
+    }
+    const wafStatus = r.target_behavior_observed?.http_status
+    const wafLatency = r.target_behavior_observed?.latency_ms
+    const baseStatus = r.baseline_comparison?.http_status
+    const baseLatency = r.baseline_comparison?.latency_ms
+
+    return (
+      <div className="grid grid-cols-2 gap-3">
+        {/* Chemin A — WAF */}
+        <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-3 space-y-2">
+          <div className="text-xs font-semibold text-[var(--color-text-secondary)] mb-1">{t('playground.path_a_label')}</div>
+          <div className="flex items-center gap-2">
+            <VerdictBadge verdict={r.waf_decision_observed} />
+          </div>
+          {wafStatus != null && (
+            <div className="text-xs text-[var(--color-text-secondary)]">
+              HTTP <span className="font-mono text-[var(--color-text-primary)]">{wafStatus}</span>
+              {wafLatency != null && <span className="ml-2">{wafLatency} ms</span>}
+            </div>
+          )}
+          <div className="text-xs text-[var(--color-text-secondary)]">
+            {t('playground.provenance_label')} : {r.observation_provenance ?? '—'}
+          </div>
+        </div>
+        {/* Chemin C — Baseline */}
+        <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-3 space-y-2">
+          <div className="text-xs font-semibold text-[var(--color-text-secondary)] mb-1">{t('playground.path_c_label')}</div>
+          <div className="text-xs text-[var(--color-text-secondary)]">
+            HTTP <span className="font-mono text-[var(--color-text-primary)]">{baseStatus ?? '—'}</span>
+            {baseLatency != null && <span className="ml-2">{baseLatency} ms</span>}
+          </div>
+          {r.baseline_comparison?.body_hash && (
+            <div className="text-xs text-[var(--color-text-secondary)] font-mono truncate" title={r.baseline_comparison.body_hash}>
+              sha256: {r.baseline_comparison.body_hash.slice(0, 12)}…
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  if (IS_SIMULATED) {
+    return (
+      <div className="p-6 text-sm text-[var(--color-text-secondary)]">
+        {t('playground.simulated_unavailable')}
+      </div>
+    )
+  }
+
+  const [compareA, compareB] = compareData
+  const [selA, selB] = compareIds
+
+  return (
+    <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      {/* ── Composeur ──────────────────────────────────────────────────── */}
+      <div className="rounded-lg border border-[var(--color-border)] bg-panel-surface p-4 space-y-3">
+        <p className="text-xs font-semibold text-[var(--color-text-secondary)] uppercase tracking-wide">{t('playground.composer_title')}</p>
+
+        {/* Méthode + Chemin */}
+        <div className="flex gap-2">
+          <select
+            value={method}
+            onChange={e => setMethod(e.target.value)}
+            className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2 py-1.5 text-sm text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-accent)] shrink-0"
+            aria-label={t('playground.method_label')}
+            data-testid="playground-method"
+          >
+            {['GET','POST','PUT','DELETE','PATCH'].map(m => <option key={m}>{m}</option>)}
+          </select>
+          <input
+            type="text"
+            value={path}
+            onChange={e => setPath(e.target.value)}
+            placeholder="/lab/sql?id=1"
+            className="flex-1 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-1.5 text-sm text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-accent)] font-mono"
+            aria-label={t('playground.path_label')}
+            data-testid="playground-path"
+          />
+        </div>
+
+        {/* En-têtes */}
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-xs text-[var(--color-text-secondary)]">{t('playground.headers_label')}</span>
+            <button
+              type="button"
+              className="text-xs text-[var(--color-accent)] hover:underline"
+              onClick={() => setHeaderPairs(h => [...h, { key: '', value: '' }])}
+              data-testid="playground-add-header"
+            >
+              {t('playground.header_add')}
+            </button>
+          </div>
+          {headerPairs.map((hp, i) => (
+            <div key={i} className="flex gap-1.5 mb-1">
+              <input
+                type="text"
+                placeholder={t('playground.header_key_placeholder')}
+                value={hp.key}
+                onChange={e => setHeaderPairs(ps => ps.map((p, j) => j === i ? { ...p, key: e.target.value } : p))}
+                className="flex-1 rounded border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2 py-1 text-xs font-mono text-[var(--color-text-primary)] focus:outline-none"
+              />
+              <input
+                type="text"
+                placeholder={t('playground.header_value_placeholder')}
+                value={hp.value}
+                onChange={e => setHeaderPairs(ps => ps.map((p, j) => j === i ? { ...p, value: e.target.value } : p))}
+                className="flex-1 rounded border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2 py-1 text-xs font-mono text-[var(--color-text-primary)] focus:outline-none"
+              />
+              <button
+                type="button"
+                className="text-[var(--color-text-secondary)] hover:text-[var(--color-sev-critical)] text-xs px-1"
+                onClick={() => setHeaderPairs(ps => ps.filter((_, j) => j !== i))}
+                aria-label={t('playground.header_remove_label')}
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+        </div>
+
+        {/* Corps */}
+        {hasBodyField && (
+          <div>
+            <label className="block text-xs text-[var(--color-text-secondary)] mb-1">{t('playground.body_label')}</label>
+            <textarea
+              value={body}
+              onChange={e => setBody(e.target.value)}
+              rows={4}
+              className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-2 text-xs font-mono text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-accent)] resize-y"
+              placeholder='{"key": "value"}'
+              data-testid="playground-body"
+            />
+          </div>
+        )}
+
+        {/* Bouton Envoyer */}
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={handleSend}
+            disabled={!canSend}
+            className="rounded-md bg-[var(--color-action)] px-4 py-1.5 text-xs font-semibold text-white disabled:opacity-40 disabled:cursor-not-allowed"
+            data-testid="playground-send"
+          >
+            {sending ? t('playground.sending') : t('playground.send')}
+          </button>
+          {sending && (
+            <span className="text-xs text-[var(--color-text-secondary)] animate-pulse">
+              {t('playground.sending_hint')}
+            </span>
+          )}
+        </div>
+
+        {sendError && (
+          <p role="alert" className="text-xs text-[var(--color-sev-critical)]" data-testid="playground-error">
+            {sendError}
+          </p>
+        )}
+      </div>
+
+      {/* ── Résultat ──────────────────────────────────────────────────── */}
+      {result && (
+        <div className="rounded-lg border border-[var(--color-border)] bg-panel-surface p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-semibold text-[var(--color-text-secondary)] uppercase tracking-wide">{t('playground.result_title')}</p>
+            <span className={`text-xs rounded-full px-2 py-0.5 border ${result.status === 'COMPLETED' ? 'border-green-700/60 text-green-400' : 'border-red-700/60 text-red-400'}`}>
+              {result.status}
+            </span>
+          </div>
+          <div className="text-xs text-[var(--color-text-secondary)] font-mono">
+            <span className="font-semibold">{result.method}</span> {result.path}
+          </div>
+          {renderResultPanels(result)}
+        </div>
+      )}
+
+      {/* ── Historique ────────────────────────────────────────────────── */}
+      <div className="rounded-lg border border-[var(--color-border)] bg-panel-surface p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <p className="text-xs font-semibold text-[var(--color-text-secondary)] uppercase tracking-wide">
+            {t('playground.history_title')} ({history.length} {t('playground.history_shot_unit')})
+          </p>
+          {selA && selB && (
+            <button
+              type="button"
+              onClick={handleCompare}
+              disabled={compareLoading}
+              className="rounded-md border border-[var(--color-accent)] px-3 py-1 text-xs font-medium text-[var(--color-accent)] hover:bg-[var(--color-bg-elevated)] disabled:opacity-40"
+              data-testid="playground-compare"
+            >
+              {compareLoading ? '…' : t('playground.compare_btn')}
+            </button>
+          )}
+        </div>
+
+        {historyLoading ? (
+          <div className="h-8 animate-pulse rounded bg-[var(--color-bg-elevated)]" />
+        ) : history.length === 0 ? (
+          <p className="text-xs text-[var(--color-text-secondary)] italic">
+            {t('playground.history_empty')}
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-[var(--color-border)]">
+                  <th className="px-2 py-1.5 text-left font-medium text-[var(--color-text-secondary)] whitespace-nowrap">{t('playground.col_date')}</th>
+                  <th className="px-2 py-1.5 text-left font-medium text-[var(--color-text-secondary)]">{t('playground.col_method')}</th>
+                  <th className="px-2 py-1.5 text-left font-medium text-[var(--color-text-secondary)]">{t('playground.col_path')}</th>
+                  <th className="px-2 py-1.5 text-left font-medium text-[var(--color-text-secondary)]">{t('playground.col_verdict')}</th>
+                  <th className="px-2 py-1.5 text-left font-medium text-[var(--color-text-secondary)]">{t('playground.col_status')}</th>
+                  <th className="px-2 py-1.5 text-left font-medium text-[var(--color-text-secondary)]">{t('playground.col_actions')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--color-border)]">
+                {history.map(shot => {
+                  const isSel = shot.run_id === selA || shot.run_id === selB
+                  return (
+                    <tr
+                      key={shot.run_id}
+                      className={isSel ? 'bg-[var(--color-accent)]/5' : ''}
+                      data-testid={`shot-${shot.run_id}`}
+                    >
+                      <td className="px-2 py-2 text-[var(--color-text-secondary)] whitespace-nowrap">
+                        {new Date(shot.created_at).toLocaleString()}
+                      </td>
+                      <td className="px-2 py-2 font-mono text-[var(--color-text-primary)]">{shot.method}</td>
+                      <td className="px-2 py-2 font-mono text-[var(--color-text-primary)] max-w-[200px] truncate" title={shot.path}>
+                        {shot.path}
+                      </td>
+                      <td className="px-2 py-2">
+                        <VerdictBadge verdict={shot.waf_decision} />
+                      </td>
+                      <td className="px-2 py-2 text-[var(--color-text-secondary)]">
+                        {shot.status}
+                      </td>
+                      <td className="px-2 py-2">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            className="text-xs text-[var(--color-accent)] hover:underline"
+                            onClick={() => handleReplayShot(shot)}
+                            disabled={sending}
+                            data-testid={`replay-${shot.run_id}`}
+                          >
+                            {t('playground.action_replay')}
+                          </button>
+                          <span className="text-[var(--color-border)]">·</span>
+                          <button
+                            type="button"
+                            className={`text-xs hover:underline ${isSel ? 'text-[var(--color-accent)] font-semibold' : 'text-[var(--color-text-secondary)]'}`}
+                            onClick={() => toggleCompareId(shot.run_id)}
+                            data-testid={`compare-select-${shot.run_id}`}
+                          >
+                            {isSel ? t('playground.action_compare_selected') : t('playground.action_compare')}
+                          </button>
+                          <span className="text-[var(--color-border)]">·</span>
+                          {confirmDeleteId === shot.run_id ? (
+                            <>
+                              <button
+                                type="button"
+                                className="text-xs text-[var(--color-sev-critical)] hover:underline"
+                                onClick={() => handleDelete(shot.run_id)}
+                                data-testid={`confirm-delete-${shot.run_id}`}
+                              >
+                                {t('playground.action_delete_confirm')}
+                              </button>
+                              <button
+                                type="button"
+                                className="text-xs text-[var(--color-text-secondary)] hover:underline"
+                                onClick={() => setConfirmDeleteId(null)}
+                              >
+                                {t('playground.action_cancel')}
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              className="text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-sev-critical)] hover:underline"
+                              onClick={() => setConfirmDeleteId(shot.run_id)}
+                              data-testid={`delete-${shot.run_id}`}
+                            >
+                              {t('playground.action_delete')}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* ── Comparaison ───────────────────────────────────────────────── */}
+      {compareA && compareB && (
+        <div className="rounded-lg border border-[var(--color-border)] bg-panel-surface p-4 space-y-3">
+          <p className="text-xs font-semibold text-[var(--color-text-secondary)] uppercase tracking-wide">{t('playground.comparison_title')}</p>
+          <div className="grid grid-cols-2 gap-4">
+            {[compareA, compareB].map((detail, idx) => {
+              const r = detail.results[0]
+              return (
+                <div key={idx} className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-3 space-y-2">
+                  <div className="text-xs font-mono text-[var(--color-text-secondary)] truncate">{detail.method} {detail.path}</div>
+                  <div className="flex items-center gap-2">
+                    <VerdictBadge verdict={r?.waf_decision_observed} />
+                  </div>
+                  {r && (
+                    <>
+                      <div className="text-xs">
+                        <span className="text-[var(--color-text-secondary)]">WAF HTTP </span>
+                        <span className="font-mono text-[var(--color-text-primary)]">
+                          {r.target_behavior_observed?.http_status ?? '—'}
+                        </span>
+                        {r.target_behavior_observed?.latency_ms != null && (
+                          <span className="text-[var(--color-text-secondary)] ml-1">
+                            ({r.target_behavior_observed.latency_ms} ms)
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs">
+                        <span className="text-[var(--color-text-secondary)]">Baseline HTTP </span>
+                        <span className="font-mono text-[var(--color-text-primary)]">
+                          {r.baseline_comparison?.http_status ?? '—'}
+                        </span>
+                        {r.baseline_comparison?.latency_ms != null && (
+                          <span className="text-[var(--color-text-secondary)] ml-1">
+                            ({r.baseline_comparison.latency_ms} ms)
+                          </span>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+          {/* Mise en évidence des différences */}
+          {(() => {
+            const rA = compareA.results[0]
+            const rB = compareB.results[0]
+            if (!rA || !rB) return null
+            const sameVerdict = rA.waf_decision_observed === rB.waf_decision_observed
+            if (sameVerdict) {
+              return (
+                <p className="text-xs text-green-400">
+                  {t('playground.compare_same_verdict', { verdict: rA.waf_decision_observed ?? 'unknown' })}
+                </p>
+              )
+            }
+            return (
+              <p className="text-xs text-yellow-400">
+                {t('playground.compare_diff_verdict', { a: rA.waf_decision_observed ?? 'unknown', b: rB.waf_decision_observed ?? 'unknown' })}
+              </p>
+            )
+          })()}
+        </div>
+      )}
     </div>
   )
 }
@@ -335,15 +941,17 @@ const STATES: { value: RequestState; label: string }[] = [
 ]
 
 export default function Investigation() {
+  const { t } = useTranslation('ui')
   const [state, setState] = useState<RequestState>('blocked')
   const [selectedNode, setSelectedNode] = useState<'runner' | 'waf' | 'target' | null>(null)
+  const [activeTab, setActiveTab] = useState<'analyse' | 'playground'>('analyse')
   const data = makeData(state)
 
   return (
     <main className="flex-1 flex flex-col min-h-0 overflow-x-hidden">
       <PageHeader
         title="Analyse de requêtes"
-        subtitle="Inspection détaillée du trajet requête → WAF → Target App. Données simulées à titre pédagogique."
+        subtitle="Inspection détaillée du trajet requête → WAF → Target App."
         action={
           <Link
             to="/investigation/studio"
@@ -354,62 +962,78 @@ export default function Investigation() {
         }
       />
 
-      {/* Zone principale : graphe + panneaux — remplit l'espace restant */}
-      <div className="flex-1 min-h-0 flex flex-col gap-3 p-4 overflow-y-auto overflow-x-hidden">
-        {/* Barre de contrôle : sélecteurs + badge — déplacés hors du PageHeader pour le responsive */}
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="flex flex-1 gap-1.5">
-            {STATES.map(s => {
-              const active = state === s.value
-              const c = STATE_COLORS[s.value]
-              return (
+      {/* Onglets */}
+      <div className="flex gap-0 px-4 border-b border-[var(--color-border)] shrink-0">
+        {[
+          { key: 'analyse', label: t('playground.tab_analyse') },
+          { key: 'playground', label: t('playground.tab_label') },
+        ].map(tab => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setActiveTab(tab.key as 'analyse' | 'playground')}
+            aria-pressed={activeTab === tab.key}
+            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+              activeTab === tab.key
+                ? 'border-[var(--color-accent)] text-[var(--color-accent)]'
+                : 'border-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
+            }`}
+            data-testid={`tab-${tab.key}`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Contenu onglet Analyse */}
+      {activeTab === 'analyse' && (
+        <div className="flex-1 min-h-0 flex flex-col gap-3 p-4 overflow-y-auto overflow-x-hidden">
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-1 gap-1.5">
+              {STATES.map(s => (
                 <button
                   key={s.value}
-                  aria-pressed={active}
+                  aria-pressed={state === s.value}
+                  data-state={s.value}
                   onClick={() => { setState(s.value); setSelectedNode(null) }}
-                  style={{
-                    flex: 1, padding: '5px 10px', borderRadius: 5, fontSize: 12, fontWeight: 600,
-                    cursor: 'pointer', border: `1px solid ${active ? c : '#1f3a56'}`,
-                    background: active ? `${c}18` : 'transparent',
-                    color: active ? c : '#8b98a9',
-                  }}
+                  className="inv-state-btn"
                 >
                   {s.label}
                 </button>
-              )
-            })}
+              ))}
+            </div>
+            <span
+              className="text-xs text-[var(--color-text-secondary)] shrink-0"
+              data-testid="simulated-badge"
+            >
+              Données simulées
+            </span>
           </div>
-          <span
-            className="text-xs text-[var(--color-text-secondary)] shrink-0"
-            data-testid="simulated-badge"
-          >
-            Données simulées
-          </span>
-        </div>
-        {/* Graphe — hauteur fixe, scroll horizontal si écran étroit */}
-        <div className="overflow-x-auto w-full" style={{ flexShrink: 0 }}>
-          <div style={{ height: 360, minWidth: 560, width: '100%' }}>
-            <RequestJourney
-              data={data}
-              selectedNode={selectedNode}
-              onSelectNode={setSelectedNode}
-            />
+          <div className="overflow-x-auto w-full" style={{ flexShrink: 0 }}>
+            <div style={{ height: 360, minWidth: 560, width: '100%' }}>
+              <RequestJourney
+                data={data}
+                selectedNode={selectedNode}
+                onSelectNode={setSelectedNode}
+              />
+            </div>
+          </div>
+          <div className="flex-1 min-h-0 grid gap-3 grid-cols-3">
+            <div className="inv-panel-wrap" data-selected={selectedNode === 'runner'}>
+              <RunnerPanel data={data} />
+            </div>
+            <div className="inv-panel-wrap" data-selected={selectedNode === 'waf'}>
+              <WafPanel data={data} />
+            </div>
+            <div className="inv-panel-wrap" data-selected={selectedNode === 'target'}>
+              <CiblePanel data={data} />
+            </div>
           </div>
         </div>
+      )}
 
-        {/* 3 panneaux — un par nœud, dans l'ordre Runner → WAF → Target App */}
-        <div className="flex-1 min-h-0 grid gap-3 grid-cols-3">
-          <div style={{ borderRadius: 8, outline: selectedNode === 'runner' ? '2px solid #60a5fa' : undefined, outlineOffset: 2 }}>
-            <RunnerPanel data={data} />
-          </div>
-          <div style={{ borderRadius: 8, outline: selectedNode === 'waf' ? '2px solid #60a5fa' : undefined, outlineOffset: 2 }}>
-            <WafPanel data={data} />
-          </div>
-          <div style={{ borderRadius: 8, outline: selectedNode === 'target' ? '2px solid #60a5fa' : undefined, outlineOffset: 2 }}>
-            <CiblePanel data={data} />
-          </div>
-        </div>
-      </div>
+      {/* Contenu onglet Playground */}
+      {activeTab === 'playground' && <PlaygroundTab />}
     </main>
   )
 }
