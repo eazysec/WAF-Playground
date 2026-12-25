@@ -342,6 +342,18 @@ interface ScenarioResultDetail {
   recorded_at: string
 }
 
+interface WafEventOut {
+  id: string
+  event_type: string
+  detection_status: string | null
+  action: string | null
+  provenance: string | null
+  rule_id_normalized: string | null
+  severity_normalized: string | null
+  waf_mode: string | null
+  normalized_at: string
+}
+
 interface ShotDetail {
   run_id: string
   status: string
@@ -352,6 +364,8 @@ interface ShotDetail {
   headers: Record<string, string> | null
   body: string | null
   results: ScenarioResultDetail[]
+  waf_events: WafEventOut[]
+  waf_verdict: string | null
 }
 
 // ─── Helpers Playground ───────────────────────────────────────────────────────
@@ -456,6 +470,18 @@ function PlaygroundTab() {
       }
     }
   }, [pollingRunId, loadHistory])
+
+  // Refetch différé si shot COMPLETED sans events natifs (collecteur asynchrone)
+  useEffect(() => {
+    if (!result || result.status !== 'COMPLETED' || result.waf_events.length > 0) return
+    const timer = setTimeout(async () => {
+      try {
+        const updated = await apiFetch<ShotDetail>(`/api/playground/shots/${result.run_id}`)
+        if (updated.waf_events.length > 0) setResult(updated)
+      } catch { /* ignore */ }
+    }, 6000)
+    return () => clearTimeout(timer)
+  }, [result])
 
   async function sendShot(opts: { method: string; path: string; headers: Record<string, string> | null; body: string | null }) {
     setSending(true)
@@ -572,37 +598,66 @@ function PlaygroundTab() {
     const baseStatus = r.baseline_comparison?.http_status
     const baseLatency = r.baseline_comparison?.latency_ms
 
+    const hasNative = detail.waf_verdict !== null
+    const displayVerdict = hasNative ? detail.waf_verdict : r.waf_decision_observed
+
     return (
-      <div className="grid grid-cols-2 gap-3">
-        {/* Chemin A — WAF */}
-        <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-3 space-y-2">
-          <div className="text-xs font-semibold text-[var(--color-text-secondary)] mb-1">{t('playground.path_a_label')}</div>
-          <div className="flex items-center gap-2">
-            <VerdictBadge verdict={r.waf_decision_observed} />
+      <div className="space-y-3">
+        <div className="grid grid-cols-2 gap-3">
+          {/* Chemin A — WAF */}
+          <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-3 space-y-2">
+            <div className="text-xs font-semibold text-[var(--color-text-secondary)] mb-1">{t('playground.path_a_label')}</div>
+            <div className="flex items-center gap-2">
+              <VerdictBadge verdict={displayVerdict} />
+              <span className="text-xs text-[var(--color-text-secondary)]">
+                {hasNative ? 'audit log WAF' : 'inféré HTTP'}
+              </span>
+            </div>
+            {wafStatus != null && (
+              <div className="text-xs text-[var(--color-text-secondary)]">
+                HTTP <span className="font-mono text-[var(--color-text-primary)]">{wafStatus}</span>
+                {wafLatency != null && <span className="ml-2">{wafLatency} ms</span>}
+              </div>
+            )}
           </div>
-          {wafStatus != null && (
+          {/* Chemin C — Baseline */}
+          <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-3 space-y-2">
+            <div className="text-xs font-semibold text-[var(--color-text-secondary)] mb-1">{t('playground.path_c_label')}</div>
             <div className="text-xs text-[var(--color-text-secondary)]">
-              HTTP <span className="font-mono text-[var(--color-text-primary)]">{wafStatus}</span>
-              {wafLatency != null && <span className="ml-2">{wafLatency} ms</span>}
+              HTTP <span className="font-mono text-[var(--color-text-primary)]">{baseStatus ?? '—'}</span>
+              {baseLatency != null && <span className="ml-2">{baseLatency} ms</span>}
             </div>
-          )}
-          <div className="text-xs text-[var(--color-text-secondary)]">
-            {t('playground.provenance_label')} : {r.observation_provenance ?? '—'}
+            {r.baseline_comparison?.body_hash && (
+              <div className="text-xs text-[var(--color-text-secondary)] font-mono truncate" title={r.baseline_comparison.body_hash}>
+                sha256: {r.baseline_comparison.body_hash.slice(0, 12)}…
+              </div>
+            )}
           </div>
         </div>
-        {/* Chemin C — Baseline */}
-        <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-3 space-y-2">
-          <div className="text-xs font-semibold text-[var(--color-text-secondary)] mb-1">{t('playground.path_c_label')}</div>
-          <div className="text-xs text-[var(--color-text-secondary)]">
-            HTTP <span className="font-mono text-[var(--color-text-primary)]">{baseStatus ?? '—'}</span>
-            {baseLatency != null && <span className="ml-2">{baseLatency} ms</span>}
+        {/* Règles WAF déclenchées (audit log natif) */}
+        {detail.waf_events.length > 0 && (
+          <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-3">
+            <div className="text-xs font-semibold text-[var(--color-text-secondary)] mb-2">{t('playground.waf_rules_label')}</div>
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="text-[var(--color-text-secondary)]">
+                  <th className="text-left pb-1 pr-3">{t('playground.rule_id_label')}</th>
+                  <th className="text-left pb-1 pr-3">{t('playground.rule_severity_label')}</th>
+                  <th className="text-left pb-1">{t('playground.rule_type_label')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {detail.waf_events.map(ev => (
+                  <tr key={ev.id} className="border-t border-[var(--color-border)]">
+                    <td className="py-1 pr-3 font-mono text-[var(--color-text-primary)]">{ev.rule_id_normalized ?? '—'}</td>
+                    <td className="py-1 pr-3 text-[var(--color-text-secondary)]">{ev.severity_normalized ?? '—'}</td>
+                    <td className="py-1 text-[var(--color-text-secondary)]">{ev.event_type}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-          {r.baseline_comparison?.body_hash && (
-            <div className="text-xs text-[var(--color-text-secondary)] font-mono truncate" title={r.baseline_comparison.body_hash}>
-              sha256: {r.baseline_comparison.body_hash.slice(0, 12)}…
-            </div>
-          )}
-        </div>
+        )}
       </div>
     )
   }

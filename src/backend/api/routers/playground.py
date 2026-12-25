@@ -17,11 +17,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
-from sqlalchemy import func, text as sa_text
+from sqlalchemy import func, select as sa_select, text as sa_text
 
 from backend.infrastructure.db.session import get_db
 from backend.infrastructure.db.models import (
     Campaign as CampaignModel,
+    NormalizedEvent as NormalizedEventModel,
     Run as RunModel,
     ScenarioVersion as ScenarioVersionModel,
     ScenarioResult as ScenarioResultModel,
@@ -82,6 +83,18 @@ class ScenarioResultOut(BaseModel):
     recorded_at: str
 
 
+class WafEventOut(BaseModel):
+    id: str
+    event_type: str
+    detection_status: Optional[str]
+    action: Optional[str]
+    provenance: Optional[str]
+    rule_id_normalized: Optional[str]
+    severity_normalized: Optional[str]
+    waf_mode: Optional[str]
+    normalized_at: str
+
+
 class ShotDetailResponse(BaseModel):
     run_id: str
     status: str
@@ -92,6 +105,8 @@ class ShotDetailResponse(BaseModel):
     headers: Optional[dict]
     body: Optional[str]
     results: list[ScenarioResultOut]
+    waf_events: list[WafEventOut]
+    waf_verdict: Optional[str]  # Verdict natif (audit log WAF) : blocked/detected/unknown ; null si absent
 
 
 class ShotListItem(BaseModel):
@@ -326,6 +341,45 @@ async def get_shot(run_id: str, db: Session = Depends(get_db)):
             recorded_at=r.recorded_at,
         ))
 
+    # Événements WAF natifs (audit log collecteur) — dénormalisés par run_id depuis LOT-06.
+    native_events = list(db.scalars(
+        sa_select(NormalizedEventModel)
+        .where(NormalizedEventModel.run_id == run_id)
+        .order_by(NormalizedEventModel.normalized_at, NormalizedEventModel.id)
+    ))
+
+    # Calcul du verdict natif : même logique que _enriched_observation() dans observability.py.
+    # Un HTTP 403 runner-inféré ne constitue pas une preuve de blocage WAF.
+    # Seule une entrée dans l'audit log natif constitue une preuve certifiée.
+    waf_verdict: Optional[str] = None
+    if native_events:
+        has_blocked = any(e.event_type == "request_blocked" for e in native_events)
+        any_detection = any(
+            e.detection_status == "detected" or e.event_type == "request_blocked"
+            for e in native_events
+        )
+        if has_blocked:
+            waf_verdict = "blocked"
+        elif any_detection:
+            waf_verdict = "detected"
+        else:
+            waf_verdict = "unknown"
+
+    waf_events_out = [
+        WafEventOut(
+            id=e.id,
+            event_type=e.event_type,
+            detection_status=e.detection_status,
+            action=e.action,
+            provenance=e.provenance,
+            rule_id_normalized=e.rule_id_normalized,
+            severity_normalized=e.severity_normalized,
+            waf_mode=e.waf_mode,
+            normalized_at=e.normalized_at,
+        )
+        for e in native_events
+    ]
+
     return ShotDetailResponse(
         run_id=run_id,
         status=run_obj.status,
@@ -336,6 +390,8 @@ async def get_shot(run_id: str, db: Session = Depends(get_db)):
         headers=p.get("headers"),
         body=p.get("body"),
         results=results,
+        waf_events=waf_events_out,
+        waf_verdict=waf_verdict,
     )
 
 

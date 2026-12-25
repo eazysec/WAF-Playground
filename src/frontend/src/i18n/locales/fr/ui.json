@@ -277,6 +277,10 @@
     "compare_btn": "Comparer les 2 shots",
     "comparison_title": "Comparaison",
     "compare_same_verdict": "Résultats identiques : même verdict WAF ({{verdict}}).",
-    "compare_diff_verdict": "Verdict différent : Shot 1 = {{a}}, Shot 2 = {{b}}."
+    "compare_diff_verdict": "Verdict différent : Shot 1 = {{a}}, Shot 2 = {{b}}.",
+    "waf_rules_label": "Règles WAF déclenchées",
+    "rule_id_label": "ID règle",
+    "rule_severity_label": "Sévérité",
+    "rule_type_label": "Type"
   }
 }
