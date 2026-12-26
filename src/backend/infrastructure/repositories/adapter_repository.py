@@ -71,3 +71,18 @@ class AdapterRepository:
             )
             for r in rows
         ]
+
+    def activate_by_type(self, adapter_type: str) -> bool:
+        """Positionne is_active=True pour le type donné, False pour tous les autres.
+
+        Retourne True si un adaptateur du type a été trouvé et activé, False sinon.
+        """
+        rows = self.db.query(AdapterModel).all()
+        found = False
+        for row in rows:
+            new_active = row.adapter_type == adapter_type
+            if new_active:
+                found = True
+            if row.is_active != new_active:
+                row.is_active = new_active
+        return found

@@ -25,6 +25,11 @@ class AdapterResponse(BaseModel):
     updated_at: str
 
 
+class AdapterActivate(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=False, extra="forbid")
+    adapter_type: str = Field(..., pattern=r"^(modsecurity-crs|coraza-crs|no-waf)$")
+
+
 class AdapterListResponse(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
     items: list[AdapterResponse]
