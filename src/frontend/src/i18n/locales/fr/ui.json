@@ -355,5 +355,34 @@
     "col_rules": "Règles",
     "new_rule_hint": "Règle s'activant à ce niveau",
     "status_pending": "En attente"
+  },
+  "httpql": {
+    "label": "Filtre HTTPQL",
+    "placeholder": "verdict = \"blocked\" AND score > 5",
+    "submit": "Filtrer",
+    "active_indicator": "Filtre actif",
+    "error_invalid": "Syntaxe HTTPQL invalide"
+  },
+  "annotation": {
+    "tag_title": "Tag (rouge=bypass, jaune=à investiguer, vert=attendu)",
+    "bookmark_title": "Marquer ce shot",
+    "col_label": "Tag"
+  },
+  "match_replace": {
+    "title": "Transform Rules (Match & Replace)",
+    "empty": "Aucune règle. Les shots sont envoyés tels quels.",
+    "add_rule": "+ Ajouter une règle",
+    "max_reached": "Maximum {{max}} règles atteint",
+    "scope_label": "Portée",
+    "match_label": "Chercher (string ou /regex/flags)",
+    "match_placeholder": "' ou /1=1/gi",
+    "replace_label": "Remplacer par",
+    "replace_placeholder": "%27",
+    "desc_label": "Description (optionnel)",
+    "desc_placeholder": "URL-encode apostrophe",
+    "rule_toggle": "Activer/désactiver",
+    "rule_edit": "Modifier",
+    "rule_delete": "Supprimer",
+    "empty_path_error": "Le chemin résultant est vide après transformation. Vérifiez vos règles."
   }
 }

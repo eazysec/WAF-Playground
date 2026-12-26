@@ -24,10 +24,14 @@ from backend.infrastructure.db.models import (
     Campaign as CampaignModel,
     FuzzerJob as FuzzerJobModel,
     NormalizedEvent as NormalizedEventModel,
+    RawWafEvent as RawWafEventModel,
     Run as RunModel,
     ScenarioVersion as ScenarioVersionModel,
     ScenarioResult as ScenarioResultModel,
+    ShotAnnotation as ShotAnnotationModel,
+    utcnow,
 )
+from backend.lib import httpql as httpql_mod
 from backend.infrastructure.repositories.campaign_repository import CampaignRepository
 from backend.infrastructure.repositories.run_repository import RunRepository
 from backend.api.routers.campaigns import require_observability_capacity
@@ -119,11 +123,15 @@ class ShotListItem(BaseModel):
     method: str
     path: str
     waf_decision: Optional[str]
+    waf_score: Optional[int] = None
+    tag: Optional[str] = None
+    bookmarked: bool = False
 
 
 class ShotListResponse(BaseModel):
     items: list[ShotListItem]
     total: int
+    query_applied: bool = False
 
 
 class StorageResponse(BaseModel):
@@ -271,45 +279,247 @@ async def create_shot(payload: ShotCreate, request: Request, db: Session = Depen
 
 
 @router.get("/playground/shots", response_model=ShotListResponse)
-async def list_shots(limit: int = 20, db: Session = Depends(get_db)):
-    """Historique des shots visibles (hidden=False), tri created_at DESC."""
+async def list_shots(limit: int = 20, q: Optional[str] = None, db: Session = Depends(get_db)):
+    """Historique des shots visibles (hidden=False), tri created_at DESC.
+
+    Paramètre optionnel q : filtre HTTPQL (D-58).
+    Cap fetch : 500 shots maximum pour le filtrage Python.
+    """
     campaign = db.query(CampaignModel).filter(CampaignModel.name == _PLAYGROUND_CAMPAIGN_NAME).first()
     if campaign is None:
-        return ShotListResponse(items=[], total=0)
+        return ShotListResponse(items=[], total=0, query_applied=False)
 
-    total = (
-        db.query(func.count(RunModel.id))
-        .filter(RunModel.campaign_id == campaign.id, RunModel.hidden == False)
-        .scalar()
-    )
+    # Validation syntaxe HTTPQL avant fetch
+    parsed_q = None
+    if q and q.strip():
+        try:
+            parsed_q = httpql_mod.parse(q)
+        except httpql_mod.HttpqlSyntaxError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    # Fetch cap 500 (HTTPQL) ou limit normal (sans filtre)
+    fetch_limit = 500 if parsed_q is not None else limit
     runs = (
         db.query(RunModel)
         .filter(RunModel.campaign_id == campaign.id, RunModel.hidden == False)
         .order_by(RunModel.created_at.desc())
-        .limit(limit)
+        .limit(fetch_limit)
         .all()
     )
 
+    if not runs:
+        return ShotListResponse(items=[], total=0, query_applied=parsed_q is not None)
+
+    run_ids = [r.id for r in runs]
+
+    # Batch : premier ScenarioResult par run_id
+    first_results: dict[str, ScenarioResultModel] = {}
+    for sr in (
+        db.query(ScenarioResultModel)
+        .filter(ScenarioResultModel.run_id.in_(run_ids))
+        .all()
+    ):
+        if sr.run_id not in first_results:
+            first_results[sr.run_id] = sr
+
+    # Batch : payload (ScenarioVersion) via corpus_hash
+    sv_ids = [r.corpus_hash for r in runs if r.corpus_hash]
+    sv_map: dict[str, ScenarioVersionModel] = {}
+    if sv_ids:
+        for sv in db.query(ScenarioVersionModel).filter(ScenarioVersionModel.id.in_(sv_ids)).all():
+            sv_map[sv.id] = sv
+
+    # Batch : score depuis NormalizedEvent + RawWafEvent (uniquement si filtre HTTPQL)
+    score_map: dict[str, Optional[int]] = {}
+    if parsed_q is not None:
+        from sqlalchemy.orm import joinedload as _joinedload
+        for ne in (
+            db.query(NormalizedEventModel)
+            .options(_joinedload(NormalizedEventModel.raw_waf_event))
+            .filter(NormalizedEventModel.run_id.in_(run_ids))
+            .all()
+        ):
+            if ne.run_id not in score_map and ne.raw_waf_event and ne.raw_waf_event.raw_data:
+                try:
+                    raw = json.loads(ne.raw_waf_event.raw_data)
+                    for key in ("TX:anomaly_score", "anomaly_score"):
+                        v = raw.get(key)
+                        if isinstance(v, int) and 0 <= v <= 999999:
+                            score_map[ne.run_id] = v
+                            break
+                except (ValueError, TypeError):
+                    pass
+
+    # Batch : rule_ids depuis NormalizedEvent (pour filtre rule.id)
+    rule_ids_map: dict[str, list[str]] = {}
+    if parsed_q is not None:
+        for ne in (
+            db.query(NormalizedEventModel.run_id, NormalizedEventModel.rule_id_normalized)
+            .filter(NormalizedEventModel.run_id.in_(run_ids), NormalizedEventModel.rule_id_normalized.isnot(None))
+            .all()
+        ):
+            rule_ids_map.setdefault(ne.run_id, [])
+            if ne.rule_id_normalized:
+                rule_ids_map[ne.run_id].append(ne.rule_id_normalized)
+
+    # Batch : annotations
+    annotations_map: dict[str, ShotAnnotationModel] = {}
+    for ann in (
+        db.query(ShotAnnotationModel)
+        .filter(ShotAnnotationModel.run_id.in_(run_ids))
+        .all()
+    ):
+        annotations_map[ann.run_id] = ann
+
+    # Construire les items
     items = []
     for r in runs:
-        sv = _scenario_version_id_from_run(db, r)
+        sv = sv_map.get(r.corpus_hash) if r.corpus_hash else None
         p = _parse_payload(sv) if sv else {}
-        # Premier résultat WAF disponible
-        first_result = (
-            db.query(ScenarioResultModel)
-            .filter(ScenarioResultModel.run_id == r.id)
-            .first()
-        )
-        items.append(ShotListItem(
+        sr = first_results.get(r.id)
+        ann = annotations_map.get(r.id)
+        score = score_map.get(r.id)
+
+        item = ShotListItem(
             run_id=r.id,
             status=r.status,
             created_at=r.created_at,
             method=p.get("method", "?"),
             path=p.get("path", "?"),
-            waf_decision=first_result.waf_decision_observed if first_result else None,
-        ))
+            waf_decision=sr.waf_decision_observed if sr else None,
+            waf_score=score,
+            tag=ann.tag if ann else None,
+            bookmarked=bool(ann.bookmarked) if ann else False,
+        )
+        items.append(item)
 
-    return ShotListResponse(items=items, total=total)
+    # Appliquer le filtre HTTPQL si présent
+    if parsed_q is not None:
+        filtered = []
+        for item in items:
+            run_id = item.run_id
+            record = {
+                "verdict": item.waf_decision,
+                "method": item.method,
+                "path": item.path,
+                "score": item.waf_score,
+                "rule_ids": rule_ids_map.get(run_id, []),
+                "tag": item.tag,
+                "bookmarked": item.bookmarked,
+            }
+            try:
+                if httpql_mod.evaluate(parsed_q, record):
+                    filtered.append(item)
+            except Exception:
+                pass  # record malformé → exclusion silencieuse
+        items = filtered
+
+    total = len(items)
+    items = items[:limit]
+
+    return ShotListResponse(items=items, total=total, query_applied=parsed_q is not None)
+
+
+# ── T-13-B : Annotations ─────────────────────────────────────────────────────
+
+class AnnotationUpsert(BaseModel):
+    tag: Optional[str] = None
+    note: Optional[str] = None
+    bookmarked: Optional[bool] = None
+
+    @field_validator("tag")
+    @classmethod
+    def tag_must_be_valid(cls, v):
+        if v is not None and v not in ("red", "yellow", "green"):
+            raise ValueError("tag doit être 'red', 'yellow' ou 'green'")
+        return v
+
+
+class AnnotationOut(BaseModel):
+    run_id: str
+    tag: Optional[str]
+    note: Optional[str]
+    bookmarked: bool
+    created_at: str
+    updated_at: str
+
+
+def _get_playground_run(run_id: str, db: Session):
+    """Retourne le Run s'il appartient à __playground__ et n'est pas caché. Sinon None."""
+    run_obj = db.get(RunModel, run_id)
+    if run_obj is None or run_obj.hidden:
+        return None
+    campaign = db.get(CampaignModel, run_obj.campaign_id)
+    if campaign is None or getattr(campaign, "type", "technical") != "playground":
+        return None
+    return run_obj
+
+
+@router.put("/playground/shots/{run_id}/annotation", response_model=AnnotationOut)
+async def upsert_annotation(run_id: str, payload: AnnotationUpsert, db: Session = Depends(get_db)):
+    """Upsert de l'annotation d'un shot (D-59)."""
+    run_obj = _get_playground_run(run_id, db)
+    if run_obj is None:
+        return _problem(404, f"Shot {run_id} introuvable", "not-found")
+
+    ann = db.get(ShotAnnotationModel, run_id)
+    now = utcnow()
+    if ann is None:
+        ann = ShotAnnotationModel(
+            run_id=run_id,
+            tag=payload.tag,
+            note=payload.note,
+            bookmarked=1 if payload.bookmarked else 0,
+            created_at=now,
+            updated_at=now,
+        )
+        db.add(ann)
+    else:
+        if payload.tag is not None or "tag" in payload.model_fields_set:
+            ann.tag = payload.tag
+        if payload.note is not None or "note" in payload.model_fields_set:
+            ann.note = payload.note
+        if payload.bookmarked is not None:
+            ann.bookmarked = 1 if payload.bookmarked else 0
+        ann.updated_at = now
+
+    db.commit()
+    db.refresh(ann)
+    return AnnotationOut(
+        run_id=ann.run_id,
+        tag=ann.tag,
+        note=ann.note,
+        bookmarked=bool(ann.bookmarked),
+        created_at=ann.created_at,
+        updated_at=ann.updated_at,
+    )
+
+
+@router.delete("/playground/shots/{run_id}/annotation", status_code=200)
+async def delete_annotation(run_id: str, db: Session = Depends(get_db)):
+    """Supprime l'annotation d'un shot (remise à zéro, ligne conservée — D-59)."""
+    run_obj = _get_playground_run(run_id, db)
+    if run_obj is None:
+        return _problem(404, f"Shot {run_id} introuvable", "not-found")
+
+    now = utcnow()
+    ann = db.get(ShotAnnotationModel, run_id)
+    if ann is None:
+        # Idempotent : créer une ligne vide
+        ann = ShotAnnotationModel(
+            run_id=run_id,
+            tag=None, note=None, bookmarked=0,
+            created_at=now, updated_at=now,
+        )
+        db.add(ann)
+    else:
+        ann.tag = None
+        ann.note = None
+        ann.bookmarked = 0
+        ann.updated_at = now
+
+    db.commit()
+    return {"ok": True, "run_id": run_id}
 
 
 @router.get("/playground/shots/{run_id}", response_model=ShotDetailResponse)
