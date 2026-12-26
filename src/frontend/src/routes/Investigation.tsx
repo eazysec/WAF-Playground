@@ -437,6 +437,38 @@ interface PlCompareResult {
   lines: PlCompareLine[]
 }
 
+// ─── Persistence Playground ───────────────────────────────────────────────────
+
+const PG_TARGET_KEY = 'waf_pg_target'
+const PG_PATH_KEY = 'waf_pg_path'
+const PG_RECENT_PATHS_KEY = 'waf_pg_recent_paths'
+const MAX_RECENT_PATHS = 10
+
+function defaultPathForTarget(targetId: string, targets: TargetInfo[]): string {
+  const target = targets.find(t => t.id === targetId)
+  if (!target) return '/lab/http'
+  if (target.name.toLowerCase().includes('juice')) return '/rest/products/search?q='
+  return '/lab/http'
+}
+
+function getRecentPaths(targetId: string): string[] {
+  try {
+    const stored = sessionStorage.getItem(PG_RECENT_PATHS_KEY)
+    if (!stored) return []
+    return (JSON.parse(stored) as Record<string, string[]>)[targetId] ?? []
+  } catch { return [] }
+}
+
+function addRecentPath(targetId: string, path: string): void {
+  try {
+    const stored = sessionStorage.getItem(PG_RECENT_PATHS_KEY)
+    const all: Record<string, string[]> = stored ? JSON.parse(stored) : {}
+    const prev = all[targetId] ?? []
+    all[targetId] = [path, ...prev.filter(p => p !== path)].slice(0, MAX_RECENT_PATHS)
+    sessionStorage.setItem(PG_RECENT_PATHS_KEY, JSON.stringify(all))
+  } catch { /* ignore */ }
+}
+
 // ─── PlaygroundTab ────────────────────────────────────────────────────────────
 
 interface TargetInfo {
@@ -456,11 +488,15 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
 
   // Targets disponibles
   const [availableTargets, setAvailableTargets] = useState<TargetInfo[]>([])
-  const [targetId, setTargetId] = useState<string>('default')
+  const [targetId, setTargetId] = useState<string>(() => {
+    try { return sessionStorage.getItem(PG_TARGET_KEY) ?? 'default' } catch { return 'default' }
+  })
 
   // Composeur
   const [method, setMethod] = useState('GET')
-  const [path, setPath] = useState('/lab/http')
+  const [path, setPath] = useState<string>(() => {
+    try { return sessionStorage.getItem(PG_PATH_KEY) ?? '/lab/http' } catch { return '/lab/http' }
+  })
   const [headerPairs, setHeaderPairs] = useState<{ key: string; value: string }[]>([])
   const [body, setBody] = useState('')
 
@@ -502,7 +538,21 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
   // Annotations (cache optimiste)
   const [annotationsCache, setAnnotationsCache] = useState<Record<string, { tag?: string | null; bookmarked?: boolean; note?: string | null }>>({})
 
+  // Chemins récents par cible (alimenté après chaque envoi)
+  const [recentPaths, setRecentPaths] = useState<string[]>([])
+
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const pollingAttemptsRef = useRef(0)
+
+  // Persistence sessionStorage — cible et chemin
+  useEffect(() => {
+    try { sessionStorage.setItem(PG_TARGET_KEY, targetId) } catch { /* ignore */ }
+    setRecentPaths(getRecentPaths(targetId))
+  }, [targetId])
+
+  useEffect(() => {
+    try { sessionStorage.setItem(PG_PATH_KEY, path) } catch { /* ignore */ }
+  }, [path])
 
   const hasBodyField = ['POST', 'PUT', 'PATCH'].includes(method)
   const canSend = path.trim().length > 0 && !sending
@@ -537,6 +587,11 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
     }
   }, [plCompareId])
 
+  function handleTargetChange(newTargetId: string) {
+    setTargetId(newTargetId)
+    setPath(defaultPathForTarget(newTargetId, availableTargets))
+  }
+
   const loadHistory = useCallback(async (q?: string) => {
     if (IS_SIMULATED) return
     setHistoryLoading(true)
@@ -570,9 +625,20 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
   }, [loadHistory])
 
   // Polling
+  const POLLING_MAX_ATTEMPTS = 30 // 60 s
   useEffect(() => {
     if (!pollingRunId) return
+    pollingAttemptsRef.current = 0
     pollingRef.current = setInterval(async () => {
+      pollingAttemptsRef.current += 1
+      if (pollingAttemptsRef.current > POLLING_MAX_ATTEMPTS) {
+        if (pollingRef.current) clearInterval(pollingRef.current)
+        pollingRef.current = null
+        setPollingRunId(null)
+        setSending(false)
+        setSendError('Délai dépassé : le shot ne s\'est pas terminé dans les 60 s.')
+        return
+      }
       try {
         const shot = await apiFetch<ShotDetail>(`/api/playground/shots/${pollingRunId}`)
         if (shot.status === 'COMPLETED' || shot.status === 'FAILED') {
@@ -618,6 +684,9 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
         body: JSON.stringify({ ...opts, target_id: opts.target_id ?? targetId }),
       })
       setPollingRunId(run_id)
+      const usedTarget = opts.target_id ?? targetId
+      addRecentPath(usedTarget, opts.path)
+      setRecentPaths(getRecentPaths(usedTarget))
     } catch (e) {
       setSendError(e instanceof Error ? e.message : 'Erreur inconnue')
       setSending(false)
@@ -921,7 +990,7 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
             <span className="text-xs text-[var(--color-text-secondary)] shrink-0">{t('playground.target_label')}</span>
             <select
               value={targetId}
-              onChange={e => setTargetId(e.target.value)}
+              onChange={e => handleTargetChange(e.target.value)}
               className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2 py-1.5 text-sm text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-accent)]"
               aria-label={t('playground.target_label')}
               data-testid="playground-target"
@@ -949,10 +1018,16 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
             value={path}
             onChange={e => setPath(e.target.value)}
             placeholder="/lab/sql?id=1"
+            list="playground-recent-paths"
             className="flex-1 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-1.5 text-sm text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-accent)] font-mono"
             aria-label={t('playground.path_label')}
             data-testid="playground-path"
           />
+          {recentPaths.length > 0 && (
+            <datalist id="playground-recent-paths">
+              {recentPaths.map(p => <option key={p} value={p} />)}
+            </datalist>
+          )}
         </div>
 
         {/* En-têtes */}
