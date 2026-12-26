@@ -215,34 +215,81 @@ case "$WAF_ENGINE" in
   *)           echo "Moteur inconnu pour enregistrement adapter : $WAF_ENGINE" >&2; exit 0 ;;
 esac
 
-BACKEND_URL="https://localhost/api"
+# Helpers backend via docker exec — indépendants du binding réseau du frontend nginx.
+# Le backend écoute sur https://localhost:8000 à l'intérieur du conteneur waf-backend.
+# Ne pas utiliser https://localhost côté VM : le frontend nginx est lié à l'IP de la VM,
+# pas à 127.0.0.1, donc localhost:443 est toujours refusé.
 
-echo "Attente du backend..."
+_backend_alive() {
+  docker exec waf-backend python3 -c "
+import urllib.request, ssl
+ctx = ssl.create_default_context()
+ctx.check_hostname = False
+ctx.verify_mode = ssl.CERT_NONE
+urllib.request.urlopen('https://localhost:8000/api/health', context=ctx)
+" 2>/dev/null
+}
+
+_backend_get() {
+  local path="$1"
+  docker exec waf-backend python3 -c "
+import sys, urllib.request, ssl
+ctx = ssl.create_default_context()
+ctx.check_hostname = False
+ctx.verify_mode = ssl.CERT_NONE
+r = urllib.request.urlopen('https://localhost:8000${path}', context=ctx)
+sys.stdout.buffer.write(r.read())
+" 2>/dev/null
+}
+
+_backend_post() {
+  local path="$1" data="$2"
+  docker exec waf-backend python3 -c "
+import urllib.request, ssl
+ctx = ssl.create_default_context()
+ctx.check_hostname = False
+ctx.verify_mode = ssl.CERT_NONE
+req = urllib.request.Request(
+    'https://localhost:8000${path}',
+    data=b'${data}',
+    headers={'Content-Type': 'application/json'},
+)
+urllib.request.urlopen(req, context=ctx)
+" 2>/dev/null
+}
+
+# [1/3] Disponibilité backend
+echo "[1/3] Attente du backend..."
 for i in $(seq 1 30); do
-  if wget -qO- --no-check-certificate "${BACKEND_URL}/health" >/dev/null 2>&1; then
+  if _backend_alive; then
+    echo "[1/3] Backend disponible."
     break
   fi
   sleep 2
   if [[ "$i" -eq 30 ]]; then
-    echo "WARN : backend non joignable après 60 s — adapter non enregistré." >&2
+    echo "WARN[1/3] Backend non joignable après 60 s — adaptateur non enregistré." >&2
+    echo "         Le laboratoire démarre mais l'adaptateur devra être enregistré manuellement." >&2
     exit 0
   fi
 done
 
-EXISTING=$(wget -qO- --no-check-certificate "${BACKEND_URL}/adapters" 2>/dev/null \
+# [2/3] Enregistrement adaptateur (idempotent)
+EXISTING=$(_backend_get /api/adapters \
            | grep -o '"total":[0-9]*' | grep -o '[0-9]*' || echo "0")
-
-if [[ "${EXISTING:-0}" -gt 0 ]]; then
-  echo "Adapter déjà enregistré (total=${EXISTING}) — aucune action."
-  exit 0
-fi
 
 ADAPTER_NAME="ModSecurity CRS"
 [[ "$WAF_ENGINE" == "coraza" ]] && ADAPTER_NAME="Coraza CRS"
 
-wget -qO- --no-check-certificate \
-  --post-data "{\"name\":\"${ADAPTER_NAME}\",\"adapterType\":\"${ADAPTER_TYPE}\",\"contractVersion\":\"1.0\"}" \
-  --header "Content-Type: application/json" \
-  "${BACKEND_URL}/adapters" >/dev/null 2>&1 \
-  && echo "Adapter '${ADAPTER_NAME}' (${ADAPTER_TYPE}) enregistré." \
-  || echo "WARN : enregistrement adapter échoué — vous pouvez continuer, la pile est démarrée." >&2
+if [[ "${EXISTING:-0}" -gt 0 ]]; then
+  echo "[2/3] Adaptateur déjà enregistré (total=${EXISTING})."
+else
+  if _backend_post /api/adapters \
+       "{\"name\":\"${ADAPTER_NAME}\",\"adapterType\":\"${ADAPTER_TYPE}\",\"contractVersion\":\"1.0\"}"; then
+    echo "[2/3] Adaptateur '${ADAPTER_NAME}' (${ADAPTER_TYPE}) enregistré."
+  else
+    echo "WARN[2/3] Enregistrement adaptateur échoué — continuer manuellement via /api/adapters." >&2
+  fi
+fi
+
+# [3/3] Laboratoire opérationnel
+echo "[3/3] Laboratoire opérationnel."
