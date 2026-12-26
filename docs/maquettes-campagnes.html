@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Maquettes /campaigns</title>
+<style>
+  :root {
+    --fond: #f4f6f9; --carte: #fff; --bord: #d9dee6; --texte: #1f2933;
+    --doux: #6b7785; --bleu: #2563eb; --vert: #15803d; --orange: #b45309; --rouge: #b91c1c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; font: 14px/1.45 system-ui, sans-serif; background: var(--fond); color: var(--texte); }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 32px 0 12px; padding-bottom: 6px; border-bottom: 2px solid var(--bord); }
+  .note { color: var(--doux); margin: 0 0 16px; }
+  .entete { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  button { font: inherit; padding: 4px 10px; border: 1px solid var(--bord); border-radius: 4px; background: #fff; cursor: not-allowed; }
+  button.primaire { background: var(--bleu); color: #fff; border-color: var(--bleu); }
+  table { width: 100%; border-collapse: collapse; background: var(--carte); }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--bord); vertical-align: middle; }
+  th { background: #eef1f5; font-weight: 600; font-size: 13px; }
+  .cadre { border: 1px solid var(--bord); border-radius: 6px; overflow: hidden; }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
+  .termine { background: #dcfce7; color: var(--vert); }
+  .encours { background: #fef3c7; color: var(--orange); }
+  .echec   { background: #fee2e2; color: var(--rouge); }
+  .mode { font-family: ui-monospace, monospace; font-size: 12px; }
+  .actions { display: flex; gap: 6px; }
+  .groupe td { background: #f8fafc; font-weight: 600; }
+  .grille { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .carte { background: var(--carte); border: 1px solid var(--bord); border-radius: 6px; overflow: hidden; }
+  .carte header { padding: 12px 14px; border-bottom: 1px solid var(--bord); display: flex; justify-content: space-between; align-items: center; }
+  .carte header h3 { margin: 0; font-size: 15px; }
+  .carte header p { margin: 2px 0 0; color: var(--doux); font-size: 12px; }
+  .carte table th, .carte table td { padding: 6px 10px; font-size: 13px; }
+  @media (max-width: 900px) { .grille { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<h1>Campagnes</h1>
+<p class="note">Maquettes statiques : données fictives, aucun bouton n'est actif.</p>
+
+<!-- ================= OPTION 1 ================= -->
+<h2>Option 1 : tableau global</h2>
+<div class="entete">
+  <span class="note">2 campagnes, 3 runs</span>
+  <button class="primaire" disabled>Nouvelle campagne</button>
+</div>
+<div class="cadre">
+  <table>
+    <thead>
+      <tr><th>Campagne</th><th>WAF</th><th>Chemin</th><th>Mode</th><th>Statut</th><th>Données</th><th>Actions</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Injections SQL de base</td><td>Coraza</td><td>A (proxy)</td><td class="mode">blocage</td>
+        <td><span class="badge termine">Terminé</span></td><td>120 requêtes, 114 bloquées</td>
+        <td class="actions"><button disabled>Voir</button><button disabled>Exporter</button></td>
+      </tr>
+      <tr>
+        <td>Injections SQL de base</td><td>ModSecurity</td><td>C (direct)</td><td class="mode">détection</td>
+        <td><span class="badge encours">En cours</span></td><td>48 / 120 requêtes</td>
+        <td class="actions"><button disabled>Voir</button><button disabled>Arrêter</button></td>
+      </tr>
+      <tr>
+        <td>XSS réfléchi</td><td>Coraza</td><td>A (proxy)</td><td class="mode">blocage</td>
+        <td><span class="badge echec">Échec</span></td><td>0 / 80 requêtes</td>
+        <td class="actions"><button disabled>Voir</button><button disabled>Relancer</button></td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ================= OPTION 2 ================= -->
+<h2>Option 2 : grille de cartes</h2>
+<div class="entete">
+  <span class="note">2 campagnes, 3 runs</span>
+  <button class="primaire" disabled>Nouvelle campagne</button>
+</div>
+<div class="grille">
+
+  <section class="carte">
+    <header>
+      <div>
+        <h3>Injections SQL de base</h3>
+        <p>2 runs, créée le 24/12/2026</p>
+      </div>
+      <button disabled>Nouveau run</button>
+    </header>
+    <table>
+      <thead><tr><th>WAF</th><th>Chemin</th><th>Mode</th><th>Statut</th><th>Données</th><th>Actions</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>Coraza</td><td>A</td><td class="mode">blocage</td>
+          <td><span class="badge termine">Terminé</span></td><td>114 / 120 bloquées</td>
+          <td class="actions"><button disabled>Voir</button></td>
+        </tr>
+        <tr>
+          <td>ModSecurity</td><td>C</td><td class="mode">détection</td>
+          <td><span class="badge encours">En cours</span></td><td>48 / 120</td>
+          <td class="actions"><button disabled>Arrêter</button></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="carte">
+    <header>
+      <div>
+        <h3>XSS réfléchi</h3>
+        <p>1 run, créée le 25/12/2026</p>
+      </div>
+      <button disabled>Nouveau run</button>
+    </header>
+    <table>
+      <thead><tr><th>WAF</th><th>Chemin</th><th>Mode</th><th>Statut</th><th>Données</th><th>Actions</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>Coraza</td><td>A</td><td class="mode">blocage</td>
+          <td><span class="badge echec">Échec</span></td><td>0 / 80</td>
+          <td class="actions"><button disabled>Relancer</button></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+</div>
+
+</body>
+</html>

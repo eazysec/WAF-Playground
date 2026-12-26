@@ -35,6 +35,9 @@ La qualification d'un lot technique ne constitue pas automatiquement la qualific
 | W-09 | Comparaison A/B/C et benchmark multi-WAF | READY | LOT-05 | 4/5 |
 | W-10 | Sauvegarde, restauration et reset pédagogique | PLANNED | LOT-05 | 3/5 |
 | W-11 | Diagnostic et résolution de problèmes | PLANNED | LOT-07 | 4/5 |
+| W-11-01 | Fuzzer SQLi — Sniper | PLANNED | LOT-11 | 3/5 |
+| W-11-02 | Bypass par encodage | PLANNED | LOT-11 | 3/5 |
+| W-11-03 | Comparaison niveaux de paranoïa | PLANNED | LOT-11 | 2/5 |
 | CTF-01 | Futurs challenges offensifs et défensifs | PLANNED | LOT-09+ V2 | 5/5 |
 
 Ce catalogue est une base évolutive. Les dépendances par lot sont indicatives ; un atelier peut être rédigé avant la qualification de son lot minimum si son statut est explicite.
