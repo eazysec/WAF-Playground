@@ -419,3 +419,166 @@ class TestWatchdogStateFile:
         _wd._write_state(state_file, _wd.STATE_HEALTHY, 1, "equilibre", controls, 0, [])
         data = json.loads(state_file.read_text())
         assert data["watchdog_version"] == _wd.VERSION
+
+
+# ── T-04-J : GV-6 F38 (multi-target) ─────────────────────────────────────────
+
+@pytest.mark.skipif(not _wd_available, reason="watchdog_guest.py absent")
+class TestGV6F38:
+    """GV-6 : couverture multi-target F38, distinction absent vs erreur Docker."""
+
+    def _cfg(self):
+        return _wd.Config(cycle_s=30, heartbeat_s=10, degraded_n=2, timeout_s=3)
+
+    def _make_docker(self, responses: dict):
+        """responses : {container_name: (rc, stdout, stderr)}"""
+        def docker(*args):
+            # args = ("inspect", <name>, "--format", ...)
+            if args[0] == "inspect":
+                name = args[1]
+                if name in responses:
+                    return responses[name]
+            return 0, "{}", ""
+        return docker
+
+    def test_all_targets_absent_returns_not_applicable(self, monkeypatch):
+        """Tous les targets absents (No such object) → NOT_APPLICABLE."""
+        monkeypatch.setattr(
+            _wd, "_docker",
+            self._make_docker({
+                "waf-target": (1, "", "Error: No such object: waf-target"),
+                "waf-juice-shop-protected": (1, "", "Error: No such object: waf-juice-shop-protected"),
+            }),
+        )
+        result, detail = _wd._gv6(self._cfg())
+        assert result == _wd.NOT_APPLICABLE
+        assert "absent" in detail
+
+    def test_docker_error_returns_unknown(self, monkeypatch):
+        """Erreur Docker non liée à l'absence → UNKNOWN."""
+        monkeypatch.setattr(
+            _wd, "_docker",
+            self._make_docker({
+                "waf-target": (1, "", "Error response from daemon: connection refused"),
+            }),
+        )
+        result, detail = _wd._gv6(self._cfg())
+        assert result == _wd.UNKNOWN
+
+    def test_juice_shop_port_published_returns_fail(self, monkeypatch):
+        """waf-juice-shop-protected avec port publié → FAIL."""
+        port_json = '{"3000/tcp":[{"HostIp":"0.0.0.0","HostPort":"3000"}]}'
+        monkeypatch.setattr(
+            _wd, "_docker",
+            self._make_docker({
+                "waf-target": (1, "", "Error: No such object: waf-target"),
+                "waf-juice-shop-protected": (0, port_json, ""),
+            }),
+        )
+        result, detail = _wd._gv6(self._cfg())
+        assert result == _wd.FAIL
+        assert "waf-juice-shop-protected" in detail
+
+    def test_one_absent_one_pass_returns_pass(self, monkeypatch):
+        """waf-target absent, waf-juice-shop-protected présent sans port → PASS."""
+        monkeypatch.setattr(
+            _wd, "_docker",
+            self._make_docker({
+                "waf-target": (1, "", "Error: No such object: waf-target"),
+                "waf-juice-shop-protected": (0, "{}", ""),
+            }),
+        )
+        result, detail = _wd._gv6(self._cfg())
+        assert result == _wd.PASS
+        assert "1 vérifiée" in detail
+        assert "1 absente" in detail
+
+
+# ── T-04-J : Auto-récupération FAILED-par-UNKNOWN ────────────────────────────
+
+@pytest.mark.skipif(not _wd_available, reason="watchdog_guest.py absent")
+class TestAutoRecovery:
+    """FAILED par UNKNOWN seul : auto-récupération après degraded_n cycles PASS."""
+
+    def _cfg(self, degraded_n=2):
+        return _wd.Config(cycle_s=30, heartbeat_s=10, degraded_n=degraded_n, timeout_s=3)
+
+    def _all_pass(self):
+        return {gv: _wd.PASS for gv in _wd.CONTROLS_FN}
+
+    def _with_unknown(self, gv_id: str):
+        controls = self._all_pass()
+        controls[gv_id] = _wd.UNKNOWN
+        return controls
+
+    def test_unknown_critical_leads_to_failed(self):
+        sm = _wd.WatchdogStateMachine(self._cfg())
+        state = sm.transition(self._with_unknown("GV-6"), [])
+        assert state == _wd.STATE_FAILED
+        assert sm._failed_breach_confirmed is False
+
+    def test_unknown_failed_auto_recovers_after_degraded_n_cycles(self):
+        """UNKNOWN critique → FAILED → degraded_n × PASS → HEALTHY (auto-récupération)."""
+        sm = _wd.WatchdogStateMachine(self._cfg(degraded_n=2))
+        sm.transition(self._with_unknown("GV-6"), [])
+        assert sm.state == _wd.STATE_FAILED
+        # Cycle 1 : maintenu (1/2)
+        sm.transition(self._all_pass(), [])
+        assert sm.state == _wd.STATE_FAILED
+        # Cycle 2 : auto-récupération (2/2)
+        state = sm.transition(self._all_pass(), [])
+        assert state == _wd.STATE_HEALTHY
+
+    def test_confirmed_fail_does_not_auto_recover(self):
+        """FAIL critique (incident confirmé) → FAILED maintenu même après N cycles PASS."""
+        sm = _wd.WatchdogStateMachine(self._cfg(degraded_n=2))
+        controls = self._all_pass()
+        controls["GV-1"] = _wd.FAIL
+        sm.transition(controls, [])
+        assert sm._failed_breach_confirmed is True
+        for _ in range(5):
+            state = sm.transition(self._all_pass(), [])
+            assert state == _wd.STATE_FAILED
+
+
+# ── T-04-J : Persistance breach.flag ─────────────────────────────────────────
+
+@pytest.mark.skipif(not _wd_available, reason="watchdog_guest.py absent")
+class TestBreachFlag:
+    """Helpers breach.flag : écriture atomique, lecture, suppression."""
+
+    def test_write_and_exists(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(_wd, "BREACH_FLAG_PATH", tmp_path / "breach.flag")
+        _wd._write_breach_flag("test detail")
+        assert _wd._breach_flag_exists()
+
+    def test_clear_removes_flag(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(_wd, "BREACH_FLAG_PATH", tmp_path / "breach.flag")
+        _wd._write_breach_flag("test detail")
+        _wd._clear_breach_flag()
+        assert not _wd._breach_flag_exists()
+
+    def test_clear_idempotent_when_absent(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(_wd, "BREACH_FLAG_PATH", tmp_path / "breach.flag")
+        # Ne doit pas lever d'exception
+        _wd._clear_breach_flag()
+
+    def test_flag_written_on_confirmed_fail(self, monkeypatch, tmp_path):
+        """FAIL critique → breach.flag écrit."""
+        monkeypatch.setattr(_wd, "BREACH_FLAG_PATH", tmp_path / "breach.flag")
+        cfg = _wd.Config(cycle_s=30, heartbeat_s=10, degraded_n=2, timeout_s=3)
+        sm = _wd.WatchdogStateMachine(cfg)
+        controls = {gv: _wd.PASS for gv in _wd.CONTROLS_FN}
+        controls["GV-1"] = _wd.FAIL
+        sm.transition(controls, [])
+        assert _wd._breach_flag_exists(), "breach.flag doit être écrit sur incident confirmé"
+
+    def test_flag_not_written_on_unknown_only(self, monkeypatch, tmp_path):
+        """UNKNOWN critique sans FAIL → breach.flag PAS écrit."""
+        monkeypatch.setattr(_wd, "BREACH_FLAG_PATH", tmp_path / "breach.flag")
+        cfg = _wd.Config(cycle_s=30, heartbeat_s=10, degraded_n=2, timeout_s=3)
+        sm = _wd.WatchdogStateMachine(cfg)
+        controls = {gv: _wd.PASS for gv in _wd.CONTROLS_FN}
+        controls["GV-6"] = _wd.UNKNOWN
+        sm.transition(controls, [])
+        assert not _wd._breach_flag_exists(), "breach.flag ne doit PAS être écrit sur UNKNOWN seul"

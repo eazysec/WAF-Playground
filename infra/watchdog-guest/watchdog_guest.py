@@ -82,6 +82,7 @@ DEFAULT_CONFIG_PATH = pathlib.Path("/etc/waf-watchdog-guest/config.toml")
 DEFAULT_STATE_DIR = pathlib.Path("/var/run/waf-watchdog-guest")
 DEFAULT_STATE_FILE = DEFAULT_STATE_DIR / "state.json"
 DEFAULT_SERIAL_DEV = "/dev/ttyS0"
+BREACH_FLAG_PATH = pathlib.Path("/var/lib/waf-watchdog-guest/breach.flag")
 
 # Profils de surveillance.
 PROFILES: dict[str, dict[str, int]] = {
@@ -398,19 +399,33 @@ def _gv5(cfg: Config) -> tuple[str, str]:
     return PASS, "Backend non exposé sur interface wildcard."
 
 
+_PROTECTED_TARGETS: tuple[str, ...] = ("waf-target", "waf-juice-shop-protected")
+
+
 def _gv6(cfg: Config) -> tuple[str, str]:
-    """GV-6 : Aucun port target publié sur interface externe."""
-    rc, out, err = _docker("inspect", "waf-target", "--format", "{{json .NetworkSettings.Ports}}")
-    if rc != 0:
-        return UNKNOWN, f"docker inspect waf-target échoué : {err[:100]}"
-    try:
-        ports = json.loads(out.strip() or "{}")
-    except json.JSONDecodeError:
-        return UNKNOWN, f"JSON invalide : {out[:100]}"
-    for port, bindings in ports.items():
-        if bindings:
-            return FAIL, f"Port target {port} publié : {bindings} (INTERDIT)."
-    return PASS, "Aucun port target publié."
+    """GV-6 : Aucun port target publié sur interface externe (toutes targets F38 incluses)."""
+    checked, absent = 0, 0
+    for name in _PROTECTED_TARGETS:
+        rc, out, err = _docker("inspect", name, "--format", "{{json .NetworkSettings.Ports}}")
+        if rc != 0:
+            err_lower = err.lower()
+            if "no such object" in err_lower or "no such container" in err_lower:
+                absent += 1
+                continue
+            return UNKNOWN, f"docker inspect {name} échoué : {err[:100]}"
+        checked += 1
+        try:
+            ports = json.loads(out.strip() or "{}")
+        except json.JSONDecodeError:
+            return UNKNOWN, f"JSON invalide pour {name} : {out[:100]}"
+        for port, bindings in ports.items():
+            if bindings:
+                return FAIL, f"Port {name} {port} publié : {bindings} (INTERDIT)."
+    if checked == 0:
+        return NOT_APPLICABLE, (
+            f"Aucun target actif ({absent} absent(s)) — aucun port publié possible."
+        )
+    return PASS, f"Aucun port target publié ({checked} vérifiée(s), {absent} absente(s))."
 
 
 def _gv7(cfg: Config) -> tuple[str, str]:
@@ -737,6 +752,51 @@ def _stop_containers(containers: list[str]) -> list[str]:
     return stopped
 
 
+def _start_containers_by_id(container_ids: list[str]) -> list[str]:
+    """Redémarre les conteneurs arrêtés par fail-closed après auto-récupération."""
+    if not container_ids:
+        return []
+    rc, output, error = _docker("start", *container_ids)
+    if rc != 0:
+        log.error("Échec démarrage conteneur(s) %s : %s", ", ".join(container_ids), error[:100])
+    started = output.splitlines()
+    for container in started:
+        log.info("Auto-récupération : conteneur %s redémarré.", container)
+    return started
+
+
+def _write_breach_flag(detail: str) -> None:
+    """Persiste un incident confirmé sur disque (survit aux redémarrages watchdog/VM)."""
+    try:
+        BREACH_FLAG_PATH.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=BREACH_FLAG_PATH.parent, suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fobj:
+                fobj.write(detail)
+            os.replace(tmp, BREACH_FLAG_PATH)
+        except Exception:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+    except Exception as exc:
+        log.error("Écriture breach.flag échouée : %s", exc)
+
+
+def _clear_breach_flag() -> None:
+    """Supprime le flag d'incident confirmé (auto-récupération ou remise à zéro manuelle)."""
+    try:
+        BREACH_FLAG_PATH.unlink(missing_ok=True)
+    except Exception as exc:
+        log.error("Suppression breach.flag échouée : %s", exc)
+
+
+def _breach_flag_exists() -> bool:
+    """Vérifie si un incident confirmé est enregistré sur disque."""
+    return BREACH_FLAG_PATH.exists()
+
+
 # ── Machine à états ───────────────────────────────────────────────────────────
 
 class WatchdogStateMachine:
@@ -783,8 +843,11 @@ class WatchdogStateMachine:
 
         if critical_fails:
             # Un seul critique FAIL/UNKNOWN → FAILED immédiat.
-            if critical_breach:
+            if critical_breach and not self._failed_breach_confirmed:
                 self._failed_breach_confirmed = True
+                _write_breach_flag(
+                    f"Incident confirmé : {', '.join(critical_breach)} FAIL — cycle {self.cycle_count}"
+                )
             log.error(
                 "Contrôle(s) critique(s) FAIL/UNKNOWN : %s. → FAILED.",
                 ", ".join(critical_fails),
@@ -835,6 +898,7 @@ class WatchdogStateMachine:
                 self._failed_pass_cycles = 0
                 self._failed_breach_confirmed = False
                 self.failed_cycles = 0
+                _clear_breach_flag()
                 self.state = STATE_HEALTHY
                 return self.state
             log.info(
@@ -872,6 +936,7 @@ class WatchdogGuest:
         self._last_cycle_time = 0.0
         self._cycle_count = 0
         self._last_heartbeat = 0.0
+        self._stopped_by_failclosed: list[str] = []
 
         signal.signal(signal.SIGTERM, self._handle_signal)
         signal.signal(signal.SIGINT, self._handle_signal)
@@ -902,18 +967,28 @@ class WatchdogGuest:
         previous_state = self.sm.state
         new_state = self.sm.transition(self._controls, actions)
 
+        # Auto-récupération : redémarrer les conteneurs arrêtés par fail-closed.
+        if previous_state == STATE_FAILED and new_state == STATE_HEALTHY:
+            if self._stopped_by_failclosed:
+                started = _start_containers_by_id(self._stopped_by_failclosed)
+                self._stopped_by_failclosed = []
+                if started:
+                    actions.append(f"docker start {', '.join(started)}")
         # Fail-closed : arrêter les conteneurs expérimentaux si FAILED.
-        if new_state == STATE_FAILED:
+        elif new_state == STATE_FAILED:
             containers = _experimental_containers(self.cfg.experimental_labels)
             experimental = [cid for cid, role in containers.items() if role not in ALERT_PATH_SERVICES]
             alert_path = [cid for cid, role in containers.items() if role in ALERT_PATH_SERVICES]
             stopped = _stop_containers(experimental)
+            self._stopped_by_failclosed.extend(stopped)
             try:
                 sent = self._publish_heartbeat()
                 if sent and alert_path and previous_state != STATE_FAILED:
                     time.sleep(N1_ALERT_GRACE_SECONDS)
             finally:
-                stopped.extend(_stop_containers(alert_path))
+                more = _stop_containers(alert_path)
+                stopped.extend(more)
+                self._stopped_by_failclosed.extend(more)
             if stopped:
                 actions.append(f"docker stop {', '.join(stopped)}")
 
@@ -975,6 +1050,20 @@ class WatchdogGuest:
             self.cfg.state_file,
             STATE_UNKNOWN, 0, self.cfg.profile, self._controls, 0, [],
         )
+
+        # Restaurer l'état d'incident confirmé depuis le flag persistant.
+        if _breach_flag_exists():
+            log.warning(
+                "breach.flag détecté au démarrage — incident confirmé persistant. "
+                "Reprise manuelle requise (exploitation/vm-watchdog-recover.sh)."
+            )
+            self.sm._failed_breach_confirmed = True
+            self.sm.state = STATE_FAILED
+            _write_state(
+                self.cfg.state_file,
+                STATE_FAILED, 0, self.cfg.profile, self._controls, 1,
+                ["breach.flag présent au démarrage — reprise manuelle requise"],
+            )
 
         next_cycle = time.monotonic()
         next_heartbeat = time.monotonic()
