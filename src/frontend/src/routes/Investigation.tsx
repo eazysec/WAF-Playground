@@ -832,6 +832,11 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
     <div
       className="inv-playground-layout"
       data-library={libraryOpen ? 'open' : 'closed'}
+      style={{
+        gridTemplateColumns: libraryOpen
+          ? `1fr 4px ${libraryWidth}px`
+          : '1fr',
+      }}
     >
     <div className="inv-playground-main">
       {/* ── Composeur ──────────────────────────────────────────────────── */}
@@ -1250,7 +1255,7 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
           onMouseDown={handleResizeMouseDown}
           aria-hidden="true"
         />
-        <div className="inv-playground-library-panel" style={{ width: libraryWidth }}>
+        <div className="inv-playground-library-panel">
           <PayloadLibrary
             variant="panel"
             open={libraryOpen}
