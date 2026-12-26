@@ -370,6 +370,7 @@ interface ShotDetail {
   results: ScenarioResultDetail[]
   waf_events: WafEventOut[]
   waf_verdict: string | null
+  waf_score: number | null
 }
 
 // ─── Helpers Playground ───────────────────────────────────────────────────────
@@ -394,6 +395,23 @@ function VerdictBadge({ verdict }: { verdict: string | null | undefined }) {
   return (
     <span className="inv-verdict-badge" data-verdict={WAF_VERDICT_COLORS[v] != null ? v : 'unknown'}>
       {label}
+    </span>
+  )
+}
+
+const PROVENANCE_STYLES: Record<string, { label: string; className: string }> = {
+  OBSERVED:  { label: 'OBSERVED',  className: 'bg-purple-900/40 text-purple-300' },
+  INFERRED:  { label: 'INFERRED',  className: 'bg-amber-900/40 text-amber-300' },
+  SIMULATED: { label: 'SIMULATED', className: 'bg-blue-900/40 text-blue-300' },
+  UNKNOWN:   { label: 'UNKNOWN',   className: 'bg-zinc-800 text-zinc-400' },
+}
+
+function ProvenanceBadge({ provenance }: { provenance: string | null | undefined }) {
+  const p = provenance?.toUpperCase() ?? 'UNKNOWN'
+  const s = PROVENANCE_STYLES[p] ?? PROVENANCE_STYLES.UNKNOWN
+  return (
+    <span className={`inline-block font-mono text-[10px] px-1.5 py-0.5 rounded ${s.className}`}>
+      {s.label}
     </span>
   )
 }
@@ -730,7 +748,8 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
                 <tr className="text-[var(--color-text-secondary)]">
                   <th className="text-left pb-1 pr-3">{t('playground.rule_id_label')}</th>
                   <th className="text-left pb-1 pr-3">{t('playground.rule_severity_label')}</th>
-                  <th className="text-left pb-1">{t('playground.rule_type_label')}</th>
+                  <th className="text-left pb-1 pr-3">{t('playground.rule_type_label')}</th>
+                  <th className="text-left pb-1">{t('playground.rule_provenance_label')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -738,11 +757,21 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
                   <tr key={ev.id} className="border-t border-[var(--color-border)]">
                     <td className="py-1 pr-3 font-mono text-[var(--color-text-primary)]">{ev.rule_id_normalized ?? '—'}</td>
                     <td className="py-1 pr-3 text-[var(--color-text-secondary)]">{ev.severity_normalized ?? '—'}</td>
-                    <td className="py-1 text-[var(--color-text-secondary)]">{ev.event_type}</td>
+                    <td className="py-1 pr-3 text-[var(--color-text-secondary)]">{ev.event_type}</td>
+                    <td className="py-1">
+                      <ProvenanceBadge provenance={ev.provenance} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            {detail.waf_score !== null && (
+              <div className="mt-2 pt-2 border-t border-[var(--color-border)] flex items-center gap-2 text-xs text-[var(--color-text-secondary)]">
+                <span>{t('playground.waf_score_label')} :</span>
+                <span className="font-mono text-[var(--color-text-primary)]">{detail.waf_score}</span>
+                <ProvenanceBadge provenance="OBSERVED" />
+              </div>
+            )}
           </div>
         )}
       </div>

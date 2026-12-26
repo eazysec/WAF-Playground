@@ -282,6 +282,8 @@
     "rule_id_label": "ID règle",
     "rule_severity_label": "Sévérité",
     "rule_type_label": "Type",
+    "rule_provenance_label": "Provenance",
+    "waf_score_label": "Score d'anomalie",
     "target_label": "Application cible",
     "col_target": "Target"
   },

@@ -16,7 +16,7 @@ from typing import Optional, Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func, select as sa_select, text as sa_text
 
 from backend.infrastructure.db.session import get_db
@@ -109,6 +109,7 @@ class ShotDetailResponse(BaseModel):
     results: list[ScenarioResultOut]
     waf_events: list[WafEventOut]
     waf_verdict: Optional[str]  # Verdict natif (audit log WAF) : blocked/detected/unknown ; null si absent
+    waf_score: Optional[int]    # Score d'anomalie inbound depuis native_data ; null si absent
 
 
 class ShotListItem(BaseModel):
@@ -363,6 +364,7 @@ async def get_shot(run_id: str, db: Session = Depends(get_db)):
     # Événements WAF natifs (audit log collecteur) — dénormalisés par run_id depuis LOT-06.
     native_events = list(db.scalars(
         sa_select(NormalizedEventModel)
+        .options(joinedload(NormalizedEventModel.raw_waf_event))
         .where(NormalizedEventModel.run_id == run_id)
         .order_by(NormalizedEventModel.normalized_at, NormalizedEventModel.id)
     ))
@@ -383,6 +385,24 @@ async def get_shot(run_id: str, db: Session = Depends(get_db)):
             waf_verdict = "detected"
         else:
             waf_verdict = "unknown"
+
+    # Score d'anomalie inbound : extrait de native_data (TX:anomaly_score ou anomaly_score).
+    # Seule la valeur entière préservée par normalize_envelope() est lue ; aucune donnée brute exposée.
+    waf_score: Optional[int] = None
+    for e in native_events:
+        rwe = e.raw_waf_event
+        if rwe and rwe.raw_data:
+            try:
+                raw = json.loads(rwe.raw_data)
+                for key in ("TX:anomaly_score", "anomaly_score"):
+                    v = raw.get(key)
+                    if isinstance(v, int) and 0 <= v <= 999999:
+                        waf_score = v
+                        break
+            except (ValueError, TypeError):
+                pass
+        if waf_score is not None:
+            break
 
     waf_events_out = [
         WafEventOut(
@@ -411,6 +431,7 @@ async def get_shot(run_id: str, db: Session = Depends(get_db)):
         results=results,
         waf_events=waf_events_out,
         waf_verdict=waf_verdict,
+        waf_score=waf_score,
     )
 
 
