@@ -298,5 +298,15 @@ else
   fi
 fi
 
+# [2b/3] Activation de l'adaptateur sélectionné (is_active=true)
+# Sans cette étape, _get_active_adapter_type() retourne toujours modsecurity-crs par défaut,
+# ce qui mislabelle les runs et casse l'observabilité Coraza.
+if _backend_post /api/adapters/activate \
+     "{\"adapterType\":\"${ADAPTER_TYPE}\"}"; then
+  echo "[2b/3] Adaptateur ${ADAPTER_TYPE} activé."
+else
+  echo "WARN[2b/3] Activation adaptateur échouée — les runs seront étiquetés modsecurity-crs." >&2
+fi
+
 # [3/3] Laboratoire opérationnel
 echo "[3/3] Laboratoire opérationnel."

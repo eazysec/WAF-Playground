@@ -3,7 +3,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from backend.infrastructure.db.session import get_db
 from backend.infrastructure.repositories.adapter_repository import AdapterRepository
-from backend.api.schemas.adapters import AdapterCreate, AdapterResponse, AdapterListResponse
+from backend.api.schemas.adapters import AdapterActivate, AdapterCreate, AdapterResponse, AdapterListResponse
 from core.domain.exceptions import NotFoundError, ConflictError
 
 router = APIRouter(tags=["adapters"])
@@ -40,6 +40,24 @@ async def create_adapter(payload: AdapterCreate, db: Session = Depends(get_db)):
                 "detail": str(e),
             },
         )
+
+
+@router.post("/adapters/activate", status_code=204)
+async def activate_adapter(payload: AdapterActivate, db: Session = Depends(get_db)):
+    """Active l'adaptateur du type indiqué et désactive les autres."""
+    repo = AdapterRepository(db)
+    found = repo.activate_by_type(payload.adapter_type)
+    if not found:
+        return JSONResponse(
+            status_code=404,
+            content={
+                "type": "https://waf-playground.local/errors/not-found",
+                "title": "Not Found",
+                "status": 404,
+                "detail": f"No adapter of type '{payload.adapter_type}' registered",
+            },
+        )
+    db.commit()
 
 
 @router.get("/adapters/{adapter_id}", response_model=AdapterResponse)
