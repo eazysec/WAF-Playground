@@ -8,6 +8,9 @@ import { PageHeader } from '@/components/app/PageHeader'
 import type { JourneyData, JourneyRule } from '@/lib/journey'
 import { STATE_LABELS, CONFIDENCE_LABELS } from '@/lib/journey'
 import { apiFetch, IS_SIMULATED } from '@/lib/dataProvider'
+import { EncoderDecoder } from '@/components/app/EncoderDecoder'
+import { PayloadLibrary, type PayloadItem } from '@/components/app/PayloadLibrary'
+import { FuzzerTab } from '@/components/app/FuzzerTab'
 
 // ─── Données fictives ─────────────────────────────────────────────────────────
 
@@ -395,6 +398,22 @@ function VerdictBadge({ verdict }: { verdict: string | null | undefined }) {
   )
 }
 
+// ─── Types PL Compare ─────────────────────────────────────────────────────────
+
+interface PlCompareLine {
+  pl: number
+  verdict: string | null
+  score: number | null
+  rules: string[]
+  status: string
+}
+
+interface PlCompareResult {
+  pl_compare_id: string
+  status: string
+  lines: PlCompareLine[]
+}
+
 // ─── PlaygroundTab ────────────────────────────────────────────────────────────
 
 interface TargetInfo {
@@ -402,7 +421,14 @@ interface TargetInfo {
   name: string
 }
 
-function PlaygroundTab() {
+interface PlaygroundTabProps {
+  encoderPrefill?: { body?: string; path?: string } | null
+  onEncoderPrefillConsumed?: () => void
+  onLibraryPayload?: (payload: PayloadItem) => void
+  fuzzerOpen?: boolean
+}
+
+function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayload, fuzzerOpen }: PlaygroundTabProps) {
   const { t } = useTranslation('ui')
 
   // Targets disponibles
@@ -425,7 +451,7 @@ function PlaygroundTab() {
   const [history, setHistory] = useState<ShotListItem[]>([])
   const [historyLoading, setHistoryLoading] = useState(false)
 
-  // Comparaison
+  // Comparaison shots
   const [compareIds, setCompareIds] = useState<[string | null, string | null]>([null, null])
   const [compareData, setCompareData] = useState<[ShotDetail | null, ShotDetail | null]>([null, null])
   const [compareLoading, setCompareLoading] = useState(false)
@@ -433,10 +459,49 @@ function PlaygroundTab() {
   // Suppression
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
 
+  // PL compare
+  const [plCompareId, setPlCompareId] = useState<string | null>(null)
+  const [plCompareResult, setPlCompareResult] = useState<PlCompareResult | null>(null)
+  const [plComparing, setPlComparing] = useState(false)
+  const plPollingRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  // Librairie payloads
+  const [libraryOpen, setLibraryOpen] = useState(false)
+
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const hasBodyField = ['POST', 'PUT', 'PATCH'].includes(method)
   const canSend = path.trim().length > 0 && !sending
+
+  // Applique le prefill encodeur
+  useEffect(() => {
+    if (!encoderPrefill) return
+    if (encoderPrefill.body !== undefined) setBody(encoderPrefill.body)
+    if (encoderPrefill.path !== undefined) setPath(encoderPrefill.path)
+    onEncoderPrefillConsumed?.()
+  }, [encoderPrefill]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Polling PL compare
+  useEffect(() => {
+    if (!plCompareId) return
+    plPollingRef.current = setInterval(async () => {
+      try {
+        const result = await apiFetch<PlCompareResult>(`/api/playground/pl-compare/${plCompareId}`)
+        setPlCompareResult(result)
+        if (result.status === 'COMPLETED') {
+          if (plPollingRef.current) clearInterval(plPollingRef.current)
+          plPollingRef.current = null
+          setPlComparing(false)
+        }
+      } catch { /* ignore */ }
+    }, 2000)
+    return () => {
+      if (plPollingRef.current) {
+        clearInterval(plPollingRef.current)
+        plPollingRef.current = null
+      }
+    }
+  }, [plCompareId])
 
   const loadHistory = useCallback(async () => {
     if (IS_SIMULATED) return
@@ -683,6 +748,50 @@ function PlaygroundTab() {
     )
   }
 
+  async function handlePlCompare() {
+    setPlComparing(true)
+    setPlCompareResult(null)
+    setPlCompareId(null)
+    const headerObj: Record<string, string> = {}
+    for (const h of headerPairs) {
+      if (h.key.trim()) headerObj[h.key.trim()] = h.value
+    }
+    try {
+      const { pl_compare_id } = await apiFetch<{ pl_compare_id: string }>('/api/playground/pl-compare', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          method,
+          path: path.trim(),
+          headers: Object.keys(headerObj).length > 0 ? headerObj : null,
+          body: hasBodyField && body.trim() ? body : null,
+        }),
+      })
+      setPlCompareId(pl_compare_id)
+    } catch (e) {
+      setSendError(e instanceof Error ? e.message : 'Erreur PL compare')
+      setPlComparing(false)
+    }
+  }
+
+  function handleLibrarySendToPlayground(payload: PayloadItem) {
+    // path si commence par /, sinon body
+    if (payload.value.startsWith('/')) {
+      setPath(payload.value)
+      setMethod('GET')
+    } else {
+      setBody(payload.value)
+      if (!['POST', 'PUT', 'PATCH'].includes(method)) setMethod('POST')
+    }
+    setLibraryOpen(false)
+    onLibraryPayload?.(payload)
+  }
+
+  function handleLibrarySendToFuzzer(payload: PayloadItem) {
+    setLibraryOpen(false)
+    onLibraryPayload?.(payload)
+  }
+
   if (IS_SIMULATED) {
     return (
       <div className="p-6 text-sm text-[var(--color-text-secondary)]">
@@ -695,7 +804,8 @@ function PlaygroundTab() {
   const [selA, selB] = compareIds
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 space-y-4">
+    <div className="inv-playground-layout" data-library={libraryOpen ? 'open' : 'closed'}>
+    <div className="inv-playground-main">
       {/* ── Composeur ──────────────────────────────────────────────────── */}
       <div className="rounded-lg border border-[var(--color-border)] bg-panel-surface p-4 space-y-3">
         <p className="text-xs font-semibold text-[var(--color-text-secondary)] uppercase tracking-wide">{t('playground.composer_title')}</p>
@@ -796,8 +906,8 @@ function PlaygroundTab() {
           </div>
         )}
 
-        {/* Bouton Envoyer */}
-        <div className="flex items-center gap-3">
+        {/* Boutons Envoyer / Librairie / PL compare */}
+        <div className="flex items-center gap-3 flex-wrap">
           <button
             type="button"
             onClick={handleSend}
@@ -806,6 +916,24 @@ function PlaygroundTab() {
             data-testid="playground-send"
           >
             {sending ? t('playground.sending') : t('playground.send')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setLibraryOpen(v => !v)}
+            aria-pressed={libraryOpen}
+            className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-elevated)]"
+            data-testid="playground-library-btn"
+          >
+            {libraryOpen ? t('library.close') : t('library.btn_open')}
+          </button>
+          <button
+            type="button"
+            onClick={handlePlCompare}
+            disabled={!canSend || plComparing}
+            className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-elevated)] disabled:opacity-40 disabled:cursor-not-allowed"
+            data-testid="pl-compare-btn"
+          >
+            {plComparing ? t('plcompare.comparing') : t('plcompare.btn_compare')}
           </button>
           {sending && (
             <span className="text-xs text-[var(--color-text-secondary)] animate-pulse">
@@ -834,6 +962,61 @@ function PlaygroundTab() {
             <span className="font-semibold">{result.method}</span> {result.path}
           </div>
           {renderResultPanels(result)}
+        </div>
+      )}
+
+      {/* ── PL Compare ───────────────────────────────────────────────── */}
+      {plCompareResult && (
+        <div className="rounded-lg border border-[var(--color-border)] bg-panel-surface p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-semibold text-[var(--color-text-secondary)] uppercase tracking-wide">
+              {t('plcompare.section_title')}
+            </p>
+            <span className="text-xs text-[var(--color-text-secondary)]">{plCompareResult.status}</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs" data-testid="pl-compare-table">
+              <thead>
+                <tr className="border-b border-[var(--color-border)]">
+                  <th className="px-2 py-1.5 text-left font-medium text-[var(--color-text-secondary)]">{t('plcompare.col_pl')}</th>
+                  <th className="px-2 py-1.5 text-left font-medium text-[var(--color-text-secondary)]">{t('plcompare.col_verdict')}</th>
+                  <th className="px-2 py-1.5 text-left font-medium text-[var(--color-text-secondary)]">{t('plcompare.col_rules')}</th>
+                  <th className="px-2 py-1.5 text-left font-medium text-[var(--color-text-secondary)]">{t('plcompare.col_score')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--color-border)]">
+                {plCompareResult.lines.map((line, idx) => {
+                  // Règles nouvelles = présentes à ce PL mais pas au PL précédent
+                  const prevRules = idx > 0 ? new Set(plCompareResult.lines[idx - 1].rules) : new Set<string>()
+                  return (
+                    <tr key={line.pl}>
+                      <td className="px-2 py-2 font-semibold text-[var(--color-text-primary)]">PL{line.pl}</td>
+                      <td className="px-2 py-2">
+                        <VerdictBadge verdict={line.verdict} />
+                      </td>
+                      <td className="px-2 py-2 font-mono">
+                        {line.rules.length === 0
+                          ? <span className="text-[var(--color-text-secondary)]">—</span>
+                          : line.rules.map(r => (
+                            <span
+                              key={r}
+                              className={`mr-1 ${!prevRules.has(r) && idx > 0 ? 'pl-rule-new text-yellow-400 font-semibold' : 'text-[var(--color-text-secondary)]'}`}
+                              title={!prevRules.has(r) && idx > 0 ? t('plcompare.new_rule_hint') : undefined}
+                            >
+                              {r}
+                            </span>
+                          ))
+                        }
+                      </td>
+                      <td className="px-2 py-2 text-[var(--color-text-secondary)]">
+                        {line.score != null ? line.score : '—'}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -1030,6 +1213,19 @@ function PlaygroundTab() {
         </div>
       )}
     </div>
+
+    {/* ── Bibliothèque de payloads (colonne latérale) ─────────────────── */}
+    {libraryOpen && (
+      <PayloadLibrary
+        variant="panel"
+        open={libraryOpen}
+        onClose={() => setLibraryOpen(false)}
+        onSendToPlayground={handleLibrarySendToPlayground}
+        onSendToFuzzer={handleLibrarySendToFuzzer}
+        fuzzerOpen={fuzzerOpen ?? false}
+      />
+    )}
+    </div>
   )
 }
 
@@ -1046,8 +1242,32 @@ export default function Investigation() {
   const { t } = useTranslation('ui')
   const [state, setState] = useState<RequestState>('blocked')
   const [selectedNode, setSelectedNode] = useState<'runner' | 'waf' | 'target' | null>(null)
-  const [activeTab, setActiveTab] = useState<'analyse' | 'playground'>('analyse')
+  const [activeTab, setActiveTab] = useState<'analyse' | 'playground' | 'encoder' | 'fuzzer'>('analyse')
+
+  // Prefill encodeur → playground
+  const [encoderPrefill, setEncoderPrefill] = useState<{ body?: string; path?: string } | null>(null)
+
+  // Payload reçu de la librairie → fuzzer
+  const [fuzzerLibraryPayload, setFuzzerLibraryPayload] = useState<string | null>(null)
+
   const data = makeData(state)
+
+  function handleEncoderSendToPlayground(value: string, target: 'body' | 'path') {
+    setEncoderPrefill(target === 'body' ? { body: value } : { path: value })
+    setActiveTab('playground')
+  }
+
+  function handleLibraryPayloadToFuzzer(payload: PayloadItem) {
+    setFuzzerLibraryPayload(payload.value)
+    setActiveTab('fuzzer')
+  }
+
+  const TABS = [
+    { key: 'analyse',    label: t('playground.tab_analyse') },
+    { key: 'playground', label: t('playground.tab_label') },
+    { key: 'encoder',    label: t('encoder.tab_label') },
+    { key: 'fuzzer',     label: t('fuzzer.tab_label') },
+  ] as const
 
   return (
     <main className="flex-1 flex flex-col min-h-0 overflow-x-hidden">
@@ -1065,17 +1285,14 @@ export default function Investigation() {
       />
 
       {/* Onglets */}
-      <div className="flex gap-0 px-4 border-b border-[var(--color-border)] shrink-0">
-        {[
-          { key: 'analyse', label: t('playground.tab_analyse') },
-          { key: 'playground', label: t('playground.tab_label') },
-        ].map(tab => (
+      <div className="flex gap-0 px-4 border-b border-[var(--color-border)] shrink-0 overflow-x-auto">
+        {TABS.map(tab => (
           <button
             key={tab.key}
             type="button"
-            onClick={() => setActiveTab(tab.key as 'analyse' | 'playground')}
+            onClick={() => setActiveTab(tab.key as typeof activeTab)}
             aria-pressed={activeTab === tab.key}
-            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
               activeTab === tab.key
                 ? 'border-[var(--color-accent)] text-[var(--color-accent)]'
                 : 'border-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
@@ -1135,7 +1352,27 @@ export default function Investigation() {
       )}
 
       {/* Contenu onglet Playground */}
-      {activeTab === 'playground' && <PlaygroundTab />}
+      {activeTab === 'playground' && (
+        <PlaygroundTab
+          encoderPrefill={encoderPrefill}
+          onEncoderPrefillConsumed={() => setEncoderPrefill(null)}
+          onLibraryPayload={handleLibraryPayloadToFuzzer}
+          fuzzerOpen={activeTab === 'fuzzer' || true}
+        />
+      )}
+
+      {/* Contenu onglet Encoder */}
+      {activeTab === 'encoder' && (
+        <EncoderDecoder onSendToPlayground={handleEncoderSendToPlayground} />
+      )}
+
+      {/* Contenu onglet Fuzzer */}
+      {activeTab === 'fuzzer' && (
+        <FuzzerTab
+          onLibraryAdd={v => setFuzzerLibraryPayload(v)}
+          libraryPayload={fuzzerLibraryPayload}
+        />
+      )}
     </main>
   )
 }
