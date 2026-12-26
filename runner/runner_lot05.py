@@ -166,11 +166,18 @@ def infer_waf_decision(status_code: int) -> str:
 
 # ── Exécution d'un scénario ───────────────────────────────────────────────────
 
+def _validate_baseline_url(url: str, allowed: set[str]) -> None:
+    """Refuse toute destination baseline non déclarée dans la whitelist."""
+    if url not in allowed:
+        raise ValueError(f"baseline_url non autorisée : {url!r}")
+
+
 def _execute_scenario_request(
     client: Any,
     base_url: str,
     scenario: dict[str, Any],
     correlation_id: str | None = None,
+    waf_vhost: str | None = None,
 ) -> tuple[Any, float]:
     """Envoie la requête du scénario et retourne (response, latency_ms).
 
@@ -178,11 +185,20 @@ def _execute_scenario_request(
     Suit les redirections uniquement si la destination reste autorisée.
     Si correlation_id est fourni, l'injecte dans X-Correlation-ID pour permettre
     la corrélation côté collecteur avec les événements natifs WAF.
+    Si waf_vhost est fourni, le header Host est écrasé par cette valeur (F38 routing WAF).
     """
     _validate_url(base_url)
     method = scenario.get("method", "GET").upper()
     path = scenario.get("path", "/")
     headers = dict(scenario.get("headers", {}))
+
+    # Injection/écrasement du Host header pour le chemin A (routing WAF multi-target).
+    # Le header Host apprenant est retiré et remplacé par la valeur catalogue.
+    # Si waf_vhost est None (legacy ou chemin C), le header Host apprenant est préservé.
+    if waf_vhost is not None:
+        headers = {k: v for k, v in headers.items() if k.lower() != "host"}
+        headers["Host"] = waf_vhost
+
     if correlation_id:
         headers["X-Correlation-ID"] = correlation_id
     body = scenario.get("body", None)
@@ -217,6 +233,8 @@ def _build_scenario_result(
     baseline_resp: Any,
     baseline_latency_ms: float,
     sequence_number: int,
+    target_id: str = "default",
+    host_header_injected: bool = False,
 ) -> dict[str, Any]:
     """Construit le dict de résultat pour un scénario (5 champs T-05-C)."""
     return {
@@ -236,6 +254,8 @@ def _build_scenario_result(
             "body_hash": hashlib.sha256(baseline_resp.content).hexdigest(),
         },
         "sequence_number": sequence_number,
+        "target_id": target_id,
+        "host_header_injected": host_header_injected,
     }
 
 
@@ -326,12 +346,35 @@ def execute_run(
 
     Arrêt propre si CANCELLED détecté mid-run.
     Les résultats partiels déjà envoyés sont conservés.
+    Supporte les targets multiples via le snapshot (F38).
     """
     run_id = job.get("run_id") or job.get("id", "unknown")
     execution_id = job.get("execution_id") or str(uuid.uuid4())
     snapshot = job.get("snapshot", {})
     scenarios = snapshot.get("scenarios", [])
     execution_path = job.get("execution_path", "A")
+
+    # Target depuis le job (F38) ou fallback env var (legacy)
+    job_waf_vhost = snapshot.get("waf_vhost")        # str ou None
+    job_baseline_url = snapshot.get("baseline_url")  # str ou None
+
+    if job_waf_vhost is not None and job_baseline_url is not None:
+        # F38 : target explicite depuis le catalogue
+        effective_waf_vhost = job_waf_vhost
+        effective_baseline_url = job_baseline_url.rstrip("/")
+        # Validation : la baseline_url doit être dans la whitelist
+        allowed = set(filter(None, os.environ.get("WAF_ALLOWED_BASELINES", "").split(",")))
+        allowed.add(BASELINE_URL)  # toujours autoriser la baseline par défaut
+        try:
+            _validate_baseline_url(effective_baseline_url, allowed)
+        except ValueError as exc:
+            log.error("baseline_url non autorisée dans le job %s : %s", run_id, exc)
+            mark_run_completed(backend_client, run_id, failed=True)
+            return []
+    else:
+        # Legacy job (sans target explicite) : fallback env vars
+        effective_waf_vhost = None      # pas de Host override
+        effective_baseline_url = BASELINE_URL
 
     partial_results: list[dict[str, Any]] = []
     last_heartbeat = time.monotonic()
@@ -351,13 +394,15 @@ def execute_run(
             # Identifiant de corrélation par scénario (même logique que le backend)
             scenario_id = scenario.get("id", "")
             _corr_id = f"{execution_id}_{scenario_id}" if execution_id and scenario_id else None
-            # Chemin expérimental (A ou B) : vers WAF (avec X-Correlation-ID)
+            # Chemin A : vers WAF (avec X-Correlation-ID, Host header injecté si F38)
             waf_resp, waf_lat = _execute_scenario_request(
-                waf_client, WAF_URL, scenario, correlation_id=_corr_id
+                waf_client, WAF_URL, scenario,
+                correlation_id=_corr_id,
+                waf_vhost=effective_waf_vhost,
             )
-            # Chemin baseline (C) : vers target-baseline (sans X-Correlation-ID)
+            # Chemin C : vers target-baseline (sans waf_vhost, headers apprenant préservés)
             baseline_resp, baseline_lat = _execute_scenario_request(
-                baseline_client, BASELINE_URL, scenario
+                baseline_client, effective_baseline_url, scenario
             )
         except (RuntimeError, ValueError) as exc:
             log.error("Scénario %s refusé (sécurité réseau) : %s", scenario.get("id"), exc)
@@ -372,6 +417,8 @@ def execute_run(
             baseline_resp=baseline_resp,
             baseline_latency_ms=baseline_lat,
             sequence_number=seq,
+            target_id=effective_waf_vhost or "default",
+            host_header_injected=effective_waf_vhost is not None,
         )
         post_partial_result(backend_client, run_id, result)
         partial_results.append(result)

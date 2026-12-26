@@ -19,6 +19,7 @@ from backend.infrastructure.collector_worker import collect_periodically
 from backend.infrastructure.repositories.collector_recovery import interrupt_expired_runs
 from backend.api.routers import health, campaigns, adapters, dashboard, stubs, observations, experiments, checkpoints
 from backend.api.routers import observability, learning, waf_config, scenarios, playground
+from backend.infrastructure.target_catalogue import TargetCatalogue
 
 APP_VERSION = settings.app_version
 
@@ -29,6 +30,8 @@ redoc_url = "/redoc" if settings.env == "development" else None
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    # Catalogue des targets — chargé une seule fois au démarrage (immuable pendant l'exécution)
+    _app.state.target_catalogue = TargetCatalogue()
     root = settings.observability_collector_root
     if root is not None:
         try:

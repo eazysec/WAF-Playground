@@ -13,7 +13,7 @@ import json
 import uuid
 from typing import Optional, Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
@@ -58,6 +58,7 @@ class ShotCreate(BaseModel):
     path: str = Field(..., min_length=1, max_length=2048)
     headers: Optional[dict[str, str]] = None
     body: Optional[str] = None
+    target_id: str = "default"
 
     @field_validator("path")
     @classmethod
@@ -184,11 +185,27 @@ def _parse_payload(sv: ScenarioVersionModel) -> dict:
     status_code=201,
     dependencies=[Depends(require_observability_capacity)],
 )
-async def create_shot(payload: ShotCreate, db: Session = Depends(get_db)):
+async def create_shot(payload: ShotCreate, request: Request, db: Session = Depends(get_db)):
     """Crée un shot Playground : 1 ScenarioVersion + 1 Run sur __playground__."""
     # Validation taille corps
     if payload.body is not None and len(payload.body.encode("utf-8")) > _MAX_BODY_BYTES:
         return _problem(413, "Corps trop volumineux (limite 64 Ko)", "payload-too-large")
+
+    # Résolution de la target depuis le catalogue (F38)
+    catalogue = request.app.state.target_catalogue
+    target = catalogue.get(payload.target_id)
+    if target is None or not target.enabled:
+        return _problem(400, f"Target inconnue ou désactivée : {payload.target_id!r}", "unknown-target")
+
+    # Snapshot immuable de la target (stocké dans payload_data pour traçabilité)
+    target_snapshot = {
+        "target_id": target.id,
+        "target_name": target.name,
+        "waf_vhost": target.waf_vhost,
+        "baseline_url": target.baseline_url,
+        "image": target.image,
+        "version": target.version,
+    }
 
     adapter_type = _get_active_adapter_type(db)
     campaign = _get_or_create_playground_campaign(db)
@@ -200,6 +217,7 @@ async def create_shot(payload: ShotCreate, db: Session = Depends(get_db)):
         "path": payload.path,
         "headers": payload.headers or {},
         "body": payload.body,
+        "target_snapshot": target_snapshot,
     })
     # content_hash = hash du payload_data pour respecter la contrainte modèle
     import hashlib
@@ -415,6 +433,13 @@ async def delete_shot(run_id: str, db: Session = Depends(get_db)):
     run_obj.hidden = True
     db.commit()
     return {"ok": True, "run_id": run_id}
+
+
+@router.get("/playground/targets")
+async def list_targets(request: Request):
+    """Retourne les targets activées du catalogue. Champs publics : id, name uniquement."""
+    catalogue = request.app.state.target_catalogue
+    return [{"id": t.id, "name": t.name} for t in catalogue.list_enabled()]
 
 
 @router.get("/playground/storage", response_model=StorageResponse)

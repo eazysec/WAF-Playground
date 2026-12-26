@@ -323,6 +323,7 @@ interface ShotListItem {
   method: string
   path: string
   waf_decision: string | null
+  target_id?: string
 }
 
 interface ShotListResponse {
@@ -396,8 +397,17 @@ function VerdictBadge({ verdict }: { verdict: string | null | undefined }) {
 
 // ─── PlaygroundTab ────────────────────────────────────────────────────────────
 
+interface TargetInfo {
+  id: string
+  name: string
+}
+
 function PlaygroundTab() {
   const { t } = useTranslation('ui')
+
+  // Targets disponibles
+  const [availableTargets, setAvailableTargets] = useState<TargetInfo[]>([])
+  const [targetId, setTargetId] = useState<string>('default')
 
   // Composeur
   const [method, setMethod] = useState('GET')
@@ -439,6 +449,16 @@ function PlaygroundTab() {
     } finally {
       setHistoryLoading(false)
     }
+  }, [])
+
+  // Chargement des targets disponibles au montage
+  useEffect(() => {
+    if (IS_SIMULATED) return
+    apiFetch<TargetInfo[]>('/api/playground/targets').then(data => {
+      setAvailableTargets(data)
+    }).catch(() => {
+      // Erreur transitoire : on garde la target par défaut
+    })
   }, [])
 
   useEffect(() => {
@@ -483,7 +503,7 @@ function PlaygroundTab() {
     return () => clearTimeout(timer)
   }, [result])
 
-  async function sendShot(opts: { method: string; path: string; headers: Record<string, string> | null; body: string | null }) {
+  async function sendShot(opts: { method: string; path: string; headers: Record<string, string> | null; body: string | null; target_id?: string }) {
     setSending(true)
     setSendError(null)
     setResult(null)
@@ -491,7 +511,7 @@ function PlaygroundTab() {
       const { run_id } = await apiFetch<{ run_id: string }>('/api/playground/shots', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(opts),
+        body: JSON.stringify({ ...opts, target_id: opts.target_id ?? targetId }),
       })
       setPollingRunId(run_id)
     } catch (e) {
@@ -511,6 +531,7 @@ function PlaygroundTab() {
       path: path.trim(),
       headers: Object.keys(headerObj).length > 0 ? headerObj : null,
       body: hasBodyField && body.trim() ? body : null,
+      target_id: targetId,
     })
   }
 
@@ -679,6 +700,24 @@ function PlaygroundTab() {
       <div className="rounded-lg border border-[var(--color-border)] bg-panel-surface p-4 space-y-3">
         <p className="text-xs font-semibold text-[var(--color-text-secondary)] uppercase tracking-wide">{t('playground.composer_title')}</p>
 
+        {/* Sélecteur de target (affiché seulement si > 1 target disponible) */}
+        {availableTargets.length > 1 && (
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-[var(--color-text-secondary)] shrink-0">{t('playground.target_label')}</span>
+            <select
+              value={targetId}
+              onChange={e => setTargetId(e.target.value)}
+              className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2 py-1.5 text-sm text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-accent)]"
+              aria-label={t('playground.target_label')}
+              data-testid="playground-target"
+            >
+              {availableTargets.map(tgt => (
+                <option key={tgt.id} value={tgt.id}>{tgt.name}</option>
+              ))}
+            </select>
+          </div>
+        )}
+
         {/* Méthode + Chemin */}
         <div className="flex gap-2">
           <select
@@ -832,6 +871,9 @@ function PlaygroundTab() {
                   <th className="px-2 py-1.5 text-left font-medium text-[var(--color-text-secondary)]">{t('playground.col_method')}</th>
                   <th className="px-2 py-1.5 text-left font-medium text-[var(--color-text-secondary)]">{t('playground.col_path')}</th>
                   <th className="px-2 py-1.5 text-left font-medium text-[var(--color-text-secondary)]">{t('playground.col_verdict')}</th>
+                  {availableTargets.length > 1 && (
+                    <th className="px-2 py-1.5 text-left font-medium text-[var(--color-text-secondary)]">{t('playground.col_target')}</th>
+                  )}
                   <th className="px-2 py-1.5 text-left font-medium text-[var(--color-text-secondary)]">{t('playground.col_status')}</th>
                   <th className="px-2 py-1.5 text-left font-medium text-[var(--color-text-secondary)]">{t('playground.col_actions')}</th>
                 </tr>
@@ -855,6 +897,11 @@ function PlaygroundTab() {
                       <td className="px-2 py-2">
                         <VerdictBadge verdict={shot.waf_decision} />
                       </td>
+                      {availableTargets.length > 1 && (
+                        <td className="px-2 py-2 text-xs text-[var(--color-text-secondary)] font-mono">
+                          {shot.target_id ?? 'default'}
+                        </td>
+                      )}
                       <td className="px-2 py-2 text-[var(--color-text-secondary)]">
                         {shot.status}
                       </td>

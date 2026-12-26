@@ -1,0 +1,74 @@
+# docker-compose.target-juice-shop.yml
+# Override à ajouter à la stack principale pour activer Juice Shop.
+# Usage :
+#   docker compose -f docker-compose.lot-09.yml [...] \
+#     -f docker-compose.target-juice-shop.yml \
+#     --profile juice-shop up -d
+#
+# 2 instances distinctes (D-comparabilité) :
+#   - juice-shop-protected : derrière le WAF (waf-lab-backend-juice-shop)
+#   - juice-shop-baseline  : accès direct runner (waf-lab-baseline-juice-shop)
+#
+# Prérequis : exécuter scripts/generate-waf-configs.py avant de démarrer la stack.
+
+services:
+  juice-shop-protected:
+    image: bkimminich/juice-shop:v17.1.1
+    profiles: ["juice-shop"]
+    container_name: waf-juice-shop-protected
+    networks:
+      - waf-lab-backend-juice-shop
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 5
+    labels:
+      waf-playground.lot: "12"
+      waf-playground.service: "juice-shop-protected"
+      waf-playground.target: "juice-shop"
+
+  juice-shop-baseline:
+    image: bkimminich/juice-shop:v17.1.1
+    profiles: ["juice-shop"]
+    container_name: waf-juice-shop-baseline
+    networks:
+      - waf-lab-baseline-juice-shop
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 5
+    labels:
+      waf-playground.lot: "12"
+      waf-playground.service: "juice-shop-baseline"
+      waf-playground.target: "juice-shop"
+
+  waf:
+    volumes:
+      - ./waf/conf.d/vhosts:/etc/nginx/conf.d/vhosts:ro
+    networks:
+      - waf-lab-backend-juice-shop
+
+  runner:
+    networks:
+      - waf-lab-baseline-juice-shop
+
+networks:
+  waf-lab-backend-juice-shop:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.6.0/24
+
+  waf-lab-baseline-juice-shop:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.7.0/24

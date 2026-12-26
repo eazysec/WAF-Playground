@@ -281,6 +281,8 @@
     "waf_rules_label": "Triggered WAF rules",
     "rule_id_label": "Rule ID",
     "rule_severity_label": "Severity",
-    "rule_type_label": "Type"
+    "rule_type_label": "Type",
+    "target_label": "Target application",
+    "col_target": "Target"
   }
 }

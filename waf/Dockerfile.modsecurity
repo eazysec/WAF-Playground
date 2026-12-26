@@ -26,8 +26,8 @@ FROM owasp/modsecurity-crs:4.9.0-nginx-alpine-202412120712
 USER root
 
 # Répertoires de logs et TLS créés par l'image de base, on ajoute ce qui manque.
-RUN mkdir -p /var/log/waf /run/nginx && \
-    chown -R nginx:nginx /var/log/waf /run/nginx
+RUN mkdir -p /var/log/waf /run/nginx /etc/nginx/conf.d/vhosts && \
+    chown -R nginx:nginx /var/log/waf /run/nginx /etc/nginx/conf.d/vhosts
 
 # Config nginx personnalisée avec TLS bidirectionnel et rechiffrement.
 COPY nginx-modsec.conf /etc/nginx/templates/conf.d/default.conf.template
