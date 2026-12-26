@@ -17,29 +17,29 @@ import { describe, it, expect } from 'vitest'
 // ─── Partie A : logique de calcul ────────────────────────────────────────────
 //
 // Réplique la formule de handleResizeMouseDown dans Investigation.tsx :
-//   const delta = startX - currentX
+//   const delta = currentX - startX   (tirer droite = library s'agrandit)
 //   const newWidth = Math.max(200, Math.min(600, startWidth + delta))
 
 function computeWidth(startX: number, startWidth: number, currentX: number): number {
-  const delta = startX - currentX
+  const delta = currentX - startX
   return Math.max(200, Math.min(600, startWidth + delta))
 }
 
 describe('Resize bibliothèque — calcul de largeur', () => {
-  it('un déplacement de 100 px vers la gauche augmente la largeur de 100 px', () => {
-    expect(computeWidth(500, 320, 400)).toBe(420)
+  it('un déplacement de 100 px vers la droite augmente la largeur de 100 px', () => {
+    expect(computeWidth(400, 320, 500)).toBe(420)
   })
 
-  it('un déplacement de 50 px vers la droite réduit la largeur de 50 px', () => {
-    expect(computeWidth(400, 320, 450)).toBe(270)
+  it('un déplacement de 50 px vers la gauche réduit la largeur de 50 px', () => {
+    expect(computeWidth(450, 320, 400)).toBe(270)
   })
 
   it('la largeur ne descend pas en dessous de 200 px', () => {
-    expect(computeWidth(400, 320, 999)).toBe(200)
+    expect(computeWidth(999, 320, 400)).toBe(200)
   })
 
   it('la largeur ne dépasse pas 600 px', () => {
-    expect(computeWidth(500, 320, 1)).toBe(600)
+    expect(computeWidth(1, 320, 500)).toBe(600)
   })
 
   it('aucun déplacement → largeur inchangée', () => {

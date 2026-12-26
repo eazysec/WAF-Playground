@@ -800,7 +800,7 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
 
     function onMouseMove(ev: MouseEvent) {
       if (!dragRef.current) return
-      const delta = dragRef.current.startX - ev.clientX
+      const delta = ev.clientX - dragRef.current.startX
       const newWidth = Math.max(200, Math.min(600, dragRef.current.startWidth + delta))
       setLibraryWidth(newWidth)
     }
