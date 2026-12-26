@@ -1,8 +1,8 @@
 # LOT-12 — Targets multiples Playground (F38)
 
-**Statut :** QUALIFICATION COMPLÈTE — 106/106 PASS + 69 tests locaux (2026-12-26). C-12 en attente d'accord.
+**Statut :** QUALIFICATION COMPLÈTE — 106/106 PASS + 71 tests locaux + G83 11/11 PASS (2026-12-26). C-12 en attente d'accord.
 
-Commits clés : `442288f` (F38 implémentation), `72f9e4f` (watchdog GV-6 + breach.flag), `0a1d16c` (cfg.protected_targets + auto-restart). Qualification T-12-E : 53/53 PASS ModSecurity + 53/53 PASS Coraza (G81-01 corrigé). Preuve : `docs/preuves/T-12-E-vm-qualification-20261226.md`.
+Commits clés : `442288f` (F38 implémentation), `72f9e4f` (watchdog GV-6 + breach.flag), `0a1d16c` (cfg.protected_targets + auto-restart), `6403807` (GV-6 générique label-based + récupération unifiée + double-passe). Qualification T-12-E : 53/53 PASS ModSecurity + 53/53 PASS Coraza + G83 11/11. Preuve : `docs/preuves/T-12-E-vm-qualification-20261226.md`.
 
 ---
 
@@ -91,3 +91,6 @@ Résultats complets dans `docs/preuves/T-12-E-vm-qualification-20261226.md`.
 | D-50 | `waf_vhost` et `baseline_url` transmis au niveau `snapshot` (pas `scenario`) : un job peut avoir plusieurs scénarios mais 1 seule target. |
 | D-51 | `WAF_ALLOWED_BASELINES` remplace l'hardcoding de `target-baseline` dans le runner : toute URL baseline déclarée dans le catalogue est autorisée. |
 | D-52 | Coraza utilise `/tmp/nginx.conf` (généré par `coraza-entrypoint.sh`) au lieu de `/etc/nginx/nginx.conf`. La vérification G76 doit lire les fichiers vhost directement, pas `nginx -T`. |
+| D-53 | GV-6 utilise `docker ps --filter label=waf-playground.lot` + `_ALLOWED_TO_PUBLISH = frozenset({"frontend-nginx"})`. Toute nouvelle target F38 est couverte sans modification du code. Suppression de `cfg.protected_targets`. |
+| D-54 | Récupération FAILED unifiée : breach-confirmé et UNKNOWN-seul utilisent tous les deux `degraded_n` cycles PASS. Le `breach.flag` est effacé par `_do_cycle()` après double-passe de vérification avec conteneurs redémarrés, jamais par script externe. |
+| D-55 | Double-passe dans `_do_cycle()` : après FAILED→HEALTHY avec conteneurs arrêtés, restart puis second run GV dans le même cycle. HEALTHY n'est publié qu'après vérification effective. `_stopped_by_failclosed` est session-scoped (redémarrage watchdog → apprenant relance `start-v1.sh`). |

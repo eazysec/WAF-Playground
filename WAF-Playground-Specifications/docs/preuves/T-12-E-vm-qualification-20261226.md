@@ -171,10 +171,30 @@ Valeurs mesurées (Coraza, état stable) :
 
 | Test | Description | Résultat |
 |------|-------------|---------|
-| G82-01 | `cfg.protected_targets` dans le code déployé (défaut + GV-6 l'utilise) | PASS |
-| G82-02 | Auto-restart en début de cycle, avant les GV checks (vérification par grep) | PASS |
+| G82-01 | `cfg.protected_targets` dans le code déployé (défaut + GV-6 l'utilise) | PASS (supersédé par G83-01/10) |
+| G82-02 | Auto-restart en début de cycle, avant les GV checks (vérification par grep) | PASS (supersédé par G83-05) |
 | G82-03 | `_PROTECTED_TARGETS` module-level absent du code déployé | PASS |
 | G82-04 | Cycle HEALTHY stable après déploiement | PASS |
+
+### G83 — Corrections watchdog round 3 (SHA `6403807`)
+
+| Test | Description | Résultat |
+|------|-------------|---------|
+| G83-01 | `protected_targets` absent du code déployé | PASS |
+| G83-02 | `_ALLOWED_TO_PUBLISH` présent (3 occurrences) | PASS |
+| G83-03 | GV-6 utilise `label=waf-playground.lot` | PASS |
+| G83-04 | `_clear_breach_flag` dans `_do_cycle` uniquement (pas dans `transition`) | PASS |
+| G83-05 | Double-passe : `_run_all_controls` appelé 2× dans `_do_cycle` | PASS |
+| G83-06 | Watchdog HEALTHY (cycle 5 après redéploiement) | PASS |
+| G83-07 | `breach.flag` absent (stack saine) | PASS |
+| G83-08 | `vm-watchdog-recover.sh` ne supprime plus le flag manuellement | PASS |
+| G83-09 | GV-6 PASS sur stack courante : 8 conteneurs vérifiés | PASS |
+| G83-10 | `frontend-nginx` exclu via `_ALLOWED_TO_PUBLISH`, `protected_targets` absent de Config | PASS |
+| G83-11 | Non-intrusivité : 5 shots Juice Shop COMPLETED, watchdog HEALTHY cycles 1-5 (aucune interruption) | PASS |
+
+**G83-09 détail.** `docker ps --filter label=waf-playground.lot` retourne 8 conteneurs (waf-target, waf-juice-shop-protected, waf-waf, waf-runner, waf-backend, waf-collecteur, waf-target-baseline, waf-juice-shop-baseline, waf-frontend-nginx). `frontend-nginx` exclu via `_ALLOWED_TO_PUBLISH`. 8 autres conteneurs vérifiés → 0 port publié → PASS.
+
+**G83-11 non-intrusivité.** 5 shots `GET /` target=juice-shop lancés pendant cycle watchdog. Latence POST création : 82-93 ms. Statuts : COMPLETED (decision=allowed). Watchdog : cycles 1→5 consécutifs HEALTHY, aucun FAILED ni DEGRADED provoqué par les shots.
 
 ### Non-régression finale (NR-08..09)
 
@@ -215,12 +235,14 @@ Exécutés sur VM après 23/23 PASS, moteur ModSecurity :
 |-----------|-------|-----|
 | `pytest tests/lot12/ -q` (F38) | 58/58 PASS | `5cb1d11` |
 | `pytest tests/lot04/test_watchdog_guest.py -q` (watchdog) | 69/69 PASS | `0a1d16c` |
+| `pytest tests/lot04/test_watchdog_guest.py -q` (watchdog round 3) | 71/71 PASS | `6403807` |
 
 ---
 
 ## État final
 
 - Moteur actif lors de la clôture : **Coraza** (qualification Coraza étant la dernière passée)
-- Watchdog : HEALTHY (tous contrôles GV-1..11 PASS — GV-6 NOT_APPLICABLE pour targets absentes)
+- Watchdog : HEALTHY (tous contrôles GV-1..11 PASS — GV-6 générique label-based, 8 conteneurs vérifiés)
 - Stack complète opérationnelle : backend, WAF, runner, frontend, Juice Shop protégé + baseline
 - Résultats corrigés : **106/106 PASS** (105/106 initial, G81-01 Coraza corrigé par `72f9e4f`)
+- G83 (round 3) : **11/11 PASS** (SHA `6403807`)
