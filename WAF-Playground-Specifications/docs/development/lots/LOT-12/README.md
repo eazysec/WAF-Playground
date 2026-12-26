@@ -2,7 +2,7 @@
 
 **Statut :** QUALIFICATION COMPLÈTE — 106/106 PASS + 71 tests locaux + G83 11/11 + G84 9/9 PASS (2026-12-26). C-12 en attente d'accord.
 
-Commits clés : `442288f` (F38 implémentation), `72f9e4f` (watchdog GV-6 + breach.flag), `0a1d16c` (cfg.protected_targets + auto-restart), `6403807` (GV-6 générique label-based + récupération unifiée + double-passe), round 4 en cours de commit (1 cycle PASS, `_failed_pass_cycles` supprimé, `degraded_n` découplé). Qualification T-12-E : 53/53 PASS ModSecurity + 53/53 PASS Coraza + G83 11/11 + G84 9/9. Preuve : `docs/preuves/T-12-E-vm-qualification-20261226.md`.
+Commits clés : `442288f` (F38 implémentation), `72f9e4f` (watchdog GV-6 + breach.flag), `0a1d16c` (cfg.protected_targets + auto-restart), `6403807` (GV-6 générique label-based + récupération unifiée + double-passe), `8797741` (round 4 : 1 cycle PASS, `_failed_pass_cycles` supprimé, `degraded_n` découplé). Qualification T-12-E : 53/53 PASS ModSecurity + 53/53 PASS Coraza + G83 11/11 + G84 9/9. Preuve : `docs/preuves/T-12-E-vm-qualification-20261226.md`.
 
 ---
 

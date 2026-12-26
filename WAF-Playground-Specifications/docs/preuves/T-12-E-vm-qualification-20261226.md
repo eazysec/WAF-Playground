@@ -198,7 +198,7 @@ Valeurs mesurées (Coraza, état stable) :
 
 ### G84 — 1 cycle PASS suffit pour FAILED recovery (Round 4)
 
-SHA de référence : en cours de commit (round 4).
+SHA de référence : `8797741` (branche `lot-12`).
 
 | Contrôle | Description | Résultat |
 |----------|-------------|---------|
@@ -258,7 +258,7 @@ Exécutés sur VM après 23/23 PASS, moteur ModSecurity :
 | `pytest tests/lot12/ -q` (F38) | 58/58 PASS | `5cb1d11` |
 | `pytest tests/lot04/test_watchdog_guest.py -q` (watchdog) | 69/69 PASS | `0a1d16c` |
 | `pytest tests/lot04/test_watchdog_guest.py -q` (watchdog round 3) | 71/71 PASS | `6403807` |
-| `pytest tests/lot04/test_watchdog_guest.py -q` (watchdog round 4) | 71/71 PASS | en cours de commit |
+| `pytest tests/lot04/test_watchdog_guest.py -q` (watchdog round 4) | 71/71 PASS | `8797741` |
 
 ---
 
