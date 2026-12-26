@@ -274,14 +274,21 @@ for i in $(seq 1 30); do
 done
 
 # [2/3] Enregistrement adaptateur (idempotent)
-EXISTING=$(_backend_get /api/adapters \
-           | grep -o '"total":[0-9]*' | grep -o '[0-9]*' || echo "0")
+# Vérifie la présence de l'adaptateur du TYPE sélectionné, pas juste le total.
+EXISTING=$(_backend_get /api/adapters 2>/dev/null | python3 -c "
+import sys, json
+try:
+    data = json.load(sys.stdin)
+    print('1' if any(a.get('adapterType') == '${ADAPTER_TYPE}' for a in data.get('items', [])) else '0')
+except Exception:
+    print('0')
+" 2>/dev/null || echo "0")
 
 ADAPTER_NAME="ModSecurity CRS"
 [[ "$WAF_ENGINE" == "coraza" ]] && ADAPTER_NAME="Coraza CRS"
 
-if [[ "${EXISTING:-0}" -gt 0 ]]; then
-  echo "[2/3] Adaptateur déjà enregistré (total=${EXISTING})."
+if [[ "${EXISTING:-0}" == "1" ]]; then
+  echo "[2/3] Adaptateur ${ADAPTER_TYPE} déjà enregistré."
 else
   if _backend_post /api/adapters \
        "{\"name\":\"${ADAPTER_NAME}\",\"adapterType\":\"${ADAPTER_TYPE}\",\"contractVersion\":\"1.0\"}"; then
