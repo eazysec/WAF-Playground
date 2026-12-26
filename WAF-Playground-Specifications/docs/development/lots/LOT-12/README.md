@@ -1,8 +1,8 @@
 # LOT-12 — Targets multiples Playground (F38)
 
-**Statut :** QUALIFICATION COMPLÈTE — 94/94 PASS (2026-12-26). C-12 en attente d'accord.
+**Statut :** QUALIFICATION COMPLÈTE — 106/106 PASS + 69 tests locaux (2026-12-26). C-12 en attente d'accord.
 
-Commits clés : `442288f` (F38 implémentation), `8ff1061` (merge LOT-11 + résolution conflits i18n). Qualification T-12-E : 47/47 PASS ModSecurity + 47/47 PASS Coraza. Preuve : `docs/preuves/T-12-E-vm-qualification-20261226.md`.
+Commits clés : `442288f` (F38 implémentation), `72f9e4f` (watchdog GV-6 + breach.flag), `0a1d16c` (cfg.protected_targets + auto-restart). Qualification T-12-E : 53/53 PASS ModSecurity + 53/53 PASS Coraza (G81-01 corrigé). Preuve : `docs/preuves/T-12-E-vm-qualification-20261226.md`.
 
 ---
 
@@ -77,9 +77,10 @@ Résultats complets dans `docs/preuves/T-12-E-vm-qualification-20261226.md`.
 | G78 | Comparabilité protégée vs baseline | 3/3 | 3/3 |
 | G79 | Résistance au détournement routing | 4/4 | 4/4 |
 | G80 | Métriques ressources | 3/3 | 3/3 |
-| G81 | Watchdog non-intrusif | 1/1 | 1/1 |
+| G81 | Watchdog non-intrusif | 7/7 | 7/7 |
+| G82 | Corrections watchdog post-challenge | 4/4 | 4/4 |
 | NR-08..09 | Non-régression finale | 2/2 | 2/2 |
-| **Total** | | **47/47** | **47/47** |
+| **Total** | | **53/53** | **53/53** |
 
 ---
 

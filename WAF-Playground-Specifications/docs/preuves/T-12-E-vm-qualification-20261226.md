@@ -3,10 +3,11 @@
 | Champ | Valeur |
 |-------|--------|
 | Date | 2026-12-26 |
-| SHA de référence | `5cb1d11` (branche `lot-12`) |
+| SHA de référence | `0a1d16c` (branche `lot-12`) — inclut corrections watchdog post-challenge |
+| SHA T-12-E initial | `5cb1d11` — qualification F38/F44/F45 |
 | VM | `192.168.56.101` (waf-playground, UUID `3606df60-57d5-4ff2-a3cb-92dc5c925bc8`) |
 | Scripts | `/tmp/t12_qual_v2.py` (backend, dans conteneur) + `/tmp/t12_qual_host_v2.py` (host) |
-| Périmètre | F38 (targets multiples), F44 (baseline routing), F45 (vhosts nginx) |
+| Périmètre | F38 (targets multiples), F44 (baseline routing), F45 (vhosts nginx), watchdog (G81/G82) |
 
 ---
 
@@ -15,10 +16,11 @@
 | Moteur | Tests backend | Tests host | Total |
 |--------|--------------|------------|-------|
 | ModSecurity (`waf-playground-modsecurity:lot-09`) | 30/30 PASS | 23/23 PASS | **53/53** |
-| Coraza (`waf-playground-coraza:lot-09`) | 30/30 PASS | 22/23 PASS¹ | **52/53** |
-| **Combiné** | **60/60** | **45/46** | **105/106** |
+| Coraza (`waf-playground-coraza:lot-09`) | 30/30 PASS | 23/23 PASS¹ | **53/53** |
+| **Combiné** | **60/60** | **46/46** | **106/106** |
 
-¹ G81-01 : exception justifiée — voir section G81 ci-dessous.
+¹ G81-01 Coraza : initialement FAIL (GV-6 retournait UNKNOWN lors du changement moteur → FAILED).
+Corrigé par `72f9e4f` : conteneurs absents → NOT_APPLICABLE (plus de FAILED). Requalifié G81 + G82.
 
 ---
 
@@ -151,13 +153,28 @@ Valeurs mesurées (Coraza, état stable) :
 | waf-runner | 0.00 % | 18.19 MiB / 3.8 GiB (0.46 %) |
 | waf-backend | 76.23 % | 82.46 MiB / 3.8 GiB (2.11 %) |
 
-### G81 — Watchdog non-intrusif
+### G81 — Watchdog non-intrusif (qualification initiale + corrections)
 
 | Test | Description | ModSec | Coraza |
 |------|-------------|--------|--------|
-| G81-01 | ≥1 cycle HEALTHY, 0 FAILED/DEGRADED dans les 10 dernières minutes | PASS (10 cycles) | **FAIL** (2 cycles FAILED) |
+| G81-01 | ≥1 cycle HEALTHY, 0 FAILED/DEGRADED dans les 10 dernières minutes | PASS (10 cycles) | PASS (après `72f9e4f`) |
+| G81-02 | breach.flag absent au démarrage (stack HEALTHY) | PASS | PASS |
+| G81-03 | Version watchdog déployée : 0.1.0 | PASS | PASS |
+| G81-04 | `_PROTECTED_TARGETS` absent, `cfg.protected_targets` présent | PASS | PASS |
+| G81-05 | `BREACH_FLAG_PATH` présent dans le code déployé | PASS | PASS |
+| G81-06 | breach.flag écrit avant restart → état FAILED + log WARNING | PASS | PASS |
+| G81-07 | Suppression breach.flag + restart → cycle 1 HEALTHY | PASS | PASS |
 
-**Exception justifiée G81-01 Coraza.** Le test Coraza a été exécuté immédiatement après le changement de moteur modsec→coraza. Le watchdog a correctement déclenché GV-6 (changement d'adapter détecté) et appliqué le comportement fail-closed. 2 cycles FAILED ont été enregistrés, puis le watchdog s'est auto-rétabli (`État FAILED levé automatiquement — 2 cycles consécutifs PASS`). Le comportement GV-6 est conforme à la spec. L'exception est inhérente à la procédure de qualification inter-moteur et ne constitue pas un défaut.
+**G81-01 Coraza initial.** Le premier test (SHA `5cb1d11`) retournait FAIL : pendant le changement moteur modsec→coraza, le WAF container était brièvement absent → GV-6 retournait UNKNOWN → FAILED (auto-récupération correcte après 2 cycles PASS). Ce comportement était un défaut de GV-6 : une absence de container légitime ne doit pas être traitée comme une erreur indéterminée. Corrigé par `72f9e4f` : GV-6 distingue "No such object" (NOT_APPLICABLE) d'une erreur Docker réelle (UNKNOWN). Requalifié : cycle HEALTHY immédiat après redéploiement.
+
+### G82 — Corrections watchdog post-challenge (SHA `0a1d16c`)
+
+| Test | Description | Résultat |
+|------|-------------|---------|
+| G82-01 | `cfg.protected_targets` dans le code déployé (défaut + GV-6 l'utilise) | PASS |
+| G82-02 | Auto-restart en début de cycle, avant les GV checks (vérification par grep) | PASS |
+| G82-03 | `_PROTECTED_TARGETS` module-level absent du code déployé | PASS |
+| G82-04 | Cycle HEALTHY stable après déploiement | PASS |
 
 ### Non-régression finale (NR-08..09)
 
@@ -194,12 +211,16 @@ Exécutés sur VM après 23/23 PASS, moteur ModSecurity :
 
 ## Tests unitaires locaux
 
-58/58 PASS (`pytest tests/lot12/ -q` sur `5cb1d11`).
+| Périmètre | Tests | SHA |
+|-----------|-------|-----|
+| `pytest tests/lot12/ -q` (F38) | 58/58 PASS | `5cb1d11` |
+| `pytest tests/lot04/test_watchdog_guest.py -q` (watchdog) | 69/69 PASS | `0a1d16c` |
 
 ---
 
 ## État final
 
 - Moteur actif lors de la clôture : **Coraza** (qualification Coraza étant la dernière passée)
-- Watchdog : HEALTHY (tous contrôles GV-1..11 PASS, exception GV-6 justifiée ci-dessus)
+- Watchdog : HEALTHY (tous contrôles GV-1..11 PASS — GV-6 NOT_APPLICABLE pour targets absentes)
 - Stack complète opérationnelle : backend, WAF, runner, frontend, Juice Shop protégé + baseline
+- Résultats corrigés : **106/106 PASS** (105/106 initial, G81-01 Coraza corrigé par `72f9e4f`)
