@@ -783,7 +783,8 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
   const [selA, selB] = compareIds
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 space-y-4">
+    <div className="inv-playground-layout" data-library={libraryOpen ? 'open' : 'closed'}>
+    <div className="inv-playground-main">
       {/* ── Composeur ──────────────────────────────────────────────────── */}
       <div className="rounded-lg border border-[var(--color-border)] bg-panel-surface p-4 space-y-3">
         <p className="text-xs font-semibold text-[var(--color-text-secondary)] uppercase tracking-wide">{t('playground.composer_title')}</p>
@@ -879,11 +880,12 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
           </button>
           <button
             type="button"
-            onClick={() => setLibraryOpen(true)}
+            onClick={() => setLibraryOpen(v => !v)}
+            aria-pressed={libraryOpen}
             className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-elevated)]"
             data-testid="playground-library-btn"
           >
-            {t('library.btn_open')}
+            {libraryOpen ? t('library.close') : t('library.btn_open')}
           </button>
           <button
             type="button"
@@ -978,15 +980,6 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
           </div>
         </div>
       )}
-
-      {/* ── Librairie ─────────────────────────────────────────────────── */}
-      <PayloadLibrary
-        open={libraryOpen}
-        onClose={() => setLibraryOpen(false)}
-        onSendToPlayground={handleLibrarySendToPlayground}
-        onSendToFuzzer={handleLibrarySendToFuzzer}
-        fuzzerOpen={fuzzerOpen ?? false}
-      />
 
       {/* ── Historique ────────────────────────────────────────────────── */}
       <div className="rounded-lg border border-[var(--color-border)] bg-panel-surface p-4 space-y-3">
@@ -1172,6 +1165,19 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
           })()}
         </div>
       )}
+    </div>
+
+    {/* ── Bibliothèque de payloads (colonne latérale) ─────────────────── */}
+    {libraryOpen && (
+      <PayloadLibrary
+        variant="panel"
+        open={libraryOpen}
+        onClose={() => setLibraryOpen(false)}
+        onSendToPlayground={handleLibrarySendToPlayground}
+        onSendToFuzzer={handleLibrarySendToFuzzer}
+        fuzzerOpen={fuzzerOpen ?? false}
+      />
+    )}
     </div>
   )
 }
