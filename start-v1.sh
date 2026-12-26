@@ -2,8 +2,8 @@
 # start-v1.sh — Démarrage de la pile WAF Playground V1 complète
 #
 # Ce script est l'interface de déploiement V1 principale pour un nouvel utilisateur.
-# Il compose les fichiers Docker Compose par couches (LOT-04 → LOT-09), sélectionne
-# le moteur WAF et gère le cycle de vie du laboratoire.
+# Il compose les fichiers Docker Compose par couches (LOT-04 → LOT-12), sélectionne
+# le moteur WAF, les targets optionnelles et gère le cycle de vie du laboratoire.
 #
 # Prérequis :
 #   - Docker Engine avec Docker Compose plugin (docker compose version ≥ 2.20).
@@ -11,14 +11,16 @@
 #   - Volumes et réseaux créés (lot-04 : docker compose -f docker-compose.lot-04.yml ... up --no-start).
 #
 # Usage :
-#   ./start-v1.sh [--waf modsecurity|coraza] [--action up|down|ps|logs|help] [--dry-run]
+#   ./start-v1.sh [--waf modsecurity|coraza] [--targets juice-shop] [--action up|down|ps|logs|help] [--dry-run]
 #
 # Exemples :
-#   ./start-v1.sh                             # démarrage V1 avec ModSecurity (défaut)
-#   ./start-v1.sh --waf coraza                # démarrage V1 avec Coraza
-#   ./start-v1.sh --action down               # arrêt de la pile
-#   ./start-v1.sh --action ps                 # état des services
-#   ./start-v1.sh --dry-run                   # affiche la commande sans l'exécuter
+#   ./start-v1.sh                                  # démarrage V1 avec ModSecurity (défaut)
+#   ./start-v1.sh --waf coraza                     # démarrage V1 avec Coraza
+#   ./start-v1.sh --targets juice-shop             # avec Juice Shop (target secondaire F38)
+#   ./start-v1.sh --waf coraza --targets juice-shop  # Coraza + Juice Shop
+#   ./start-v1.sh --action down                    # arrêt de la pile
+#   ./start-v1.sh --action ps                      # état des services
+#   ./start-v1.sh --dry-run                        # affiche la commande sans l'exécuter
 #
 # Conformité :
 #   - PKG-01 à PKG-05 : images immutables, volumes persistants, réseaux isolés.
@@ -34,6 +36,7 @@ WAF_ENGINE="modsecurity"
 ACTION="up"
 DRY_RUN=0
 COMPOSE_PROJECT="${COMPOSE_PROJECT:-waf}"
+TARGETS=""  # cible optionnelle : "juice-shop" (F38 LOT-12)
 
 # ── Parsing arguments ────────────────────────────────────────────────────────
 
@@ -43,13 +46,15 @@ while [[ $# -gt 0 ]]; do
       WAF_ENGINE="$2"; shift 2 ;;
     --action)
       ACTION="$2"; shift 2 ;;
+    --targets)
+      TARGETS="$2"; shift 2 ;;
     --dry-run)
       DRY_RUN=1; shift ;;
     --help|-h)
       ACTION="help"; shift ;;
     *)
       echo "Option inconnue : $1" >&2
-      echo "Usage : $0 [--waf modsecurity|coraza] [--action up|down|ps|logs|help] [--dry-run]" >&2
+      echo "Usage : $0 [--waf modsecurity|coraza] [--targets juice-shop] [--action up|down|ps|logs|help] [--dry-run]" >&2
       exit 1 ;;
   esac
 done
@@ -72,6 +77,7 @@ USAGE
 
 OPTIONS
   --waf modsecurity|coraza   Moteur WAF (défaut : modsecurity)
+  --targets juice-shop       Active la target secondaire Juice Shop (F38 LOT-12)
   --action up|down|ps|logs   Action Docker Compose (défaut : up)
   --dry-run                  Affiche la commande sans l'exécuter
   --help                     Affiche cette aide
@@ -122,11 +128,19 @@ COMPOSE_FILES=(
   -f docker-compose.lot-07.yml
   -f docker-compose.lot-08.yml
   -f docker-compose.lot-09.yml
+  -f docker-compose.lot-12.yml
 )
 
 # Ajout de l'override Coraza si sélectionné
 if [[ "$WAF_ENGINE" == "coraza" ]]; then
   COMPOSE_FILES+=(-f docker-compose.lot-09.coraza.yml)
+fi
+
+# Ajout Juice Shop (target secondaire F38 LOT-12) si demandé
+PROFILE_ARGS=()
+if [[ "$TARGETS" == "juice-shop" ]]; then
+  COMPOSE_FILES+=(-f docker-compose.target-juice-shop.yml)
+  PROFILE_ARGS+=(--profile juice-shop)
 fi
 
 # ── Vérification Docker ───────────────────────────────────────────────────────
@@ -144,6 +158,7 @@ COMPOSE_CMD=(
   docker compose
   -p "$COMPOSE_PROJECT"
   "${COMPOSE_FILES[@]}"
+  "${PROFILE_ARGS[@]}"
 )
 
 case "$ACTION" in
@@ -160,7 +175,7 @@ case "$ACTION" in
     exit 1 ;;
 esac
 
-echo "WAF Playground V1 — moteur=$WAF_ENGINE action=$ACTION"
+echo "WAF Playground V1 — moteur=$WAF_ENGINE targets=${TARGETS:-défaut} action=$ACTION"
 echo "Commande : ${COMPOSE_CMD[*]}"
 
 if [[ "$DRY_RUN" -eq 1 ]]; then

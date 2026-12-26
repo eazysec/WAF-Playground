@@ -518,6 +518,8 @@ def _gv11(cfg: Config) -> tuple[str, str]:
     expected_on_waf_networks = {
         "waf-frontend", "waf-backend", "waf-runner",
         "waf-waf", "waf-target", "waf-target-baseline", "waf-collecteur",
+        # LOT-12 F38 : targets optionnelles (profil juice-shop)
+        "waf-juice-shop-protected", "waf-juice-shop-baseline",
     }
     rc, out, err = _docker("ps", "--format", "{{.Names}}")
     if rc != 0:

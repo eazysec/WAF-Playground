@@ -1,0 +1,92 @@
+# LOT-12 — Targets multiples Playground (F38)
+
+**Statut :** QUALIFICATION COMPLÈTE — 94/94 PASS (2026-12-26). C-12 en attente d'accord.
+
+Commits clés : `442288f` (F38 implémentation), `8ff1061` (merge LOT-11 + résolution conflits i18n). Qualification T-12-E : 47/47 PASS ModSecurity + 47/47 PASS Coraza. Preuve : `docs/preuves/T-12-E-vm-qualification-20261226.md`.
+
+---
+
+## Contexte
+
+LOT-11 a livré le Fuzzer, l'Encoder/Decoder, la Librairie payloads et la comparaison Paranoia Level. Toutes ces fonctions ciblaient le même backend (`target-baseline` + `target`). LOT-12 ajoute la capacité d'envoyer des shots vers des applications tierces réalistes, à commencer par OWASP Juice Shop, afin que l'apprenant puisse tester le WAF sur une cible qui ressemble à une vraie application vulnérable.
+
+---
+
+## Périmètre
+
+| Composant | Contenu fonctionnel |
+|-----------|---------------------|
+| `targets.yml` | Catalogue déclaratif des targets. Format : `targets: [{id, name, waf_vhost, baseline_url, description, tags}]`. Chargé par `TargetCatalogue` au démarrage du backend. |
+| Backend — `TargetCatalogue` | Classe chargée depuis `WAF_TARGETS_FILE` (défaut `/app/targets.yml`). Méthodes : `list()`, `get(id)`, `validate_id(id)`. Lève `ValueError` sur id invalide ou inconnu. |
+| Backend — `GET /api/playground/targets` | Retourne la liste des targets avec leurs métadonnées (sans `baseline_url` interne). |
+| Backend — `POST /api/playground/shots` | Champ `target_id` optionnel (défaut `"default"`). Valide l'id contre le catalogue. Stocke `target_snapshot: {id, name, waf_vhost, baseline_url}` dans `payload_data`. |
+| Backend — `GET /api/jobs` | Extrait `waf_vhost` et `baseline_url` depuis `payload_data.target_snapshot` et les injecte au niveau `snapshot` (lu par le runner via `snapshot.get("waf_vhost")`). |
+| Runner — routing multi-target | `job_waf_vhost = snapshot.get("waf_vhost")` et `job_baseline_url = snapshot.get("baseline_url")`. Si présents, remplacent le `Host` header WAF et l'URL baseline par défaut. `WAF_ALLOWED_BASELINES` env var étend la frozenset `ALLOWED_HOSTS` avec les hosts des URLs baseline autorisées. |
+| WAF — vhost juice-shop | `waf/conf.d/vhosts/vhost-juice-shop-modsec.conf` (ModSecurity) et `vhost-juice-shop-coraza.conf` (Coraza) : `server_name juice-shop;` → `proxy_pass https://juice-shop-protected:3000`. Générés par `scripts/generate-waf-configs.py`. |
+| `docker-compose.target-juice-shop.yml` | Ajoute les conteneurs `juice-shop-protected` et `juice-shop-baseline` (image `bkimminich/juice-shop:v17.1.1`). Réseaux isolés : `waf-lab-backend-juice-shop` (Internal=true, joint par WAF) et `waf-lab-baseline-juice-shop` (Internal=true, joint par runner). |
+| `docker-compose.lot-12.yml` | Override backend : image `waf-playground-backend:lot-12`, bind mounts `targets.yml` et `backend-experiments.py`. Override waf : bind mount `nginx-coraza.conf` → `/etc/nginx/nginx.conf.template`. |
+| `start-v1.sh` | Option `--targets juice-shop` : inclut `docker-compose.target-juice-shop.yml` et `--profile juice-shop`. Exemple : `./start-v1.sh --waf modsecurity --targets juice-shop`. |
+
+**Hors périmètre V1 :**
+- Ajout dynamique de targets (interface admin).
+- Targets non-HTTP (services TCP bruts).
+- Métriques de performance comparées par target.
+
+---
+
+## Architecture — routing multi-target
+
+```
+POST /api/playground/shots  {target_id: "juice-shop"}
+         │
+         ▼
+   TargetCatalogue.get("juice-shop")
+         │  → {waf_vhost: "juice-shop", baseline_url: "http://juice-shop-baseline:3000"}
+         ▼
+   payload_data.target_snapshot = {id, name, waf_vhost, baseline_url}
+         │
+         ▼
+   GET /api/jobs  (runner poll)
+         │  snapshot.waf_vhost = "juice-shop"
+         │  snapshot.baseline_url = "http://juice-shop-baseline:3000"
+         ▼
+   runner_lot05.py : execute_run()
+         │  Host: juice-shop  →  WAF nginx vhost juice-shop
+         │                        → proxy_pass juice-shop-protected:3000
+         │  baseline req  →  http://juice-shop-baseline:3000/
+         ▼
+   résultat : {waf: HTTP 200, baseline: HTTP 200, body_hash: ...}
+```
+
+---
+
+## Qualification T-12-E
+
+Résultats complets dans `docs/preuves/T-12-E-vm-qualification-20261226.md`.
+
+| Groupe | Description | ModSec | Coraza |
+|--------|-------------|--------|--------|
+| NR-01..07 | Non-régression API Playground | 7/7 | 7/7 |
+| G71 | Catalogue targets | 3/3 | 3/3 |
+| G72 | Routing target default | 3/3 | 3/3 |
+| G73 | Routing target juice-shop | 5/5 | 5/5 |
+| G74 | Validation target_id | 2/2 | 2/2 |
+| G75 | Champs snapshot dans job | 2/2 | 2/2 |
+| G76 | Routing WAF vhost juice-shop | 4/4 | 4/4 |
+| G77 | Isolation réseau | 6/6 | 6/6 |
+| G78 | Comparabilité protégée vs baseline | 3/3 | 3/3 |
+| G79 | Résistance au détournement routing | 4/4 | 4/4 |
+| G80 | Métriques ressources | 3/3 | 3/3 |
+| G81 | Watchdog non-intrusif | 1/1 | 1/1 |
+| NR-08..09 | Non-régression finale | 2/2 | 2/2 |
+| **Total** | | **47/47** | **47/47** |
+
+---
+
+## Décisions
+
+| Décision | Contenu |
+|---------|---------|
+| D-50 | `waf_vhost` et `baseline_url` transmis au niveau `snapshot` (pas `scenario`) : un job peut avoir plusieurs scénarios mais 1 seule target. |
+| D-51 | `WAF_ALLOWED_BASELINES` remplace l'hardcoding de `target-baseline` dans le runner : toute URL baseline déclarée dans le catalogue est autorisée. |
+| D-52 | Coraza utilise `/tmp/nginx.conf` (généré par `coraza-entrypoint.sh`) au lieu de `/etc/nginx/nginx.conf`. La vérification G76 doit lire les fichiers vhost directement, pas `nginx -T`. |

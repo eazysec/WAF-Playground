@@ -1,0 +1,39 @@
+# docker-compose.lot-12.yml — LOT-12 F38 : targets multiples Playground
+#
+# Ajouts par rapport à lot-09 :
+#   - Coraza : bind mount nginx-coraza.conf → /etc/nginx/nginx.conf.template:ro
+#     (le template utilisé par coraza-entrypoint.sh via envsubst → /tmp/nginx.conf).
+#     La copie locale contient include /etc/nginx/conf.d/vhosts/*.conf; (absent
+#     de l'image waf-playground-coraza:lot-09 construite avant LOT-12).
+#   - Le bind mount /etc/nginx/nginx.conf.template est sans effet sur ModSecurity
+#     (qui lit /etc/nginx/nginx.conf fourni par lot-09.yml, pas le template Coraza).
+#
+# Prérequis :
+#   - Exécuter scripts/generate-waf-configs.py pour générer waf/conf.d/vhosts/*.conf.
+#   - Pour les targets optionnelles (Juice Shop), ajouter -f docker-compose.target-juice-shop.yml
+#     + --profile juice-shop.
+#
+# Usage :
+#   # ModSecurity (défaut) :
+#   docker compose [...] -f docker-compose.lot-12.yml up -d
+#   # Coraza :
+#   docker compose [...] -f docker-compose.lot-09.coraza.yml -f docker-compose.lot-12.yml up -d waf
+#   # Avec Juice Shop :
+#   docker compose [...] -f docker-compose.lot-12.yml -f docker-compose.target-juice-shop.yml \
+#     --profile juice-shop up -d
+
+services:
+  backend:
+    image: waf-playground-backend:lot-12
+    volumes:
+      # Catalogue des targets — chargé par TargetCatalogue au démarrage du backend.
+      # CWD du backend = /app ; targets.yml lu depuis /app/targets.yml (ou WAF_TARGETS_FILE).
+      - ./targets.yml:/app/targets.yml:ro
+      # LOT-12 F38 : routing multi-target dans le job runner (waf_vhost + baseline_url dans snapshot).
+      - ./backend-experiments.py:/app/backend/api/routers/experiments.py:ro
+
+  waf:
+    volumes:
+      # Coraza uniquement : override du template nginx (ajoute include conf.d/vhosts/).
+      # ModSecurity n'utilise pas ce chemin (il lit /etc/nginx/nginx.conf via lot-09.yml).
+      - ./waf/nginx-coraza.conf:/etc/nginx/nginx.conf.template:ro

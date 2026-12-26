@@ -43,12 +43,22 @@ POLL_INTERVAL = float(os.environ.get("RUNNER_POLL_INTERVAL", "5"))
 JOB_TIMEOUT = float(os.environ.get("RUNNER_JOB_TIMEOUT", "15"))
 HEARTBEAT_INTERVAL = float(os.environ.get("RUNNER_HEARTBEAT_INTERVAL", "10"))
 
-# Destinations autorisées (immuable — ne jamais modifier à l'exécution)
-ALLOWED_HOSTS: frozenset[str] = frozenset({
-    os.environ.get("WAF_HOST", "waf"),
-    os.environ.get("BASELINE_HOST", "target-baseline"),
-    os.environ.get("BACKEND_HOST", "backend"),
-})
+# Destinations autorisées — étendues par WAF_ALLOWED_BASELINES au démarrage (LOT-12 F38)
+def _build_allowed_hosts() -> frozenset[str]:
+    base: set[str] = {
+        os.environ.get("WAF_HOST", "waf"),
+        os.environ.get("BASELINE_HOST", "target-baseline"),
+        os.environ.get("BACKEND_HOST", "backend"),
+    }
+    for url in os.environ.get("WAF_ALLOWED_BASELINES", "").split(","):
+        url = url.strip()
+        if "://" in url:
+            host = url.split("://", 1)[1].split("/")[0].split(":")[0]
+            if host:
+                base.add(host)
+    return frozenset(base)
+
+ALLOWED_HOSTS: frozenset[str] = _build_allowed_hosts()
 
 # Plages IP privées Docker (RFC 1918 uniquement — le loopback 127.0.0.0/8 est exclu)
 _PRIVATE_NETWORKS = [
