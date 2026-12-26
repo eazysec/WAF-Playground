@@ -49,14 +49,10 @@ services:
       waf-playground.target: "juice-shop"
 
   waf:
-    volumes:
-      - ./waf/conf.d/vhosts:/etc/nginx/conf.d/vhosts:ro
     networks:
       - waf-lab-backend-juice-shop
 
   runner:
-    environment:
-      - WAF_ALLOWED_BASELINES=http://juice-shop-baseline:3000
     networks:
       - waf-lab-baseline-juice-shop
 

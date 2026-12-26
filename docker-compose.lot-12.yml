@@ -32,8 +32,23 @@ services:
       # LOT-12 F38 : routing multi-target dans le job runner (waf_vhost + baseline_url dans snapshot).
       - ./backend-experiments.py:/app/backend/api/routers/experiments.py:ro
 
+  runner:
+    volumes:
+      # Catalogue targets.yml : lu au démarrage par _load_baseline_urls() pour dériver
+      # ALLOWED_BASELINE_URLS sans dépendre de WAF_ALLOWED_BASELINES (non-additif en Compose).
+      - ./targets.yml:/app/targets.yml:ro
+
   waf:
     volumes:
       # Coraza uniquement : override du template nginx (ajoute include conf.d/vhosts/).
       # ModSecurity n'utilise pas ce chemin (il lit /etc/nginx/nginx.conf via lot-09.yml).
       - ./waf/nginx-coraza.conf:/etc/nginx/nginx.conf.template:ro
+      # Vhosts targets supplémentaires (générés par scripts/generate-waf-configs.py).
+      # Monté ici (lot-12.yml) pour être toujours disponible, même sans target secondaire active.
+      # Le répertoire est vide par défaut (.gitkeep) ; nginx ignore silencieusement un glob vide.
+      - ./waf/conf.d/vhosts:/etc/nginx/conf.d/vhosts:ro
+      # ModSecurity : stub conf.d qui déclenche include conf.d/vhosts/*-modsec.conf.
+      # Nécessaire car le template nginx ModSecurity (baked dans l'image) est traité par
+      # 20-envsubst-on-templates.sh et ne contient pas d'include vhosts par défaut.
+      # Ce fichier est capturé automatiquement par include /etc/nginx/conf.d/*.conf; du template.
+      - ./waf/conf.d/lot12-vhosts-modsec.conf:/etc/nginx/conf.d/lot12-vhosts-modsec.conf:ro

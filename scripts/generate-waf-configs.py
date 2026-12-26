@@ -157,6 +157,20 @@ def generate_configs(
     tpl_coraza = _load_template(template_coraza)
 
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    # Suppression des fichiers vhosts obsolètes (cibles désactivées ou retirées du catalogue).
+    # Exécuté avant l'écriture : valide si la validation ci-dessus a réussi entièrement.
+    expected_ids = {e["id"] for e in entries if e["enabled"]}
+    for stale in sorted(out_dir.glob("vhost-*-modsec.conf")) + sorted(out_dir.glob("vhost-*-coraza.conf")):
+        stem = stale.stem  # ex. "vhost-juice-shop-modsec"
+        for suffix in ("-modsec", "-coraza"):
+            if stem.endswith(suffix):
+                tid = stem[len("vhost-"):-len(suffix)]
+                if tid not in expected_ids:
+                    stale.unlink()
+                    print(f"  supprimé (cible retirée/désactivée) : {stale.name}")
+                break
+
     written = 0
 
     for entry in entries:

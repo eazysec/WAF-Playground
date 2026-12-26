@@ -218,3 +218,65 @@ class TestGenerateConfigs:
         assert "{waf_vhost}" not in content
         assert "{waf_backend_url}" not in content
         assert "{id}" not in content
+
+    def test_stale_vhost_deleted_on_disable(self, tmp_path):
+        """Désactiver une cible supprime ses fichiers vhosts existants (pas de config résiduelle)."""
+        out = tmp_path / "vhosts"
+        modsec_tpl, coraza_tpl = _make_templates(tmp_path)
+
+        # 1re génération : juice-shop activé → fichiers créés
+        targets_enabled = _make_targets_yml(tmp_path, _TARGETS_YAML)
+        generate_configs(targets_enabled, out, modsec_tpl, coraza_tpl)
+        assert (out / "vhost-juice-shop-modsec.conf").exists()
+        assert (out / "vhost-juice-shop-coraza.conf").exists()
+
+        # Désactivation de juice-shop
+        disabled_yaml = _TARGETS_YAML.replace("enabled: true\n", "enabled: false\n", 1)
+        # Seul juice-shop est désactivé (default reste activé)
+        targets_disabled = _make_targets_yml(tmp_path, _TARGETS_YAML.replace(
+            "  - id: juice-shop\n"
+            "    name: \"OWASP Juice Shop\"\n"
+            "    waf_vhost: \"juice-shop\"\n"
+            "    waf_backend_url: \"http://juice-shop-protected:3000\"\n"
+            "    baseline_url: \"http://juice-shop-baseline:3000\"\n"
+            "    tls_backend: false\n"
+            "    image: \"bkimminich/juice-shop\"\n"
+            "    version: \"v17.1.1\"\n"
+            "    enabled: true\n",
+            "  - id: juice-shop\n"
+            "    name: \"OWASP Juice Shop\"\n"
+            "    waf_vhost: \"juice-shop\"\n"
+            "    waf_backend_url: \"http://juice-shop-protected:3000\"\n"
+            "    baseline_url: \"http://juice-shop-baseline:3000\"\n"
+            "    tls_backend: false\n"
+            "    image: \"bkimminich/juice-shop\"\n"
+            "    version: \"v17.1.1\"\n"
+            "    enabled: false\n",
+        ))
+        generate_configs(targets_disabled, out, modsec_tpl, coraza_tpl)
+
+        # Les fichiers obsolètes doivent avoir été supprimés
+        assert not (out / "vhost-juice-shop-modsec.conf").exists(), (
+            "vhost-juice-shop-modsec.conf doit être supprimé quand juice-shop est désactivé"
+        )
+        assert not (out / "vhost-juice-shop-coraza.conf").exists(), (
+            "vhost-juice-shop-coraza.conf doit être supprimé quand juice-shop est désactivé"
+        )
+        # default reste intact
+        assert (out / "vhost-default-modsec.conf").exists()
+
+    def test_idempotent_generation(self, tmp_path):
+        """Exécuter generate_configs deux fois produit exactement le même résultat."""
+        targets = _make_targets_yml(tmp_path, _TARGETS_YAML)
+        out = tmp_path / "vhosts"
+        modsec_tpl, coraza_tpl = _make_templates(tmp_path)
+
+        generate_configs(targets, out, modsec_tpl, coraza_tpl)
+        files_after_first = {f.name: f.read_text() for f in sorted(out.glob("*.conf"))}
+
+        generate_configs(targets, out, modsec_tpl, coraza_tpl)
+        files_after_second = {f.name: f.read_text() for f in sorted(out.glob("*.conf"))}
+
+        assert files_after_first == files_after_second, (
+            "La génération doit être idempotente : le résultat est identique au 2e appel"
+        )

@@ -26,9 +26,11 @@ except ImportError:
 pytestmark = pytest.mark.skipif(not _HTTPX_AVAILABLE, reason="httpx absent")
 
 
+import runner.runner_lot05 as _runner_mod
 from runner.runner_lot05 import (
     _execute_scenario_request,
     _validate_baseline_url,
+    _load_baseline_urls,
     _build_scenario_result,
     execute_run,
     BASELINE_URL,
@@ -149,17 +151,63 @@ class TestValidateBaselineUrl:
             _validate_baseline_url("http://target-baseline:8001", set())
 
 
+# ── Tests _load_baseline_urls ─────────────────────────────────────────────────
+
+class TestLoadBaselineUrls:
+    def test_reads_baseline_urls_from_targets_yml(self, tmp_path):
+        """Les baseline_url de targets.yml sont toutes chargées dans ALLOWED_BASELINE_URLS."""
+        targets = tmp_path / "targets.yml"
+        targets.write_text(
+            'targets:\n'
+            '  - id: default\n'
+            '    baseline_url: "http://target-baseline:8001"\n'
+            '    enabled: true\n'
+            '  - id: juice-shop\n'
+            '    baseline_url: "http://juice-shop-baseline:3000"\n'
+            '    enabled: true\n'
+        )
+        urls = _load_baseline_urls(str(targets))
+        assert "http://target-baseline:8001" in urls
+        assert "http://juice-shop-baseline:3000" in urls
+
+    def test_missing_targets_yml_includes_baseline_url_fallback(self, tmp_path):
+        """Si targets.yml absent, retourne au moins BASELINE_URL (env var)."""
+        urls = _load_baseline_urls(str(tmp_path / "nonexistent.yml"))
+        assert BASELINE_URL in urls
+
+    def test_disabled_target_baseline_excluded(self, tmp_path):
+        """Les cibles avec enabled: false ne contribuent pas à la whitelist."""
+        targets = tmp_path / "targets.yml"
+        targets.write_text(
+            'targets:\n'
+            '  - id: active\n'
+            '    baseline_url: "http://active-baseline:8001"\n'
+            '    enabled: true\n'
+            '  - id: inactive\n'
+            '    baseline_url: "http://inactive-baseline:9999"\n'
+            '    enabled: false\n'
+        )
+        urls = _load_baseline_urls(str(targets))
+        assert "http://active-baseline:8001" in urls
+        assert "http://inactive-baseline:9999" not in urls
+
+    def test_always_includes_baseline_url(self, tmp_path):
+        """BASELINE_URL est toujours inclus même si targets.yml ne le mentionne pas."""
+        targets = tmp_path / "targets.yml"
+        targets.write_text('targets:\n  - id: other\n    baseline_url: "http://other:8080"\n')
+        urls = _load_baseline_urls(str(targets))
+        assert BASELINE_URL in urls
+
+
 # ── Tests execute_run baseline_url non autorisée ──────────────────────────────
 
 class TestExecuteRunBaselineValidation:
     def test_unauthorized_baseline_url_returns_empty_and_marks_failed(self):
-        """baseline_url non dans WAF_ALLOWED_BASELINES → retourne [] et marque FAILED."""
-        import os
+        """baseline_url hors de ALLOWED_BASELINE_URLS → retourne [] et marque FAILED."""
         backend_client = MagicMock()
         waf_client = MagicMock()
         baseline_client = MagicMock()
 
-        # Job avec une baseline_url inconnue
         job = {
             "run_id": "run-evil",
             "execution_id": "exec-1",
@@ -170,14 +218,11 @@ class TestExecuteRunBaselineValidation:
             },
         }
 
-        # WAF_ALLOWED_BASELINES vide (hors BASELINE_URL par défaut)
-        with patch.dict(os.environ, {"WAF_ALLOWED_BASELINES": ""}):
-            # La baseline par défaut est target-baseline:8001, pas evil-external
+        # Restreindre ALLOWED_BASELINE_URLS à la baseline par défaut seulement
+        with patch.object(_runner_mod, "ALLOWED_BASELINE_URLS", frozenset({BASELINE_URL})):
             results = execute_run(backend_client, waf_client, baseline_client, job)
 
         assert results == []
-        backend_client.post.assert_called()
-        # Vérifier qu'un appel vers /complete a été fait avec FAILED
         complete_calls = [
             c for c in backend_client.post.call_args_list
             if "complete" in str(c)
@@ -185,8 +230,7 @@ class TestExecuteRunBaselineValidation:
         assert len(complete_calls) > 0
 
     def test_authorized_baseline_url_proceeds(self):
-        """baseline_url dans WAF_ALLOWED_BASELINES → exécution normale."""
-        import os
+        """baseline_url dans ALLOWED_BASELINE_URLS → exécution normale."""
         backend_client = MagicMock()
         backend_client.get.return_value = MagicMock(status_code=200, json=lambda: {"status": "RUNNING"})
 
@@ -206,8 +250,9 @@ class TestExecuteRunBaselineValidation:
             },
         }
 
+        allowed = frozenset({BASELINE_URL, "http://juice-shop-baseline:3000"})
         with patch("runner.runner_lot05._validate_url"), \
-             patch.dict(os.environ, {"WAF_ALLOWED_BASELINES": "http://juice-shop-baseline:3000"}):
+             patch.object(_runner_mod, "ALLOWED_BASELINE_URLS", allowed):
             results = execute_run(backend_client, waf_client, baseline_client, job)
 
         assert len(results) == 1

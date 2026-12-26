@@ -42,16 +42,60 @@ RUNNER_API_TOKEN = os.environ.get("RUNNER_API_TOKEN", "")
 POLL_INTERVAL = float(os.environ.get("RUNNER_POLL_INTERVAL", "5"))
 JOB_TIMEOUT = float(os.environ.get("RUNNER_JOB_TIMEOUT", "15"))
 HEARTBEAT_INTERVAL = float(os.environ.get("RUNNER_HEARTBEAT_INTERVAL", "10"))
+_TARGETS_FILE = os.environ.get("WAF_TARGETS_FILE", "/app/targets.yml")
 
-# Destinations autorisées — étendues par WAF_ALLOWED_BASELINES au démarrage (LOT-12 F38)
+# Baselines autorisées — dérivées depuis targets.yml (source de vérité) au démarrage (LOT-12 F38)
+def _load_baseline_urls(path: str | None = None) -> frozenset[str]:
+    """Lit les baseline_url des cibles activées depuis targets.yml.
+
+    Seules les cibles avec enabled: true contribuent à la whitelist.
+    BASELINE_URL (env var) est toujours inclus comme valeur de repli si targets.yml est absent.
+    path : chemin vers targets.yml (défaut : _TARGETS_FILE), passé explicitement pour les tests.
+
+    Parseur ligne à ligne : pas de dépendance pyyaml dans l'image runner.
+    Format attendu : YAML simple tel que défini dans targets.yml (contrôlé par le projet).
+    """
+    urls: set[str] = {BASELINE_URL}
+    target_path = path if path is not None else _TARGETS_FILE
+    try:
+        with open(target_path, encoding="utf-8") as f:
+            lines = f.readlines()
+    except OSError:
+        return frozenset(urls)
+
+    # Machine à états : une entrée target = bloc délimité par "- id:"
+    current_enabled: bool | None = None
+    current_baseline: str | None = None
+
+    def _commit() -> None:
+        if current_enabled and current_baseline:
+            urls.add(current_baseline)
+
+    for line in lines:
+        s = line.strip()
+        if s.startswith("- id:"):
+            _commit()
+            current_enabled = None
+            current_baseline = None
+        elif s.startswith("enabled:"):
+            val = s.split(":", 1)[1].strip().lower()
+            current_enabled = val == "true"
+        elif s.startswith("baseline_url:"):
+            val = s.split(":", 1)[1].strip().strip('"').strip("'")
+            current_baseline = val if val.startswith("http") else None
+    _commit()
+    return frozenset(urls)
+
+ALLOWED_BASELINE_URLS: frozenset[str] = _load_baseline_urls()
+
+# Destinations autorisées — hôtes extraits de ALLOWED_BASELINE_URLS + hôtes explicites
 def _build_allowed_hosts() -> frozenset[str]:
     base: set[str] = {
         os.environ.get("WAF_HOST", "waf"),
         os.environ.get("BASELINE_HOST", "target-baseline"),
         os.environ.get("BACKEND_HOST", "backend"),
     }
-    for url in os.environ.get("WAF_ALLOWED_BASELINES", "").split(","):
-        url = url.strip()
+    for url in ALLOWED_BASELINE_URLS:
         if "://" in url:
             host = url.split("://", 1)[1].split("/")[0].split(":")[0]
             if host:
@@ -372,11 +416,9 @@ def execute_run(
         # F38 : target explicite depuis le catalogue
         effective_waf_vhost = job_waf_vhost
         effective_baseline_url = job_baseline_url.rstrip("/")
-        # Validation : la baseline_url doit être dans la whitelist
-        allowed = set(filter(None, os.environ.get("WAF_ALLOWED_BASELINES", "").split(",")))
-        allowed.add(BASELINE_URL)  # toujours autoriser la baseline par défaut
+        # Validation : la baseline_url doit être dans la whitelist dérivée de targets.yml
         try:
-            _validate_baseline_url(effective_baseline_url, allowed)
+            _validate_baseline_url(effective_baseline_url, ALLOWED_BASELINE_URLS)
         except ValueError as exc:
             log.error("baseline_url non autorisée dans le job %s : %s", run_id, exc)
             mark_run_completed(backend_client, run_id, failed=True)

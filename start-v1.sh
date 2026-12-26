@@ -143,6 +143,18 @@ if [[ "$TARGETS" == "juice-shop" ]]; then
   PROFILE_ARGS+=(--profile juice-shop)
 fi
 
+# Génération automatique des vhosts WAF quand des targets sont configurées.
+# Prérequis : python3 + pyyaml (pip install pyyaml).
+if [[ -n "$TARGETS" && "$ACTION" == "up" && "$DRY_RUN" -eq 0 ]]; then
+  echo "Génération des vhosts WAF (targets=${TARGETS})..."
+  if ! python3 "${SCRIPT_DIR}/scripts/generate-waf-configs.py" \
+       --targets "${SCRIPT_DIR}/targets.yml" \
+       --out "${SCRIPT_DIR}/waf/conf.d/vhosts"; then
+    echo "ERREUR : génération des vhosts échouée (vérifier pyyaml : pip install pyyaml)." >&2
+    exit 1
+  fi
+fi
+
 # ── Vérification Docker ───────────────────────────────────────────────────────
 
 if [[ "$DRY_RUN" -eq 0 && "$ACTION" == "up" ]]; then
