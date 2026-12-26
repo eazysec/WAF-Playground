@@ -142,6 +142,7 @@ class Config:
         host_ip: str = "192.168.56.1",
         experimental_labels: list[str] | None = None,
         internal_networks: list[str] | None = None,
+        protected_targets: list[str] | None = None,
     ) -> None:
         self.profile = profile
         self.cycle_s = cycle_s
@@ -156,6 +157,10 @@ class Config:
             "waf-lab-ingress", "waf-lab-backend", "waf-lab-baseline",
             "waf-lab-management", "waf-lab-observation",
         ]
+        # Targets protégées par le WAF : aucun port publié toléré (GV-6).
+        # La liste couvre toutes les targets F38. Pour ajouter une target, modifier
+        # ce défaut ou passer protected_targets au constructeur.
+        self.protected_targets = protected_targets or ["waf-target", "waf-juice-shop-protected"]
 
     def validate(self) -> None:
         """Vérifie les bornes de sécurité. Lève ValueError si hors-bornes."""
@@ -399,13 +404,14 @@ def _gv5(cfg: Config) -> tuple[str, str]:
     return PASS, "Backend non exposé sur interface wildcard."
 
 
-_PROTECTED_TARGETS: tuple[str, ...] = ("waf-target", "waf-juice-shop-protected")
-
-
 def _gv6(cfg: Config) -> tuple[str, str]:
-    """GV-6 : Aucun port target publié sur interface externe (toutes targets F38 incluses)."""
+    """GV-6 : Aucun port target publié sur interface externe (toutes targets F38 incluses).
+
+    Couverture : cfg.protected_targets (défaut dans Config, extensible sans modification de code).
+    Baselines (waf-target-baseline, waf-juice-shop-baseline) : couvertes par GV-9 (wildcard).
+    """
     checked, absent = 0, 0
-    for name in _PROTECTED_TARGETS:
+    for name in cfg.protected_targets:
         rc, out, err = _docker("inspect", name, "--format", "{{json .NetworkSettings.Ports}}")
         if rc != 0:
             err_lower = err.lower()
@@ -962,20 +968,36 @@ class WatchdogGuest:
     def _do_cycle(self) -> None:
         """Exécute un cycle complet de contrôles et met à jour l'état."""
         self._cycle_count += 1
+
+        # Auto-restart : si des conteneurs ont été arrêtés par fail-closed lors d'un
+        # cycle précédent et que l'état n'est plus FAILED (auto-récupération UNKNOWN-seul),
+        # les redémarrer AVANT les vérifications GV. Garantit que les contrôles s'exécutent
+        # avec les conteneurs effectivement running et valident l'état post-restart.
+        #
+        # Limitation connue : _stopped_by_failclosed est en mémoire de session uniquement.
+        # Un redémarrage du watchdog pendant la fenêtre de récupération (≤ 2 cycles) efface
+        # la liste ; les conteneurs restent arrêtés et l'apprenant doit relancer start-v1.sh.
+        # Ce cas (admin restart dans une fenêtre de ~60s) est rare et son impact est gérable.
+        #
+        # Note : _experimental_containers utilise `docker ps` (conteneurs en cours uniquement).
+        # Les conteneurs volontairement arrêtés par l'apprenant avant le fail-closed ne sont
+        # jamais tracqués et ne sont donc jamais redémarrés automatiquement.
+        if self._stopped_by_failclosed and self.sm.state != STATE_FAILED:
+            started = _start_containers_by_id(self._stopped_by_failclosed)
+            self._stopped_by_failclosed = []
+            if started:
+                log.info(
+                    "Auto-récupération : %d conteneur(s) redémarré(s) avant vérification GV.",
+                    len(started),
+                )
+
         self._controls, actions = self._run_all_controls()
 
         previous_state = self.sm.state
         new_state = self.sm.transition(self._controls, actions)
 
-        # Auto-récupération : redémarrer les conteneurs arrêtés par fail-closed.
-        if previous_state == STATE_FAILED and new_state == STATE_HEALTHY:
-            if self._stopped_by_failclosed:
-                started = _start_containers_by_id(self._stopped_by_failclosed)
-                self._stopped_by_failclosed = []
-                if started:
-                    actions.append(f"docker start {', '.join(started)}")
         # Fail-closed : arrêter les conteneurs expérimentaux si FAILED.
-        elif new_state == STATE_FAILED:
+        if new_state == STATE_FAILED:
             containers = _experimental_containers(self.cfg.experimental_labels)
             experimental = [cid for cid, role in containers.items() if role not in ALERT_PATH_SERVICES]
             alert_path = [cid for cid, role in containers.items() if role in ALERT_PATH_SERVICES]
@@ -1052,6 +1074,10 @@ class WatchdogGuest:
         )
 
         # Restaurer l'état d'incident confirmé depuis le flag persistant.
+        # Design : breach.flag est supprimé par vm-watchdog-recover.sh AVANT ce restart.
+        # Si l'incident persiste, le premier cycle GV le re-détecte (FAIL → FAILED + re-écrit
+        # le flag). La suppression externe n'ouvre pas de fenêtre non surveillée : le watchdog
+        # valide lui-même les protections avant tout retour à HEALTHY.
         if _breach_flag_exists():
             log.warning(
                 "breach.flag détecté au démarrage — incident confirmé persistant. "

@@ -582,3 +582,100 @@ class TestBreachFlag:
         controls["GV-6"] = _wd.UNKNOWN
         sm.transition(controls, [])
         assert not _wd._breach_flag_exists(), "breach.flag ne doit PAS être écrit sur UNKNOWN seul"
+
+
+# ── T-04-J : cfg.protected_targets ───────────────────────────────────────────
+
+@pytest.mark.skipif(not _wd_available, reason="watchdog_guest.py absent")
+class TestProtectedTargets:
+    """GV-6 : cfg.protected_targets — couverture générique sans liste hardcodée dans le code."""
+
+    def test_default_protected_targets(self):
+        """Défaut : waf-target et waf-juice-shop-protected."""
+        cfg = _wd.Config()
+        assert "waf-target" in cfg.protected_targets
+        assert "waf-juice-shop-protected" in cfg.protected_targets
+
+    def test_protected_targets_override(self):
+        """override : seule la liste passée est utilisée."""
+        cfg = _wd.Config(protected_targets=["custom-app"])
+        assert cfg.protected_targets == ["custom-app"]
+        assert "waf-target" not in cfg.protected_targets
+
+    def test_gv6_uses_cfg_not_hardcoded(self, monkeypatch):
+        """GV-6 itère sur cfg.protected_targets, pas sur une constante hardcodée."""
+        cfg = _wd.Config(protected_targets=["custom-app"])
+
+        def mock_docker(*args):
+            if args[0] == "inspect" and args[1] == "custom-app":
+                return 0, "{}", ""
+            # waf-target et waf-juice-shop-protected ne doivent PAS être appelés
+            raise AssertionError(f"GV-6 a appelé docker inspect sur {args[1]!r}, hors de cfg.protected_targets")
+        monkeypatch.setattr(_wd, "_docker", mock_docker)
+        result, _ = _wd._gv6(cfg)
+        assert result == _wd.PASS
+
+
+# ── T-04-J : Auto-restart avant les contrôles GV ─────────────────────────────
+
+@pytest.mark.skipif(not _wd_available, reason="watchdog_guest.py absent")
+class TestAutoRestartOrder:
+    """Auto-restart se produit en début de cycle, avant les contrôles GV."""
+
+    def test_restart_before_gv_checks_when_stopped_by_failclosed(self, monkeypatch, tmp_path):
+        """Si _stopped_by_failclosed non vide et état != FAILED : restart AVANT les GV checks."""
+        events = []
+
+        def mock_start(container_ids):
+            events.append("start")
+            return container_ids
+
+        def mock_controls():
+            events.append("controls")
+            return ({gv: _wd.PASS for gv in _wd.CONTROLS_FN}, [])
+
+        monkeypatch.setattr(_wd, "_start_containers_by_id", mock_start)
+        monkeypatch.setattr(_wd, "_send_heartbeat", lambda *a, **kw: False)
+        monkeypatch.setattr(_wd.signal, "signal", lambda *_: None)
+
+        cfg = _wd.Config(state_file=tmp_path / "state.json")
+        guest = _wd.WatchdogGuest(cfg)
+        guest._stopped_by_failclosed = ["c1", "c2"]
+        guest.sm.state = _wd.STATE_HEALTHY  # auto-récupération déjà effectuée
+        monkeypatch.setattr(guest, "_run_all_controls", mock_controls)
+
+        guest._do_cycle()
+
+        assert "start" in events
+        assert "controls" in events
+        assert events.index("start") < events.index("controls"), (
+            "Le restart doit se produire AVANT les contrôles GV"
+        )
+        assert guest._stopped_by_failclosed == [], "_stopped_by_failclosed doit être vidé après restart"
+
+    def test_no_restart_when_state_failed(self, monkeypatch, tmp_path):
+        """Si état FAILED : pas de restart en début de cycle (fail-closed toujours actif)."""
+        start_calls = []
+
+        def mock_start(container_ids):
+            start_calls.append(container_ids)
+            return container_ids
+
+        monkeypatch.setattr(_wd, "_start_containers_by_id", mock_start)
+        monkeypatch.setattr(_wd, "_send_heartbeat", lambda *a, **kw: False)
+        monkeypatch.setattr(_wd, "_docker", lambda *a, **kw: (0, "", ""))
+        monkeypatch.setattr(_wd.signal, "signal", lambda *_: None)
+
+        cfg = _wd.Config(state_file=tmp_path / "state.json")
+        guest = _wd.WatchdogGuest(cfg)
+        guest._stopped_by_failclosed = ["c1"]
+        guest.sm.state = _wd.STATE_FAILED
+        guest.sm._failed_breach_confirmed = True
+        monkeypatch.setattr(
+            guest, "_run_all_controls",
+            lambda: ({gv: _wd.PASS for gv in _wd.CONTROLS_FN}, []),
+        )
+
+        guest._do_cycle()
+
+        assert start_calls == [], "Pas de restart si état FAILED (fail-closed actif)"
