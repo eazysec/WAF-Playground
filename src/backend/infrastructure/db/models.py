@@ -391,6 +391,7 @@ class Run(Base):
     corpus_hash = Column(Text, nullable=True)
     target_mode = Column(Text, nullable=True)  # observe | simulate | secure
     hidden = Column(Boolean, nullable=False, default=False, server_default=text("0"))
+    fuzzer_job_id = Column(Text(36), nullable=True)
     experiment = relationship("Experiment", back_populates="runs")
     run_snapshot = relationship(
         "RunSnapshot",
@@ -483,6 +484,20 @@ class LabCheckpoint(Base):
         CheckConstraint("target_mode IN ('observe', 'simulate', 'secure')", name="ck_lab_checkpoints_target_mode"),
     )
     configuration_snapshot = relationship("ConfigurationSnapshot")
+
+
+class FuzzerJob(Base):
+    __tablename__ = "fuzzer_jobs"
+    id = Column(Text(36), primary_key=True, default=new_uuid)
+    strategy = Column(Text, nullable=False)  # "sniper" | "pitchfork"
+    template_method = Column(Text, nullable=False)
+    template_path = Column(Text, nullable=False)
+    template_headers = Column(Text, nullable=True)   # JSON
+    template_body = Column(Text, nullable=True)
+    positions = Column(Text, nullable=False)         # JSON list
+    payload_lists = Column(Text, nullable=False)     # JSON list of lists
+    status = Column(Text, nullable=False, default="PENDING")
+    created_at = Column(Text, nullable=False, default=utcnow)
 
 
 class WafTuningOperation(Base):
