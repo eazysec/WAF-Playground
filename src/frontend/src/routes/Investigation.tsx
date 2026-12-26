@@ -467,6 +467,8 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
 
   // Librairie payloads
   const [libraryOpen, setLibraryOpen] = useState(false)
+  const [libraryWidth, setLibraryWidth] = useState(320)
+  const dragRef = useRef<{ startX: number; startWidth: number } | null>(null)
 
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
@@ -792,6 +794,27 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
     onLibraryPayload?.(payload)
   }
 
+  function handleResizeMouseDown(e: React.MouseEvent) {
+    dragRef.current = { startX: e.clientX, startWidth: libraryWidth }
+    e.preventDefault()
+
+    function onMouseMove(ev: MouseEvent) {
+      if (!dragRef.current) return
+      const delta = dragRef.current.startX - ev.clientX
+      const newWidth = Math.max(200, Math.min(600, dragRef.current.startWidth + delta))
+      setLibraryWidth(newWidth)
+    }
+
+    function onMouseUp() {
+      dragRef.current = null
+      document.removeEventListener('mousemove', onMouseMove)
+      document.removeEventListener('mouseup', onMouseUp)
+    }
+
+    document.addEventListener('mousemove', onMouseMove)
+    document.addEventListener('mouseup', onMouseUp)
+  }
+
   if (IS_SIMULATED) {
     return (
       <div className="p-6 text-sm text-[var(--color-text-secondary)]">
@@ -804,7 +827,11 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
   const [selA, selB] = compareIds
 
   return (
-    <div className="inv-playground-layout" data-library={libraryOpen ? 'open' : 'closed'}>
+    <div
+      className="inv-playground-layout"
+      data-library={libraryOpen ? 'open' : 'closed'}
+      style={libraryOpen ? { gridTemplateColumns: `minmax(0, 1fr) 4px ${libraryWidth}px` } : undefined}
+    >
     <div className="inv-playground-main">
       {/* ── Composeur ──────────────────────────────────────────────────── */}
       <div className="rounded-lg border border-[var(--color-border)] bg-panel-surface p-4 space-y-3">
@@ -1216,14 +1243,21 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
 
     {/* ── Bibliothèque de payloads (colonne latérale) ─────────────────── */}
     {libraryOpen && (
-      <PayloadLibrary
-        variant="panel"
-        open={libraryOpen}
-        onClose={() => setLibraryOpen(false)}
-        onSendToPlayground={handleLibrarySendToPlayground}
-        onSendToFuzzer={handleLibrarySendToFuzzer}
-        fuzzerOpen={fuzzerOpen ?? false}
-      />
+      <>
+        <div
+          className="inv-playground-resize-handle"
+          onMouseDown={handleResizeMouseDown}
+          aria-hidden="true"
+        />
+        <PayloadLibrary
+          variant="panel"
+          open={libraryOpen}
+          onClose={() => setLibraryOpen(false)}
+          onSendToPlayground={handleLibrarySendToPlayground}
+          onSendToFuzzer={handleLibrarySendToFuzzer}
+          fuzzerOpen={fuzzerOpen ?? false}
+        />
+      </>
     )}
     </div>
   )
@@ -1357,7 +1391,7 @@ export default function Investigation() {
           encoderPrefill={encoderPrefill}
           onEncoderPrefillConsumed={() => setEncoderPrefill(null)}
           onLibraryPayload={handleLibraryPayloadToFuzzer}
-          fuzzerOpen={activeTab === 'fuzzer' || true}
+          fuzzerOpen={true}
         />
       )}
 

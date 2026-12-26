@@ -1,13 +1,8 @@
 # LOT-11 — Fonctions pentesting avancées du Playground
 
-**Statut :** PLAN ACCORDÉ — implémentation non démarrée.
+**Statut :** CLÔTURÉ — C-11 accordé 2026-12-26. PR #13 mergée sur main 26/12/2026.
 
-Prérequis obligatoires avant démarrage :
-1. LOT-10 clos (C-10 accordé).
-2. Autorisation explicite de démarrage.
-3. D-49 accordé avant T-11-D uniquement (voir Architecture).
-
-Rappels d'implémentation (lors du démarrage autorisé) : réutiliser le runner sans modification (D-31) ; toute destination reste contrainte par la whitelist existante (SEC-001) ; aucun nouveau moteur d'exécution ; TDD tout au long ; boucle GitHub Issues `functional-test lot-11` → correction Claude → requalification Codex → clôture après preuve ; FR et EN qualifiés. Principes : SOLID, KISS, DRY, YAGNI, couplage faible, non-intrusivité.
+Commits clés : `02888d6` (implémentation), `b61ab38` (fix migration), `8fa6c93` (fix ADAPTER_READY + payloads), `5c71269` (preuves + accord). Qualification T-11-E : 43 PASS / 0 FAIL. Preuves : `docs/preuves/T-11-E-vm-qualification-20261226.md`, `C-11-accord-20261226.md`.
 
 ---
 
@@ -35,7 +30,7 @@ LOT-10 a livré le Repeater : l'apprenant compose → envoie → voit → rejoue
 | Backend — `GET /api/playground/pl-compare/{pl_compare_id}` | Tableau 4 lignes : pl / verdict / score / règles déclenchées. |
 | WAF — règle override PL | 1 directive ajoutée dans `waf/modsec-override-audit.conf` : lit `X-WF-PL: N` (N ∈ [1-4]) et positionne `tx.paranoia_level` pour la transaction. Absente des shots normaux → zéro impact sur LOT-10. Requiert D-49. |
 | Frontend — onglet Encoder/Decoder | Onglet dédié dans `/investigation` aux côtés de l'onglet Playground. 7 opérations chaînables : URL encode, URL decode, HTML entities encode, Base64 encode, Base64 decode, Hex encode, Unicode escape. Bouton "Envoyer au Playground". |
-| Frontend — panel Librairie payloads | Bouton "Librairie" dans le composeur Playground et l'onglet Fuzzer. Modal ou panneau latéral, tabs OWASP A01-A10. Chaque payload : nom, valeur, description, comportement CRS attendu, PL minimal de détection, règles CRS associées. Boutons "Envoyer au Playground" / "Envoyer au Fuzzer". |
+| Frontend — panel Librairie payloads | Bouton "Librairie" dans le composeur Playground et l'onglet Fuzzer. Modal ou panneau latéral, tabs OWASP A01-A10. Chaque payload : nom, valeur, description, comportement CRS attendu, PL minimal de détection, règles CRS associées. Boutons "Envoyer au Playground" / "Envoyer au Fuzzer". Largeur ajustable par glissement de la poignée entre le composeur et le panneau (200 px min, 600 px max). |
 | Frontend — onglet Fuzzer | Onglet dédié dans `/investigation`. Template composeur avec marqueurs `§position§` : détection et surlignage automatiques. Liste payloads par position (saisie libre ou import depuis Librairie). Sélecteur stratégie Sniper/Pitchfork. Bouton "Lancer". Résultats : tableau payload × verdict × score × règles, stats agrégées par verdict. |
 | Frontend — panneau Comparaison PL | Section dans l'onglet Playground. Composeur standard + bouton "Comparer PL1→4". Tableau 4 lignes : PL / verdict / score / règles déclenchées. Règles additionnelles par rapport au PL précédent surlignées. PL courant du système affiché en info. |
 | Impact pédagogique | W-11-01 "Fuzzer SQLi Sniper" (3/5), W-11-02 "Bypass par encodage" (3/5), W-11-03 "Comparaison niveaux de paranoïa" (2/5) |
