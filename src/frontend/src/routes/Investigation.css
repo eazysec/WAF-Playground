@@ -551,6 +551,12 @@
   background: color-mix(in srgb, var(--color-accent) 20%, transparent);
 }
 
+body.inv-resizing {
+  cursor: col-resize !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 .inv-playground-resize-handle::after {
   content: '';
   position: absolute;

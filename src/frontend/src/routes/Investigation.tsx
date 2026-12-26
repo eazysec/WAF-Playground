@@ -797,6 +797,7 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
   function handleResizeMouseDown(e: React.MouseEvent) {
     dragRef.current = { startX: e.clientX, startWidth: libraryWidth }
     e.preventDefault()
+    document.body.classList.add('inv-resizing')
 
     function onMouseMove(ev: MouseEvent) {
       if (!dragRef.current) return
@@ -807,6 +808,7 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
 
     function onMouseUp() {
       dragRef.current = null
+      document.body.classList.remove('inv-resizing')
       document.removeEventListener('mousemove', onMouseMove)
       document.removeEventListener('mouseup', onMouseUp)
     }
