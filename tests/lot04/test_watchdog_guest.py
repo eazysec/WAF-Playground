@@ -600,7 +600,7 @@ class TestBreachFlag:
         assert not _wd._breach_flag_exists(), "breach.flag ne doit PAS être écrit sur UNKNOWN seul"
 
     def test_breach_flag_cleared_by_watchdog_after_recovery(self, monkeypatch, tmp_path):
-        """breach.flag effacé par le watchdog après N cycles PASS + vérification effective."""
+        """breach.flag effacé par le watchdog après 1 cycle PASS + vérification effective."""
         monkeypatch.setattr(_wd, "BREACH_FLAG_PATH", tmp_path / "breach.flag")
         _wd._write_breach_flag("incident test")
         assert _wd._breach_flag_exists()
@@ -610,11 +610,10 @@ class TestBreachFlag:
         monkeypatch.setattr(_wd, "_start_containers_by_id", lambda ids: ids)
         monkeypatch.setattr(_wd.signal, "signal", lambda *_: None)
 
-        cfg = _wd.Config(state_file=tmp_path / "state.json", degraded_n=1)
+        cfg = _wd.Config(state_file=tmp_path / "state.json")
         guest = _wd.WatchdogGuest(cfg)
         guest.sm.state = _wd.STATE_FAILED
         guest.sm._failed_breach_confirmed = True
-        guest.sm._failed_pass_cycles = 0
         guest._stopped_by_failclosed = []
 
         all_pass = {gv: _wd.PASS for gv in _wd.CONTROLS_FN}

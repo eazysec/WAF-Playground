@@ -1078,13 +1078,12 @@ class WatchdogGuest:
 
         # Restaurer l'état d'incident confirmé depuis le flag persistant.
         # Le flag survit aux redémarrages VM/watchdog. Il est effacé par le watchdog
-        # lui-même après degraded_n cycles consécutifs PASS + double-passe de vérification.
+        # lui-même après 1 cycle PASS + double-passe de vérification (D-56).
         # Le script vm-watchdog-recover.sh redémarre la stack sans supprimer le flag.
         if _breach_flag_exists():
             log.warning(
                 "breach.flag détecté au démarrage — incident confirmé persistant. "
-                "Auto-récupération après %d cycles consécutifs PASS.",
-                self.cfg.degraded_n,
+                "Auto-récupération après 1 cycle PASS + double-passe.",
             )
             self.sm._failed_breach_confirmed = True
             self.sm.state = STATE_FAILED
