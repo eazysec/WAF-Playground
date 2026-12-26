@@ -16,6 +16,10 @@ Comportement FAILED (§4.2 unifié, LOT-12) :
     - FAILED par FAIL ou par UNKNOWN : auto-récupération après 1 cycle avec tous les critiques
       à PASS, suivi d'une double-passe (redémarrage conteneurs + re-vérification GV dans le même
       cycle). Le breach.flag est effacé par le watchdog uniquement après vérification effective.
+    - Bornage des redémarrages : 1 seule tentative de double-passe par épisode d'incident
+      (_recovery_attempted). En cas d'incident persistant, le watchdog reste FAILED sans
+      redémarrer à nouveau les conteneurs. L'apprenant relance start-v1.sh ou
+      vm-watchdog-recover.sh. Le flag est réinitialisé après transition FAILED→HEALTHY.
     - degraded_n contrôle uniquement le seuil DEGRADED (GV-10 non-critique), pas la recovery.
     - Le script exploitation/vm-watchdog-recover.sh redémarre la stack sans supprimer le flag :
       la suppression est faite par le watchdog après vérification.
@@ -943,6 +947,10 @@ class WatchdogGuest:
         self._cycle_count = 0
         self._last_heartbeat = 0.0
         self._stopped_by_failclosed: list[str] = []
+        # True après 1 tentative de double-passe par épisode d'incident (session-scoped).
+        # Remis à False après recovery réussie ou transition HEALTHY, pour autoriser
+        # une nouvelle tentative lors d'un prochain incident.
+        self._recovery_attempted: bool = False
 
         signal.signal(signal.SIGTERM, self._handle_signal)
         signal.signal(signal.SIGINT, self._handle_signal)
@@ -973,16 +981,16 @@ class WatchdogGuest:
         previous_state = self.sm.state
         new_state = self.sm.transition(self._controls, actions)
 
-        # Double-passe : si FAILED→HEALTHY et des conteneurs ont été arrêtés par fail-closed,
-        # les redémarrer puis re-vérifier dans le même cycle. HEALTHY n'est publié qu'après
-        # vérification effective avec les conteneurs actifs.
-        #
-        # Note : _stopped_by_failclosed est en mémoire de session. Un redémarrage du watchdog
-        # efface la liste ; les conteneurs restent arrêtés et l'apprenant doit relancer
-        # start-v1.sh. Les conteneurs volontairement arrêtés par l'apprenant ne sont jamais
-        # tracqués (docker ps ne les voit pas au moment du fail-closed) et ne sont pas
-        # redémarrés automatiquement.
-        if previous_state == STATE_FAILED and new_state == STATE_HEALTHY and self._stopped_by_failclosed:
+        # Double-passe : si FAILED→HEALTHY, conteneurs arrêtés en session, et aucune tentative
+        # déjà faite → redémarrer puis re-vérifier dans le même cycle.
+        # _recovery_attempted est borné à True après 1 tentative par épisode d'incident.
+        # Cela empêche les redémarrages répétitifs (boucle 1/cycle) en cas d'incident persistant.
+        # Note : _stopped_by_failclosed et _recovery_attempted sont session-scoped. Un redémarrage
+        # du watchdog remet les deux à zéro ; l'apprenant relance start-v1.sh si nécessaire.
+        _double_pass_done = False
+        if (previous_state == STATE_FAILED and new_state == STATE_HEALTHY
+                and self._stopped_by_failclosed and not self._recovery_attempted):
+            self._recovery_attempted = True
             to_restart = list(self._stopped_by_failclosed)
             self._stopped_by_failclosed = []
             started = _start_containers_by_id(to_restart)
@@ -994,6 +1002,7 @@ class WatchdogGuest:
                 self._controls, recheck = self._run_all_controls()
                 actions.extend(recheck)
                 new_state = self.sm.transition(self._controls, recheck)
+                _double_pass_done = True
 
         # Fail-closed si FAILED (cycle initial ou après double-passe).
         if new_state == STATE_FAILED:
@@ -1013,9 +1022,13 @@ class WatchdogGuest:
             if stopped:
                 actions.append(f"docker stop {', '.join(stopped)}")
         elif previous_state == STATE_FAILED and new_state == STATE_HEALTHY:
-            # Vérification effective complète (après double-passe si nécessaire) :
-            # effacer le flag d'incident. Ne compte PAS sur sa redétection ultérieure.
-            _clear_breach_flag()
+            # Effacer le flag uniquement si la situation a été vérifiée :
+            # - double-passe réussie (restart + re-vérification GV avec conteneurs actifs), ou
+            # - pas de conteneurs arrêtés en session (watchdog redémarré, stack saine).
+            if _double_pass_done or not self._recovery_attempted:
+                _clear_breach_flag()
+            # Réinitialiser pour autoriser une double-passe lors d'un prochain incident.
+            self._recovery_attempted = False
 
         # Âge du dernier cycle complet (en secondes depuis la fin du cycle).
         age = int(time.monotonic() - self._last_cycle_time) if self._last_cycle_time else 0

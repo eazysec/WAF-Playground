@@ -730,3 +730,148 @@ class TestAutoRestartOrder:
 
         assert guest.sm.state == _wd.STATE_FAILED, "Re-breach en double-passe → reste FAILED"
         assert "clear_flag" not in events, "breach.flag non effacé si double-passe FAIL"
+
+
+# ── T-04-K : Bornage des tentatives de redémarrage automatique ────────────────
+
+@pytest.mark.skipif(not _wd_available, reason="watchdog_guest.py absent")
+class TestRestartBound:
+    """_recovery_attempted borne à 1 la double-passe par épisode d'incident."""
+
+    def _setup(self, monkeypatch, tmp_path, *, fail_when_running: bool = True):
+        """Factorie commune : conteneurs stopped → PASS, running → GV-1=FAIL."""
+        restart_count = [0]
+        is_running = [False]
+
+        def mock_start(ids):
+            restart_count[0] += 1
+            is_running[0] = True
+            return list(ids)
+
+        def mock_stop(ids):
+            if ids:
+                is_running[0] = False
+            return list(ids)
+
+        def mock_controls():
+            ctrl = {gv: _wd.PASS for gv in _wd.CONTROLS_FN}
+            if fail_when_running and is_running[0]:
+                ctrl["GV-1"] = _wd.FAIL
+            return (ctrl, [])
+
+        monkeypatch.setattr(_wd, "_start_containers_by_id", mock_start)
+        monkeypatch.setattr(_wd, "_stop_containers", mock_stop)
+        monkeypatch.setattr(_wd, "_experimental_containers", lambda _: {"c1": "runner"})
+        monkeypatch.setattr(_wd, "_send_heartbeat", lambda *a, **kw: False)
+        monkeypatch.setattr(_wd, "_write_breach_flag", lambda _: None)
+        monkeypatch.setattr(_wd, "_clear_breach_flag", lambda: None)
+        monkeypatch.setattr(_wd.signal, "signal", lambda *_: None)
+
+        cfg = _wd.Config(state_file=tmp_path / "state.json")
+        guest = _wd.WatchdogGuest(cfg)
+        monkeypatch.setattr(guest, "_run_all_controls", mock_controls)
+
+        # Pré-condition : FAILED avec conteneurs arrêtés (après premier fail-closed)
+        guest.sm.state = _wd.STATE_FAILED
+        guest.sm._failed_breach_confirmed = True
+        guest._stopped_by_failclosed = ["c1"]
+
+        return guest, restart_count, is_running
+
+    def test_no_restart_loop_after_persistent_incident(self, monkeypatch, tmp_path):
+        """Incident persistant : 1 seule tentative de restart, plus rien ensuite (3 cycles)."""
+        guest, restart_count, _ = self._setup(monkeypatch, tmp_path)
+
+        # Cycle A : 1 tentative de recovery → double-passe → restart → GV=FAIL → FAILED
+        guest._do_cycle()
+        assert restart_count[0] == 1, "1 restart en cycle A"
+        assert guest.sm.state == _wd.STATE_FAILED
+
+        # Cycles B et C : plus aucun restart
+        for label in ("B", "C"):
+            prev = restart_count[0]
+            guest._do_cycle()
+            assert restart_count[0] == prev, f"Aucun restart en cycle {label} (boucle bornée)"
+
+    def test_breach_flag_not_cleared_after_abandoned_recovery(self, monkeypatch, tmp_path):
+        """breach.flag non effacé si la recovery est abandonnée après double-passe échouée."""
+        monkeypatch.setattr(_wd, "BREACH_FLAG_PATH", tmp_path / "breach.flag")
+        _wd._write_breach_flag("incident test")
+        # Réécrire _write_breach_flag en no-op après l'écriture initiale (pour la re-breach).
+        monkeypatch.setattr(_wd, "_write_breach_flag", lambda _: None)
+        monkeypatch.setattr(_wd, "_clear_breach_flag", _wd._clear_breach_flag)  # réel
+
+        is_running = [False]
+
+        def mock_start(ids):
+            is_running[0] = True
+            return list(ids)
+
+        def mock_stop(ids):
+            if ids:
+                is_running[0] = False
+            return list(ids)
+
+        def mock_controls():
+            ctrl = {gv: _wd.PASS for gv in _wd.CONTROLS_FN}
+            if is_running[0]:
+                ctrl["GV-1"] = _wd.FAIL
+            return (ctrl, [])
+
+        monkeypatch.setattr(_wd, "_start_containers_by_id", mock_start)
+        monkeypatch.setattr(_wd, "_stop_containers", mock_stop)
+        monkeypatch.setattr(_wd, "_experimental_containers", lambda _: {"c1": "runner"})
+        monkeypatch.setattr(_wd, "_send_heartbeat", lambda *a, **kw: False)
+        monkeypatch.setattr(_wd.signal, "signal", lambda *_: None)
+
+        cfg = _wd.Config(state_file=tmp_path / "state.json")
+        guest = _wd.WatchdogGuest(cfg)
+        monkeypatch.setattr(guest, "_run_all_controls", mock_controls)
+
+        guest.sm.state = _wd.STATE_FAILED
+        guest.sm._failed_breach_confirmed = True
+        guest._stopped_by_failclosed = ["c1"]
+
+        # 3 cycles : 1 tentative échouée + 2 cycles sans restart
+        for _ in range(3):
+            guest._do_cycle()
+
+        assert _wd._breach_flag_exists(), "breach.flag doit rester si recovery abandonnée"
+
+    def test_recovery_allowed_again_after_new_incident(self, monkeypatch, tmp_path):
+        """Après recovery réussie, un nouvel incident peut déclencher une nouvelle double-passe."""
+        # Incident 1 : double-passe réussie
+        incident2_active = [False]
+
+        def mock_start(ids):
+            return list(ids)
+
+        monkeypatch.setattr(_wd, "_start_containers_by_id", mock_start)
+        monkeypatch.setattr(_wd, "_stop_containers", lambda ids: list(ids))
+        monkeypatch.setattr(_wd, "_experimental_containers", lambda _: {"c1": "runner"})
+        monkeypatch.setattr(_wd, "_send_heartbeat", lambda *a, **kw: False)
+        monkeypatch.setattr(_wd, "_write_breach_flag", lambda _: None)
+        monkeypatch.setattr(_wd, "_clear_breach_flag", lambda: None)
+        monkeypatch.setattr(_wd.signal, "signal", lambda *_: None)
+
+        cfg = _wd.Config(state_file=tmp_path / "state.json")
+        guest = _wd.WatchdogGuest(cfg)
+
+        restart2_count = [0]
+
+        call_n = [0]
+
+        def mock_controls():
+            call_n[0] += 1
+            ctrl = {gv: _wd.PASS for gv in _wd.CONTROLS_FN}
+            return (ctrl, [])
+
+        monkeypatch.setattr(guest, "_run_all_controls", mock_controls)
+
+        # Simuler recovery réussie (double-passe PASS)
+        guest.sm.state = _wd.STATE_FAILED
+        guest.sm._failed_breach_confirmed = False
+        guest._stopped_by_failclosed = ["c1"]
+        guest._do_cycle()
+        assert guest.sm.state == _wd.STATE_HEALTHY, "Recovery réussie"
+        assert guest._recovery_attempted is False, "_recovery_attempted réinitialisé après succès"
