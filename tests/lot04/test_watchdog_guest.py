@@ -421,77 +421,95 @@ class TestWatchdogStateFile:
         assert data["watchdog_version"] == _wd.VERSION
 
 
-# ── T-04-J : GV-6 F38 (multi-target) ─────────────────────────────────────────
+# ── T-04-J : GV-6 (générique par label) ──────────────────────────────────────
 
 @pytest.mark.skipif(not _wd_available, reason="watchdog_guest.py absent")
 class TestGV6F38:
-    """GV-6 : couverture multi-target F38, distinction absent vs erreur Docker."""
+    """GV-6 : découverte générique par label waf-playground.lot + _ALLOWED_TO_PUBLISH."""
 
     def _cfg(self):
         return _wd.Config(cycle_s=30, heartbeat_s=10, degraded_n=2, timeout_s=3)
 
-    def _make_docker(self, responses: dict):
-        """responses : {container_name: (rc, stdout, stderr)}"""
+    def _make_docker(self, ps_output: str, inspect_responses: dict):
+        """
+        ps_output : sortie de `docker ps --filter label=waf-playground.lot`.
+        inspect_responses : {container_id: (rc, stdout, stderr)} pour docker inspect.
+        """
         def docker(*args):
-            # args = ("inspect", <name>, "--format", ...)
+            if args[0] == "ps" and "--filter" in args:
+                return 0, ps_output, ""
             if args[0] == "inspect":
-                name = args[1]
-                if name in responses:
-                    return responses[name]
-            return 0, "{}", ""
+                cid = args[1]
+                if cid in inspect_responses:
+                    return inspect_responses[cid]
+                return 0, "{}", ""
+            return 1, "", f"unexpected docker call: {args}"
         return docker
 
-    def test_all_targets_absent_returns_not_applicable(self, monkeypatch):
-        """Tous les targets absents (No such object) → NOT_APPLICABLE."""
+    def test_no_running_playground_containers_returns_not_applicable(self, monkeypatch):
+        """Aucun conteneur playground actif → NOT_APPLICABLE."""
+        monkeypatch.setattr(_wd, "_docker", self._make_docker("", {}))
+        result, detail = _wd._gv6(self._cfg())
+        assert result == _wd.NOT_APPLICABLE
+
+    def test_only_allowed_service_running_returns_not_applicable(self, monkeypatch):
+        """Seul frontend-nginx actif (autorisé) → NOT_APPLICABLE."""
         monkeypatch.setattr(
             _wd, "_docker",
-            self._make_docker({
-                "waf-target": (1, "", "Error: No such object: waf-target"),
-                "waf-juice-shop-protected": (1, "", "Error: No such object: waf-juice-shop-protected"),
-            }),
+            self._make_docker("abc123\tfrontend-nginx", {}),
         )
         result, detail = _wd._gv6(self._cfg())
         assert result == _wd.NOT_APPLICABLE
-        assert "absent" in detail
 
-    def test_docker_error_returns_unknown(self, monkeypatch):
-        """Erreur Docker non liée à l'absence → UNKNOWN."""
+    def test_port_published_returns_fail(self, monkeypatch):
+        """Conteneur target avec port publié → FAIL."""
+        port_json = '{"3000/tcp":[{"HostIp":"0.0.0.0","HostPort":"3000"}]}'
         monkeypatch.setattr(
             _wd, "_docker",
-            self._make_docker({
-                "waf-target": (1, "", "Error response from daemon: connection refused"),
-            }),
+            self._make_docker("cid1\ttarget", {"cid1": (0, port_json, "")}),
+        )
+        result, detail = _wd._gv6(self._cfg())
+        assert result == _wd.FAIL
+
+    def test_no_port_published_returns_pass(self, monkeypatch):
+        """2 conteneurs targets sans port publié → PASS."""
+        monkeypatch.setattr(
+            _wd, "_docker",
+            self._make_docker(
+                "cid1\twaf-target\ncid2\tjuice-shop-protected",
+                {"cid1": (0, "{}", ""), "cid2": (0, "{}", "")},
+            ),
+        )
+        result, detail = _wd._gv6(self._cfg())
+        assert result == _wd.PASS
+        assert "2" in detail
+
+    def test_docker_ps_error_returns_unknown(self, monkeypatch):
+        """docker ps échoue → UNKNOWN."""
+        monkeypatch.setattr(_wd, "_docker", lambda *args: (1, "", "connection refused"))
+        result, detail = _wd._gv6(self._cfg())
+        assert result == _wd.UNKNOWN
+
+    def test_docker_inspect_error_returns_unknown(self, monkeypatch):
+        """docker inspect échoue → UNKNOWN."""
+        monkeypatch.setattr(
+            _wd, "_docker",
+            self._make_docker("cid1\ttarget", {"cid1": (1, "", "connection refused")}),
         )
         result, detail = _wd._gv6(self._cfg())
         assert result == _wd.UNKNOWN
 
-    def test_juice_shop_port_published_returns_fail(self, monkeypatch):
-        """waf-juice-shop-protected avec port publié → FAIL."""
-        port_json = '{"3000/tcp":[{"HostIp":"0.0.0.0","HostPort":"3000"}]}'
+    def test_new_target_covered_without_config_change(self, monkeypatch):
+        """Toute nouvelle target avec label waf-playground.lot est couverte automatiquement."""
+        port_json = '{"8080/tcp":[{"HostIp":"0.0.0.0","HostPort":"8080"}]}'
         monkeypatch.setattr(
             _wd, "_docker",
-            self._make_docker({
-                "waf-target": (1, "", "Error: No such object: waf-target"),
-                "waf-juice-shop-protected": (0, port_json, ""),
-            }),
+            self._make_docker("cid-new\tnew-target-app", {"cid-new": (0, port_json, "")}),
         )
         result, detail = _wd._gv6(self._cfg())
-        assert result == _wd.FAIL
-        assert "waf-juice-shop-protected" in detail
-
-    def test_one_absent_one_pass_returns_pass(self, monkeypatch):
-        """waf-target absent, waf-juice-shop-protected présent sans port → PASS."""
-        monkeypatch.setattr(
-            _wd, "_docker",
-            self._make_docker({
-                "waf-target": (1, "", "Error: No such object: waf-target"),
-                "waf-juice-shop-protected": (0, "{}", ""),
-            }),
+        assert result == _wd.FAIL, (
+            "Nouvelle target avec port publié doit retourner FAIL sans modification du code"
         )
-        result, detail = _wd._gv6(self._cfg())
-        assert result == _wd.PASS
-        assert "1 vérifiée" in detail
-        assert "1 absente" in detail
 
 
 # ── T-04-J : Auto-récupération FAILED-par-UNKNOWN ────────────────────────────
@@ -529,16 +547,20 @@ class TestAutoRecovery:
         state = sm.transition(self._all_pass(), [])
         assert state == _wd.STATE_HEALTHY
 
-    def test_confirmed_fail_does_not_auto_recover(self):
-        """FAIL critique (incident confirmé) → FAILED maintenu même après N cycles PASS."""
+    def test_confirmed_fail_auto_recovers_after_n_cycles(self, monkeypatch, tmp_path):
+        """FAIL critique confirmé → FAILED → degraded_n × PASS → HEALTHY (chemin unifié)."""
+        monkeypatch.setattr(_wd, "BREACH_FLAG_PATH", tmp_path / "breach.flag")
         sm = _wd.WatchdogStateMachine(self._cfg(degraded_n=2))
         controls = self._all_pass()
         controls["GV-1"] = _wd.FAIL
         sm.transition(controls, [])
         assert sm._failed_breach_confirmed is True
-        for _ in range(5):
-            state = sm.transition(self._all_pass(), [])
-            assert state == _wd.STATE_FAILED
+        # Cycle 1 PASS : maintenu (1/2)
+        state = sm.transition(self._all_pass(), [])
+        assert state == _wd.STATE_FAILED
+        # Cycle 2 PASS : auto-récupération (2/2)
+        state = sm.transition(self._all_pass(), [])
+        assert state == _wd.STATE_HEALTHY
 
 
 # ── T-04-J : Persistance breach.flag ─────────────────────────────────────────
@@ -583,78 +605,101 @@ class TestBreachFlag:
         sm.transition(controls, [])
         assert not _wd._breach_flag_exists(), "breach.flag ne doit PAS être écrit sur UNKNOWN seul"
 
+    def test_breach_flag_cleared_by_watchdog_after_recovery(self, monkeypatch, tmp_path):
+        """breach.flag effacé par le watchdog après N cycles PASS + vérification effective."""
+        monkeypatch.setattr(_wd, "BREACH_FLAG_PATH", tmp_path / "breach.flag")
+        _wd._write_breach_flag("incident test")
+        assert _wd._breach_flag_exists()
 
-# ── T-04-J : cfg.protected_targets ───────────────────────────────────────────
+        monkeypatch.setattr(_wd, "_send_heartbeat", lambda *a, **kw: False)
+        monkeypatch.setattr(_wd, "_docker", lambda *a, **kw: (0, "", ""))
+        monkeypatch.setattr(_wd, "_start_containers_by_id", lambda ids: ids)
+        monkeypatch.setattr(_wd.signal, "signal", lambda *_: None)
 
-@pytest.mark.skipif(not _wd_available, reason="watchdog_guest.py absent")
-class TestProtectedTargets:
-    """GV-6 : cfg.protected_targets — couverture générique sans liste hardcodée dans le code."""
+        cfg = _wd.Config(state_file=tmp_path / "state.json", degraded_n=1)
+        guest = _wd.WatchdogGuest(cfg)
+        guest.sm.state = _wd.STATE_FAILED
+        guest.sm._failed_breach_confirmed = True
+        guest.sm._failed_pass_cycles = 0
+        guest._stopped_by_failclosed = []
 
-    def test_default_protected_targets(self):
-        """Défaut : waf-target et waf-juice-shop-protected."""
-        cfg = _wd.Config()
-        assert "waf-target" in cfg.protected_targets
-        assert "waf-juice-shop-protected" in cfg.protected_targets
+        all_pass = {gv: _wd.PASS for gv in _wd.CONTROLS_FN}
+        monkeypatch.setattr(guest, "_run_all_controls", lambda: (all_pass, []))
 
-    def test_protected_targets_override(self):
-        """override : seule la liste passée est utilisée."""
-        cfg = _wd.Config(protected_targets=["custom-app"])
-        assert cfg.protected_targets == ["custom-app"]
-        assert "waf-target" not in cfg.protected_targets
+        guest._do_cycle()
 
-    def test_gv6_uses_cfg_not_hardcoded(self, monkeypatch):
-        """GV-6 itère sur cfg.protected_targets, pas sur une constante hardcodée."""
-        cfg = _wd.Config(protected_targets=["custom-app"])
+        assert not _wd._breach_flag_exists(), "breach.flag doit être effacé après récupération"
 
-        def mock_docker(*args):
-            if args[0] == "inspect" and args[1] == "custom-app":
-                return 0, "{}", ""
-            # waf-target et waf-juice-shop-protected ne doivent PAS être appelés
-            raise AssertionError(f"GV-6 a appelé docker inspect sur {args[1]!r}, hors de cfg.protected_targets")
-        monkeypatch.setattr(_wd, "_docker", mock_docker)
-        result, _ = _wd._gv6(cfg)
-        assert result == _wd.PASS
+    def test_breach_flag_not_cleared_while_still_failed(self, monkeypatch, tmp_path):
+        """breach.flag non effacé si toujours FAILED (pas assez de cycles PASS)."""
+        monkeypatch.setattr(_wd, "BREACH_FLAG_PATH", tmp_path / "breach.flag")
+        _wd._write_breach_flag("incident test")
+
+        monkeypatch.setattr(_wd, "_send_heartbeat", lambda *a, **kw: False)
+        monkeypatch.setattr(_wd, "_docker", lambda *a, **kw: (0, "", ""))
+        monkeypatch.setattr(_wd.signal, "signal", lambda *_: None)
+
+        cfg = _wd.Config(state_file=tmp_path / "state.json", degraded_n=2)
+        guest = _wd.WatchdogGuest(cfg)
+        guest.sm.state = _wd.STATE_FAILED
+        guest.sm._failed_breach_confirmed = True
+        guest.sm._failed_pass_cycles = 0  # 1 seul cycle, besoin de 2
+
+        all_pass = {gv: _wd.PASS for gv in _wd.CONTROLS_FN}
+        monkeypatch.setattr(guest, "_run_all_controls", lambda: (all_pass, []))
+
+        guest._do_cycle()  # 1 PASS avec degraded_n=2 → reste FAILED
+
+        assert _wd._breach_flag_exists(), "breach.flag doit rester si toujours FAILED"
 
 
-# ── T-04-J : Auto-restart avant les contrôles GV ─────────────────────────────
+# ── T-04-J : Double-passe GV lors de la récupération ─────────────────────────
 
 @pytest.mark.skipif(not _wd_available, reason="watchdog_guest.py absent")
 class TestAutoRestartOrder:
-    """Auto-restart se produit en début de cycle, avant les contrôles GV."""
+    """Double-passe : restart + re-vérification GV dans le même cycle que FAILED→HEALTHY."""
 
-    def test_restart_before_gv_checks_when_stopped_by_failclosed(self, monkeypatch, tmp_path):
-        """Si _stopped_by_failclosed non vide et état != FAILED : restart AVANT les GV checks."""
+    def test_double_pass_in_same_cycle_as_recovery(self, monkeypatch, tmp_path):
+        """FAILED→HEALTHY avec conteneurs arrêtés : restart + double-passe dans le même cycle."""
         events = []
 
         def mock_start(container_ids):
-            events.append("start")
+            events.append(("start", list(container_ids)))
             return container_ids
 
+        call_count = [0]
         def mock_controls():
-            events.append("controls")
+            call_count[0] += 1
+            events.append(("controls", call_count[0]))
             return ({gv: _wd.PASS for gv in _wd.CONTROLS_FN}, [])
 
         monkeypatch.setattr(_wd, "_start_containers_by_id", mock_start)
         monkeypatch.setattr(_wd, "_send_heartbeat", lambda *a, **kw: False)
+        monkeypatch.setattr(_wd, "_clear_breach_flag", lambda: None)
         monkeypatch.setattr(_wd.signal, "signal", lambda *_: None)
 
-        cfg = _wd.Config(state_file=tmp_path / "state.json")
+        # degraded_n=1 : 1 seul cycle PASS suffit pour récupérer
+        cfg = _wd.Config(state_file=tmp_path / "state.json", degraded_n=1)
         guest = _wd.WatchdogGuest(cfg)
+        guest.sm.state = _wd.STATE_FAILED
+        guest.sm._failed_breach_confirmed = False
+        guest.sm._failed_pass_cycles = 0
         guest._stopped_by_failclosed = ["c1", "c2"]
-        guest.sm.state = _wd.STATE_HEALTHY  # auto-récupération déjà effectuée
         monkeypatch.setattr(guest, "_run_all_controls", mock_controls)
 
         guest._do_cycle()
 
-        assert "start" in events
-        assert "controls" in events
-        assert events.index("start") < events.index("controls"), (
-            "Le restart doit se produire AVANT les contrôles GV"
-        )
-        assert guest._stopped_by_failclosed == [], "_stopped_by_failclosed doit être vidé après restart"
+        # Ordre attendu : contrôles(1) → start → contrôles(2) [double-passe]
+        assert len([e for e in events if e[0] == "controls"]) == 2, "Double-passe : 2 runs GV"
+        assert any(e[0] == "start" for e in events), "Restart doit avoir eu lieu"
+        idx_first = next(i for i, e in enumerate(events) if e[0] == "controls" and e[1] == 1)
+        idx_start = next(i for i, e in enumerate(events) if e[0] == "start")
+        idx_second = next(i for i, e in enumerate(events) if e[0] == "controls" and e[1] == 2)
+        assert idx_first < idx_start < idx_second, "Ordre : GV1 → start → GV2"
+        assert guest._stopped_by_failclosed == []
 
-    def test_no_restart_when_state_failed(self, monkeypatch, tmp_path):
-        """Si état FAILED : pas de restart en début de cycle (fail-closed toujours actif)."""
+    def test_no_restart_when_not_yet_recovered(self, monkeypatch, tmp_path):
+        """FAILED mais pas encore degraded_n cycles PASS : pas de restart."""
         start_calls = []
 
         def mock_start(container_ids):
@@ -666,16 +711,18 @@ class TestAutoRestartOrder:
         monkeypatch.setattr(_wd, "_docker", lambda *a, **kw: (0, "", ""))
         monkeypatch.setattr(_wd.signal, "signal", lambda *_: None)
 
-        cfg = _wd.Config(state_file=tmp_path / "state.json")
+        # degraded_n=2 : 1 seul cycle PASS ne suffit pas
+        cfg = _wd.Config(state_file=tmp_path / "state.json", degraded_n=2)
         guest = _wd.WatchdogGuest(cfg)
         guest._stopped_by_failclosed = ["c1"]
         guest.sm.state = _wd.STATE_FAILED
-        guest.sm._failed_breach_confirmed = True
+        guest.sm._failed_breach_confirmed = False
+        guest.sm._failed_pass_cycles = 0
         monkeypatch.setattr(
             guest, "_run_all_controls",
             lambda: ({gv: _wd.PASS for gv in _wd.CONTROLS_FN}, []),
         )
 
-        guest._do_cycle()
+        guest._do_cycle()  # 1 PASS avec degraded_n=2 → reste FAILED
 
-        assert start_calls == [], "Pas de restart si état FAILED (fail-closed actif)"
+        assert start_calls == [], "Pas de restart si pas encore récupéré (1/2 cycles PASS)"
