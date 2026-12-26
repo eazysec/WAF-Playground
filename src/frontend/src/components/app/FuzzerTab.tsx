@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { apiFetch } from '@/lib/dataProvider'
 import { PayloadLibrary, type PayloadItem } from './PayloadLibrary'
+import { applyRules, useMatchReplace } from './MatchReplace'
 
 // ─── Types API ────────────────────────────────────────────────────────────────
 
@@ -73,6 +74,7 @@ interface FuzzerTabProps {
 
 export function FuzzerTab({ libraryPayload }: FuzzerTabProps) {
   const { t } = useTranslation('ui')
+  const { rules: mrRules } = useMatchReplace()
 
   // Template
   const [method, setMethod] = useState('GET')
@@ -161,6 +163,11 @@ export function FuzzerTab({ libraryPayload }: FuzzerTabProps) {
     const positions = allPositions
     const lists = positions.map(p => getPayloadListForPosition(p))
 
+    // Appliquer les règles M&R sur chaque payload (scope 'body')
+    const transformedLists = lists.map(list =>
+      list.map(payload => applyRules(payload, mrRules, 'body'))
+    )
+
     try {
       const resp = await apiFetch<FuzzerJobCreatedResponse>('/api/playground/fuzzer/jobs', {
         method: 'POST',
@@ -171,7 +178,7 @@ export function FuzzerTab({ libraryPayload }: FuzzerTabProps) {
           path: templatePath.trim(),
           body: templateBody.trim() || null,
           positions,
-          payload_lists: lists,
+          payload_lists: transformedLists,
         }),
       })
       setJobId(resp.job_id)

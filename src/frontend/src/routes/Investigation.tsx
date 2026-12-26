@@ -11,6 +11,7 @@ import { apiFetch, IS_SIMULATED } from '@/lib/dataProvider'
 import { EncoderDecoder } from '@/components/app/EncoderDecoder'
 import { PayloadLibrary, type PayloadItem } from '@/components/app/PayloadLibrary'
 import { FuzzerTab } from '@/components/app/FuzzerTab'
+import { MatchReplace, useMatchReplace, applyRules } from '@/components/app/MatchReplace'
 
 // ─── Données fictives ─────────────────────────────────────────────────────────
 
@@ -326,12 +327,16 @@ interface ShotListItem {
   method: string
   path: string
   waf_decision: string | null
+  waf_score?: number | null
+  tag?: string | null
+  bookmarked?: boolean
   target_id?: string
 }
 
 interface ShotListResponse {
   items: ShotListItem[]
   total: number
+  query_applied?: boolean
 }
 
 interface ScenarioResultDetail {
@@ -487,6 +492,16 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
   const [libraryOpen, setLibraryOpen] = useState(false)
   const [libraryWidth, setLibraryWidth] = useState(320)
 
+  // Match & Replace
+  const { rules: mrRules, updateRules: updateMrRules } = useMatchReplace()
+
+  // HTTPQL
+  const [httpqlQuery, setHttpqlQuery] = useState('')
+  const [httpqlError, setHttpqlError] = useState<string | null>(null)
+
+  // Annotations (cache optimiste)
+  const [annotationsCache, setAnnotationsCache] = useState<Record<string, { tag?: string | null; bookmarked?: boolean; note?: string | null }>>({})
+
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const hasBodyField = ['POST', 'PUT', 'PATCH'].includes(method)
@@ -522,18 +537,23 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
     }
   }, [plCompareId])
 
-  const loadHistory = useCallback(async () => {
+  const loadHistory = useCallback(async (q?: string) => {
     if (IS_SIMULATED) return
     setHistoryLoading(true)
+    setHttpqlError(null)
     try {
-      const data = await apiFetch<ShotListResponse>('/api/playground/shots?limit=20')
+      const url = '/api/playground/shots?limit=20' + (q && q.trim() ? `&q=${encodeURIComponent(q)}` : '')
+      const data = await apiFetch<ShotListResponse>(url)
       setHistory(data.items)
-    } catch {
-      // erreurs transitoires ignorées
+    } catch (e) {
+      if (e instanceof Error && e.message.includes('400')) {
+        setHttpqlError(t('httpql.error_invalid') ?? 'Syntaxe HTTPQL invalide')
+      }
+      // autres erreurs transitoires ignorées
     } finally {
       setHistoryLoading(false)
     }
-  }, [])
+  }, [t]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Chargement des targets disponibles au montage
   useEffect(() => {
@@ -610,11 +630,19 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
     for (const h of headerPairs) {
       if (h.key.trim()) headerObj[h.key.trim()] = h.value
     }
+    const transformedPath = applyRules(path.trim(), mrRules, 'path')
+    const transformedBody = hasBodyField && body.trim() ? applyRules(body, mrRules, 'body') : null
+
+    if (!transformedPath) {
+      setSendError(t('match_replace.empty_path_error'))
+      return
+    }
+
     await sendShot({
       method,
-      path: path.trim(),
+      path: transformedPath,
       headers: Object.keys(headerObj).length > 0 ? headerObj : null,
-      body: hasBodyField && body.trim() ? body : null,
+      body: transformedBody,
       target_id: targetId,
     })
   }
@@ -657,6 +685,28 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
       ])
     } catch (e) {
       setSendError(e instanceof Error ? e.message : 'Erreur lors de la suppression')
+    }
+  }
+
+  async function handleAnnotation(runId: string, update: { tag?: string | null; bookmarked?: boolean; note?: string | null }) {
+    // Mise à jour optimiste
+    setAnnotationsCache(prev => ({
+      ...prev,
+      [runId]: { ...(prev[runId] ?? {}), ...update },
+    }))
+    try {
+      await apiFetch(`/api/playground/shots/${runId}/annotation`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(update),
+      })
+    } catch {
+      // Rollback
+      setAnnotationsCache(prev => {
+        const next = { ...prev }
+        delete next[runId]
+        return next
+      })
     }
   }
 
@@ -1002,6 +1052,9 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
             {sendError}
           </p>
         )}
+
+        {/* ── Match & Replace ────────────────────────────────────────── */}
+        <MatchReplace rules={mrRules} onRulesChange={updateMrRules} />
       </div>
 
       {/* ── Résultat ──────────────────────────────────────────────────── */}
@@ -1094,6 +1147,43 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
           )}
         </div>
 
+        {/* ── Barre HTTPQL ──────────────────────────────────────────────── */}
+        <div className="flex gap-2">
+          <input
+            type="text"
+            value={httpqlQuery}
+            onChange={e => setHttpqlQuery(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') loadHistory(httpqlQuery) }}
+            placeholder={t('httpql.placeholder')}
+            className="flex-1 rounded border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-1.5 text-xs font-mono text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-accent)]"
+            aria-label={t('httpql.label')}
+            data-testid="httpql-input"
+          />
+          <button
+            type="button"
+            onClick={() => loadHistory(httpqlQuery)}
+            className="rounded border border-[var(--color-border)] px-3 py-1.5 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-elevated)]"
+            data-testid="httpql-submit"
+          >
+            {t('httpql.submit')}
+          </button>
+          {httpqlQuery && (
+            <button
+              type="button"
+              onClick={() => { setHttpqlQuery(''); loadHistory('') }}
+              className="rounded border border-[var(--color-border)] px-2 py-1.5 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-elevated)]"
+              data-testid="httpql-clear"
+            >
+              ✕
+            </button>
+          )}
+        </div>
+        {httpqlError && (
+          <p role="alert" className="text-xs text-[var(--color-sev-critical)]" data-testid="httpql-error">
+            {httpqlError}
+          </p>
+        )}
+
         {historyLoading ? (
           <div className="h-8 animate-pulse rounded bg-[var(--color-bg-elevated)]" />
         ) : history.length === 0 ? (
@@ -1109,6 +1199,7 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
                   <th className="px-2 py-1.5 text-left font-medium text-[var(--color-text-secondary)]">{t('playground.col_method')}</th>
                   <th className="px-2 py-1.5 text-left font-medium text-[var(--color-text-secondary)]">{t('playground.col_path')}</th>
                   <th className="px-2 py-1.5 text-left font-medium text-[var(--color-text-secondary)]">{t('playground.col_verdict')}</th>
+                  <th className="px-2 py-1.5 text-left font-medium text-[var(--color-text-secondary)]">{t('annotation.col_label') ?? ''}</th>
                   {availableTargets.length > 1 && (
                     <th className="px-2 py-1.5 text-left font-medium text-[var(--color-text-secondary)]">{t('playground.col_target')}</th>
                   )}
@@ -1134,6 +1225,50 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
                       </td>
                       <td className="px-2 py-2">
                         <VerdictBadge verdict={shot.waf_decision} />
+                      </td>
+                      <td className="px-2 py-2">
+                        <div className="flex items-center gap-1">
+                          {/* Pastille tag : cycle none→red→yellow→green→none */}
+                          <button
+                            type="button"
+                            title={t('annotation.tag_title')}
+                            onClick={() => {
+                              const ann = annotationsCache[shot.run_id]
+                              const cur = ann?.tag !== undefined ? ann.tag : shot.tag ?? null
+                              const next = cur === null ? 'red' : cur === 'red' ? 'yellow' : cur === 'yellow' ? 'green' : null
+                              handleAnnotation(shot.run_id, { tag: next })
+                            }}
+                            className="w-4 h-4 rounded-full border border-[var(--color-border)] shrink-0"
+                            style={{
+                              backgroundColor: (() => {
+                                const ann = annotationsCache[shot.run_id]
+                                const tag = ann?.tag !== undefined ? ann.tag : shot.tag
+                                return tag === 'red' ? '#ef4444' : tag === 'yellow' ? '#eab308' : tag === 'green' ? '#22c55e' : 'transparent'
+                              })()
+                            }}
+                            data-testid={`tag-btn-${shot.run_id}`}
+                            aria-label={t('annotation.tag_title')}
+                          />
+                          {/* Bookmark étoile */}
+                          <button
+                            type="button"
+                            title={t('annotation.bookmark_title')}
+                            onClick={() => {
+                              const ann = annotationsCache[shot.run_id]
+                              const cur = ann?.bookmarked !== undefined ? ann.bookmarked : shot.bookmarked ?? false
+                              handleAnnotation(shot.run_id, { bookmarked: !cur })
+                            }}
+                            className="text-xs"
+                            data-testid={`bookmark-btn-${shot.run_id}`}
+                            aria-label={t('annotation.bookmark_title')}
+                          >
+                            {(() => {
+                              const ann = annotationsCache[shot.run_id]
+                              const bk = ann?.bookmarked !== undefined ? ann.bookmarked : shot.bookmarked ?? false
+                              return bk ? '★' : '☆'
+                            })()}
+                          </button>
+                        </div>
                       </td>
                       {availableTargets.length > 1 && (
                         <td className="px-2 py-2 text-xs text-[var(--color-text-secondary)] font-mono">

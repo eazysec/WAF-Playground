@@ -500,6 +500,19 @@ class FuzzerJob(Base):
     created_at = Column(Text, nullable=False, default=utcnow)
 
 
+class ShotAnnotation(Base):
+    __tablename__ = "shot_annotations"
+    run_id = Column(Text(36), ForeignKey("runs.id", ondelete="CASCADE"), primary_key=True)
+    tag = Column(Text, nullable=True)
+    note = Column(Text, nullable=True)
+    bookmarked = Column(Integer, nullable=False, default=0, server_default=text("0"))
+    created_at = Column(Text, nullable=False, default=utcnow)
+    updated_at = Column(Text, nullable=False, default=utcnow, onupdate=utcnow)
+    __table_args__ = (
+        CheckConstraint("tag IS NULL OR tag IN ('red','yellow','green')", name="ck_shot_annotations_tag"),
+    )
+
+
 class WafTuningOperation(Base):
     """Saga de modification de configuration WAF (LOT-08).
 

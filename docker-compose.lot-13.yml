@@ -1,0 +1,19 @@
+# docker-compose.lot-13.yml — LOT-13 : HTTPQL + Annotations + Match & Replace
+#
+# Surcharge lot-12 avec l'image backend lot-13 et les bind mounts des 5 nouveaux
+# fichiers (playground router, migration, lib httpql).
+# Match & Replace est purement frontend — aucun ajout côté backend/runner/waf.
+
+services:
+  backend:
+    image: waf-playground-backend:lot-13
+    volumes:
+      # Router Playground — HTTPQL (GET shots?q=), PUT/DELETE annotation
+      - ./src/backend/api/routers/playground.py:/app/backend/api/routers/playground.py:ro
+      # Migration Alembic LOT-13 — table shot_annotations
+      - ./src/backend/infrastructure/db/migrations/versions/a3b4c5d6e7f8_lot13_annotations.py:/app/backend/infrastructure/db/migrations/versions/a3b4c5d6e7f8_lot13_annotations.py:ro
+      # Librairie HTTPQL (parseur récursif)
+      - ./src/backend/lib/__init__.py:/app/backend/lib/__init__.py:ro
+      - ./src/backend/lib/httpql.py:/app/backend/lib/httpql.py:ro
+      # Modèle SQLAlchemy — ShotAnnotation
+      - ./src/backend/infrastructure/db/models.py:/app/backend/infrastructure/db/models.py:ro
