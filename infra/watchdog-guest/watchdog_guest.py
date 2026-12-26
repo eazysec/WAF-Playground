@@ -13,9 +13,10 @@ Architecture :
     - Fichier d'état : /var/run/waf-watchdog-guest/state.json (écriture atomique).
 
 Comportement FAILED (§4.2 unifié, LOT-12) :
-    - FAILED par FAIL ou par UNKNOWN : auto-récupération après degraded_n cycles consécutifs
-      avec tous les critiques à PASS. Le breach.flag est effacé par le watchdog uniquement
-      après vérification effective (double-passe avec conteneurs redémarrés si nécessaire).
+    - FAILED par FAIL ou par UNKNOWN : auto-récupération après 1 cycle avec tous les critiques
+      à PASS, suivi d'une double-passe (redémarrage conteneurs + re-vérification GV dans le même
+      cycle). Le breach.flag est effacé par le watchdog uniquement après vérification effective.
+    - degraded_n contrôle uniquement le seuil DEGRADED (GV-10 non-critique), pas la recovery.
     - Le script exploitation/vm-watchdog-recover.sh redémarre la stack sans supprimer le flag :
       la suppression est faite par le watchdog après vérification.
 
@@ -831,10 +832,7 @@ class WatchdogStateMachine:
         self.cycle_count = 0
         self.failed_cycles = 0
         self._degraded_noncrits: dict[str, int] = {}  # {control_id: cycle_count_fail}
-        # Distinction FAILED-par-FAIL (incident confirmé) vs FAILED-par-UNKNOWN-seul.
-        # §4.2 s'applique uniquement aux incidents confirmés.
-        self._failed_breach_confirmed: bool = False
-        self._failed_pass_cycles: int = 0  # cycles consécutifs all-critiques-PASS en état FAILED
+        self._failed_breach_confirmed: bool = False  # True si incident FAIL confirmé
 
     def transition(
         self,
@@ -844,9 +842,8 @@ class WatchdogStateMachine:
         """Calcule la prochaine transition d'état selon les résultats des contrôles.
 
         Retourne le nouvel état.
-        §4.2 (récupération manuelle) s'applique aux incidents confirmés (FAIL).
-        Les états indéterminés (UNKNOWN seul, sans FAIL) permettent auto-récupération
-        après degraded_n cycles consécutifs avec tous les critiques à PASS.
+        Recovery FAILED : 1 cycle PASS suffit, suivi de la double-passe dans _do_cycle().
+        degraded_n contrôle uniquement le seuil DEGRADED (GV-10 non-critique).
         """
         # Identifier les contrôles critiques FAIL ou UNKNOWN.
         critical_fails = [
@@ -877,7 +874,6 @@ class WatchdogStateMachine:
             )
             self.state = STATE_FAILED
             self.failed_cycles += 1
-            self._failed_pass_cycles = 0
             return self.state
 
         # Mise à jour des compteurs non-critiques.
@@ -904,26 +900,20 @@ class WatchdogStateMachine:
 
         # Tous les contrôles critiques PASS (ou NOT_APPLICABLE).
         if self.state == STATE_FAILED:
-            # Chemin unifié : breach confirmé et UNKNOWN-seul utilisent tous les deux
-            # degraded_n cycles consécutifs PASS. Le breach.flag est effacé par _do_cycle()
-            # après double-passe de vérification avec les conteneurs redémarrés.
-            self._failed_pass_cycles += 1
-            if self._failed_pass_cycles >= self.cfg.degraded_n:
-                log.info(
-                    "État FAILED levé après %d cycles consécutifs PASS%s.",
-                    self._failed_pass_cycles,
-                    " (incident confirmé)" if self._failed_breach_confirmed else "",
-                )
-                self._failed_pass_cycles = 0
-                self._failed_breach_confirmed = False
-                self.failed_cycles = 0
-                self.state = STATE_HEALTHY
-                return self.state
+            # 1 seul cycle PASS suffit pour tenter la récupération.
+            # La vérification effective se fait dans _do_cycle() via la double-passe
+            # (redémarrage des conteneurs + re-run GV dans le même cycle).
+            # Un N > 1 ne fournirait qu'une vérification triviale supplémentaire
+            # (conteneurs arrêtés → la plupart des GV retournent PASS ou NOT_APPLICABLE
+            # sans rien apprendre sur la cause racine).
+            # Note : degraded_n reste utilisé pour le seuil DEGRADED (GV-10 non-critique).
             log.info(
-                "État FAILED maintenu (%d/%d cycles PASS — vérification en cours).",
-                self._failed_pass_cycles,
-                self.cfg.degraded_n,
+                "État FAILED levé après 1 cycle PASS%s — double-passe en cours.",
+                " (incident confirmé)" if self._failed_breach_confirmed else "",
             )
+            self._failed_breach_confirmed = False
+            self.failed_cycles = 0
+            self.state = STATE_HEALTHY
             return self.state
 
         # Réinitialiser seulement si aucun non-critique n'est en attente.
@@ -932,7 +922,6 @@ class WatchdogStateMachine:
         if not noncrit_fails:
             self._degraded_noncrits.clear()
         self.failed_cycles = 0
-        self._failed_pass_cycles = 0
         self._failed_breach_confirmed = False
         self.state = STATE_HEALTHY
         return self.state

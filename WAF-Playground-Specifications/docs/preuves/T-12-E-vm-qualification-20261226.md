@@ -196,6 +196,28 @@ Valeurs mesurées (Coraza, état stable) :
 
 **G83-11 non-intrusivité.** 5 shots `GET /` target=juice-shop lancés pendant cycle watchdog. Latence POST création : 82-93 ms. Statuts : COMPLETED (decision=allowed). Watchdog : cycles 1→5 consécutifs HEALTHY, aucun FAILED ni DEGRADED provoqué par les shots.
 
+### G84 — 1 cycle PASS suffit pour FAILED recovery (Round 4)
+
+SHA de référence : en cours de commit (round 4).
+
+| Contrôle | Description | Résultat |
+|----------|-------------|---------|
+| G84-01 | `_failed_pass_cycles` absent du code déployé | PASS |
+| G84-02 | Log "1 cycle PASS" présent dans le code | PASS |
+| G84-03 | `self.cfg.degraded_n` absent du bloc FAILED recovery (code effectif, hors commentaires) | PASS |
+| G84-04 | État=HEALTHY dans `state.json` (watchdog actif, cycle 5 complété) | PASS |
+| G84-05 | `cycle_count` >= 1 | PASS (cycle_count=5) |
+| G84-06 | `failed_cycles=0` (aucune anomalie active) | PASS |
+| G84-07 | Tous GV=PASS dans `state.json` | PASS |
+| G84-08 | Simulation FAILED → 1 PASS → HEALTHY (python3 inline sur VM) | PASS |
+| G84-09 | `degraded_n=2` : 2 cycles GV-10 FAIL → DEGRADED (seuil indépendant) | PASS |
+
+**G84-03 détail.** Le commentaire ligne 909 `# Note : degraded_n reste utilisé…` est dans la fenêtre textuelle mais n'est pas du code exécutable. La vérification parse le fichier en filtrant les lignes commentaires : aucun usage effectif de `degraded_n` dans le bloc de recovery FAILED (lignes 902-917).
+
+**G84-08 détail.** `WatchdogStateMachine` initialisé, GV-1=FAIL → FAILED (s1), GV-1=PASS → HEALTHY (s2) en 1 cycle. Transition confirmée.
+
+**G84-09 détail.** `degraded_n=2` : cycle 1 GV-10=FAIL → HEALTHY (compteur=1, sous seuil) ; cycle 2 GV-10=FAIL → DEGRADED (compteur=2 ≥ seuil). Comportement identique à l'implémentation antérieure à Round 4.
+
 ### Non-régression finale (NR-08..09)
 
 | Test | Description | ModSec | Coraza |
@@ -236,6 +258,7 @@ Exécutés sur VM après 23/23 PASS, moteur ModSecurity :
 | `pytest tests/lot12/ -q` (F38) | 58/58 PASS | `5cb1d11` |
 | `pytest tests/lot04/test_watchdog_guest.py -q` (watchdog) | 69/69 PASS | `0a1d16c` |
 | `pytest tests/lot04/test_watchdog_guest.py -q` (watchdog round 3) | 71/71 PASS | `6403807` |
+| `pytest tests/lot04/test_watchdog_guest.py -q` (watchdog round 4) | 71/71 PASS | en cours de commit |
 
 ---
 
@@ -246,3 +269,4 @@ Exécutés sur VM après 23/23 PASS, moteur ModSecurity :
 - Stack complète opérationnelle : backend, WAF, runner, frontend, Juice Shop protégé + baseline
 - Résultats corrigés : **106/106 PASS** (105/106 initial, G81-01 Coraza corrigé par `72f9e4f`)
 - G83 (round 3) : **11/11 PASS** (SHA `6403807`)
+- G84 (round 4) : **9/9 PASS** (SHA en cours de commit)

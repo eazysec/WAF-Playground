@@ -296,14 +296,14 @@ class TestWatchdogStateMachine:
         state = sm.transition(self._with_fail("GV-3", _wd.UNKNOWN), [])
         assert state == _wd.STATE_FAILED
 
-    def test_failed_stays_failed_after_all_pass(self):
-        """FAILED ne repasse pas automatiquement à HEALTHY (Q-WD-12)."""
+    def test_failed_recovers_after_one_pass_cycle(self):
+        """FAILED → 1 cycle PASS → HEALTHY (la double-passe assure la vérification effective)."""
         sm = _wd.WatchdogStateMachine(self._cfg())
         sm.transition(self._with_fail("GV-1"), [])
         assert sm.state == _wd.STATE_FAILED
-        # Cycle suivant : tous PASS — doit rester FAILED.
+        # 1 cycle PASS : auto-récupération immédiate
         state = sm.transition(self._all_pass(), [])
-        assert state == _wd.STATE_FAILED
+        assert state == _wd.STATE_HEALTHY
 
     def test_noncritical_fail_single_cycle_stays_healthy(self):
         """Un seul cycle FAIL non-critique ne déclenche pas DEGRADED (threshold=2)."""
@@ -516,10 +516,10 @@ class TestGV6F38:
 
 @pytest.mark.skipif(not _wd_available, reason="watchdog_guest.py absent")
 class TestAutoRecovery:
-    """FAILED par UNKNOWN seul : auto-récupération après degraded_n cycles PASS."""
+    """FAILED : auto-récupération après 1 seul cycle PASS (double-passe assure la vérification)."""
 
-    def _cfg(self, degraded_n=2):
-        return _wd.Config(cycle_s=30, heartbeat_s=10, degraded_n=degraded_n, timeout_s=3)
+    def _cfg(self):
+        return _wd.Config(cycle_s=30, heartbeat_s=10, degraded_n=2, timeout_s=3)
 
     def _all_pass(self):
         return {gv: _wd.PASS for gv in _wd.CONTROLS_FN}
@@ -535,30 +535,24 @@ class TestAutoRecovery:
         assert state == _wd.STATE_FAILED
         assert sm._failed_breach_confirmed is False
 
-    def test_unknown_failed_auto_recovers_after_degraded_n_cycles(self):
-        """UNKNOWN critique → FAILED → degraded_n × PASS → HEALTHY (auto-récupération)."""
-        sm = _wd.WatchdogStateMachine(self._cfg(degraded_n=2))
+    def test_unknown_failed_auto_recovers_after_one_pass_cycle(self):
+        """UNKNOWN critique → FAILED → 1 cycle PASS → HEALTHY (double-passe assure la vérif)."""
+        sm = _wd.WatchdogStateMachine(self._cfg())
         sm.transition(self._with_unknown("GV-6"), [])
         assert sm.state == _wd.STATE_FAILED
-        # Cycle 1 : maintenu (1/2)
-        sm.transition(self._all_pass(), [])
-        assert sm.state == _wd.STATE_FAILED
-        # Cycle 2 : auto-récupération (2/2)
+        # 1 seul cycle PASS suffit
         state = sm.transition(self._all_pass(), [])
         assert state == _wd.STATE_HEALTHY
 
-    def test_confirmed_fail_auto_recovers_after_n_cycles(self, monkeypatch, tmp_path):
-        """FAIL critique confirmé → FAILED → degraded_n × PASS → HEALTHY (chemin unifié)."""
+    def test_confirmed_fail_auto_recovers_after_one_pass_cycle(self, monkeypatch, tmp_path):
+        """FAIL critique confirmé → FAILED → 1 cycle PASS → HEALTHY (chemin unifié)."""
         monkeypatch.setattr(_wd, "BREACH_FLAG_PATH", tmp_path / "breach.flag")
-        sm = _wd.WatchdogStateMachine(self._cfg(degraded_n=2))
+        sm = _wd.WatchdogStateMachine(self._cfg())
         controls = self._all_pass()
         controls["GV-1"] = _wd.FAIL
         sm.transition(controls, [])
         assert sm._failed_breach_confirmed is True
-        # Cycle 1 PASS : maintenu (1/2)
-        state = sm.transition(self._all_pass(), [])
-        assert state == _wd.STATE_FAILED
-        # Cycle 2 PASS : auto-récupération (2/2)
+        # 1 seul cycle PASS → auto-récupération
         state = sm.transition(self._all_pass(), [])
         assert state == _wd.STATE_HEALTHY
 
@@ -630,27 +624,36 @@ class TestBreachFlag:
 
         assert not _wd._breach_flag_exists(), "breach.flag doit être effacé après récupération"
 
-    def test_breach_flag_not_cleared_while_still_failed(self, monkeypatch, tmp_path):
-        """breach.flag non effacé si toujours FAILED (pas assez de cycles PASS)."""
+    def test_breach_flag_not_cleared_if_double_pass_fails(self, monkeypatch, tmp_path):
+        """breach.flag non effacé si la double-passe re-détecte un FAIL."""
         monkeypatch.setattr(_wd, "BREACH_FLAG_PATH", tmp_path / "breach.flag")
         _wd._write_breach_flag("incident test")
 
+        call_count = [0]
+        def mock_controls():
+            call_count[0] += 1
+            if call_count[0] == 1:
+                return ({gv: _wd.PASS for gv in _wd.CONTROLS_FN}, [])
+            ctrl = {gv: _wd.PASS for gv in _wd.CONTROLS_FN}
+            ctrl["GV-1"] = _wd.FAIL  # re-breach en double-passe
+            return (ctrl, [])
+
         monkeypatch.setattr(_wd, "_send_heartbeat", lambda *a, **kw: False)
         monkeypatch.setattr(_wd, "_docker", lambda *a, **kw: (0, "", ""))
+        monkeypatch.setattr(_wd, "_start_containers_by_id", lambda ids: ids)
+        monkeypatch.setattr(_wd, "_write_breach_flag", lambda detail: None)
         monkeypatch.setattr(_wd.signal, "signal", lambda *_: None)
 
-        cfg = _wd.Config(state_file=tmp_path / "state.json", degraded_n=2)
+        cfg = _wd.Config(state_file=tmp_path / "state.json")
         guest = _wd.WatchdogGuest(cfg)
         guest.sm.state = _wd.STATE_FAILED
         guest.sm._failed_breach_confirmed = True
-        guest.sm._failed_pass_cycles = 0  # 1 seul cycle, besoin de 2
+        guest._stopped_by_failclosed = ["c1"]
+        monkeypatch.setattr(guest, "_run_all_controls", mock_controls)
 
-        all_pass = {gv: _wd.PASS for gv in _wd.CONTROLS_FN}
-        monkeypatch.setattr(guest, "_run_all_controls", lambda: (all_pass, []))
+        guest._do_cycle()
 
-        guest._do_cycle()  # 1 PASS avec degraded_n=2 → reste FAILED
-
-        assert _wd._breach_flag_exists(), "breach.flag doit rester si toujours FAILED"
+        assert _wd._breach_flag_exists(), "breach.flag doit rester si double-passe re-détecte FAIL"
 
 
 # ── T-04-J : Double-passe GV lors de la récupération ─────────────────────────
@@ -678,12 +681,10 @@ class TestAutoRestartOrder:
         monkeypatch.setattr(_wd, "_clear_breach_flag", lambda: None)
         monkeypatch.setattr(_wd.signal, "signal", lambda *_: None)
 
-        # degraded_n=1 : 1 seul cycle PASS suffit pour récupérer
-        cfg = _wd.Config(state_file=tmp_path / "state.json", degraded_n=1)
+        cfg = _wd.Config(state_file=tmp_path / "state.json")
         guest = _wd.WatchdogGuest(cfg)
         guest.sm.state = _wd.STATE_FAILED
         guest.sm._failed_breach_confirmed = False
-        guest.sm._failed_pass_cycles = 0
         guest._stopped_by_failclosed = ["c1", "c2"]
         monkeypatch.setattr(guest, "_run_all_controls", mock_controls)
 
@@ -698,31 +699,35 @@ class TestAutoRestartOrder:
         assert idx_first < idx_start < idx_second, "Ordre : GV1 → start → GV2"
         assert guest._stopped_by_failclosed == []
 
-    def test_no_restart_when_not_yet_recovered(self, monkeypatch, tmp_path):
-        """FAILED mais pas encore degraded_n cycles PASS : pas de restart."""
-        start_calls = []
+    def test_no_restart_when_double_pass_fails(self, monkeypatch, tmp_path):
+        """Si la double-passe retourne FAIL : pas de HEALTHY publié, conteneurs re-arrêtés."""
+        events = []
 
-        def mock_start(container_ids):
-            start_calls.append(container_ids)
-            return container_ids
+        call_count = [0]
+        def mock_controls():
+            call_count[0] += 1
+            if call_count[0] == 1:
+                return ({gv: _wd.PASS for gv in _wd.CONTROLS_FN}, [])  # 1er pass : récupération
+            # Double-passe : breach re-détecté
+            ctrl = {gv: _wd.PASS for gv in _wd.CONTROLS_FN}
+            ctrl["GV-6"] = _wd.FAIL
+            return (ctrl, [])
 
-        monkeypatch.setattr(_wd, "_start_containers_by_id", mock_start)
+        monkeypatch.setattr(_wd, "_start_containers_by_id", lambda ids: ids)
         monkeypatch.setattr(_wd, "_send_heartbeat", lambda *a, **kw: False)
         monkeypatch.setattr(_wd, "_docker", lambda *a, **kw: (0, "", ""))
+        monkeypatch.setattr(_wd, "_clear_breach_flag", lambda: events.append("clear_flag"))
+        monkeypatch.setattr(_wd, "_write_breach_flag", lambda detail: None)
         monkeypatch.setattr(_wd.signal, "signal", lambda *_: None)
 
-        # degraded_n=2 : 1 seul cycle PASS ne suffit pas
-        cfg = _wd.Config(state_file=tmp_path / "state.json", degraded_n=2)
+        cfg = _wd.Config(state_file=tmp_path / "state.json")
         guest = _wd.WatchdogGuest(cfg)
-        guest._stopped_by_failclosed = ["c1"]
         guest.sm.state = _wd.STATE_FAILED
         guest.sm._failed_breach_confirmed = False
-        guest.sm._failed_pass_cycles = 0
-        monkeypatch.setattr(
-            guest, "_run_all_controls",
-            lambda: ({gv: _wd.PASS for gv in _wd.CONTROLS_FN}, []),
-        )
+        guest._stopped_by_failclosed = ["c1"]
+        monkeypatch.setattr(guest, "_run_all_controls", mock_controls)
 
-        guest._do_cycle()  # 1 PASS avec degraded_n=2 → reste FAILED
+        guest._do_cycle()
 
-        assert start_calls == [], "Pas de restart si pas encore récupéré (1/2 cycles PASS)"
+        assert guest.sm.state == _wd.STATE_FAILED, "Re-breach en double-passe → reste FAILED"
+        assert "clear_flag" not in events, "breach.flag non effacé si double-passe FAIL"

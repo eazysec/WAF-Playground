@@ -1,8 +1,8 @@
 # LOT-12 — Targets multiples Playground (F38)
 
-**Statut :** QUALIFICATION COMPLÈTE — 106/106 PASS + 71 tests locaux + G83 11/11 PASS (2026-12-26). C-12 en attente d'accord.
+**Statut :** QUALIFICATION COMPLÈTE — 106/106 PASS + 71 tests locaux + G83 11/11 + G84 9/9 PASS (2026-12-26). C-12 en attente d'accord.
 
-Commits clés : `442288f` (F38 implémentation), `72f9e4f` (watchdog GV-6 + breach.flag), `0a1d16c` (cfg.protected_targets + auto-restart), `6403807` (GV-6 générique label-based + récupération unifiée + double-passe). Qualification T-12-E : 53/53 PASS ModSecurity + 53/53 PASS Coraza + G83 11/11. Preuve : `docs/preuves/T-12-E-vm-qualification-20261226.md`.
+Commits clés : `442288f` (F38 implémentation), `72f9e4f` (watchdog GV-6 + breach.flag), `0a1d16c` (cfg.protected_targets + auto-restart), `6403807` (GV-6 générique label-based + récupération unifiée + double-passe), round 4 en cours de commit (1 cycle PASS, `_failed_pass_cycles` supprimé, `degraded_n` découplé). Qualification T-12-E : 53/53 PASS ModSecurity + 53/53 PASS Coraza + G83 11/11 + G84 9/9. Preuve : `docs/preuves/T-12-E-vm-qualification-20261226.md`.
 
 ---
 
@@ -92,5 +92,6 @@ Résultats complets dans `docs/preuves/T-12-E-vm-qualification-20261226.md`.
 | D-51 | `WAF_ALLOWED_BASELINES` remplace l'hardcoding de `target-baseline` dans le runner : toute URL baseline déclarée dans le catalogue est autorisée. |
 | D-52 | Coraza utilise `/tmp/nginx.conf` (généré par `coraza-entrypoint.sh`) au lieu de `/etc/nginx/nginx.conf`. La vérification G76 doit lire les fichiers vhost directement, pas `nginx -T`. |
 | D-53 | GV-6 utilise `docker ps --filter label=waf-playground.lot` + `_ALLOWED_TO_PUBLISH = frozenset({"frontend-nginx"})`. Toute nouvelle target F38 est couverte sans modification du code. Suppression de `cfg.protected_targets`. |
-| D-54 | Récupération FAILED unifiée : breach-confirmé et UNKNOWN-seul utilisent tous les deux `degraded_n` cycles PASS. Le `breach.flag` est effacé par `_do_cycle()` après double-passe de vérification avec conteneurs redémarrés, jamais par script externe. |
+| D-54 | Récupération FAILED unifiée : breach-confirmé et UNKNOWN-seul déclenchent tous les deux la recovery après 1 cycle PASS. Le `breach.flag` est effacé par `_do_cycle()` après double-passe de vérification avec conteneurs redémarrés, jamais par script externe. |
 | D-55 | Double-passe dans `_do_cycle()` : après FAILED→HEALTHY avec conteneurs arrêtés, restart puis second run GV dans le même cycle. HEALTHY n'est publié qu'après vérification effective. `_stopped_by_failclosed` est session-scoped (redémarrage watchdog → apprenant relance `start-v1.sh`). |
+| D-56 | Recovery FAILED = 1 cycle PASS (seuil codé en dur, indépendant de `degraded_n`). `_failed_pass_cycles` supprimé. `degraded_n` contrôle uniquement le seuil DEGRADED (GV-10 non-critique). Argument KISS : un N > 1 ne teste que des conteneurs arrêtés (GV retourne PASS/NOT_APPLICABLE sans valeur diagnostique) ; la double-passe est la vérification réelle. |
