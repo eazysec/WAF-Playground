@@ -265,7 +265,50 @@ Comparer les shots 2 à 2 pour identifier à partir de quel niveau la requête e
 
 ---
 
-## 7. Limitations connues
+## 7. Choisir la cible (multi-target)
+
+Le Playground peut router les shots vers différentes applications cibles. Le sélecteur de cible
+s'affiche dans l'interface quand au moins 2 targets sont disponibles.
+
+| Target | Application | WAF vhost |
+|--------|------------|-----------|
+| `default` | Playground Target (application interne) | `target` |
+| `juice-shop` | OWASP Juice Shop (app intentionnellement vulnérable) | `juice-shop` |
+
+Juice Shop nécessite le profil `--targets juice-shop` au démarrage de la stack. Sans ce profil,
+seul le target `default` est disponible.
+
+**Exemple : tester une SQLi sur Juice Shop**
+
+```
+Méthode : POST
+Path    : /rest/user/login
+Headers : Content-Type: application/json
+Body    : {"email":"' OR 1=1--","password":"x"}
+```
+
+Résultat attendu : chemin A retourne 403 (WAF bloque), chemin C retourne 401 ou 500 (Juice Shop
+accepte la requête sans WAF et retourne une erreur applicative normale). Le hash baseline non nul
+confirme que Juice Shop répond sans le WAF.
+
+**Exemple : vérifier qu'une navigation légitime sur Juice Shop n'est pas bloquée**
+
+```
+Méthode : GET
+Path    : /
+Target  : juice-shop
+```
+
+Chemin A et chemin C doivent tous les 2 retourner 200. Si chemin A retourne 403, le WAF produit
+un faux positif sur la page d'accueil.
+
+Chaque target a sa propre paire WAF/baseline : les chemins A et C sont toujours envoyés vers la
+même application, ce qui rend la comparaison interprétable. Un shot `juice-shop` n'interfère
+jamais avec l'application `default`.
+
+---
+
+## 8. Limitations connues
 
 - Le runner exécute les 2 chemins séquentiellement (A puis C), pas vraiment en parallèle. La
   latence comparée entre les 2 chemins n'est donc pas directement comparable à une mesure simultanée.
