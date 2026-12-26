@@ -326,6 +326,7 @@ interface ShotListItem {
   method: string
   path: string
   waf_decision: string | null
+  target_id?: string
 }
 
 interface ShotListResponse {
@@ -415,6 +416,11 @@ interface PlCompareResult {
 
 // ─── PlaygroundTab ────────────────────────────────────────────────────────────
 
+interface TargetInfo {
+  id: string
+  name: string
+}
+
 interface PlaygroundTabProps {
   encoderPrefill?: { body?: string; path?: string } | null
   onEncoderPrefillConsumed?: () => void
@@ -424,6 +430,10 @@ interface PlaygroundTabProps {
 
 function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayload, fuzzerOpen }: PlaygroundTabProps) {
   const { t } = useTranslation('ui')
+
+  // Targets disponibles
+  const [availableTargets, setAvailableTargets] = useState<TargetInfo[]>([])
+  const [targetId, setTargetId] = useState<string>('default')
 
   // Composeur
   const [method, setMethod] = useState('GET')
@@ -457,6 +467,7 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
 
   // Librairie payloads
   const [libraryOpen, setLibraryOpen] = useState(false)
+  const [libraryWidth, setLibraryWidth] = useState(320)
 
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
@@ -506,6 +517,16 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
     }
   }, [])
 
+  // Chargement des targets disponibles au montage
+  useEffect(() => {
+    if (IS_SIMULATED) return
+    apiFetch<TargetInfo[]>('/api/playground/targets').then(data => {
+      setAvailableTargets(data)
+    }).catch(() => {
+      // Erreur transitoire : on garde la target par défaut
+    })
+  }, [])
+
   useEffect(() => {
     loadHistory()
   }, [loadHistory])
@@ -548,7 +569,7 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
     return () => clearTimeout(timer)
   }, [result])
 
-  async function sendShot(opts: { method: string; path: string; headers: Record<string, string> | null; body: string | null }) {
+  async function sendShot(opts: { method: string; path: string; headers: Record<string, string> | null; body: string | null; target_id?: string }) {
     setSending(true)
     setSendError(null)
     setResult(null)
@@ -556,7 +577,7 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
       const { run_id } = await apiFetch<{ run_id: string }>('/api/playground/shots', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(opts),
+        body: JSON.stringify({ ...opts, target_id: opts.target_id ?? targetId }),
       })
       setPollingRunId(run_id)
     } catch (e) {
@@ -576,6 +597,7 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
       path: path.trim(),
       headers: Object.keys(headerObj).length > 0 ? headerObj : null,
       body: hasBodyField && body.trim() ? body : null,
+      target_id: targetId,
     })
   }
 
@@ -771,6 +793,27 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
     onLibraryPayload?.(payload)
   }
 
+  function handleResizeMouseDown(e: React.MouseEvent) {
+    const startX = e.clientX
+    const startWidth = libraryWidth
+    e.preventDefault()
+    document.body.classList.add('inv-resizing')
+
+    function onMouseMove(ev: MouseEvent) {
+      const delta = startX - ev.clientX
+      setLibraryWidth(Math.max(200, Math.min(600, startWidth + delta)))
+    }
+
+    function onMouseUp() {
+      document.body.classList.remove('inv-resizing')
+      document.removeEventListener('mousemove', onMouseMove)
+      document.removeEventListener('mouseup', onMouseUp)
+    }
+
+    document.addEventListener('mousemove', onMouseMove)
+    document.addEventListener('mouseup', onMouseUp)
+  }
+
   if (IS_SIMULATED) {
     return (
       <div className="p-6 text-sm text-[var(--color-text-secondary)]">
@@ -783,11 +826,33 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
   const [selA, selB] = compareIds
 
   return (
-    <div className="inv-playground-layout" data-library={libraryOpen ? 'open' : 'closed'}>
+    <div
+      className="inv-playground-layout"
+      data-library={libraryOpen ? 'open' : 'closed'}
+      style={{ '--library-width': `${libraryWidth}px` } as React.CSSProperties}
+    >
     <div className="inv-playground-main">
       {/* ── Composeur ──────────────────────────────────────────────────── */}
       <div className="rounded-lg border border-[var(--color-border)] bg-panel-surface p-4 space-y-3">
         <p className="text-xs font-semibold text-[var(--color-text-secondary)] uppercase tracking-wide">{t('playground.composer_title')}</p>
+
+        {/* Sélecteur de target (affiché seulement si > 1 target disponible) */}
+        {availableTargets.length > 1 && (
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-[var(--color-text-secondary)] shrink-0">{t('playground.target_label')}</span>
+            <select
+              value={targetId}
+              onChange={e => setTargetId(e.target.value)}
+              className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2 py-1.5 text-sm text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-accent)]"
+              aria-label={t('playground.target_label')}
+              data-testid="playground-target"
+            >
+              {availableTargets.map(tgt => (
+                <option key={tgt.id} value={tgt.id}>{tgt.name}</option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {/* Méthode + Chemin */}
         <div className="flex gap-2">
@@ -1015,6 +1080,9 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
                   <th className="px-2 py-1.5 text-left font-medium text-[var(--color-text-secondary)]">{t('playground.col_method')}</th>
                   <th className="px-2 py-1.5 text-left font-medium text-[var(--color-text-secondary)]">{t('playground.col_path')}</th>
                   <th className="px-2 py-1.5 text-left font-medium text-[var(--color-text-secondary)]">{t('playground.col_verdict')}</th>
+                  {availableTargets.length > 1 && (
+                    <th className="px-2 py-1.5 text-left font-medium text-[var(--color-text-secondary)]">{t('playground.col_target')}</th>
+                  )}
                   <th className="px-2 py-1.5 text-left font-medium text-[var(--color-text-secondary)]">{t('playground.col_status')}</th>
                   <th className="px-2 py-1.5 text-left font-medium text-[var(--color-text-secondary)]">{t('playground.col_actions')}</th>
                 </tr>
@@ -1038,6 +1106,11 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
                       <td className="px-2 py-2">
                         <VerdictBadge verdict={shot.waf_decision} />
                       </td>
+                      {availableTargets.length > 1 && (
+                        <td className="px-2 py-2 text-xs text-[var(--color-text-secondary)] font-mono">
+                          {shot.target_id ?? 'default'}
+                        </td>
+                      )}
                       <td className="px-2 py-2 text-[var(--color-text-secondary)]">
                         {shot.status}
                       </td>
@@ -1169,14 +1242,23 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
 
     {/* ── Bibliothèque de payloads (colonne latérale) ─────────────────── */}
     {libraryOpen && (
-      <PayloadLibrary
-        variant="panel"
-        open={libraryOpen}
-        onClose={() => setLibraryOpen(false)}
-        onSendToPlayground={handleLibrarySendToPlayground}
-        onSendToFuzzer={handleLibrarySendToFuzzer}
-        fuzzerOpen={fuzzerOpen ?? false}
-      />
+      <>
+        <div
+          className="inv-playground-resize-handle"
+          onMouseDown={handleResizeMouseDown}
+          aria-hidden="true"
+        />
+        <div className="inv-playground-library-panel">
+          <PayloadLibrary
+            variant="panel"
+            open={libraryOpen}
+            onClose={() => setLibraryOpen(false)}
+            onSendToPlayground={handleLibrarySendToPlayground}
+            onSendToFuzzer={handleLibrarySendToFuzzer}
+            fuzzerOpen={fuzzerOpen ?? false}
+          />
+        </div>
+      </>
     )}
     </div>
   )
@@ -1310,7 +1392,7 @@ export default function Investigation() {
           encoderPrefill={encoderPrefill}
           onEncoderPrefillConsumed={() => setEncoderPrefill(null)}
           onLibraryPayload={handleLibraryPayloadToFuzzer}
-          fuzzerOpen={activeTab === 'fuzzer' || true}
+          fuzzerOpen={true}
         />
       )}
 

@@ -95,8 +95,8 @@ COPY coraza.conf /etc/coraza/coraza.conf
 # Configuration nginx avec module Coraza chargé.
 COPY nginx-coraza.conf /etc/nginx/nginx.conf.template
 
-RUN mkdir -p /var/log/waf /run/nginx /etc/waf-tls/waf && \
-    chown -R nginx:nginx /var/log/waf /run/nginx
+RUN mkdir -p /var/log/waf /run/nginx /etc/waf-tls/waf /etc/nginx/conf.d/vhosts && \
+    chown -R nginx:nginx /var/log/waf /run/nginx /etc/nginx/conf.d/vhosts
 
 COPY coraza-entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh

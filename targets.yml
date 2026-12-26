@@ -1,0 +1,20 @@
+targets:
+  - id: default
+    name: "Playground Target"
+    waf_vhost: "target"
+    waf_backend_url: "https://target:8001"
+    baseline_url: "http://target-baseline:8001"
+    tls_backend: true
+    image: "waf-playground-target"
+    version: "lot-09"
+    enabled: true
+
+  - id: juice-shop
+    name: "OWASP Juice Shop"
+    waf_vhost: "juice-shop"
+    waf_backend_url: "http://juice-shop-protected:3000"
+    baseline_url: "http://juice-shop-baseline:3000"
+    tls_backend: false
+    image: "bkimminich/juice-shop"
+    version: "v17.1.1"
+    enabled: true

@@ -421,15 +421,25 @@ async def poll_jobs(request: Request, db: Session = Depends(get_db)):
             if sv:
                 try:
                     payload = _json.loads(sv.payload_data)
-                    scenarios = [{
+                    target_snapshot = payload.get("target_snapshot", {})
+                    waf_vhost = target_snapshot.get("waf_vhost", "")
+                    baseline_url = target_snapshot.get("baseline_url", "")
+                    scenario: dict = {
                         "id": sv.scenario_id,
                         "classification": "playground",
                         "method": payload.get("method", "GET"),
                         "path": payload.get("path", "/"),
                         "headers": payload.get("headers") or {},
                         "body": payload.get("body"),
-                    }]
-                    data["snapshot"] = {"scenarios": scenarios}
+                    }
+                    # LOT-12 F38 : waf_vhost et baseline_url au niveau snapshot
+                    # (lus par le runner via snapshot.get("waf_vhost") / snapshot.get("baseline_url"))
+                    snap: dict = {"scenarios": [scenario]}
+                    if waf_vhost:
+                        snap["waf_vhost"] = waf_vhost
+                    if baseline_url:
+                        snap["baseline_url"] = baseline_url
+                    data["snapshot"] = snap
                     return JSONResponse(content=data)
                 except (ValueError, KeyError):
                     pass

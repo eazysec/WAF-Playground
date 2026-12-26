@@ -12,10 +12,17 @@ Architecture :
     - Heartbeat série : trame 26 octets sur /dev/ttyS0 (invité→hôte).
     - Fichier d'état : /var/run/waf-watchdog-guest/state.json (écriture atomique).
 
-Comportement FAILED (§4.2 révisé, LOT-09) :
-    - FAILED par FAIL (incident confirmé) : récupération manuelle obligatoire (§4.2).
-    - FAILED par UNKNOWN seul (état indéterminé, sans breach prouvé) : auto-récupération
-      après degraded_n cycles consécutifs avec tous les critiques à PASS.
+Comportement FAILED (§4.2 unifié, LOT-12) :
+    - FAILED par FAIL ou par UNKNOWN : auto-récupération après 1 cycle avec tous les critiques
+      à PASS, suivi d'une double-passe (redémarrage conteneurs + re-vérification GV dans le même
+      cycle). Le breach.flag est effacé par le watchdog uniquement après vérification effective.
+    - Bornage des redémarrages : 1 seule tentative de double-passe par épisode d'incident
+      (_recovery_attempted). En cas d'incident persistant, le watchdog reste FAILED sans
+      redémarrer à nouveau les conteneurs. L'apprenant relance start-v1.sh ou
+      vm-watchdog-recover.sh. Le flag est réinitialisé après transition FAILED→HEALTHY.
+    - degraded_n contrôle uniquement le seuil DEGRADED (GV-10 non-critique), pas la recovery.
+    - Le script exploitation/vm-watchdog-recover.sh redémarre la stack sans supprimer le flag :
+      la suppression est faite par le watchdog après vérification.
 
 Comportement GV-3 / GV-4 (LOT-09) :
     - rc=0 (connexion réussie) → FAIL (breach confirmé).
@@ -82,6 +89,11 @@ DEFAULT_CONFIG_PATH = pathlib.Path("/etc/waf-watchdog-guest/config.toml")
 DEFAULT_STATE_DIR = pathlib.Path("/var/run/waf-watchdog-guest")
 DEFAULT_STATE_FILE = DEFAULT_STATE_DIR / "state.json"
 DEFAULT_SERIAL_DEV = "/dev/ttyS0"
+BREACH_FLAG_PATH = pathlib.Path("/var/lib/waf-watchdog-guest/breach.flag")
+
+# Services autorisés à publier des ports sur l'interface hôte (GV-6).
+# Tous les autres conteneurs portant le label waf-playground.lot sont vérifiés.
+_ALLOWED_TO_PUBLISH = frozenset({"frontend-nginx"})
 
 # Profils de surveillance.
 PROFILES: dict[str, dict[str, int]] = {
@@ -399,18 +411,49 @@ def _gv5(cfg: Config) -> tuple[str, str]:
 
 
 def _gv6(cfg: Config) -> tuple[str, str]:
-    """GV-6 : Aucun port target publié sur interface externe."""
-    rc, out, err = _docker("inspect", "waf-target", "--format", "{{json .NetworkSettings.Ports}}")
+    """GV-6 : Aucun port target publié sur interface externe.
+
+    Couverture générique : tous les conteneurs actifs portant le label waf-playground.lot,
+    sauf ceux dont le service figure dans _ALLOWED_TO_PUBLISH (ex. frontend-nginx).
+    Toute nouvelle target F38 est couverte automatiquement sans modification du code.
+    """
+    rc, out, err = _docker(
+        "ps", "--filter", "label=waf-playground.lot",
+        "--format", '{{.ID}}\t{{.Label "waf-playground.service"}}',
+    )
     if rc != 0:
-        return UNKNOWN, f"docker inspect waf-target échoué : {err[:100]}"
-    try:
-        ports = json.loads(out.strip() or "{}")
-    except json.JSONDecodeError:
-        return UNKNOWN, f"JSON invalide : {out[:100]}"
-    for port, bindings in ports.items():
-        if bindings:
-            return FAIL, f"Port target {port} publié : {bindings} (INTERDIT)."
-    return PASS, "Aucun port target publié."
+        return UNKNOWN, f"docker ps (GV-6) échoué : {err[:100]}"
+
+    candidates: list[tuple[str, str]] = []
+    for line in out.strip().splitlines():
+        if not line:
+            continue
+        parts = line.split("\t", 1)
+        container_id = parts[0].strip()
+        service = parts[1].strip() if len(parts) > 1 else ""
+        if service not in _ALLOWED_TO_PUBLISH:
+            candidates.append((container_id, service))
+
+    if not candidates:
+        return NOT_APPLICABLE, "Aucun conteneur playground non autorisé actif — aucun port publié possible."
+
+    for container_id, service in candidates:
+        rc2, out2, err2 = _docker(
+            "inspect", container_id, "--format", "{{json .NetworkSettings.Ports}}",
+        )
+        if rc2 != 0:
+            return UNKNOWN, f"docker inspect {container_id[:12]} ({service}) échoué : {err2[:100]}"
+        try:
+            ports = json.loads(out2.strip() or "{}")
+        except json.JSONDecodeError:
+            return UNKNOWN, f"JSON invalide pour {container_id[:12]} ({service}) : {out2[:100]}"
+        for port, bindings in ports.items():
+            if bindings:
+                return FAIL, (
+                    f"Port {port} publié par {service} ({container_id[:12]}) : {bindings} (INTERDIT)."
+                )
+
+    return PASS, f"Aucun port cible publié ({len(candidates)} conteneur(s) vérifié(s))."
 
 
 def _gv7(cfg: Config) -> tuple[str, str]:
@@ -518,6 +561,8 @@ def _gv11(cfg: Config) -> tuple[str, str]:
     expected_on_waf_networks = {
         "waf-frontend", "waf-backend", "waf-runner",
         "waf-waf", "waf-target", "waf-target-baseline", "waf-collecteur",
+        # LOT-12 F38 : targets optionnelles (profil juice-shop)
+        "waf-juice-shop-protected", "waf-juice-shop-baseline",
     }
     rc, out, err = _docker("ps", "--format", "{{.Names}}")
     if rc != 0:
@@ -735,6 +780,51 @@ def _stop_containers(containers: list[str]) -> list[str]:
     return stopped
 
 
+def _start_containers_by_id(container_ids: list[str]) -> list[str]:
+    """Redémarre les conteneurs arrêtés par fail-closed après auto-récupération."""
+    if not container_ids:
+        return []
+    rc, output, error = _docker("start", *container_ids)
+    if rc != 0:
+        log.error("Échec démarrage conteneur(s) %s : %s", ", ".join(container_ids), error[:100])
+    started = output.splitlines()
+    for container in started:
+        log.info("Auto-récupération : conteneur %s redémarré.", container)
+    return started
+
+
+def _write_breach_flag(detail: str) -> None:
+    """Persiste un incident confirmé sur disque (survit aux redémarrages watchdog/VM)."""
+    try:
+        BREACH_FLAG_PATH.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=BREACH_FLAG_PATH.parent, suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fobj:
+                fobj.write(detail)
+            os.replace(tmp, BREACH_FLAG_PATH)
+        except Exception:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+    except Exception as exc:
+        log.error("Écriture breach.flag échouée : %s", exc)
+
+
+def _clear_breach_flag() -> None:
+    """Supprime le flag d'incident confirmé (auto-récupération ou remise à zéro manuelle)."""
+    try:
+        BREACH_FLAG_PATH.unlink(missing_ok=True)
+    except Exception as exc:
+        log.error("Suppression breach.flag échouée : %s", exc)
+
+
+def _breach_flag_exists() -> bool:
+    """Vérifie si un incident confirmé est enregistré sur disque."""
+    return BREACH_FLAG_PATH.exists()
+
+
 # ── Machine à états ───────────────────────────────────────────────────────────
 
 class WatchdogStateMachine:
@@ -746,10 +836,7 @@ class WatchdogStateMachine:
         self.cycle_count = 0
         self.failed_cycles = 0
         self._degraded_noncrits: dict[str, int] = {}  # {control_id: cycle_count_fail}
-        # Distinction FAILED-par-FAIL (incident confirmé) vs FAILED-par-UNKNOWN-seul.
-        # §4.2 s'applique uniquement aux incidents confirmés.
-        self._failed_breach_confirmed: bool = False
-        self._failed_pass_cycles: int = 0  # cycles consécutifs all-critiques-PASS en état FAILED
+        self._failed_breach_confirmed: bool = False  # True si incident FAIL confirmé
 
     def transition(
         self,
@@ -759,9 +846,8 @@ class WatchdogStateMachine:
         """Calcule la prochaine transition d'état selon les résultats des contrôles.
 
         Retourne le nouvel état.
-        §4.2 (récupération manuelle) s'applique aux incidents confirmés (FAIL).
-        Les états indéterminés (UNKNOWN seul, sans FAIL) permettent auto-récupération
-        après degraded_n cycles consécutifs avec tous les critiques à PASS.
+        Recovery FAILED : 1 cycle PASS suffit, suivi de la double-passe dans _do_cycle().
+        degraded_n contrôle uniquement le seuil DEGRADED (GV-10 non-critique).
         """
         # Identifier les contrôles critiques FAIL ou UNKNOWN.
         critical_fails = [
@@ -781,15 +867,17 @@ class WatchdogStateMachine:
 
         if critical_fails:
             # Un seul critique FAIL/UNKNOWN → FAILED immédiat.
-            if critical_breach:
+            if critical_breach and not self._failed_breach_confirmed:
                 self._failed_breach_confirmed = True
+                _write_breach_flag(
+                    f"Incident confirmé : {', '.join(critical_breach)} FAIL — cycle {self.cycle_count}"
+                )
             log.error(
                 "Contrôle(s) critique(s) FAIL/UNKNOWN : %s. → FAILED.",
                 ", ".join(critical_fails),
             )
             self.state = STATE_FAILED
             self.failed_cycles += 1
-            self._failed_pass_cycles = 0
             return self.state
 
         # Mise à jour des compteurs non-critiques.
@@ -816,31 +904,20 @@ class WatchdogStateMachine:
 
         # Tous les contrôles critiques PASS (ou NOT_APPLICABLE).
         if self.state == STATE_FAILED:
-            if self._failed_breach_confirmed:
-                # §4.2 : incident de sécurité confirmé → récupération manuelle obligatoire.
-                log.info("État FAILED maintenu (incident de sécurité confirmé, reprise manuelle requise).")
-                self._failed_pass_cycles = 0
-                return self.state
-            # Aucun FAIL confirmé — uniquement des UNKNOWN historiques.
-            # Auto-récupération après degraded_n cycles consécutifs all-critiques-PASS.
-            self._failed_pass_cycles += 1
-            if self._failed_pass_cycles >= self.cfg.degraded_n:
-                log.info(
-                    "État FAILED levé automatiquement (%d cycles consécutifs PASS,"
-                    " aucun incident confirmé).",
-                    self._failed_pass_cycles,
-                )
-                self._failed_pass_cycles = 0
-                self._failed_breach_confirmed = False
-                self.failed_cycles = 0
-                self.state = STATE_HEALTHY
-                return self.state
+            # 1 seul cycle PASS suffit pour tenter la récupération.
+            # La vérification effective se fait dans _do_cycle() via la double-passe
+            # (redémarrage des conteneurs + re-run GV dans le même cycle).
+            # Un N > 1 ne fournirait qu'une vérification triviale supplémentaire
+            # (conteneurs arrêtés → la plupart des GV retournent PASS ou NOT_APPLICABLE
+            # sans rien apprendre sur la cause racine).
+            # Note : degraded_n reste utilisé pour le seuil DEGRADED (GV-10 non-critique).
             log.info(
-                "État FAILED maintenu (%d/%d cycles PASS, aucun incident confirmé"
-                " — vérification en cours).",
-                self._failed_pass_cycles,
-                self.cfg.degraded_n,
+                "État FAILED levé après 1 cycle PASS%s — double-passe en cours.",
+                " (incident confirmé)" if self._failed_breach_confirmed else "",
             )
+            self._failed_breach_confirmed = False
+            self.failed_cycles = 0
+            self.state = STATE_HEALTHY
             return self.state
 
         # Réinitialiser seulement si aucun non-critique n'est en attente.
@@ -849,7 +926,6 @@ class WatchdogStateMachine:
         if not noncrit_fails:
             self._degraded_noncrits.clear()
         self.failed_cycles = 0
-        self._failed_pass_cycles = 0
         self._failed_breach_confirmed = False
         self.state = STATE_HEALTHY
         return self.state
@@ -870,6 +946,11 @@ class WatchdogGuest:
         self._last_cycle_time = 0.0
         self._cycle_count = 0
         self._last_heartbeat = 0.0
+        self._stopped_by_failclosed: list[str] = []
+        # True après 1 tentative de double-passe par épisode d'incident (session-scoped).
+        # Remis à False après recovery réussie ou transition HEALTHY, pour autoriser
+        # une nouvelle tentative lors d'un prochain incident.
+        self._recovery_attempted: bool = False
 
         signal.signal(signal.SIGTERM, self._handle_signal)
         signal.signal(signal.SIGINT, self._handle_signal)
@@ -895,25 +976,59 @@ class WatchdogGuest:
     def _do_cycle(self) -> None:
         """Exécute un cycle complet de contrôles et met à jour l'état."""
         self._cycle_count += 1
-        self._controls, actions = self._run_all_controls()
 
+        self._controls, actions = self._run_all_controls()
         previous_state = self.sm.state
         new_state = self.sm.transition(self._controls, actions)
 
-        # Fail-closed : arrêter les conteneurs expérimentaux si FAILED.
+        # Double-passe : si FAILED→HEALTHY, conteneurs arrêtés en session, et aucune tentative
+        # déjà faite → redémarrer puis re-vérifier dans le même cycle.
+        # _recovery_attempted est borné à True après 1 tentative par épisode d'incident.
+        # Cela empêche les redémarrages répétitifs (boucle 1/cycle) en cas d'incident persistant.
+        # Note : _stopped_by_failclosed et _recovery_attempted sont session-scoped. Un redémarrage
+        # du watchdog remet les deux à zéro ; l'apprenant relance start-v1.sh si nécessaire.
+        _double_pass_done = False
+        if (previous_state == STATE_FAILED and new_state == STATE_HEALTHY
+                and self._stopped_by_failclosed and not self._recovery_attempted):
+            self._recovery_attempted = True
+            to_restart = list(self._stopped_by_failclosed)
+            self._stopped_by_failclosed = []
+            started = _start_containers_by_id(to_restart)
+            if started:
+                log.info(
+                    "Auto-récupération : %d conteneur(s) redémarré(s), re-vérification GV en cours.",
+                    len(started),
+                )
+                self._controls, recheck = self._run_all_controls()
+                actions.extend(recheck)
+                new_state = self.sm.transition(self._controls, recheck)
+                _double_pass_done = True
+
+        # Fail-closed si FAILED (cycle initial ou après double-passe).
         if new_state == STATE_FAILED:
             containers = _experimental_containers(self.cfg.experimental_labels)
             experimental = [cid for cid, role in containers.items() if role not in ALERT_PATH_SERVICES]
             alert_path = [cid for cid, role in containers.items() if role in ALERT_PATH_SERVICES]
             stopped = _stop_containers(experimental)
+            self._stopped_by_failclosed.extend(stopped)
             try:
                 sent = self._publish_heartbeat()
                 if sent and alert_path and previous_state != STATE_FAILED:
                     time.sleep(N1_ALERT_GRACE_SECONDS)
             finally:
-                stopped.extend(_stop_containers(alert_path))
+                more = _stop_containers(alert_path)
+                stopped.extend(more)
+                self._stopped_by_failclosed.extend(more)
             if stopped:
                 actions.append(f"docker stop {', '.join(stopped)}")
+        elif previous_state == STATE_FAILED and new_state == STATE_HEALTHY:
+            # Effacer le flag uniquement si la situation a été vérifiée :
+            # - double-passe réussie (restart + re-vérification GV avec conteneurs actifs), ou
+            # - pas de conteneurs arrêtés en session (watchdog redémarré, stack saine).
+            if _double_pass_done or not self._recovery_attempted:
+                _clear_breach_flag()
+            # Réinitialiser pour autoriser une double-passe lors d'un prochain incident.
+            self._recovery_attempted = False
 
         # Âge du dernier cycle complet (en secondes depuis la fin du cycle).
         age = int(time.monotonic() - self._last_cycle_time) if self._last_cycle_time else 0
@@ -973,6 +1088,23 @@ class WatchdogGuest:
             self.cfg.state_file,
             STATE_UNKNOWN, 0, self.cfg.profile, self._controls, 0, [],
         )
+
+        # Restaurer l'état d'incident confirmé depuis le flag persistant.
+        # Le flag survit aux redémarrages VM/watchdog. Il est effacé par le watchdog
+        # lui-même après 1 cycle PASS + double-passe de vérification (D-56).
+        # Le script vm-watchdog-recover.sh redémarre la stack sans supprimer le flag.
+        if _breach_flag_exists():
+            log.warning(
+                "breach.flag détecté au démarrage — incident confirmé persistant. "
+                "Auto-récupération après 1 cycle PASS + double-passe.",
+            )
+            self.sm._failed_breach_confirmed = True
+            self.sm.state = STATE_FAILED
+            _write_state(
+                self.cfg.state_file,
+                STATE_FAILED, 0, self.cfg.profile, self._controls, 1,
+                ["breach.flag présent au démarrage — auto-récupération en cours"],
+            )
 
         next_cycle = time.monotonic()
         next_heartbeat = time.monotonic()
