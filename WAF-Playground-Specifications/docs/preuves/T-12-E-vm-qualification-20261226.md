@@ -218,6 +218,31 @@ SHA de référence : `8797741` (branche `lot-12`).
 
 **G84-09 détail.** `degraded_n=2` : cycle 1 GV-10=FAIL → HEALTHY (compteur=1, sous seuil) ; cycle 2 GV-10=FAIL → DEGRADED (compteur=2 ≥ seuil). Comportement identique à l'implémentation antérieure à Round 4.
 
+### G85 — Bornage des redémarrages automatiques (Round 5, D-57)
+
+SHA de référence : `e3b9ba8` (branche `lot-12`).
+
+| Contrôle | Description | Résultat |
+|----------|-------------|---------|
+| G85-01 | `_recovery_attempted` présent dans le code déployé | PASS |
+| G85-02 | `_double_pass_done` présent dans le code déployé | PASS |
+| G85-03a | 1 restart en cycle A (incident persistant) | PASS (restart_count=1) |
+| G85-03b | État FAILED après cycle A | PASS |
+| G85-03c | 0 restart en cycle B | PASS |
+| G85-03d | 0 restart en cycle C | PASS |
+| G85-04a | 0 restart cycle 1 après watchdog restart (`_stopped_by_failclosed=[]`) | PASS |
+| G85-04b | 0 restart cycle 2 (état stable) | PASS |
+| G85-04c | `_recovery_attempted=False` au démarrage de session | PASS |
+| G85-05a | Recovery réussie → état HEALTHY | PASS |
+| G85-05b | `_recovery_attempted` remis à False après recovery réussie | PASS |
+| G85-06 | Watchdog HEALTHY (stack courante, cycle 1 complété) | PASS |
+
+**G85-03 détail.** Simulation 3 cycles : conteneurs stopped → GV trivially PASS → 1 restart en double-passe → GV=FAIL (incident persistant) → FAILED → fail-closed. Cycles B et C : `_recovery_attempted=True` → double-passe bloquée → restart_count inchangé.
+
+**G85-04 détail.** Nouvelle session watchdog avec breach flag présent et `_stopped_by_failclosed=[]` (liste session réinitialisée). GV trivially PASS (conteneurs arrêtés) → HEALTHY sans aucun restart. Aucune boucle possible sans liste de conteneurs à redémarrer.
+
+**G85-05 détail.** Double-passe réussie (tous GV=PASS après restart) → `_recovery_attempted=False` confirmé par accès à l'attribut.
+
 ### Non-régression finale (NR-08..09)
 
 | Test | Description | ModSec | Coraza |
@@ -259,6 +284,7 @@ Exécutés sur VM après 23/23 PASS, moteur ModSecurity :
 | `pytest tests/lot04/test_watchdog_guest.py -q` (watchdog) | 69/69 PASS | `0a1d16c` |
 | `pytest tests/lot04/test_watchdog_guest.py -q` (watchdog round 3) | 71/71 PASS | `6403807` |
 | `pytest tests/lot04/test_watchdog_guest.py -q` (watchdog round 4) | 71/71 PASS | `8797741` |
+| `pytest tests/lot04/test_watchdog_guest.py -q` (watchdog round 5) | 74/74 PASS | `e3b9ba8` |
 
 ---
 
@@ -269,4 +295,5 @@ Exécutés sur VM après 23/23 PASS, moteur ModSecurity :
 - Stack complète opérationnelle : backend, WAF, runner, frontend, Juice Shop protégé + baseline
 - Résultats corrigés : **106/106 PASS** (105/106 initial, G81-01 Coraza corrigé par `72f9e4f`)
 - G83 (round 3) : **11/11 PASS** (SHA `6403807`)
-- G84 (round 4) : **9/9 PASS** (SHA en cours de commit)
+- G84 (round 4) : **9/9 PASS** (SHA `8797741`)
+- G85 (round 5) : **12/12 PASS** (SHA `e3b9ba8`)
