@@ -962,6 +962,24 @@ _PAYLOAD_LIBRARY = {
                     "min_paranoia_level": 3,
                     "crs_rules": ["920272"],
                 },
+                {
+                    "id": "a10-cmd-inject-01",
+                    "name": "Command injection basique",
+                    "value": "; ls -la",
+                    "description": "Injection de commande OS via séparateur ;.",
+                    "expected_crs": "blocked",
+                    "min_paranoia_level": 1,
+                    "crs_rules": ["932100", "932105"],
+                },
+                {
+                    "id": "a10-cmd-inject-02",
+                    "name": "Command injection backtick",
+                    "value": "`id`",
+                    "description": "Exécution de commande via substitution backtick.",
+                    "expected_crs": "blocked",
+                    "min_paranoia_level": 1,
+                    "crs_rules": ["932100", "932110"],
+                },
             ],
         },
     ]
@@ -1126,6 +1144,23 @@ async def create_fuzzer_job(payload: FuzzerJobCreate, db: Session = Depends(get_
             fuzzer_job_id=job.id,
         )
         db.add(run_obj)
+        db.flush()
+        db.refresh(run_obj)
+
+        # Auto-transition PENDING → ADAPTER_READY pour que le runner pick it up
+        import os as _os
+        _missing = [k for k in (
+            "WAF_IMAGE_DIGEST", "TARGET_IMAGE_DIGEST", "SCENARIO_CORPUS_HASH",
+            "WAF_ADAPTER_VERSION", "WAF_CRS_VERSION", "RUNTIME_PROFILE",
+        ) if not _os.environ.get(k)]
+        if not _missing:
+            from backend.infrastructure.repositories.run_repository import RunRepository as _RR
+            _rr = _RR(db)
+            try:
+                _rr.transition_to_adapter_ready(run_obj.id)
+            except Exception:
+                pass
+
         actual_shot_count += 1
 
     job.status = "RUNNING"
@@ -1308,6 +1343,22 @@ async def create_pl_compare(payload: PlCompareCreate, db: Session = Depends(get_
             status="PENDING",
         )
         db.add(run_obj)
+        db.flush()
+        db.refresh(run_obj)
+
+        # Auto-transition PENDING → ADAPTER_READY pour que le runner pick it up
+        import os as _os
+        _missing = [k for k in (
+            "WAF_IMAGE_DIGEST", "TARGET_IMAGE_DIGEST", "SCENARIO_CORPUS_HASH",
+            "WAF_ADAPTER_VERSION", "WAF_CRS_VERSION", "RUNTIME_PROFILE",
+        ) if not _os.environ.get(k)]
+        if not _missing:
+            from backend.infrastructure.repositories.run_repository import RunRepository as _RR
+            _rr = _RR(db)
+            try:
+                _rr.transition_to_adapter_ready(run_obj.id)
+            except Exception:
+                pass
 
     db.commit()
     return PlCompareCreatedResponse(pl_compare_id=pl_compare_id)
