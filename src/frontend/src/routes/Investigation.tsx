@@ -1386,16 +1386,14 @@ export default function Investigation() {
         </div>
       )}
 
-      {/* Contenu onglet Playground — wrapper relatif pour que inv-playground-layout puisse utiliser inset:0 */}
+      {/* Contenu onglet Playground */}
       {activeTab === 'playground' && (
-        <div className="relative flex-1 min-h-0 overflow-hidden">
-          <PlaygroundTab
-            encoderPrefill={encoderPrefill}
-            onEncoderPrefillConsumed={() => setEncoderPrefill(null)}
-            onLibraryPayload={handleLibraryPayloadToFuzzer}
-            fuzzerOpen={true}
-          />
-        </div>
+        <PlaygroundTab
+          encoderPrefill={encoderPrefill}
+          onEncoderPrefillConsumed={() => setEncoderPrefill(null)}
+          onLibraryPayload={handleLibraryPayloadToFuzzer}
+          fuzzerOpen={true}
+        />
       )}
 
       {/* Contenu onglet Encoder */}

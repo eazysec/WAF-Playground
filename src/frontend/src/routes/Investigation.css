@@ -509,8 +509,8 @@
 /* ─── Layout Playground avec bibliothèque latérale (option 1) ───────────────── */
 
 .inv-playground-layout {
-  position: absolute;
-  inset: 0;
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: row;
   overflow: hidden;
