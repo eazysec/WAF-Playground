@@ -468,7 +468,6 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
   // Librairie payloads
   const [libraryOpen, setLibraryOpen] = useState(false)
   const [libraryWidth, setLibraryWidth] = useState(320)
-  const dragRef = useRef<{ startX: number; startWidth: number } | null>(null)
 
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
@@ -795,19 +794,17 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
   }
 
   function handleResizeMouseDown(e: React.MouseEvent) {
-    dragRef.current = { startX: e.clientX, startWidth: libraryWidth }
+    const startX = e.clientX
+    const startWidth = libraryWidth
     e.preventDefault()
     document.body.classList.add('inv-resizing')
 
     function onMouseMove(ev: MouseEvent) {
-      if (!dragRef.current) return
-      const delta = dragRef.current.startX - ev.clientX
-      const newWidth = Math.max(200, Math.min(600, dragRef.current.startWidth + delta))
-      setLibraryWidth(newWidth)
+      const delta = startX - ev.clientX
+      setLibraryWidth(Math.max(200, Math.min(600, startWidth + delta)))
     }
 
     function onMouseUp() {
-      dragRef.current = null
       document.body.classList.remove('inv-resizing')
       document.removeEventListener('mousemove', onMouseMove)
       document.removeEventListener('mouseup', onMouseUp)
@@ -832,11 +829,7 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
     <div
       className="inv-playground-layout"
       data-library={libraryOpen ? 'open' : 'closed'}
-      style={{
-        gridTemplateColumns: libraryOpen
-          ? `1fr 4px ${libraryWidth}px`
-          : '1fr',
-      }}
+      style={{ '--library-width': `${libraryWidth}px` } as React.CSSProperties}
     >
     <div className="inv-playground-main">
       {/* ── Composeur ──────────────────────────────────────────────────── */}

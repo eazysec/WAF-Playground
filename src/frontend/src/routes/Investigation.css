@@ -513,7 +513,12 @@
   min-height: 0;
   display: grid;
   grid-template-rows: 1fr;
+  grid-template-columns: 1fr;
   overflow: hidden;
+}
+
+.inv-playground-layout[data-library="open"] {
+  grid-template-columns: 1fr 4px var(--library-width);
 }
 
 .inv-playground-main {
