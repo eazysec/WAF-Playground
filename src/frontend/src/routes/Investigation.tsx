@@ -800,7 +800,7 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
 
     function onMouseMove(ev: MouseEvent) {
       if (!dragRef.current) return
-      const delta = ev.clientX - dragRef.current.startX
+      const delta = dragRef.current.startX - ev.clientX
       const newWidth = Math.max(200, Math.min(600, dragRef.current.startWidth + delta))
       setLibraryWidth(newWidth)
     }
@@ -830,7 +830,6 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
     <div
       className="inv-playground-layout"
       data-library={libraryOpen ? 'open' : 'closed'}
-      style={libraryOpen ? { gridTemplateColumns: `minmax(0, 1fr) 4px ${libraryWidth}px` } : undefined}
     >
     <div className="inv-playground-main">
       {/* ── Composeur ──────────────────────────────────────────────────── */}
@@ -1249,14 +1248,16 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
           onMouseDown={handleResizeMouseDown}
           aria-hidden="true"
         />
-        <PayloadLibrary
-          variant="panel"
-          open={libraryOpen}
-          onClose={() => setLibraryOpen(false)}
-          onSendToPlayground={handleLibrarySendToPlayground}
-          onSendToFuzzer={handleLibrarySendToFuzzer}
-          fuzzerOpen={fuzzerOpen ?? false}
-        />
+        <div className="inv-playground-library-panel" style={{ width: libraryWidth }}>
+          <PayloadLibrary
+            variant="panel"
+            open={libraryOpen}
+            onClose={() => setLibraryOpen(false)}
+            onSendToPlayground={handleLibrarySendToPlayground}
+            onSendToFuzzer={handleLibrarySendToFuzzer}
+            fuzzerOpen={fuzzerOpen ?? false}
+          />
+        </div>
       </>
     )}
     </div>
