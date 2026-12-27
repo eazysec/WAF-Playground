@@ -65,6 +65,37 @@ html, body {
   background: linear-gradient(90deg, var(--color-bg-elevated), var(--color-bg-surface));
 }
 
+/* ─── Badge verdict WAF — utilisable dans tout composant ─────────────────── */
+
+.inv-verdict-badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 12px;
+  font-size: 11px;
+  border-style: solid;
+  border-width: 1px;
+}
+.inv-verdict-badge[data-verdict="blocked"] {
+  color: var(--color-sev-critical);
+  background: color-mix(in srgb, var(--color-sev-critical) 8%, transparent);
+  border-color: color-mix(in srgb, var(--color-sev-critical) 25%, transparent);
+}
+.inv-verdict-badge[data-verdict="allowed"] {
+  color: var(--color-sev-ok);
+  background: color-mix(in srgb, var(--color-sev-ok) 8%, transparent);
+  border-color: color-mix(in srgb, var(--color-sev-ok) 25%, transparent);
+}
+.inv-verdict-badge[data-verdict="detected"] {
+  color: var(--color-sev-medium);
+  background: color-mix(in srgb, var(--color-sev-medium) 8%, transparent);
+  border-color: color-mix(in srgb, var(--color-sev-medium) 25%, transparent);
+}
+.inv-verdict-badge[data-verdict="unknown"] {
+  color: var(--color-sev-unknown);
+  background: color-mix(in srgb, var(--color-sev-unknown) 8%, transparent);
+  border-color: color-mix(in srgb, var(--color-sev-unknown) 25%, transparent);
+}
+
 /* Réduction de mouvement */
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after {

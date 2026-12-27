@@ -12,6 +12,7 @@ import { EncoderDecoder } from '@/components/app/EncoderDecoder'
 import { PayloadLibrary, type PayloadItem } from '@/components/app/PayloadLibrary'
 import { FuzzerTab } from '@/components/app/FuzzerTab'
 import { MatchReplace, useMatchReplace, applyRules } from '@/components/app/MatchReplace'
+import { VerdictBadge } from '@/components/app/VerdictBadge'
 
 // ─── Données fictives ─────────────────────────────────────────────────────────
 
@@ -330,7 +331,7 @@ interface ShotListItem {
   waf_score?: number | null
   tag?: string | null
   bookmarked?: boolean
-  target_id?: string
+  target_name?: string | null
 }
 
 interface ShotListResponse {
@@ -380,29 +381,6 @@ interface ShotDetail {
 
 // ─── Helpers Playground ───────────────────────────────────────────────────────
 
-const WAF_VERDICT_COLORS: Record<string, string> = {
-  blocked:  '#ef4444',
-  allowed:  '#22c55e',
-  detected: '#eab308',
-  unknown:  '#6b7280',
-}
-
-const WAF_VERDICT_LABELS: Record<string, string> = {
-  blocked:  'Bloqué',
-  allowed:  'Autorisé',
-  detected: 'Détecté',
-  unknown:  'Inconnu',
-}
-
-function VerdictBadge({ verdict }: { verdict: string | null | undefined }) {
-  const v = verdict ?? 'unknown'
-  const label = WAF_VERDICT_LABELS[v] ?? v
-  return (
-    <span className="inv-verdict-badge" data-verdict={WAF_VERDICT_COLORS[v] != null ? v : 'unknown'}>
-      {label}
-    </span>
-  )
-}
 
 const PROVENANCE_STYLES: Record<string, { label: string; className: string }> = {
   OBSERVED:  { label: 'OBSERVED',  className: 'bg-purple-900/40 text-purple-300' },
@@ -503,6 +481,7 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
   // Shot en cours
   const [sending, setSending] = useState(false)
   const [pollingRunId, setPollingRunId] = useState<string | null>(null)
+  const [pollingStatus, setPollingStatus] = useState<string | null>(null)
   const [result, setResult] = useState<ShotDetail | null>(null)
   const [sendError, setSendError] = useState<string | null>(null)
 
@@ -542,7 +521,6 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
   const [recentPaths, setRecentPaths] = useState<string[]>([])
 
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null)
-  const pollingAttemptsRef = useRef(0)
 
   // Persistence sessionStorage — cible et chemin
   useEffect(() => {
@@ -624,33 +602,82 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
     loadHistory()
   }, [loadHistory])
 
-  // Polling
-  const POLLING_MAX_ATTEMPTS = 30 // 60 s
+  // Statuts terminaux reconnus
+  const TERMINAL_STATUSES = new Set(['COMPLETED', 'FAILED', 'INTERRUPTED', 'CANCELLED'])
+  // Messages par statut pendant le polling
+  const RUN_STATUS_HINTS: Record<string, string> = {
+    PENDING:       'En attente de mise en file…',
+    ADAPTER_READY: 'Dans la file — le Runner va prendre ce shot…',
+    RUNNING:       'Exécution en cours (WAF + baseline)…',
+  }
+
+  /** Annule un shot côté backend (fire-and-forget). Ne lève pas si déjà terminal ou RUNNING. */
+  async function cancelShot(runId: string) {
+    try {
+      await apiFetch(`/api/playground/shots/${runId}/cancel`, { method: 'POST' })
+    } catch {
+      // 409 (déjà terminal ou RUNNING) : normal, le serveur finalise seul.
+    }
+  }
+
+  /** Arrête le polling et annule le shot en cours. */
+  function abortPolling(runId: string | null, errorMsg: string) {
+    if (pollingRef.current) {
+      clearInterval(pollingRef.current)
+      pollingRef.current = null
+    }
+    if (runId) cancelShot(runId)
+    setPollingRunId(null)
+    setSending(false)
+    setPollingStatus(null)
+    setSendError(errorMsg)
+  }
+
+  // Polling — arrêt sur statut terminal ou dépassement du délai d'affichage (150 s).
+  // Délai d'exécution : 90 s côté backend (heartbeat expiry → INTERRUPTED).
+  // Délai d'affichage : 150 s (> 90 s pour capturer l'INTERRUPTED backend).
   useEffect(() => {
     if (!pollingRunId) return
-    pollingAttemptsRef.current = 0
+    const capturedRunId = pollingRunId
+    const deadline = Date.now() + 150_000
     pollingRef.current = setInterval(async () => {
-      pollingAttemptsRef.current += 1
-      if (pollingAttemptsRef.current > POLLING_MAX_ATTEMPTS) {
-        if (pollingRef.current) clearInterval(pollingRef.current)
-        pollingRef.current = null
-        setPollingRunId(null)
-        setSending(false)
-        setSendError('Délai dépassé : le shot ne s\'est pas terminé dans les 60 s.')
+      if (Date.now() > deadline) {
+        const hint = pollingStatus === 'ADAPTER_READY'
+          ? 'Vérifiez que le Runner est actif.'
+          : pollingStatus === 'RUNNING'
+            ? 'Le Runner ne répond plus.'
+            : ''
+        abortPolling(
+          capturedRunId,
+          `Délai dépassé (150 s) — statut backend : ${pollingStatus ?? 'inconnu'}. ${hint}`.trim(),
+        )
         return
       }
       try {
-        const shot = await apiFetch<ShotDetail>(`/api/playground/shots/${pollingRunId}`)
-        if (shot.status === 'COMPLETED' || shot.status === 'FAILED') {
+        const shot = await apiFetch<ShotDetail>(`/api/playground/shots/${capturedRunId}`)
+        setPollingStatus(shot.status)
+        if (TERMINAL_STATUSES.has(shot.status)) {
           if (pollingRef.current) clearInterval(pollingRef.current)
           pollingRef.current = null
           setPollingRunId(null)
           setResult(shot)
           setSending(false)
+          setPollingStatus(null)
+          if (shot.status !== 'COMPLETED') {
+            setSendError(
+              shot.status === 'FAILED'
+                ? 'Shot échoué — le Runner a signalé une erreur.'
+                : shot.status === 'INTERRUPTED'
+                  ? 'Shot interrompu — résultat inconnu (Runner disparu ou redémarré).'
+                  : shot.status === 'CANCELLED'
+                    ? t('playground.shot_cancelled')
+                    : `Shot ${shot.status.toLowerCase()}.`,
+            )
+          }
           loadHistory()
         }
       } catch {
-        // ignore
+        // Erreur réseau transitoire — le polling continue
       }
     }, 2000)
     return () => {
@@ -659,7 +686,7 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
         pollingRef.current = null
       }
     }
-  }, [pollingRunId, loadHistory])
+  }, [pollingRunId, loadHistory])  // eslint-disable-line react-hooks/exhaustive-deps
 
   // Refetch différé si shot COMPLETED sans events natifs (collecteur asynchrone)
   useEffect(() => {
@@ -813,7 +840,11 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
     if (!r) {
       return (
         <p className="text-xs text-[var(--color-text-secondary)] italic">
-          {detail.status === 'FAILED' ? 'Échec du shot.' : 'Aucun résultat disponible.'}
+          {detail.status === 'FAILED'
+          ? 'Shot échoué — aucun résultat disponible.'
+          : detail.status === 'INTERRUPTED'
+            ? 'Shot interrompu — aucun résultat disponible.'
+            : 'Aucun résultat disponible.'}
         </p>
       )
     }
@@ -1116,9 +1147,21 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
             {plComparing ? t('plcompare.comparing') : t('plcompare.btn_compare')}
           </button>
           {sending && (
-            <span className="text-xs text-[var(--color-text-secondary)] animate-pulse">
-              {t('playground.sending_hint')}
-            </span>
+            <>
+              <span className="text-xs text-[var(--color-text-secondary)] animate-pulse">
+                {(pollingStatus != null && RUN_STATUS_HINTS[pollingStatus]) || t('playground.sending_hint')}
+              </span>
+              {pollingRunId && (
+                <button
+                  type="button"
+                  onClick={() => abortPolling(pollingRunId, t('playground.shot_cancelled'))}
+                  className="rounded-md border border-[var(--color-sev-high)] px-3 py-1.5 text-xs font-medium text-[var(--color-sev-high)] hover:bg-[var(--color-bg-elevated)]"
+                  data-testid="playground-cancel-shot"
+                >
+                  {t('playground.cancel_shot')}
+                </button>
+              )}
+            </>
           )}
         </div>
 
@@ -1203,22 +1246,39 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
         </div>
       )}
 
-      {/* ── Historique ────────────────────────────────────────────────── */}
-      <div className="rounded-lg border border-[var(--color-border)] bg-panel-surface p-4 space-y-3">
+      {/* ── Historique + Comparaison côte à côte ─────────────────────── */}
+      <div className="flex gap-3 items-start">
+      <div className="flex-1 min-w-0 rounded-lg border border-[var(--color-border)] bg-panel-surface p-4 space-y-3">
         <div className="flex items-center justify-between">
           <p className="text-xs font-semibold text-[var(--color-text-secondary)] uppercase tracking-wide">
             {t('playground.history_title')} ({history.length} {t('playground.history_shot_unit')})
           </p>
-          {selA && selB && (
-            <button
-              type="button"
-              onClick={handleCompare}
-              disabled={compareLoading}
-              className="rounded-md border border-[var(--color-accent)] px-3 py-1 text-xs font-medium text-[var(--color-accent)] hover:bg-[var(--color-bg-elevated)] disabled:opacity-40"
-              data-testid="playground-compare"
-            >
-              {compareLoading ? '…' : t('playground.compare_btn')}
-            </button>
+          {(selA || selB) && (
+            <div className="flex items-center gap-2">
+              {selA && selB ? (
+                <button
+                  type="button"
+                  onClick={handleCompare}
+                  disabled={compareLoading}
+                  className="rounded-md border border-[var(--color-accent)] px-3 py-1 text-xs font-medium text-[var(--color-accent)] hover:bg-[var(--color-bg-elevated)] disabled:opacity-40"
+                  data-testid="playground-compare"
+                >
+                  {compareLoading ? '…' : t('playground.compare_btn')}
+                </button>
+              ) : (
+                <span className="text-xs text-[var(--color-text-secondary)] italic">
+                  {t('playground.compare_select_second')}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => { setCompareIds([null, null]); setCompareData([null, null]) }}
+                className="text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-sev-critical)]"
+                title={t('playground.compare_cancel')}
+              >
+                ✕
+              </button>
+            </div>
           )}
         </div>
 
@@ -1346,8 +1406,8 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
                         </div>
                       </td>
                       {availableTargets.length > 1 && (
-                        <td className="px-2 py-2 text-xs text-[var(--color-text-secondary)] font-mono">
-                          {shot.target_id ?? 'default'}
+                        <td className="px-2 py-2 text-xs text-[var(--color-text-secondary)]">
+                          {shot.target_name ?? '—'}
                         </td>
                       )}
                       <td className="px-2 py-2 text-[var(--color-text-secondary)]">
@@ -1413,44 +1473,46 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
         )}
       </div>
 
-      {/* ── Comparaison ───────────────────────────────────────────────── */}
+      {/* ── Comparaison (colonne droite) ──────────────────────────────── */}
       {compareA && compareB && (
-        <div className="rounded-lg border border-[var(--color-border)] bg-panel-surface p-4 space-y-3">
-          <p className="text-xs font-semibold text-[var(--color-text-secondary)] uppercase tracking-wide">{t('playground.comparison_title')}</p>
-          <div className="grid grid-cols-2 gap-4">
+        <div className="w-80 shrink-0 rounded-lg border border-[var(--color-border)] bg-panel-surface p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-semibold text-[var(--color-text-secondary)] uppercase tracking-wide">{t('playground.comparison_title')}</p>
+            <button
+              type="button"
+              onClick={() => { setCompareIds([null, null]); setCompareData([null, null]) }}
+              className="text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-sev-critical)]"
+              title={t('playground.compare_cancel')}
+            >
+              ✕
+            </button>
+          </div>
+          <div className="space-y-3">
             {[compareA, compareB].map((detail, idx) => {
               const r = detail.results[0]
               return (
                 <div key={idx} className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-3 space-y-2">
-                  <div className="text-xs font-mono text-[var(--color-text-secondary)] truncate">{detail.method} {detail.path}</div>
-                  <div className="flex items-center gap-2">
-                    <VerdictBadge verdict={r?.waf_decision_observed} />
+                  <div className="text-[10px] font-mono text-[var(--color-text-secondary)] truncate" title={`${detail.method} ${detail.path}`}>
+                    {detail.method} {detail.path}
                   </div>
+                  <VerdictBadge verdict={detail.waf_verdict ?? r?.waf_decision_observed} />
                   {r && (
-                    <>
-                      <div className="text-xs">
+                    <div className="text-xs space-y-0.5">
+                      <div>
                         <span className="text-[var(--color-text-secondary)]">WAF HTTP </span>
-                        <span className="font-mono text-[var(--color-text-primary)]">
-                          {r.target_behavior_observed?.http_status ?? '—'}
-                        </span>
+                        <span className="font-mono text-[var(--color-text-primary)]">{r.target_behavior_observed?.http_status ?? '—'}</span>
                         {r.target_behavior_observed?.latency_ms != null && (
-                          <span className="text-[var(--color-text-secondary)] ml-1">
-                            ({r.target_behavior_observed.latency_ms} ms)
-                          </span>
+                          <span className="text-[var(--color-text-secondary)] ml-1 text-[10px]">{r.target_behavior_observed.latency_ms} ms</span>
                         )}
                       </div>
-                      <div className="text-xs">
+                      <div>
                         <span className="text-[var(--color-text-secondary)]">Baseline HTTP </span>
-                        <span className="font-mono text-[var(--color-text-primary)]">
-                          {r.baseline_comparison?.http_status ?? '—'}
-                        </span>
+                        <span className="font-mono text-[var(--color-text-primary)]">{r.baseline_comparison?.http_status ?? '—'}</span>
                         {r.baseline_comparison?.latency_ms != null && (
-                          <span className="text-[var(--color-text-secondary)] ml-1">
-                            ({r.baseline_comparison.latency_ms} ms)
-                          </span>
+                          <span className="text-[var(--color-text-secondary)] ml-1 text-[10px]">{r.baseline_comparison.latency_ms} ms</span>
                         )}
                       </div>
-                    </>
+                    </div>
                   )}
                 </div>
               )
@@ -1460,24 +1522,25 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
           {(() => {
             const rA = compareA.results[0]
             const rB = compareB.results[0]
-            if (!rA || !rB) return null
-            const sameVerdict = rA.waf_decision_observed === rB.waf_decision_observed
-            if (sameVerdict) {
+            const verdictA = compareA.waf_verdict ?? rA?.waf_decision_observed
+            const verdictB = compareB.waf_verdict ?? rB?.waf_decision_observed
+            if (!verdictA && !verdictB) return null
+            if (verdictA === verdictB) {
               return (
                 <p className="text-xs text-green-400">
-                  {t('playground.compare_same_verdict', { verdict: rA.waf_decision_observed ?? 'unknown' })}
+                  {t('playground.compare_same_verdict', { verdict: verdictA ?? 'unknown' })}
                 </p>
               )
             }
             return (
               <p className="text-xs text-yellow-400">
-                {t('playground.compare_diff_verdict', { a: rA.waf_decision_observed ?? 'unknown', b: rB.waf_decision_observed ?? 'unknown' })}
+                {t('playground.compare_diff_verdict', { a: verdictA ?? 'unknown', b: verdictB ?? 'unknown' })}
               </p>
             )
           })()}
         </div>
       )}
-    </div>
+      </div>
 
     {/* ── Bibliothèque de payloads (colonne latérale) ─────────────────── */}
     {libraryOpen && (
