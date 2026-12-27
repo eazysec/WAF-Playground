@@ -33,8 +33,14 @@ RUN mkdir -p /var/log/waf /run/nginx /etc/nginx/conf.d/vhosts && \
 COPY nginx-modsec.conf /etc/nginx/templates/conf.d/default.conf.template
 
 # Entrypoint personnalisé : génère cert auto-signé si CA absente, puis délègue à l'image de base.
+# Démarre aussi le watcher de configuration en arrière-plan (LOT-08 / LOT-14, Alternative C).
 COPY modsec-entrypoint.sh /docker-entrypoint.d/01-waf-tls.sh
 RUN chmod +x /docker-entrypoint.d/01-waf-tls.sh
+
+# Watcher de configuration LOT-08/LOT-14 : surveille /var/waf-config/config-request.json
+# et applique paranoia_level, rule_engine, inbound_anomaly_threshold, exclusions.
+COPY modsec-watcher.sh /watcher.sh
+RUN chmod +x /watcher.sh
 
 USER nginx
 

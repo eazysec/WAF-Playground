@@ -1,0 +1,37 @@
+# docker-compose.lot-14.yml — Profil RUNTIME LOT-14 (Config WAF : rule_engine + seuil)
+#
+# Surcharge la pile lot-08 avec :
+#   - backend : bind mount de waf_config.py (étendu pour rule_engine + inbound_anomaly_threshold)
+#   - waf     : image lot-14 intégrant modsec-watcher.sh LOT-14
+#
+# Champs acceptés par POST /api/waf/config (params) :
+#   paranoia_level            int 1-4
+#   rule_engine               "blocking" | "inspection"
+#   inbound_anomaly_threshold int 1-100
+#   exclusions                list[str] d'IDs CRS
+#
+# Usage (via start-v1.sh — ne pas invoquer directement) :
+#   start-v1.sh inclut automatiquement ce fichier.
+
+services:
+  backend:
+    volumes:
+      - ./src/backend/api/routers/waf_config.py:/app/backend/api/routers/waf_config.py:ro
+    labels:
+      waf-playground.lot: "14"
+
+  waf:
+    image: waf-playground-modsecurity:lot-14
+    build:
+      context: waf
+      dockerfile: Dockerfile.modsecurity
+    labels:
+      waf-playground.lot: "14"
+
+networks:
+  waf-lab-management:
+    external: true
+    name: waf_waf-lab-management
+  waf-lab-public:
+    external: true
+    name: waf_waf-lab-public
