@@ -1541,6 +1541,7 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
         </div>
       )}
       </div>
+    </div>
 
     {/* ── Bibliothèque de payloads (colonne latérale) ─────────────────── */}
     {libraryOpen && (
