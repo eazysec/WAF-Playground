@@ -7,7 +7,7 @@ import { UnknownIndicator } from '@/components/app/UnknownIndicator'
 import { PageHeader } from '@/components/app/PageHeader'
 import type { JourneyData, JourneyRule } from '@/lib/journey'
 import { STATE_LABELS, CONFIDENCE_LABELS } from '@/lib/journey'
-import { apiFetch, IS_SIMULATED } from '@/lib/dataProvider'
+import { apiFetch, ApiResponseError, IS_SIMULATED } from '@/lib/dataProvider'
 import { EncoderDecoder } from '@/components/app/EncoderDecoder'
 import { PayloadLibrary, type PayloadItem } from '@/components/app/PayloadLibrary'
 import { FuzzerTab } from '@/components/app/FuzzerTab'
@@ -345,8 +345,8 @@ interface ScenarioResultDetail {
   scenario_id: string
   execution_id: string
   waf_decision_observed: string | null
-  target_behavior_observed: { http_status?: number; latency_ms?: number; body_hash?: string } | null
-  baseline_comparison: { http_status?: number; latency_ms?: number; body_hash?: string } | null
+  target_behavior_observed: { http_status?: number; latency_ms?: number; body_hash?: string; redirect_location?: string } | null
+  baseline_comparison: { http_status?: number; latency_ms?: number; body_hash?: string; redirect_location?: string } | null
   observation_provenance: string | null
   sequence_number: number | null
   recorded_at: string
@@ -480,6 +480,7 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
 
   // Shot en cours
   const [sending, setSending] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
   const [pollingRunId, setPollingRunId] = useState<string | null>(null)
   const [pollingStatus, setPollingStatus] = useState<string | null>(null)
   const [result, setResult] = useState<ShotDetail | null>(null)
@@ -611,31 +612,78 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
     RUNNING:       'Exécution en cours (WAF + baseline)…',
   }
 
-  /** Annule un shot côté backend (fire-and-forget). Ne lève pas si déjà terminal ou RUNNING. */
-  async function cancelShot(runId: string) {
+  /**
+   * Demande l'annulation du shot auprès du backend et met à jour l'UI.
+   *
+   * Atomicité : l'UI n'affiche "annulé" qu'après confirmation 200 du backend.
+   * - 200 → polling arrêté, shot marqué annulé dans l'UI.
+   * - 409 (RUNNING) → cancel impossible, hint affiché, polling continue.
+   * - 409 (terminal) → shot déjà fini, polling arrêté, résultat rechargé.
+   */
+  async function handleCancelShot() {
+    const capturedRunId = pollingRunId
+    if (!capturedRunId) return
+    setCancelling(true)
     try {
-      await apiFetch(`/api/playground/shots/${runId}/cancel`, { method: 'POST' })
-    } catch {
-      // 409 (déjà terminal ou RUNNING) : normal, le serveur finalise seul.
+      await apiFetch(`/api/playground/shots/${capturedRunId}/cancel`, { method: 'POST' })
+      // 200 : backend a confirmé CANCELLED
+      if (pollingRef.current) { clearInterval(pollingRef.current); pollingRef.current = null }
+      setPollingRunId(null)
+      setSending(false)
+      setCancelling(false)
+      setPollingStatus(null)
+      setSendError(t('playground.shot_cancelled'))
+      loadHistory()
+    } catch (err) {
+      setCancelling(false)
+      if (err instanceof ApiResponseError && err.status === 409) {
+        // RUNNING : impossible d'annuler, le délai d'exécution (90 s) finalisera le shot.
+        // Terminal : race condition (shot fini pendant le cancel), on recharge l'état.
+        try {
+          const shot = await apiFetch<ShotDetail>(`/api/playground/shots/${capturedRunId}`)
+          setPollingStatus(shot.status)
+          if (TERMINAL_STATUSES.has(shot.status)) {
+            if (pollingRef.current) { clearInterval(pollingRef.current); pollingRef.current = null }
+            setPollingRunId(null)
+            setResult(shot)
+            setSending(false)
+            setPollingStatus(null)
+            loadHistory()
+          } else {
+            // RUNNING : polling continue, on informe
+            setSendError(t('playground.cancel_running_hint'))
+            setTimeout(() => setSendError(null), 4000)
+          }
+        } catch { /* réseau transitoire */ }
+      }
+      // Autre erreur réseau : on continue de poller
     }
   }
 
-  /** Arrête le polling et annule le shot en cours. */
-  function abortPolling(runId: string | null, errorMsg: string) {
-    if (pollingRef.current) {
-      clearInterval(pollingRef.current)
-      pollingRef.current = null
-    }
-    if (runId) cancelShot(runId)
+  /**
+   * Utilisé uniquement sur dépassement du délai d'affichage (150 s).
+   * Tente un cancel côté backend (shots ADAPTER_READY), puis arrête l'UI.
+   * Pour les shots RUNNING, le délai d'exécution backend (heartbeat expiry 90 s) prend le relais.
+   */
+  async function abortOnDeadline(runId: string, reason: string) {
+    if (pollingRef.current) { clearInterval(pollingRef.current); pollingRef.current = null }
+    try {
+      await apiFetch(`/api/playground/shots/${runId}/cancel`, { method: 'POST' })
+    } catch { /* 409 RUNNING ou terminal : backend gère */ }
     setPollingRunId(null)
     setSending(false)
+    setCancelling(false)
     setPollingStatus(null)
-    setSendError(errorMsg)
+    setSendError(reason)
   }
 
   // Polling — arrêt sur statut terminal ou dépassement du délai d'affichage (150 s).
-  // Délai d'exécution : 90 s côté backend (heartbeat expiry → INTERRUPTED).
-  // Délai d'affichage : 150 s (> 90 s pour capturer l'INTERRUPTED backend).
+  //
+  // Distinctions de délais :
+  // - Délai de prise en charge (pickup) : ADAPTER_READY → RUNNING (runner disponible → quasi-immédiat)
+  // - Timeout HTTP (exécution) : JOB_TIMEOUT=15 s dans le runner (WAF/target timeout)
+  // - Expiration heartbeat : 90 s backend (runner disparu → INTERRUPTED)
+  // - Délai d'affichage : 150 s = plafond UI (> 90 s pour capturer INTERRUPTED ; cancel button évite l'attente)
   useEffect(() => {
     if (!pollingRunId) return
     const capturedRunId = pollingRunId
@@ -645,9 +693,10 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
         const hint = pollingStatus === 'ADAPTER_READY'
           ? 'Vérifiez que le Runner est actif.'
           : pollingStatus === 'RUNNING'
-            ? 'Le Runner ne répond plus.'
+            ? 'Le Runner ne répond plus (attendre l\'expiration automatique).'
             : ''
-        abortPolling(
+        // abortOnDeadline tente un cancel backend (couvre shots ADAPTER_READY abandonnés)
+        abortOnDeadline(
           capturedRunId,
           `Délai dépassé (150 s) — statut backend : ${pollingStatus ?? 'inconnu'}. ${hint}`.trim(),
         )
@@ -666,7 +715,7 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
           if (shot.status !== 'COMPLETED') {
             setSendError(
               shot.status === 'FAILED'
-                ? 'Shot échoué — le Runner a signalé une erreur.'
+                ? 'Shot non complété — résultat possiblement partiel (timeout WAF ou erreur réseau).'
                 : shot.status === 'INTERRUPTED'
                   ? 'Shot interrompu — résultat inconnu (Runner disparu ou redémarré).'
                   : shot.status === 'CANCELLED'
@@ -874,6 +923,11 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
                 {wafLatency != null && <span className="ml-2">{wafLatency} ms</span>}
               </div>
             )}
+            {r.target_behavior_observed?.redirect_location && (
+              <div className="text-xs text-[var(--color-text-secondary)] truncate" title={r.target_behavior_observed.redirect_location}>
+                {t('playground.redirect_location')}: <span className="font-mono text-[var(--color-text-primary)]">{r.target_behavior_observed.redirect_location}</span>
+              </div>
+            )}
           </div>
           {/* Chemin C — Baseline */}
           <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-3 space-y-2">
@@ -882,6 +936,11 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
               HTTP <span className="font-mono text-[var(--color-text-primary)]">{baseStatus ?? '—'}</span>
               {baseLatency != null && <span className="ml-2">{baseLatency} ms</span>}
             </div>
+            {r.baseline_comparison?.redirect_location && (
+              <div className="text-xs text-[var(--color-text-secondary)] truncate" title={r.baseline_comparison.redirect_location}>
+                {t('playground.redirect_location')}: <span className="font-mono text-[var(--color-text-primary)]">{r.baseline_comparison.redirect_location}</span>
+              </div>
+            )}
             {r.baseline_comparison?.body_hash && (
               <div className="text-xs text-[var(--color-text-secondary)] font-mono truncate" title={r.baseline_comparison.body_hash}>
                 sha256: {r.baseline_comparison.body_hash.slice(0, 12)}…
@@ -1154,11 +1213,12 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
               {pollingRunId && (
                 <button
                   type="button"
-                  onClick={() => abortPolling(pollingRunId, t('playground.shot_cancelled'))}
-                  className="rounded-md border border-[var(--color-sev-high)] px-3 py-1.5 text-xs font-medium text-[var(--color-sev-high)] hover:bg-[var(--color-bg-elevated)]"
+                  onClick={handleCancelShot}
+                  disabled={cancelling}
+                  className="rounded-md border border-[var(--color-sev-high)] px-3 py-1.5 text-xs font-medium text-[var(--color-sev-high)] hover:bg-[var(--color-bg-elevated)] disabled:opacity-40 disabled:cursor-not-allowed"
                   data-testid="playground-cancel-shot"
                 >
-                  {t('playground.cancel_shot')}
+                  {cancelling ? '…' : t('playground.cancel_shot')}
                 </button>
               )}
             </>

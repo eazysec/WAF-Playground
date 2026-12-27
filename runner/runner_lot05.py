@@ -208,12 +208,12 @@ def infer_waf_decision(status_code: int) -> str:
     """Infère la décision WAF depuis le code HTTP de réponse.
 
     403 ou 406 → 'blocked'
-    200 → 'allowed'
-    autre → 'unknown'
+    2xx ou 3xx → 'allowed' (le WAF n'a pas bloqué ; réponse applicative ou redirection reçue)
+    autre (1xx, 4xx hors bloc, 5xx) → 'unknown'
     """
     if status_code in (403, 406):
         return "blocked"
-    if status_code == 200:
+    if 200 <= status_code < 400:
         return "allowed"
     return "unknown"
 
@@ -267,14 +267,11 @@ def _execute_scenario_request(
     )
     latency_ms = round((time.monotonic() - start) * 1000, 1)
 
-    # Gestion manuelle des redirections
-    if resp.status_code in (301, 302, 303, 307, 308):
-        location = resp.headers.get("location", "")
-        if location:
-            _validate_url(location)
-            start2 = time.monotonic()
-            resp = client.get(location, headers=headers)
-            latency_ms = round((time.monotonic() - start2) * 1000, 1)
+    # Les redirections (301/302/303/307/308) sont retournées telles quelles.
+    # Un 3xx est une réponse HTTP réelle : le WAF l'a laissée passer (→ "allowed").
+    # Suivre la redirection ajouterait une requête vers un hôte potentiellement
+    # différent (risque SSRF) et masquerait le comportement effectif WAF/application.
+    # La destination Location est capturée dans le résultat pour affichage.
 
     return resp, latency_ms
 
@@ -300,12 +297,18 @@ def _build_scenario_result(
             "http_status": waf_resp.status_code,
             "latency_ms": waf_latency_ms,
             "body_hash": hashlib.sha256(waf_resp.content).hexdigest(),
+            **({
+                "redirect_location": waf_resp.headers.get("location"),
+            } if waf_resp.status_code in (301, 302, 303, 307, 308) and waf_resp.headers.get("location") else {}),
         },
         "observation_provenance": "runner-inferred",
         "baseline_comparison": {
             "http_status": baseline_resp.status_code,
             "latency_ms": baseline_latency_ms,
             "body_hash": hashlib.sha256(baseline_resp.content).hexdigest(),
+            **({
+                "redirect_location": baseline_resp.headers.get("location"),
+            } if baseline_resp.status_code in (301, 302, 303, 307, 308) and baseline_resp.headers.get("location") else {}),
         },
         "sequence_number": sequence_number,
         "target_id": target_id,

@@ -270,6 +270,7 @@
     "col_actions": "Actions",
     "cancel_shot": "Annuler le shot",
     "shot_cancelled": "Shot annulé.",
+    "cancel_running_hint": "Shot en cours d'exécution — annulation impossible. Le délai d'exécution (90 s) finalisera le shot.",
     "action_replay": "Rejouer",
     "action_compare": "Comparer",
     "action_compare_selected": "✓ Sélectionné",
@@ -289,7 +290,8 @@
     "rule_provenance_label": "Provenance",
     "waf_score_label": "Score d'anomalie",
     "target_label": "Application cible",
-    "col_target": "Target"
+    "col_target": "Target",
+    "redirect_location": "Location"
   },
   "encoder": {
     "tab_label": "Encoder/Decoder",

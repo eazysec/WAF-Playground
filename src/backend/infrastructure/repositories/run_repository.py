@@ -195,13 +195,15 @@ class RunRepository:
                 ),
                 {"now": now, "expiry": heartbeat_expiry_seconds},
             )
-            # Playground shots ADAPTER_READY trop anciens → CANCELLED (TTL 300 s)
-            # Protège contre l'exécution tardive après redémarrage runner (tab fermé, timeout dépassé).
+            # Playground shots ADAPTER_READY trop anciens → CANCELLED (TTL 120 s)
+            # 120 s couvre un redémarrage runner normal (< 60 s) avec marge ×2.
+            # Un shot plus ancien est stale : l'utilisateur a abandonné la fenêtre.
+            # Protège contre l'exécution tardive après redémarrage runner.
             self.db.execute(
                 sa_text(
                     "UPDATE runs SET status = 'CANCELLED', completed_at = :now "
                     "WHERE status = 'ADAPTER_READY' AND corpus_hash IS NOT NULL "
-                    "AND (julianday(:now) - julianday(created_at)) * 86400 > 300"
+                    "AND (julianday(:now) - julianday(created_at)) * 86400 > 120"
                 ),
                 {"now": now},
             )

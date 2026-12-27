@@ -17,6 +17,13 @@ services:
       - ./src/backend/lib/httpql.py:/app/backend/lib/httpql.py:ro
       # Modèle SQLAlchemy — ShotAnnotation
       - ./src/backend/infrastructure/db/models.py:/app/backend/infrastructure/db/models.py:ro
+      # RunRepository — cycle de vie shots (heartbeat expiry → INTERRUPTED, stale ADAPTER_READY → CANCELLED)
+      - ./src/backend/infrastructure/repositories/run_repository.py:/app/backend/infrastructure/repositories/run_repository.py:ro
+
+  runner:
+    volumes:
+      # Runner LOT-13 — infer_waf_decision 2xx/3xx=allowed, redirections non suivies, redirect_location dans résultat
+      - ./runner/runner_lot05.py:/app/runner_lot05.py:ro
 
   frontend-nginx:
     image: waf-playground-frontend-nginx:lot-13

@@ -270,6 +270,7 @@
     "col_actions": "Actions",
     "cancel_shot": "Cancel shot",
     "shot_cancelled": "Shot cancelled.",
+    "cancel_running_hint": "Shot in progress — cannot cancel. Execution timeout (90 s) will finalize the shot.",
     "action_replay": "Replay",
     "action_compare": "Compare",
     "action_compare_selected": "✓ Selected",
@@ -289,7 +290,8 @@
     "rule_provenance_label": "Provenance",
     "waf_score_label": "Anomaly score",
     "target_label": "Target application",
-    "col_target": "Target"
+    "col_target": "Target",
+    "redirect_location": "Location"
   },
   "encoder": {
     "tab_label": "Encoder/Decoder",

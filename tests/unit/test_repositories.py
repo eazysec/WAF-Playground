@@ -222,12 +222,12 @@ def _make_adapter_ready_run(db_session, campaign_id: str, run_id: str, created_a
 
 
 def test_stale_adapter_ready_playground_shot_gets_cancelled(db_session):
-    """Un shot playground ADAPTER_READY depuis > 300 s → CANCELLED (protège contre exécution tardive)."""
+    """Un shot playground ADAPTER_READY depuis > 120 s → CANCELLED (protège contre exécution tardive)."""
     repo_camp = CampaignRepository(db_session)
     camp = repo_camp.create(name="__playground__stale", description="pg_stale")
     db_session.commit()
 
-    run = _make_adapter_ready_run(db_session, camp.id, "run-stale-1", created_ago_s=400)
+    run = _make_adapter_ready_run(db_session, camp.id, "run-stale-1", created_ago_s=200)
 
     repo = RunRepository(db_session)
     claimed = repo.claim_next_adapter_ready(heartbeat_expiry_seconds=90)
