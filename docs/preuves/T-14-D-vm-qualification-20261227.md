@@ -10,7 +10,9 @@
 
 ## Résultat global
 
-**44 PASS / 0 FAIL / 4 INDET**
+**46 PASS / 0 FAIL / 2 INDET**
+
+*(Mise à jour après correction du healthcheck Juice Shop et connexion réseaux runner/WAF)*
 
 ---
 
@@ -137,10 +139,11 @@ Raison INDET : VM utilise l'adaptateur modsecurity-crs. L'adaptateur Coraza n'es
 
 | Test | Résultat | Détail |
 |------|----------|--------|
-| G14-10-01 shot Juice Shop COMPLETED | INDET | waf-juice-shop-protected unhealthy |
-| G14-10-02 target_name = OWASP Juice Shop | INDET | waf-juice-shop-protected unhealthy |
+| G14-10-01 shot Juice Shop COMPLETED (légit) | PASS | status=COMPLETED waf_decision=allowed |
+| G14-10-02 target_name = OWASP Juice Shop | PASS | target_name=OWASP Juice Shop |
+| G14-10-03 shot Juice Shop SQLi bloqué | PASS | status=COMPLETED waf_decision=blocked |
 
-Raison INDET : `waf-juice-shop-protected` est en état unhealthy (cause préexistante, non liée à LOT-14).
+Fix appliqué : healthcheck `wget` → `["CMD", "/nodejs/bin/node", ...]` dans `docker-compose.target-juice-shop.yml`. Runner et WAF connectés aux réseaux `waf_waf-lab-baseline-juice-shop` / `waf_waf-lab-backend-juice-shop` via `docker network connect`.
 
 ### G14-6 — UI panneau (vérification manuelle)
 
