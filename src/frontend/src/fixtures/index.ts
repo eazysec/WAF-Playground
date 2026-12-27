@@ -324,6 +324,8 @@ export const simulatedWorkshops = {
 export const simulatedWafConfig = {
   _simulated: _SIMULATED,
   paranoia_level: 1,
+  rule_engine: 'blocking',
+  inbound_anomaly_threshold: 5,
   exclusions: [] as string[],
   crs_version: '4.9.0',
   engine: 'Go (libcoraza)',

@@ -374,6 +374,21 @@
     "bookmark_title": "Marquer ce shot",
     "col_label": "Tag"
   },
+  "waf_config": {
+    "panel_title": "Config WAF",
+    "mode_label": "Mode",
+    "mode_blocking": "Blocage",
+    "mode_inspection": "Inspection",
+    "pl_label": "Niveau de paranoïa",
+    "threshold_label": "Seuil d'anomalie",
+    "apply": "Appliquer",
+    "applying": "Application…",
+    "reset": "Restaurer",
+    "applied_ok": "Configuration appliquée.",
+    "run_active_banner": "Shot en cours — modifications bloquées. Attendez la fin du shot.",
+    "inspection_note": "Mode Inspection : le WAF analyse mais ne bloque pas. Les requêtes atteignent toujours la cible. Utile pour observer quelles règles se déclenchent sans impact sur le trafic.",
+    "pending_indicator": "• modifications en attente"
+  },
   "match_replace": {
     "title": "Transform Rules (Match & Replace)",
     "empty": "Aucune règle. Les shots sont envoyés tels quels.",
