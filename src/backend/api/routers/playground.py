@@ -117,6 +117,8 @@ class ShotDetailResponse(BaseModel):
     waf_events: list[WafEventOut]
     waf_verdict: Optional[str]  # Verdict natif (audit log WAF) : blocked/detected/unknown ; null si absent
     waf_score: Optional[int]    # Score d'anomalie inbound depuis native_data ; null si absent
+    target_id: Optional[str] = None    # identifiant de la target (catalogue)
+    target_name: Optional[str] = None  # nom affiché de la target
 
 
 class ShotListItem(BaseModel):
@@ -652,6 +654,8 @@ async def get_shot(run_id: str, db: Session = Depends(get_db)):
         if waf_score is not None:
             break
 
+    target_snapshot = p.get("target_snapshot") or {}
+
     waf_events_out = [
         WafEventOut(
             id=e.id,
@@ -680,6 +684,8 @@ async def get_shot(run_id: str, db: Session = Depends(get_db)):
         waf_events=waf_events_out,
         waf_verdict=waf_verdict,
         waf_score=waf_score,
+        target_id=target_snapshot.get("target_id"),
+        target_name=target_snapshot.get("target_name"),
     )
 
 

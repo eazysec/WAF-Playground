@@ -13,6 +13,7 @@ import { PayloadLibrary, type PayloadItem } from '@/components/app/PayloadLibrar
 import { FuzzerTab } from '@/components/app/FuzzerTab'
 import { MatchReplace, useMatchReplace, applyRules } from '@/components/app/MatchReplace'
 import { VerdictBadge } from '@/components/app/VerdictBadge'
+import { WafConfigPanel } from '@/components/app/WafConfigPanel'
 
 // ─── Données fictives ─────────────────────────────────────────────────────────
 
@@ -377,6 +378,8 @@ interface ShotDetail {
   waf_events: WafEventOut[]
   waf_verdict: string | null
   waf_score: number | null
+  target_id?: string
+  target_name?: string
 }
 
 // ─── Helpers Playground ───────────────────────────────────────────────────────
@@ -890,11 +893,40 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
       return (
         <p className="text-xs text-[var(--color-text-secondary)] italic">
           {detail.status === 'FAILED'
-          ? 'Shot échoué — aucun résultat disponible.'
+          ? 'Shot échoué : aucun résultat disponible.'
           : detail.status === 'INTERRUPTED'
-            ? 'Shot interrompu — aucun résultat disponible.'
+            ? 'Shot interrompu : aucun résultat disponible.'
             : 'Aucun résultat disponible.'}
         </p>
+      )
+    }
+
+    // Erreur de connexion : container non démarré
+    if (r.observation_provenance === 'connection-error') {
+      const tb = (r.target_behavior_observed ?? {}) as Record<string, string>
+      const failedUrl = tb.failed_url ?? ''
+      const targetId = tb.target_id || detail.target_id || ''
+      // Extraire le hostname depuis l'URL pour nommer le container (ex: "juice-shop-baseline")
+      let failedHost = failedUrl
+      try { failedHost = new URL(failedUrl).hostname } catch { /* ignore */ }
+      const remedy = targetId && targetId !== 'default'
+        ? `bash /home/waf-user/start-v1.sh --targets ${targetId}`
+        : 'bash /home/waf-user/start-v1.sh'
+      return (
+        <div className="space-y-3 rounded-lg border border-[var(--color-sev-high)] bg-[var(--color-bg-elevated)] p-4">
+          <div className="text-sm font-semibold text-[var(--color-sev-high)]">Container inaccessible</div>
+          {failedHost && (
+            <p className="text-xs text-[var(--color-text-secondary)]">
+              Le container <code className="font-mono text-[var(--color-text-primary)]">{failedHost}</code> n'a pas répondu.
+            </p>
+          )}
+          <p className="text-xs text-[var(--color-text-secondary)]">
+            Exécutez sur la VM :
+          </p>
+          <code className="block rounded bg-[var(--color-bg-base)] px-3 py-2 text-xs font-mono text-[var(--color-text-primary)] select-all">
+            {remedy}
+          </code>
+        </div>
       )
     }
     const wafStatus = r.target_behavior_observed?.http_status
@@ -1070,6 +1102,9 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
       style={{ '--library-width': `${libraryWidth}px` } as React.CSSProperties}
     >
     <div className="inv-playground-main">
+      {/* ── Config WAF (LOT-14) ────────────────────────────────────────── */}
+      <WafConfigPanel shotInFlight={sending} />
+
       {/* ── Composeur ──────────────────────────────────────────────────── */}
       <div className="rounded-lg border border-[var(--color-border)] bg-panel-surface p-4 space-y-3">
         <p className="text-xs font-semibold text-[var(--color-text-secondary)] uppercase tracking-wide">{t('playground.composer_title')}</p>

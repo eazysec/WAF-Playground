@@ -41,6 +41,8 @@ TLS_CA = os.environ.get("TLS_CA", "/etc/waf-tls/ca/ca.crt")
 RUNNER_API_TOKEN = os.environ.get("RUNNER_API_TOKEN", "")
 POLL_INTERVAL = float(os.environ.get("RUNNER_POLL_INTERVAL", "5"))
 JOB_TIMEOUT = float(os.environ.get("RUNNER_JOB_TIMEOUT", "15"))
+# Le backend long-poll /api/jobs pendant 30 s max → timeout de poll > 30 s.
+POLL_TIMEOUT = float(os.environ.get("RUNNER_POLL_TIMEOUT", "35"))
 HEARTBEAT_INTERVAL = float(os.environ.get("RUNNER_HEARTBEAT_INTERVAL", "10"))
 _TARGETS_FILE = os.environ.get("WAF_TARGETS_FILE", "/app/targets.yml")
 
@@ -324,6 +326,7 @@ def poll_job(client: Any) -> dict[str, Any] | None:
         resp = client.get(
             f"{BACKEND_URL}/api/jobs",
             headers=_auth_headers(),
+            timeout=POLL_TIMEOUT,
         )
         if resp.status_code == 204:
             return None
@@ -445,10 +448,12 @@ def execute_run(
             log.info("Run %s annulé mid-run après %d scénarios.", run_id, seq)
             return partial_results
 
+        # Identifiant de corrélation par scénario (même logique que le backend)
+        scenario_id = scenario.get("id", f"unknown-{seq}")
+        _corr_id = f"{execution_id}_{scenario_id}" if execution_id and scenario_id else None
+        _failed_url: str = WAF_URL
+
         try:
-            # Identifiant de corrélation par scénario (même logique que le backend)
-            scenario_id = scenario.get("id", "")
-            _corr_id = f"{execution_id}_{scenario_id}" if execution_id and scenario_id else None
             # Chemin A : vers WAF (avec X-Correlation-ID, Host header injecté si F38)
             waf_resp, waf_lat = _execute_scenario_request(
                 waf_client, WAF_URL, scenario,
@@ -456,13 +461,36 @@ def execute_run(
                 waf_vhost=effective_waf_vhost,
             )
             # Chemin C : vers target-baseline (sans waf_vhost, headers apprenant préservés)
+            _failed_url = effective_baseline_url
             baseline_resp, baseline_lat = _execute_scenario_request(
                 baseline_client, effective_baseline_url, scenario
             )
         except (RuntimeError, ValueError) as exc:
-            log.error("Scénario %s refusé (sécurité réseau) : %s", scenario.get("id"), exc)
+            log.error("Scénario %s refusé (sécurité réseau) : %s", scenario_id, exc)
             mark_run_completed(backend_client, run_id, failed=True)
             raise
+        except Exception as exc:
+            # Erreur réseau : container non démarré, timeout, hôte inconnu, etc.
+            # Poster un résultat d'erreur avant FAILED pour que l'UI affiche un diagnostic.
+            log.error("Scénario %s : erreur connexion (%s) : %s", scenario_id, _failed_url, exc)
+            _err_result = {
+                "execution_id": execution_id,
+                "scenario_id": scenario_id,
+                "scenario_classification": scenario.get("classification", "playground"),
+                "waf_decision_observed": "unknown",
+                "observation_provenance": "connection-error",
+                "target_behavior_observed": {
+                    "error": type(exc).__name__,
+                    "detail": str(exc)[:300],
+                    "failed_url": _failed_url,
+                    "target_id": snapshot.get("target_id", ""),
+                },
+                "baseline_comparison": None,
+                "sequence_number": seq,
+            }
+            post_partial_result(backend_client, run_id, _err_result)
+            mark_run_completed(backend_client, run_id, failed=True)
+            return partial_results
 
         result = _build_scenario_result(
             execution_id=execution_id,
@@ -507,6 +535,10 @@ def main_loop() -> None:
     backend_client = _make_secure_client(verify=tls_verify)  # TLS si CA disponible (E4)
     waf_client = _make_secure_client(verify=tls_verify)
     baseline_client = _make_secure_client(verify=tls_verify)
+
+    # Fichier de santé pour le healthcheck Docker (test -f /tmp/runner.healthy).
+    pathlib.Path("/tmp/runner.healthy").touch(mode=0o600)
+    log.info("Runner prêt (/tmp/runner.healthy créé).")
 
     try:
         while True:
