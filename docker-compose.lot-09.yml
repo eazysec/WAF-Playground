@@ -51,6 +51,7 @@ services:
       WAF_WAF_CONFIG_VOLUME_PATH: /var/waf-config
       WAF_CURRENT_LOT: "9"
       WAF_ADAPTER_TYPE: "modsecurity-crs"
+      PLAYGROUND_ACTIVE_TARGETS: ${PLAYGROUND_ACTIVE_TARGETS:-}
     labels:
       waf-playground.lot: "09"
       waf-playground.service: "backend"

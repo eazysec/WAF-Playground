@@ -9,7 +9,6 @@ Endpoints :
 """
 from __future__ import annotations
 
-import asyncio
 import json
 import uuid
 from typing import Optional, Any
@@ -712,30 +711,25 @@ async def delete_shot(run_id: str, db: Session = Depends(get_db)):
     return {"ok": True, "run_id": run_id}
 
 
-async def _target_reachable(baseline_url: str, timeout: float = 2.0) -> bool:
-    """Ping HTTP vers baseline_url. Retourne True si le conteneur répond (status quelconque).
-    Une erreur de connexion (conteneur arrêté, DNS absent) retourne False."""
-    try:
-        import httpx
-        async with httpx.AsyncClient(verify=False, follow_redirects=True) as client:
-            r = await client.get(baseline_url, timeout=timeout)
-            return r.status_code < 600
-    except Exception:
-        return False
-
-
 @router.get("/playground/targets")
 async def list_targets(request: Request):
-    """Retourne les targets activées du catalogue dont les conteneurs répondent.
-    Une target enabled mais dont le conteneur est arrêté est silencieusement exclue."""
+    """Retourne les targets activées du catalogue.
+    Filtrées par PLAYGROUND_ACTIVE_TARGETS (env var) si défini.
+    La target 'default' est toujours incluse (cœur de la stack).
+    Les cibles absentes de PLAYGROUND_ACTIVE_TARGETS ne sont pas démarrées."""
+    import os
     catalogue = request.app.state.target_catalogue
     enabled = catalogue.list_enabled()
-    checks = await asyncio.gather(*[_target_reachable(t.baseline_url) for t in enabled])
-    return [
-        {"id": t.id, "name": t.name, "default_path": t.default_path}
-        for t, up in zip(enabled, checks)
-        if up
-    ]
+    active_env = os.environ.get("PLAYGROUND_ACTIVE_TARGETS", "").strip()
+    if active_env:
+        active_ids = {s.strip() for s in active_env.split(",") if s.strip()}
+        active_ids.add("default")
+        return [
+            {"id": t.id, "name": t.name, "default_path": t.default_path}
+            for t in enabled
+            if t.id in active_ids
+        ]
+    return [{"id": t.id, "name": t.name, "default_path": t.default_path} for t in enabled]
 
 
 @router.get("/playground/storage", response_model=StorageResponse)

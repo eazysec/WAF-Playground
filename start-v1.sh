@@ -83,6 +83,19 @@ if [[ -z "$TARGETS" ]]; then
   fi
 fi
 
+# ── Mise à jour PLAYGROUND_ACTIVE_TARGETS dans .env ─────────────────────────
+# Docker Compose lit .env et injecte PLAYGROUND_ACTIVE_TARGETS dans le backend.
+# On synchronise la valeur avec TARGETS pour que le backend filtre correctement.
+_env_file_w="${SCRIPT_DIR}/.env"
+if [[ -f "$_env_file_w" ]]; then
+  if grep -q '^PLAYGROUND_ACTIVE_TARGETS=' "$_env_file_w"; then
+    sed -i "s|^PLAYGROUND_ACTIVE_TARGETS=.*|PLAYGROUND_ACTIVE_TARGETS=${TARGETS}|" "$_env_file_w"
+  else
+    printf '\nPLAYGROUND_ACTIVE_TARGETS=%s\n' "$TARGETS" >> "$_env_file_w"
+  fi
+fi
+unset _env_file_w
+
 # ── Validation ───────────────────────────────────────────────────────────────
 
 if [[ "$WAF_ENGINE" != "modsecurity" && "$WAF_ENGINE" != "coraza" ]]; then
