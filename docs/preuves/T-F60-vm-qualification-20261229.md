@@ -2,7 +2,7 @@
 
 **Date** : 2026-12-29
 **Branche** : lot-14
-**Commit** : 2f35041
+**Commit** : 2f35041 (specs Playwright + preuve : à commiter)
 **Moteur qualifié** : ModSecurity (actif), Coraza (G-CHECK-3 validé)
 **VM** : waf-user@192.168.56.101
 
@@ -19,11 +19,11 @@
 | G-CHECK-4+ | Probe cible non activée → 409 | PASS | webgoat non activée → HTTP 409 + message explicite |
 | G-CHECK-4- | Probe target inconnue → 404 | PASS | nonexistent → HTTP 404 (handler global) |
 | G-CHECK-5 | Probe cible activée, container down | PASS | dvwa arrêté → waf_reachable=true, target_inferred=false, basis=gateway_error, HTTP 502 |
-| G-CHECK-6 | Absence de pollution (10 probes) | PASS | BEFORE runs=629/sr=651 = AFTER runs=629/sr=651 (0 Run, 0 ScenarioResult créés) |
+| G-CHECK-6 | Absence de pollution étendue | PASS | 0 Run, 0 ScenarioResult, 0 normalized_events, 0 raw_waf_events créés. Entrée WAF native log : +1 (attendu, filtrable par UA). |
 | G-CHECK-8 | Invalidation cache après POST /api/waf/config | PASS | checked_at différent après apply → probe relancée |
 | G-CHECK-9 | Segmentation réseau préservée | PASS | check_target utilise uniquement WAF_URL+waf_vhost+default_path, aucun appel baseline_url ni waf_backend_url |
 
-G-CHECK-7 (fraîcheur UI) : non testable par automation — à vérifier visuellement dans l'interface.
+| G-CHECK-7 | Fraîcheur UI (Playwright) | PASS | 16/16 tests Playwright PASS : badge apparaît en < 10s, âge affiché (Xs/Xmin), spinner visible, A→B→A anti-stale, non-régression API. |
 
 ---
 
@@ -56,12 +56,33 @@ webgoat enabled=True activated=False
 {"target_id":"dvwa","checked_at":"2026-12-26T02:13:49.177471+00:00","waf_reachable":true,"target_inferred":false,"basis":"gateway_error","waf_http_status":502}
 ```
 
-## Données brutes G-CHECK-6
+## Données brutes G-CHECK-6 (pollution étendue)
 
 ```
-BEFORE runs=629 scenario_results=651
-AFTER  runs=629 scenario_results=651
-G-CHECK-6 PASS : zero pollution (10 probes sur 2 targets)
+=== AVANT ===
+runs: 637
+scenario_results: 660
+normalized_events: 251
+raw_waf_events: 251
+Entrées WAF log (UA: waf-playground-probe/1): 23
+
+=== Invalidation cache : POST /api/waf/config → HTTP 200 ===
+=== Probe fraîche juice-shop : waf_reachable=true, basis=http_success, HTTP 200 ===
+
+=== APRÈS ===
+runs: 637                  (delta=0)
+scenario_results: 660      (delta=0)
+normalized_events: 251     (delta=0)
+raw_waf_events: 251        (delta=0)
+Entrées WAF log: 24        (delta=+1 — attendu, probe atteint le WAF)
+
+Dernières entrées WAF log (waf-playground-probe/1) :
+172.31.2.2 - - [26/Dec/2026:02:26:51 +0000] "HEAD /login.php HTTP/1.1" 200 0 "-" "waf-playground-probe/1" "-"
+172.31.2.2 - - [26/Dec/2026:02:27:27 +0000] "HEAD /lab/http HTTP/1.1" 307 0 "-" "waf-playground-probe/1"
+172.31.2.2 - - [26/Dec/2026:02:43:14 +0000] "HEAD /rest/products/search?q= HTTP/1.1" 200 0 "-" "waf-playground-probe/1" "-"
+
+Conclusion : zéro pollution DB (runs/scenario_results/normalized_events/raw_waf_events inchangés).
+Les probes apparaissent dans les logs WAF natifs (comportement normal préservé, filtrable par UA).
 ```
 
 ## Données brutes G-CHECK-8
@@ -77,4 +98,4 @@ G-CHECK-8 PASS : cache invalidé (checked_at différent)
 
 ## Statut
 
-**F60 QUALIFIÉ** — 9/9 checks PASS (G-CHECK-7 requiert vérification visuelle UI).
+**F60 QUALIFIÉ** — 10/10 checks PASS. G-CHECK-7 validé par 16/16 tests Playwright (badge fraîcheur, spinner, A→B→A anti-stale, non-régression API). G-CHECK-6 étendu : zéro pollution DB (normalized_events + raw_waf_events inchangés), logs WAF natifs préservés.
