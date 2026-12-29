@@ -5,6 +5,9 @@ status: READY
 # lot_minimum: LOT-07 (remplacé par required_capabilities)
 required_capabilities: [detection, logging]
 requires_checkpoint: true
+nature: practical
+destination_path: /investigation/studio
+destination_label: Studio D5
 niveau: 3/5
 duree: 60 min (estimé)
 modalites: [guidée, semi-guidée]

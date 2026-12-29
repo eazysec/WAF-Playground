@@ -3,8 +3,12 @@ id: W-10
 version: "1.0"
 status: READY
 # lot_minimum: LOT-10 (remplacé par required_capabilities)
-required_capabilities: []
+required_capabilities: [detection]
 requires_checkpoint: false
+nature: practical
+destination_path: /investigation
+destination_tab: playground
+destination_label: Playground
 niveau: 2/5
 duree: 20-40 min (estimé)
 modalites: [guidée, autonome]

@@ -19,6 +19,7 @@ import Settings      from '@/routes/Settings'
 import Checkpoints   from '@/routes/Checkpoints'
 
 const InvestigationStudio = lazy(() => import('@/routes/InvestigationStudio'))
+const WorkshopInstructions = lazy(() => import('@/routes/WorkshopInstructions'))
 
 // Correspondance route → clé i18n de titre d'onglet
 const ROUTE_TITLES: Array<{ pattern: RegExp | string; labelKey: string }> = [
@@ -85,6 +86,10 @@ export default function App() {
 
   if (pathname.toLowerCase().replace(/\/+$/, '') === '/investigation/studio') {
     return <Suspense fallback={<p role="status">Cyber Investigation Studio…</p>}><InvestigationStudio /></Suspense>
+  }
+
+  if (/^\/learning\/[^/]+\/instructions$/i.test(pathname)) {
+    return <Suspense fallback={<p role="status">{pathname}</p>}><WorkshopInstructions /></Suspense>
   }
 
   return (

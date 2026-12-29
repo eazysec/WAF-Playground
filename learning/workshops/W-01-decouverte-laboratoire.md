@@ -5,6 +5,7 @@ status: READY
 # lot_minimum: LOT-00 (remplacé par required_capabilities)
 required_capabilities: []
 requires_checkpoint: false
+nature: theoretical
 niveau: 1/5
 duree: 30-45 min (estimé)
 modalites: [guidée, semi-guidée, autonome]

@@ -2487,3 +2487,40 @@ Claude Code a challengé le correctif des confirmations et juge le rejet des cl�
 Reste à faire pour C-08 : T-08-B/C/D/E qualification VM (G40-G49), non-régression G1-G39 VM, mesures ressources, mise à jour LOT-08/README.md et TRACEABILITY.md.
 
 **23/12 — F29, reprise du handoff T-09-J.** Référence e47c439 reconstruite et testée dans la VM, 247 tests réussis sur les 18 fichiers suivis. Six débordements mobiles sur le frontend servi, aucun débordement du document sur le candidat testé séparément. N1 hôte inactif et H-3 indéterminé. Détails et captures dans [la preuve de requalification partielle](docs/preuves/T-09-J-VM-20261223/README.md). C-09 reste ouvert.
+
+---
+
+## Étape LOT-14 (suite) — F57–F60 + F61 (29/12/2026)
+
+**Date :** 29/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** CLÔTURÉ — PR #30 mergée sur main (8ebc27ff), F57–F60 accordés. F61 commité sur lot-14.
+
+### F57 — Capacités fonctionnelles WAF (commit 24bf0f3)
+
+Remplacement de `min_lot`/`CURRENT_LOT` par un système de capacités dynamiques lues depuis la DB. Backend : `GET /api/health` expose `waf_capabilities`. Workshops vérifient `required_capabilities` (frontmatter YAML). Frontend : `WorkshopDialog` + `SimpleMarkdown`. 8 ateliers W-01→W-12 mis à jour. 33 tests PASS. Qualification VM C1-C9+C14 PASS. Preuve : `docs/preuves/T-capacites-fonctionnelles-vm-qualification-20261229.md`.
+
+### F58 — WebGoat intégration (commits dcf4cda→acfa5da)
+
+4 commits : healthcheck `bash /dev/tcp` avec `$$r` (échappement YAML), W-12 READY (6 gaps documentaires corrigés), test WAF via `docker exec waf-waf curl`, W-02 architecture WAF. 9/9 C-WG PASS. Preuve : `docs/preuves/T-WG-webgoat-vm-qualification-20261229.md`.
+
+### F59 — Targets actives : PLAYGROUND_TARGETS + filtre UI (commits 3b80ba1→af7cdb1)
+
+`start-v1.sh` lit `PLAYGROUND_TARGETS` depuis l'env shell ou `.env`, écrit `PLAYGROUND_ACTIVE_TARGETS` avant `docker compose up`. `docker-compose.lot-09.yml` injecte la variable dans le backend. `GET /playground/targets` filtre par targets actives (default toujours inclus). `vm-deploy-backend.sh` transfère tous les compose files. VM : default+juice-shop+dvwa actifs.
+
+### F60 — UX cibles on-demand (commits 2f35041→f6106b1)
+
+4 niveaux : déclarée (targets.yml), activée (PLAYGROUND_ACTIVE_TARGETS), vérifiée (probe HEAD TTL 30s), dernière observation (ScenarioResult). Backend : `GET /playground/targets?scope=all`, `GET /playground/targets/{id}/check`, `create_shot()` rejette target non activée (HTTP 400). Frontend : probe UUID anti-obsolescence A→B→A, badge fraîcheur, Settings panel targets, race condition config WAF couverte (UUID rotation onApplied). 12/12 Playwright PASS, 10/10 G-CHECKs VM PASS ModSec+Coraza. Preuve : `docs/preuves/T-F60-vm-qualification-20261229.md`.
+
+### F61 — Centralisation VM_IP (commits 8418c6f + 92d113e, 30/12/2026)
+
+`exploitation/config.env` = seule source de vérité pour `VM_IP`. Zéro fallback `192.168.56.101` codé en dur dans le code opérationnel.
+
+Nouveaux fichiers :
+- `exploitation/lib/vm-ip.sh` : `vm_ip_load()` + `vm_ip_validate()` (4 contrôles : non-vide, pas de caractère de contrôle, IPv4 strict, préfixe `192.168.56.*`) + `export VM_IP`
+- `src/frontend/scripts/lib/vm-ip.mjs` : `getVmIp()` (mêmes contrôles en Node.js)
+- `tests/test_vm_ip_centralization.sh` : 11 cas (T1-T10 + T9b), 11/11 PASS
+
+26 fichiers mis à jour : checks (lot03-06, measure, host.ps1), TLS (gen-ca-and-certs.sh), Compose (lot-03.yml, lot-04.yml), entrypoint.sh, deploy-frontend.sh, vm-start.sh, prepare-lot06.sh, qualify-lot07/08/09-vm.mjs, t09k/t10e qualify.mjs, playwright.config.ts, 3 fichiers Python. Validation inline Python/TypeScript/PowerShell.
+
+Correctif : `export VM_IP` ajouté à `config.env` (commit 92d113e) pour propagation Node.js. Qualification VM : `qualify-lot09-vm.mjs` → 32 PASS / 0 FAIL / 19 INDET via `getVmIp()`.

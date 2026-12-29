@@ -225,10 +225,12 @@ def _parse_payload(sv: ScenarioVersionModel) -> dict:
         return {}
 
 
-def _get_active_target_ids() -> set[str]:
-    """IDs des targets activées via PLAYGROUND_ACTIVE_TARGETS. default toujours incluse."""
+def _get_active_target_ids() -> set[str] | None:
+    """IDs des targets activées via PLAYGROUND_ACTIVE_TARGETS, ou None si non défini (pas de filtre)."""
     import os
     active_env = os.environ.get("PLAYGROUND_ACTIVE_TARGETS", "").strip()
+    if not active_env:
+        return None
     ids = {s.strip() for s in active_env.split(",") if s.strip()}
     ids.add("default")
     return ids
@@ -319,7 +321,7 @@ async def create_shot(payload: ShotCreate, request: Request, db: Session = Depen
     catalogue = request.app.state.target_catalogue
     target = catalogue.get(payload.target_id)
     active_ids = _get_active_target_ids()
-    if target is None or not target.enabled or target.id not in active_ids:
+    if target is None or not target.enabled or (active_ids is not None and target.id not in active_ids):
         return _problem(400, f"Target inconnue ou non activée : {payload.target_id!r}", "unknown-target")
 
     # Snapshot immuable de la target (stocké dans payload_data pour traçabilité)
@@ -837,6 +839,8 @@ async def list_targets(
 
     if scope == "all":
         targets_list = catalogue.list_all()
+    elif active_ids is None:
+        targets_list = catalogue.list_enabled()
     else:
         targets_list = [t for t in catalogue.list_enabled() if t.id in active_ids]
 
@@ -854,7 +858,7 @@ async def list_targets(
             name=t.name,
             default_path=t.default_path,
             enabled=t.enabled,
-            activated=t.id in active_ids,
+            activated=active_ids is None or t.id in active_ids,
             last_observation=last_obs,
         ))
 

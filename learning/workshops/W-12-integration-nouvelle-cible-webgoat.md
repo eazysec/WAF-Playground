@@ -4,6 +4,7 @@ status: READY
 # min_lot: LOT-14 (remplacé par required_capabilities)
 required_capabilities: []
 requires_checkpoint: false
+nature: administrative
 workspace: administration
 niveau: 3/5
 duree: 120 min (estimé)
