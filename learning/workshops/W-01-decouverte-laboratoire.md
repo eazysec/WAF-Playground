@@ -184,15 +184,3 @@ Pour une évaluation formelle, conserver :
 
 Cet atelier n'entraîne aucune modification de l'état du laboratoire. Aucune action de remise à zéro nécessaire.
 
-## Critères et preuves de qualification de l'atelier
-
-**Statut READY :** LOT-00 qualifié, preuves disponibles (`docs/preuves/T-00-*.txt`). Atelier complet. Qualification pédagogique non encore effectuée.
-
-**Base technique disponible :** 11/11 contrôles d'isolation VM PASS (qualification LOT-00). Les observations attendues sont cohérentes avec ces résultats.
-
-**Conditions de passage à QUALIFIED :**
-- Atelier exécuté par au moins 1 apprenant sur le lab réel.
-- Preuves datées disponibles pour toutes les étapes.
-- Observations confirmées conformes aux attentes.
-
-**Requalification nécessaire si :** évolution des règles nftables, changement de topologie réseau, modification du profil Compose minimal, changement d'adresse IP host-only.

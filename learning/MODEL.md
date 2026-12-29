@@ -106,10 +106,6 @@ Ce qu'il faut capturer, où le stocker, format attendu.
 
 Commandes pour remettre le lab dans son état de référence après l'atelier. Vérification de l'état final.
 
-### Critères et preuves de qualification de l'atelier
-
-Statut courant et ce qui a été vérifié. Conditions de passage au statut suivant. Requalification nécessaire si…
-
 ---
 
 ## Statuts
@@ -126,7 +122,7 @@ La qualification d'un lot technique ne constitue pas automatiquement la qualific
 
 ## Sections obligatoires vs optionnelles
 
-**Obligatoires :** id, version, status, lot_minimum, niveau, duree, objectifs pédagogiques, déroulement, observations attendues, critères de réussite, retour à l'état initial, critères de qualification.
+**Obligatoires :** id, version, status, lot_minimum, niveau, duree, objectifs pédagogiques, déroulement, observations attendues, critères de réussite, retour à l'état initial.
 
 **Optionnelles (selon pertinence) :** compétences visées, capacités techniques, références techniques, erreurs fréquentes, pistes de diagnostic, indices progressifs.
 

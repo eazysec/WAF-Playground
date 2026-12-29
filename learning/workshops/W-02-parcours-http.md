@@ -219,12 +219,3 @@ Aucune modification de l'état du laboratoire dans les étapes 1 et 2. Aucune ac
 - [ ] Requête légitime via WAF (chemin A, `docker exec waf-waf curl`) : HTTP 200 observé.
 - [ ] Réponses aux questions 1, 2, 3 et 4.
 
-## Critères et preuves de qualification de l'atelier
-
-**Statut READY :** étapes 1, 2 et 3 réalisables. Étape 4 (dashboard) bloquée sur LOT-07.
-
-**Conditions de passage à QUALIFIED :**
-- LOT-07 qualifié (dashboard RequestJourney) ou alternative CLI/API validée pour l'étape 4.
-- Atelier exécuté en contexte pédagogique avec preuves datées.
-
-**Requalification nécessaire si :** changement du modèle d'observation (champs `observed`/`simulated`), évolution du schéma `/api/observations`, introduction d'un nouveau type de chemin (D/E).
