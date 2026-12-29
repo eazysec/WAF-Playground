@@ -19,9 +19,13 @@ services:
       - waf-lab-backend-webgoat
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "grep -q '1F90' /proc/net/tcp6"]
+      test:
+        - "CMD"
+        - "bash"
+        - "-c"
+        - "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /WebGoat/login HTTP/1.0\\r\\nHost: 127.0.0.1\\r\\n\\r\\n' >&3 && read -t 5 r <&3 && [[ $$r == HTTP/* ]]"
       interval: 15s
-      timeout: 5s
+      timeout: 10s
       start_period: 90s
       retries: 5
     labels:
@@ -37,9 +41,13 @@ services:
       - waf-lab-baseline-webgoat
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "grep -q '1F90' /proc/net/tcp6"]
+      test:
+        - "CMD"
+        - "bash"
+        - "-c"
+        - "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /WebGoat/login HTTP/1.0\\r\\nHost: 127.0.0.1\\r\\n\\r\\n' >&3 && read -t 5 r <&3 && [[ $$r == HTTP/* ]]"
       interval: 15s
-      timeout: 5s
+      timeout: 10s
       start_period: 90s
       retries: 5
     labels:

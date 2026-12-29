@@ -104,28 +104,40 @@ docker run --rm --entrypoint="" webgoat/webgoat:latest which curl wget
 
 L'image `webgoat/webgoat:latest` **ne contient ni `curl` ni `wget`** (exit 1). Un healthcheck basé sur `curl` retourne exit 127 et les conteneurs restent indéfiniment en état `unhealthy`.
 
-La solution retenue : vérifier que le port 8080 est en écoute via le pseudo-fichier `/proc/net/tcp6` du kernel. Le port 8080 vaut `1F90` en hexadécimal.
+La solution retenue : bash (disponible dans l'image) expose `/dev/tcp` comme pseudo-fichier permettant d'ouvrir une socket TCP sans outil externe. On envoie une vraie requête HTTP GET et on vérifie que la réponse commence par `HTTP/`.
+
+Cette approche est préférable à `/proc/net/tcp6` (qui montre seulement qu'un port est enregistré dans la table kernel, sans vérifier que c'est `127.0.0.1` et sans tester la disponibilité HTTP).
 
 ```bash
-# Vérifier que /proc/net/tcp6 est disponible dans l'image
-docker run --rm --entrypoint="" webgoat/webgoat:latest \
-  sh -c "cat /proc/net/tcp6 | grep 1F90 && echo 'PORT OK' || echo 'PORT ABSENT'"
-```
+# Vérifier que bash est disponible dans l'image
+docker run --rm --entrypoint="" webgoat/webgoat:latest which bash
+# → /usr/bin/bash
 
-La commande healthcheck retenue est donc :
-```
-grep -q '1F90' /proc/net/tcp6
-```
-
-Tester dans un conteneur en cours d'exécution (attendre le démarrage JVM, environ 60 secondes) :
-
-```bash
+# Vérifier le test complet : connexion TCP → requête HTTP → lecture réponse
 CID=$(docker run -d webgoat/webgoat:latest)
 sleep 70
-docker exec $CID grep -q '1F90' /proc/net/tcp6 2>&1
+docker exec $CID bash -c \
+  "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /WebGoat/login HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n' >&3 && read -t 5 r <&3 && [[ \$r == HTTP/* ]]"
 echo "exit: $?"   # doit afficher exit: 0
 docker stop $CID && docker rm $CID
 ```
+
+La commande healthcheck dans le fichier Compose :
+
+```yaml
+healthcheck:
+  test:
+    - "CMD"
+    - "bash"
+    - "-c"
+    - "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /WebGoat/login HTTP/1.0\\r\\nHost: 127.0.0.1\\r\\n\\r\\n' >&3 && read -t 5 r <&3 && [[ $r == HTTP/* ]]"
+  interval: 15s
+  timeout: 10s
+  start_period: 90s
+  retries: 5
+```
+
+**Pourquoi `CMD` et non `CMD-SHELL` ?** `CMD-SHELL` passe la commande à `sh -c`, et `/dev/tcp` est une extension bash absente de sh. `CMD` appelle directement `bash -c` avec les arguments exacts — aucune couche sh intermédiaire.
 
 ### Préparer l'archive pour la VM hors ligne
 
@@ -487,7 +499,7 @@ Normal au 1er démarrage si l'application initialise sa base de données. Attend
 **Preuves à fournir :**
 - Sortie de `generate-waf-configs.py` montrant `vhost-webgoat-*.conf` générés.
 - Sortie de `docker compose ps` montrant les 2 services WebGoat `healthy`.
-- Réponse HTTP au test de routage WAF (curl ou capture navigateur).
+- Réponse HTTP au test de routage WAF : sortie de `docker exec waf-waf curl -sk -H "Host: webgoat" "https://127.0.0.1/WebGoat/login" -D - 2>&1 | head -5` montrant `HTTP/1.1 200` et un body contenant "WebGoat" (pas le HTML React).
 - Réponse JSON de `/api/playground/targets` avec `webgoat` présent.
 - Capture du résultat d'un shot WebGoat depuis l'UI.
 - Sortie du retour arrière (ps après suppression).
