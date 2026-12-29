@@ -88,6 +88,17 @@ class TestTargetCatalogueLoad:
         assert "disabled-target" not in ids
         assert len(enabled) == 2
 
+    def test_list_all_returns_all_targets(self, tmp_path):
+        """list_all() retourne toutes les targets déclarées, y compris enabled=false."""
+        path = _write_yml(tmp_path, _VALID_YAML)
+        cat = TargetCatalogue(path=path)
+        all_targets = cat.list_all()
+        ids = {t.id for t in all_targets}
+        assert "default" in ids
+        assert "juice-shop" in ids
+        assert "disabled-target" in ids
+        assert len(all_targets) == 3
+
     def test_get_unknown_returns_none(self, tmp_path):
         """get() sur une target inconnue retourne None."""
         path = _write_yml(tmp_path, _VALID_YAML)

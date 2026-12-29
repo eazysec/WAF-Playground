@@ -148,6 +148,38 @@ class StorageResponse(BaseModel):
     scenario_versions_count: int
 
 
+# ── Schémas targets (F60) ─────────────────────────────────────────────────────
+
+class LastObservation(BaseModel):
+    ts: str                              # ISO 8601 UTC du shot
+    run_status: str
+    observation_provenance: Optional[str] = None
+    http_status: Optional[int] = None   # null = backend non atteint niveau HTTP
+    attribution: Optional[str] = None   # "waf" | "target" | "unknown" (WHERE, pas WHO)
+
+
+class TargetOut(BaseModel):
+    id: str
+    name: str
+    default_path: str
+    enabled: bool                        # true = configurée dans le catalogue
+    activated: bool                      # true = dans PLAYGROUND_ACTIVE_TARGETS (Compose)
+    last_observation: Optional[LastObservation] = None
+
+
+class TargetListResponse(BaseModel):
+    targets: list[TargetOut]
+
+
+class TargetCheckResult(BaseModel):
+    target_id: str
+    checked_at: str                      # ISO 8601 UTC
+    waf_reachable: bool
+    target_inferred: Optional[bool]      # None = INCONNUE
+    basis: str                           # voir tableau de qualification
+    waf_http_status: Optional[int] = None
+
+
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 def _get_active_adapter_type(db: Session) -> str:
@@ -193,6 +225,82 @@ def _parse_payload(sv: ScenarioVersionModel) -> dict:
         return {}
 
 
+def _get_active_target_ids() -> set[str]:
+    """IDs des targets activées via PLAYGROUND_ACTIVE_TARGETS. default toujours incluse."""
+    import os
+    active_env = os.environ.get("PLAYGROUND_ACTIVE_TARGETS", "").strip()
+    ids = {s.strip() for s in active_env.split(",") if s.strip()}
+    ids.add("default")
+    return ids
+
+
+def _fetch_last_observation(
+    db: Session, campaign_id: str, target_id: str
+) -> Optional[LastObservation]:
+    """Dernière observation qualifiée pour une target dans la campagne playground.
+
+    Retourne None si aucun shot n'existe (pas "Jamais observé" — le frontend choisit le label).
+    Requête LIKE sur payload_data : dépend du formatage json.dumps (espace après :),
+    stable en CPython V1. target_id validé par [a-z0-9-]+ dans le catalogue.
+    """
+    import os as _os
+    sv_ids = [
+        row.id
+        for row in db.query(ScenarioVersionModel.id).filter(
+            ScenarioVersionModel.payload_data.like(f'%"target_id": "{target_id}"%'),
+            ScenarioVersionModel.category == "playground",
+        ).all()
+    ]
+    if not sv_ids:
+        return None
+
+    run = (
+        db.query(RunModel)
+        .filter(
+            RunModel.campaign_id == campaign_id,
+            RunModel.corpus_hash.in_(sv_ids),
+            RunModel.hidden == False,  # noqa: E712
+        )
+        .order_by(RunModel.created_at.desc())
+        .first()
+    )
+    if run is None:
+        return None
+
+    sr = (
+        db.query(ScenarioResultModel)
+        .filter(ScenarioResultModel.run_id == run.id)
+        .first()
+    )
+
+    http_status: Optional[int] = None
+    attribution: Optional[str] = None
+    if sr and sr.target_behavior_observed:
+        try:
+            tb = json.loads(sr.target_behavior_observed)
+            http_status = tb.get("http_status")
+            if sr.observation_provenance == "connection-error":
+                # attribution = WHERE l'échec s'est produit, pas qui en est responsable
+                failed_url = tb.get("failed_url", "")
+                waf_url = _os.environ.get("WAF_URL", "")
+                if waf_url and failed_url.startswith(waf_url):
+                    attribution = "waf"
+                elif failed_url:
+                    attribution = "target"
+                else:
+                    attribution = "unknown"
+        except (ValueError, TypeError):
+            pass
+
+    return LastObservation(
+        ts=run.created_at,
+        run_status=run.status,
+        observation_provenance=sr.observation_provenance if sr else None,
+        http_status=http_status,
+        attribution=attribution,
+    )
+
+
 # ── Routes ────────────────────────────────────────────────────────────────────
 
 @router.post(
@@ -210,8 +318,9 @@ async def create_shot(payload: ShotCreate, request: Request, db: Session = Depen
     # Résolution de la target depuis le catalogue (F38)
     catalogue = request.app.state.target_catalogue
     target = catalogue.get(payload.target_id)
-    if target is None or not target.enabled:
-        return _problem(400, f"Target inconnue ou désactivée : {payload.target_id!r}", "unknown-target")
+    active_ids = _get_active_target_ids()
+    if target is None or not target.enabled or target.id not in active_ids:
+        return _problem(400, f"Target inconnue ou non activée : {payload.target_id!r}", "unknown-target")
 
     # Snapshot immuable de la target (stocké dans payload_data pour traçabilité)
     target_snapshot = {
@@ -711,25 +820,133 @@ async def delete_shot(run_id: str, db: Session = Depends(get_db)):
     return {"ok": True, "run_id": run_id}
 
 
-@router.get("/playground/targets")
-async def list_targets(request: Request):
-    """Retourne les targets activées du catalogue.
-    Filtrées par PLAYGROUND_ACTIVE_TARGETS (env var) si défini.
-    La target 'default' est toujours incluse (cœur de la stack).
-    Les cibles absentes de PLAYGROUND_ACTIVE_TARGETS ne sont pas démarrées."""
-    import os
+@router.get("/playground/targets", response_model=TargetListResponse)
+async def list_targets(
+    request: Request,
+    scope: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    """Retourne les targets du catalogue.
+
+    Sans paramètre : uniquement les targets enabled=true ET activées (PLAYGROUND_ACTIVE_TARGETS).
+    scope=all : toutes les targets déclarées, y compris enabled=false (Administration).
+    Chaque entry inclut enabled, activated et la dernière observation qualifiée.
+    """
     catalogue = request.app.state.target_catalogue
-    enabled = catalogue.list_enabled()
-    active_env = os.environ.get("PLAYGROUND_ACTIVE_TARGETS", "").strip()
-    if active_env:
-        active_ids = {s.strip() for s in active_env.split(",") if s.strip()}
-        active_ids.add("default")
-        return [
-            {"id": t.id, "name": t.name, "default_path": t.default_path}
-            for t in enabled
-            if t.id in active_ids
-        ]
-    return [{"id": t.id, "name": t.name, "default_path": t.default_path} for t in enabled]
+    active_ids = _get_active_target_ids()
+
+    if scope == "all":
+        targets_list = catalogue.list_all()
+    else:
+        targets_list = [t for t in catalogue.list_enabled() if t.id in active_ids]
+
+    campaign = (
+        db.query(CampaignModel)
+        .filter(CampaignModel.name == _PLAYGROUND_CAMPAIGN_NAME)
+        .first()
+    )
+
+    out: list[TargetOut] = []
+    for t in targets_list:
+        last_obs = _fetch_last_observation(db, campaign.id, t.id) if campaign else None
+        out.append(TargetOut(
+            id=t.id,
+            name=t.name,
+            default_path=t.default_path,
+            enabled=t.enabled,
+            activated=t.id in active_ids,
+            last_observation=last_obs,
+        ))
+
+    return TargetListResponse(targets=out)
+
+
+@router.get("/playground/targets/{target_id}/check", response_model=TargetCheckResult)
+async def check_target(target_id: str, request: Request):
+    """Probe on-demand de la disponibilité d'une cible via le WAF.
+
+    Déclenché à l'ouverture du Playground ou lors d'un changement de cible.
+    Aucun Run ni ScenarioResult créé. User-Agent: waf-playground-probe/1 (filtrable).
+    Chemin réseau : même WAF_URL que GET /waf/health (déjà autorisé).
+    Cache TTL 30 s dans app.state.target_check_cache (dict remplacé à l'invalidation).
+    """
+    import os, time, asyncio, httpx
+
+    catalogue = request.app.state.target_catalogue
+    target = catalogue.get(target_id)
+    if target is None or not target.enabled:
+        raise HTTPException(status_code=404, detail=f"Target inconnue : {target_id!r}")
+
+    active_ids = _get_active_target_ids()
+    if target_id not in active_ids:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Target non activée (absente de PLAYGROUND_ACTIVE_TARGETS) : {target_id!r}",
+        )
+
+    # Cache TTL 30 s — le dict peut être remplacé par _invalidate_target_check_cache.
+    # On lit et capture la référence courante avant le thread : si le cache est remplacé
+    # pendant la probe, le résultat est écrit dans l'ancien dict (déréférencé) → pas mis en cache.
+    cache: dict = getattr(request.app.state, "target_check_cache", None)
+    if cache is None:
+        cache = {}
+        request.app.state.target_check_cache = cache
+
+    now = time.monotonic()
+    cached = cache.get(target_id)
+    if cached and now - cached["mono"] < 30:
+        return cached["result"]
+
+    waf_url = os.environ.get("WAF_URL", "https://waf:443")
+    tls_ca = os.environ.get("TLS_CA", "")
+    verify = tls_ca if tls_ca else True
+    probe_url = f"{waf_url}{target.default_path}"
+    headers = {"Host": target.waf_vhost, "User-Agent": "waf-playground-probe/1"}
+    cache_ref = cache  # référence locale au dict courant, stable même si le dict est remplacé
+
+    def _do_probe() -> TargetCheckResult:
+        ts = utcnow()
+        try:
+            with httpx.Client(verify=verify, timeout=5.0, trust_env=False) as client:
+                resp = client.head(probe_url, headers=headers, follow_redirects=False)
+            status = resp.status_code
+            if status in (502, 504):
+                basis, inferred = "gateway_error", False
+            elif 200 <= status < 300:
+                basis, inferred = "http_success", True
+            elif 300 <= status < 400:
+                basis, inferred = "http_redirect", True
+            elif status == 403:
+                basis, inferred = "http_forbidden", None
+            elif status == 405:
+                basis, inferred = "head_not_allowed", None
+            elif 400 <= status < 500:
+                basis, inferred = "http_client_error", None
+            else:
+                basis, inferred = "server_error", None
+            result = TargetCheckResult(
+                target_id=target_id, checked_at=ts,
+                waf_reachable=True, target_inferred=inferred,
+                basis=basis, waf_http_status=status,
+            )
+        except httpx.TimeoutException:
+            result = TargetCheckResult(
+                target_id=target_id, checked_at=ts,
+                waf_reachable=False, target_inferred=None,
+                basis="waf_timeout", waf_http_status=None,
+            )
+        except httpx.ConnectError:
+            result = TargetCheckResult(
+                target_id=target_id, checked_at=ts,
+                waf_reachable=False, target_inferred=None,
+                basis="waf_unreachable", waf_http_status=None,
+            )
+        # Écriture dans cache_ref : si le cache a été remplacé pendant la probe,
+        # cache_ref pointe vers l'ancien dict (déréférencé) → résultat non servi.
+        cache_ref[target_id] = {"result": result, "mono": now}
+        return result
+
+    return await asyncio.to_thread(_do_probe)
 
 
 @router.get("/playground/storage", response_model=StorageResponse)

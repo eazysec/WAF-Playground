@@ -288,6 +288,11 @@ async def apply_waf_config(request: Request, db: Session = Depends(get_db)):
     db.add(_new_audit("waf_tuning_applied", op.id, "success", 200))
     db.commit()
 
+    # Invalider le cache des probes : la config WAF a changé, les résultats sont obsolètes.
+    # Remplacement du dict (pas .clear()) : les probes in-flight écrivent dans l'ancien dict
+    # déréférencé, sans polluer le nouveau cache.
+    request.app.state.target_check_cache = {}
+
     return {
         "ok": True,
         "op_id": op.id,
@@ -333,7 +338,7 @@ async def list_waf_config_snapshots(db: Session = Depends(get_db)):
 # ── POST /api/waf/rollback ────────────────────────────────────────────────────
 
 @router.post("/waf/rollback")
-async def rollback_waf_config(db: Session = Depends(get_db)):
+async def rollback_waf_config(request: Request, db: Session = Depends(get_db)):
     """Restaure la configuration S_avant de la dernière opération APPLIED."""
     # Vérifier runs en vol
     active = _get_active_runs(db)
@@ -394,6 +399,7 @@ async def rollback_waf_config(db: Session = Depends(get_db)):
     rb_op.status = "ROLLBACK_APPLIED"
     rb_op.updated_at = _utcnow()
     db.commit()
+    request.app.state.target_check_cache = {}
 
     return {
         "ok": True,

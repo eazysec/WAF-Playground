@@ -116,5 +116,9 @@ class TargetCatalogue:
     def list_enabled(self) -> list[TargetEntry]:
         return [t for t in self._targets.values() if t.enabled]
 
+    def list_all(self) -> list[TargetEntry]:
+        """Toutes les targets déclarées, indépendamment de enabled."""
+        return list(self._targets.values())
+
     def allowed_baseline_urls(self) -> set[str]:
         return {t.baseline_url for t in self._targets.values() if t.enabled}
