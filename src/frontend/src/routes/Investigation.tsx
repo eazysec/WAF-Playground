@@ -1174,7 +1174,12 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
     >
     <div className="inv-playground-main">
       {/* ── Config WAF (LOT-14) ────────────────────────────────────────── */}
-      <WafConfigPanel shotInFlight={sending} onApplied={() => { setCheckResult(null); setCheckError(null) }} />
+      <WafConfigPanel shotInFlight={sending} onApplied={() => {
+        // Rotation UUID : la probe in-flight (UUID périmé) sera ignorée quand elle termine.
+        const activated = availableTargets.find(t => t.id === targetId)?.activated
+        if (activated) checkTargetAvailability(targetId)
+        else { setCheckResult(null); setCheckError(null) }
+      }} />
 
       {/* ── Composeur ──────────────────────────────────────────────────── */}
       <div className="rounded-lg border border-[var(--color-border)] bg-panel-surface p-4 space-y-3">
@@ -1182,7 +1187,7 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
 
         {/* Sélecteur de target (affiché seulement si > 1 target disponible) */}
         {availableTargets.length > 1 && (
-          <div className="space-y-1">
+          <div className="space-y-1" data-testid="target-check-area">
             <div className="flex items-center gap-2">
               <span className="text-xs text-[var(--color-text-secondary)] shrink-0">{t('playground.target_label')}</span>
               <select

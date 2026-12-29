@@ -4,6 +4,7 @@
  * Critères couverts :
  * - G-CHECK-7 : badge fraîcheur visible dans l'UI (checked_at, age, basis)
  * - A→B→A : aucun résultat obsolète affiché après switch rapide
+ * - Race condition WAF config : probe in-flight ignorée après onApplied (UUID rotation)
  * - Stale après invalidation cache : badge réinitialisé après switch de cible
  * - Erreurs visibles : probe 409 non activée ne plante pas l'UI
  * - Non-régression API : réponse {targets:[...]} correctement consommée
@@ -163,6 +164,98 @@ test('Badge se réinitialise (spinner) immédiatement après changement de cible
     // Soit vide, soit spinner
     expect(text).toMatch(/^$|Vérification/)
   }
+})
+
+// ── Race condition : config WAF changée pendant probe in-flight ───────────────
+
+test('Race WAF config : probe in-flight ignorée après onApplied (UUID rotation)', async ({ page }) => {
+  /**
+   * Protocole :
+   * 1. Retarder la 1re probe "default" de 4s.
+   * 2. Naviguer → probe 1 (UUID1) démarre, bloquée.
+   * 3. Simuler Apply WAF config → onApplied → checkTargetAvailability → UUID2 (probe 2).
+   * 4. Probe 2 se termine (non retardée) → badge affiché (UUID2 courant).
+   * 5. Capturer le texte du badge (textAfterProbe2).
+   * 6. Probe 1 se libère (~4s depuis le début) → discardée (UUID1 ≠ probeIdRef.current=UUID2).
+   * 7. Après 1s supplémentaire : texte inchangé.
+   */
+  let callCount = 0
+
+  // Probe 1 : délai 4s ; probe 2+ : immédiate
+  await page.route('**/api/playground/targets/default/check', async route => {
+    callCount++
+    if (callCount === 1) await new Promise(r => setTimeout(r, 4000))
+    await route.continue()
+  })
+
+  // Mock GET /api/waf/config → état connu (PL=1, blocking) pour activer le bouton Apply
+  await page.route('**/api/waf/config', async route => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          paranoia_level: 1, inbound_anomaly_threshold: 5,
+          outbound_anomaly_threshold: 4, rule_engine: 'blocking',
+          product_version: '3.0.12', crs_version: '4.9.0',
+        }),
+      })
+    } else if (route.request().method() === 'POST') {
+      // Apply réussit instantanément (mock)
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: true, op_id: 'test-race', adapter_type: 'modsecurity-crs',
+          paranoia_level_applied: 2,
+          snapshot_before: { paranoia_level: 1, rule_engine: 'blocking' },
+          snapshot_after:  { paranoia_level: 2, rule_engine: 'blocking' },
+        }),
+      })
+    } else {
+      await route.continue()
+    }
+  })
+
+  // Mock env-status → aucun run actif (Apply non bloqué)
+  await page.route('**/api/waf/env-status', async route => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ activeRuns: 0 }),
+    })
+  })
+
+  await goToPlayground(page)
+
+  // Probe 1 en cours (spinner)
+  await expect(page.locator(CHECK_AREA)).toContainText('Vérification en cours', { timeout: 5_000 })
+
+  // Créer une modification en attente (PL 2) pour débloquer le bouton Apply
+  await page.getByTestId('waf-pl-2').click()
+  await expect(page.getByTestId('waf-config-apply')).not.toBeDisabled({ timeout: 2_000 })
+
+  // Apply → onApplied → checkTargetAvailability → UUID2 ; probeIdRef.current = UUID2
+  await page.getByTestId('waf-config-apply').click()
+
+  // Probe 2 se termine rapidement → badge affiché
+  await expect(async () => {
+    const text = await page.locator(CHECK_AREA).textContent()
+    expect(text).not.toContain('Vérification en cours')
+    expect(text).toMatch(AGE_PATTERN)
+  }).toPass({ timeout: 10_000, intervals: [300] })
+
+  const textAfterProbe2 = await page.locator(CHECK_AREA).textContent()
+
+  // Probe 1 se libère (~4s depuis le début) → laisser arriver
+  await page.waitForTimeout(1500)
+
+  // Texte inchangé : probe 1 ignorée (UUID1 périmé)
+  const textAfterProbe1Arrives = await page.locator(CHECK_AREA).textContent()
+  expect(textAfterProbe1Arrives).toBe(textAfterProbe2)
+
+  // callCount >= 2 : les 2 probes ont été émises
+  expect(callCount).toBeGreaterThanOrEqual(2)
 })
 
 // ── Non-régression API ────────────────────────────────────────────────────────
