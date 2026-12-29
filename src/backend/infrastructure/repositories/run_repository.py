@@ -207,6 +207,19 @@ class RunRepository:
                 ),
                 {"now": now},
             )
+            # Playground shots PENDING trop anciens → CANCELLED (TTL 120 s)
+            # Couvre le cas où PENDING → ADAPTER_READY a échoué (ex. : DB lock éphémère,
+            # redémarrage backend en cours de transaction). Le runner ne voit jamais un
+            # shot PENDING : sans cette passe, il resterait bloqué indéfiniment quelle
+            # que soit la target. Même TTL qu'ADAPTER_READY stale.
+            self.db.execute(
+                sa_text(
+                    "UPDATE runs SET status = 'CANCELLED', completed_at = :now "
+                    "WHERE status = 'PENDING' AND corpus_hash IS NOT NULL "
+                    "AND (julianday(:now) - julianday(created_at)) * 86400 > 120"
+                ),
+                {"now": now},
+            )
             # Commit : libère le write lock SQLite
             self.db.commit()
 

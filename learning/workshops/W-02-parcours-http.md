@@ -2,7 +2,9 @@
 id: W-02
 version: "0.1"
 status: DRAFT
-lot_minimum: LOT-04
+# lot_minimum: LOT-04 (remplacé par required_capabilities)
+required_capabilities: []
+requires_checkpoint: false
 niveau: 2/5
 duree: 45-60 min (estimé)
 modalites: [guidée, semi-guidée]

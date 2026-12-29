@@ -1,8 +1,12 @@
 ---
 id: W-12
 status: DRAFT
-min_lot: LOT-14
+# min_lot: LOT-14 (remplacé par required_capabilities)
+required_capabilities: []
+requires_checkpoint: false
 workspace: administration
+niveau: 3/5
+duree: 120 min (estimé)
 ---
 
 # W-12 · Intégration d'une nouvelle cible — WebGoat

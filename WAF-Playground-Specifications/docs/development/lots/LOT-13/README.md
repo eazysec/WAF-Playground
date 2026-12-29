@@ -1,6 +1,7 @@
 # LOT-13 — HTTPQL, Annotations et Match & Replace
 
 **Statut :** PLAN SOUMIS — en attente d'accord humain avant implémentation.
+**Fonctionnalités introduites :** HTTPQL (filtrage avancé), Annotations de shots, Match & Replace
 
 ---
 

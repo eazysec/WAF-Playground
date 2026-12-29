@@ -273,7 +273,7 @@
     "col_status": "Status",
     "col_actions": "Actions",
     "cancel_shot": "Cancel shot",
-    "shot_cancelled": "Shot cancelled.",
+    "shot_cancelled": "Request cancelled. Retry.",
     "cancel_running_hint": "Shot in progress — cannot cancel. Execution timeout (90 s) will finalize the shot.",
     "action_replay": "Replay",
     "action_compare": "Compare",

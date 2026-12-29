@@ -1,6 +1,7 @@
 # LOT-11 — Fonctions pentesting avancées du Playground
 
 **Statut :** CLÔTURÉ — C-11 accordé 2026-12-26. PR #13 mergée sur main 26/12/2026.
+**Fonctionnalités introduites :** Fuzzer, Encoder/Decoder, Comparaison niveaux paranoia, Librairie payloads, HTTPQL
 
 Commits clés : `02888d6` (implémentation), `b61ab38` (fix migration), `8fa6c93` (fix ADAPTER_READY + payloads), `5c71269` (preuves + accord). Qualification T-11-E : 43 PASS / 0 FAIL. Preuves : `docs/preuves/T-11-E-vm-qualification-20261226.md`, `C-11-accord-20261226.md`.
 

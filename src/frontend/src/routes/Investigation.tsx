@@ -421,7 +421,6 @@ interface PlCompareResult {
 // ─── Persistence Playground ───────────────────────────────────────────────────
 
 const PG_TARGET_KEY = 'waf_pg_target'
-const PG_PATH_KEY = 'waf_pg_path'
 const PG_RECENT_PATHS_KEY = 'waf_pg_recent_paths'
 const MAX_RECENT_PATHS = 10
 
@@ -695,14 +694,14 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
     pollingRef.current = setInterval(async () => {
       if (Date.now() > deadline) {
         const hint = pollingStatus === 'ADAPTER_READY'
-          ? 'Vérifiez que le Runner est actif.'
+          ? 'Le service de test ne répond pas — le lab est peut-être en cours de démarrage. Réessayez dans quelques instants.'
           : pollingStatus === 'RUNNING'
-            ? 'Le Runner ne répond plus (attendre l\'expiration automatique).'
-            : ''
+            ? 'Le test dure plus longtemps que prévu. Réessayez dans quelques instants.'
+            : 'Aucun résultat reçu. Réessayez dans quelques instants.'
         // abortOnDeadline tente un cancel backend (couvre shots ADAPTER_READY abandonnés)
         abortOnDeadline(
           capturedRunId,
-          `Délai dépassé (150 s) — statut backend : ${pollingStatus ?? 'inconnu'}. ${hint}`.trim(),
+          hint,
         )
         return
       }
@@ -719,12 +718,12 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
           if (shot.status !== 'COMPLETED') {
             setSendError(
               shot.status === 'FAILED'
-                ? 'Shot non complété — résultat possiblement partiel (timeout WAF ou erreur réseau).'
+                ? 'Aucune réponse complète reçue (délai dépassé ou erreur réseau). Réessayez.'
                 : shot.status === 'INTERRUPTED'
-                  ? 'Shot interrompu — résultat inconnu (Runner disparu ou redémarré).'
+                  ? 'Le test a été interrompu par une opération de maintenance. Réessayez dans quelques instants.'
                   : shot.status === 'CANCELLED'
                     ? t('playground.shot_cancelled')
-                    : `Shot ${shot.status.toLowerCase()}.`,
+                    : `Statut inattendu : ${shot.status.toLowerCase()}.`,
             )
           }
           loadHistory()
@@ -894,9 +893,9 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
       return (
         <p className="text-xs text-[var(--color-text-secondary)] italic">
           {detail.status === 'FAILED'
-          ? 'Shot échoué : aucun résultat disponible.'
+          ? 'Aucun résultat disponible (erreur réseau ou délai dépassé). Réessayez.'
           : detail.status === 'INTERRUPTED'
-            ? 'Shot interrompu : aucun résultat disponible.'
+            ? 'Test interrompu avant d\'obtenir un résultat. Envoyez à nouveau la requête.'
             : 'Aucun résultat disponible.'}
         </p>
       )

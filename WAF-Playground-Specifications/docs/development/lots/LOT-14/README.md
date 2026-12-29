@@ -1,6 +1,7 @@
 # LOT-14 — Configuration WAF : rule_engine et seuil d'anomalie
 
 **Statut :** CLOTURÉ — C-14 accordé 27/12/2026, PR #21 mergée sur main. 46P/0F/2I.
+**Fonctionnalités introduites :** Paramètres WAF (rule_engine, inbound_anomaly_threshold), Centre d'apprentissage (ateliers pédagogiques, consultation Markdown, démarrage par capacités WAF)
 
 ---
 
