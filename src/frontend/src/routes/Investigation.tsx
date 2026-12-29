@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import './Investigation.css'
 import { RequestJourney, type RequestState } from '@/components/app/RequestJourney'
@@ -1774,11 +1774,29 @@ const STATES: { value: RequestState; label: string }[] = [
   { value: 'unknown',  label: 'Inconnu'  },
 ]
 
+const _TAB_VALUES = ['analyse', 'playground', 'encoder', 'fuzzer'] as const
+type InvestigationTab = typeof _TAB_VALUES[number]
+
+function _parseTab(raw: string | null): InvestigationTab {
+  return _TAB_VALUES.includes(raw as InvestigationTab) ? (raw as InvestigationTab) : 'analyse'
+}
+
 export default function Investigation() {
   const { t } = useTranslation('ui')
   const [state, setState] = useState<RequestState>('blocked')
   const [selectedNode, setSelectedNode] = useState<'runner' | 'waf' | 'target' | null>(null)
-  const [activeTab, setActiveTab] = useState<'analyse' | 'playground' | 'encoder' | 'fuzzer'>('analyse')
+
+  // F62 : activeTab piloté par ?tab= (bidirectionnel)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const activeTab: InvestigationTab = _parseTab(searchParams.get('tab'))
+
+  function setActiveTab(tab: InvestigationTab) {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.set('tab', tab)
+      return next
+    }, { replace: true })
+  }
 
   // Prefill encodeur → playground
   const [encoderPrefill, setEncoderPrefill] = useState<{ body?: string; path?: string } | null>(null)

@@ -5,6 +5,9 @@ status: READY
 # lot_minimum: LOT-05 (remplacé par required_capabilities)
 required_capabilities: [detection]
 requires_checkpoint: false
+nature: practical
+destination_path: /benchmark
+destination_label: Benchmark
 niveau: 4/5
 duree: 90-120 min (estimé)
 modalites: [guidée, autonome]

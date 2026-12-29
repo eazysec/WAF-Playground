@@ -195,7 +195,14 @@
     "tab_experimentation": "Experimentation",
     "tab_administration": "Administration",
     "w12_title": "Integrating a new target — WebGoat",
-    "w12_description": "Integrate WebGoat as a WAF Playground target: Docker image, network isolation, vhost, qualification."
+    "w12_description": "Integrate WebGoat as a WAF Playground target: Docker image, network isolation, vhost, qualification.",
+    "cta_navigate": "Go to {{label}}",
+    "cta_verify_navigate": "Verify and go to {{label}}",
+    "cta_prepare_navigate": "Prepare and go to {{label}}",
+    "cta_verify": "Verify configuration",
+    "cta_instructions_new_tab": "Open instructions in a new tab",
+    "cta_check_success_cli": "Verification successful. Read the instructions below.",
+    "metadata_warning_title": "Warning: metadata"
   },
   "checkpoints": {
     "title": "Checkpoints",

@@ -5,6 +5,9 @@ status: READY
 # lot_minimum: LOT-08 (remplacé par required_capabilities)
 required_capabilities: [prevention]
 requires_checkpoint: true
+nature: practical
+destination_path: /rule-lab
+destination_label: Rule Lab
 niveau: 3/5
 duree: 60-90 min (estimé)
 modalites: [guidée, semi-guidée]

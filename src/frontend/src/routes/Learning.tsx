@@ -49,6 +49,12 @@ interface WorkshopItem {
   prerequisites: string[]
   required_capabilities: string[]
   workspace: string
+  // F62
+  nature?: string | null
+  destination_path?: string | null
+  destination_tab?: string | null
+  destination_label?: string | null
+  metadata_warnings?: string[]
 }
 
 interface WorkshopsData {
@@ -182,6 +188,12 @@ export default function Learning() {
                   isStartable={isStartable}
                   missingCapabilities={missingCaps}
                   activeAdapterType={activeAdapterType}
+                  hasRequiredCapabilities={workshop.required_capabilities.length > 0}
+                  nature={workshop.nature}
+                  destinationPath={workshop.destination_path}
+                  destinationTab={workshop.destination_tab}
+                  destinationLabel={workshop.destination_label}
+                  metadataWarnings={workshop.metadata_warnings}
                   onStart={() => handleStart(workshop)}
                   starting={startingId === workshop.id}
                   startError={startedId !== workshop.id && startError ? startError : null}

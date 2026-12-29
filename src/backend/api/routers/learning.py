@@ -65,6 +65,22 @@ _STATUS_NORM: dict[str, str] = {
     "TO_REVALIDATE": "DRAFT",    # nécessite revalidation — traité comme brouillon
 }
 
+# ── Allowlists F62 : Journey Declarative ───────────────────────────────────────
+
+_NATURE_VALUES: frozenset[str] = frozenset({"theoretical", "practical", "administrative"})
+
+_ALLOWED_DESTINATION_PATHS: frozenset[str] = frozenset({
+    "/investigation",
+    "/investigation/studio",
+    "/benchmark",
+    "/rule-lab",
+})
+
+# Pour chaque path, les onglets autorisés (vide = pas d'onglets)
+_ALLOWED_DESTINATION_TABS: dict[str, frozenset[str]] = {
+    "/investigation": frozenset({"analyse", "playground", "encoder", "fuzzer"}),
+}
+
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -150,6 +166,41 @@ def _build_workshop(md_path: Path) -> dict | None:
     # workspace : experimentation (défaut) | administration
     workspace = str(fm.get("workspace", "experimentation")).strip()
 
+    # ── F62 : champs Journey Declarative ─────────────────────────────────────
+    metadata_warnings: list[str] = []
+
+    raw_nature = str(fm.get("nature", "")).strip()
+    nature: str | None = raw_nature if raw_nature in _NATURE_VALUES else None
+    if raw_nature and nature is None:
+        metadata_warnings.append(f"nature invalide : {raw_nature!r}")
+
+    raw_dest_path = str(fm.get("destination_path", "")).strip()
+    destination_path: str | None = None
+    if raw_dest_path:
+        if raw_dest_path in _ALLOWED_DESTINATION_PATHS:
+            destination_path = raw_dest_path
+        else:
+            metadata_warnings.append(f"destination_path invalide : {raw_dest_path!r}")
+
+    raw_dest_tab = str(fm.get("destination_tab", "")).strip()
+    destination_tab: str | None = None
+    if raw_dest_tab:
+        if destination_path is not None:
+            allowed_tabs = _ALLOWED_DESTINATION_TABS.get(destination_path, frozenset())
+            if raw_dest_tab in allowed_tabs:
+                destination_tab = raw_dest_tab
+            else:
+                metadata_warnings.append(
+                    f"destination_tab {raw_dest_tab!r} invalide pour destination_path {destination_path!r}"
+                )
+        else:
+            metadata_warnings.append(
+                f"destination_tab {raw_dest_tab!r} déclaré sans destination_path valide"
+            )
+
+    raw_dest_label = str(fm.get("destination_label", "")).strip()
+    destination_label: str | None = raw_dest_label or None
+
     return {
         "id": workshop_id,
         "title": title,
@@ -160,6 +211,11 @@ def _build_workshop(md_path: Path) -> dict | None:
         "required_capabilities": required_capabilities,
         "requires_checkpoint": requires_checkpoint,
         "workspace": workspace,
+        "nature": nature,
+        "destination_path": destination_path,
+        "destination_tab": destination_tab,
+        "destination_label": destination_label,
+        "metadata_warnings": metadata_warnings,
     }
 
 
@@ -334,7 +390,14 @@ async def start_workshop(
 
     # 4. Fast path : pas de restauration de checkpoint requise
     if not workshop.get("requires_checkpoint", False):
-        return {"ok": True, "checkpoint_restored": False}
+        return {
+            "ok": True,
+            "checkpoint_restored": False,
+            "nature": workshop.get("nature"),
+            "destination_path": workshop.get("destination_path"),
+            "destination_tab": workshop.get("destination_tab"),
+            "destination_label": workshop.get("destination_label"),
+        }
 
     # 5. Checkpoint requis : contrôles lab
 
@@ -383,4 +446,8 @@ async def start_workshop(
         "ok": True,
         "checkpoint_restored": True,
         "checkpoint_id": checkpoint.id,
+        "nature": workshop.get("nature"),
+        "destination_path": workshop.get("destination_path"),
+        "destination_tab": workshop.get("destination_tab"),
+        "destination_label": workshop.get("destination_label"),
     }
