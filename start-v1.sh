@@ -11,13 +11,14 @@
 #   - Volumes et réseaux créés (lot-04 : docker compose -f docker-compose.lot-04.yml ... up --no-start).
 #
 # Usage :
-#   ./start-v1.sh [--waf modsecurity|coraza] [--targets juice-shop] [--action up|down|ps|logs|help] [--dry-run]
+#   ./start-v1.sh [--waf modsecurity|coraza] [--targets juice-shop] [--dev-frontend] [--action up|down|ps|logs|help] [--dry-run]
 #
 # Exemples :
 #   ./start-v1.sh                                  # démarrage V1 avec ModSecurity (défaut)
 #   ./start-v1.sh --waf coraza                     # démarrage V1 avec Coraza
 #   ./start-v1.sh --targets juice-shop             # avec Juice Shop (target secondaire F38)
 #   ./start-v1.sh --waf coraza --targets juice-shop  # Coraza + Juice Shop
+#   ./start-v1.sh --dev-frontend                   # bind mount src/frontend/dist/ (itérations rapides)
 #   ./start-v1.sh --action down                    # arrêt de la pile
 #   ./start-v1.sh --action ps                      # état des services
 #   ./start-v1.sh --dry-run                        # affiche la commande sans l'exécuter
@@ -36,7 +37,8 @@ WAF_ENGINE="modsecurity"
 ACTION="up"
 DRY_RUN=0
 COMPOSE_PROJECT="${COMPOSE_PROJECT:-waf}"
-TARGETS=""  # cible optionnelle : "juice-shop" (F38 LOT-12)
+TARGETS=""        # cible optionnelle : "juice-shop" (F38 LOT-12), "dvwa"
+DEV_FRONTEND=0    # bind mount src/frontend/dist/ — itérations rapides sans rebuild image
 
 # ── Parsing arguments ────────────────────────────────────────────────────────
 
@@ -50,11 +52,13 @@ while [[ $# -gt 0 ]]; do
       TARGETS="$2"; shift 2 ;;
     --dry-run)
       DRY_RUN=1; shift ;;
+    --dev-frontend)
+      DEV_FRONTEND=1; shift ;;
     --help|-h)
       ACTION="help"; shift ;;
     *)
       echo "Option inconnue : $1" >&2
-      echo "Usage : $0 [--waf modsecurity|coraza] [--targets juice-shop] [--action up|down|ps|logs|help] [--dry-run]" >&2
+      echo "Usage : $0 [--waf modsecurity|coraza] [--targets juice-shop] [--dev-frontend] [--action up|down|ps|logs|help] [--dry-run]" >&2
       exit 1 ;;
   esac
 done
@@ -77,7 +81,10 @@ USAGE
 
 OPTIONS
   --waf modsecurity|coraza   Moteur WAF (défaut : modsecurity)
-  --targets juice-shop       Active la target secondaire Juice Shop (F38 LOT-12)
+  --targets juice-shop|dvwa  Active une target secondaire (F38 LOT-12)
+  --dev-frontend             Bind mount src/frontend/dist/ sur frontend-nginx (mode dev)
+                             Prérequis : scripts/deploy-frontend.sh --build pour construire dist/
+                             Qualification : démarrer sans --dev-frontend (image autonome)
   --action up|down|ps|logs   Action Docker Compose (défaut : up)
   --dry-run                  Affiche la commande sans l'exécuter
   --help                     Affiche cette aide
@@ -138,11 +145,20 @@ if [[ "$WAF_ENGINE" == "coraza" ]]; then
   COMPOSE_FILES+=(-f docker-compose.lot-09.coraza.yml)
 fi
 
-# Ajout Juice Shop (target secondaire F38 LOT-12) si demandé
+# Ajout des targets secondaires si demandées (TARGETS peut être une valeur seule ou une liste séparée par virgules)
 PROFILE_ARGS=()
-if [[ "$TARGETS" == "juice-shop" ]]; then
+if [[ "$TARGETS" == *"juice-shop"* ]]; then
   COMPOSE_FILES+=(-f docker-compose.target-juice-shop.yml)
   PROFILE_ARGS+=(--profile juice-shop)
+fi
+if [[ "$TARGETS" == *"dvwa"* ]]; then
+  COMPOSE_FILES+=(-f docker-compose.target-dvwa.yml)
+  PROFILE_ARGS+=(--profile dvwa)
+fi  # [add-target:end] — marqueur utilisé par scripts/add-target.py, ne pas supprimer
+
+# Ajout override dev-frontend si demandé (bind mount src/frontend/dist/ sur frontend-nginx)
+if [[ "$DEV_FRONTEND" -eq 1 ]]; then
+  COMPOSE_FILES+=(-f docker-compose.dev-frontend.yml)
 fi
 
 # Génération automatique des vhosts WAF quand des targets sont configurées.
@@ -164,6 +180,21 @@ if [[ "$DRY_RUN" -eq 0 && "$ACTION" == "up" ]]; then
     echo "ERREUR : Docker n'est pas accessible. Vérifier que Docker Engine est démarré." >&2
     exit 1
   fi
+fi
+
+# ── Vérification build frontend (mode --dev-frontend) ────────────────────────
+# Le bind mount monte src/frontend/dist/ dans le conteneur. Si dist/ est absent
+# ou ne contient pas index.html, nginx démarrera sur un répertoire vide ou manquant.
+
+if [[ "$DEV_FRONTEND" -eq 1 && "$ACTION" == "up" && "$DRY_RUN" -eq 0 ]]; then
+  DIST_PATH="${SCRIPT_DIR}/src/frontend/dist"
+  if [[ ! -f "${DIST_PATH}/index.html" ]]; then
+    echo "ERREUR : src/frontend/dist/index.html absent." >&2
+    echo "         En mode --dev-frontend, le build doit exister avant le démarrage." >&2
+    echo "         Exécuter d'abord : scripts/deploy-frontend.sh --build" >&2
+    exit 1
+  fi
+  echo "[dev-frontend] Build présent ($(du -sh "${DIST_PATH}" | cut -f1)). Bind mount actif."
 fi
 
 # ── Construction et affichage de la commande ─────────────────────────────────
@@ -189,7 +220,9 @@ case "$ACTION" in
     exit 1 ;;
 esac
 
-echo "WAF Playground V1 — moteur=$WAF_ENGINE targets=${TARGETS:-défaut} action=$ACTION"
+DEV_FRONTEND_LABEL="non"
+[[ "$DEV_FRONTEND" -eq 1 ]] && DEV_FRONTEND_LABEL="oui (bind mount dist/)"
+echo "WAF Playground V1 — moteur=$WAF_ENGINE targets=${TARGETS:-défaut} dev-frontend=${DEV_FRONTEND_LABEL} action=$ACTION"
 echo "Commande : ${COMPOSE_CMD[*]}"
 
 if [[ "$DRY_RUN" -eq 1 ]]; then

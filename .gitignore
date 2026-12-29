@@ -15,6 +15,11 @@ offline/npm-cache/*
 # Logs et preuves générées automatiquement (versionnés sélectivement)
 docs/preuves/watchdog-*.log
 
+# Variables d'environnement (secrets runtime — jamais en git)
+.env
+.env.*
+!.env.example
+
 # Clés et certificats (jamais en git — D-15)
 *.key
 *.pem
@@ -64,3 +69,13 @@ waf_playground.db
 # Claude Code
 .claude/settings.local.json
 .claude/settings.json
+
+# Mémoire Claude Code (auto-générée, non versionnée)
+memory/
+
+# Node modules locaux pré-seedés (non versionnés — trop volumineux)
+src/frontend/node_modules_local/
+offline/t02j-bundle/
+
+# Résultats Playwright (générés à l'exécution)
+src/frontend/test-results/

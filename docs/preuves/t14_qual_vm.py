@@ -19,6 +19,7 @@ Périmètre :
 """
 
 import json
+import os
 import ssl
 import subprocess
 import sys
@@ -30,7 +31,7 @@ import urllib.parse
 BASE = "https://192.168.56.101"
 SSH_OPTS = ["-o", "StrictHostKeyChecking=no"]
 VM_HOST = "waf-user@192.168.56.101"
-SSH_KEY = "/home/merlin/Bureau/Merlin/demo/opencode/banc-ec2_key"
+SSH_KEY = os.path.expanduser("~/Bureau/Merlin/demo/opencode/banc-ec2_key")
 RULES_DIR = "/etc/modsecurity.d/owasp-crs/rules"
 
 ctx = ssl.create_default_context()

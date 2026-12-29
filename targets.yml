@@ -7,6 +7,7 @@ targets:
     tls_backend: true
     image: "waf-playground-target"
     version: "lot-09"
+    default_path: "/lab/http"
     enabled: true
 
   - id: juice-shop
@@ -17,4 +18,16 @@ targets:
     tls_backend: false
     image: "bkimminich/juice-shop"
     version: "v17.1.1"
+    default_path: "/rest/products/search?q="
+    enabled: true
+
+  - id: dvwa
+    name: "DVWA (Damn Vulnerable Web Application)"
+    waf_vhost: "dvwa"
+    waf_backend_url: "http://dvwa-protected:80"
+    baseline_url: "http://dvwa-baseline:80"
+    tls_backend: false
+    image: "vulnerables/web-dvwa"
+    version: "latest"
+    default_path: "/login.php"
     enabled: true

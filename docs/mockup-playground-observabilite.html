@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Maquette — Playground Observabilité WAF</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Inter', system-ui, sans-serif; background: #0f1117; color: #e2e8f0; font-size: 13px; }
+
+  /* Layout */
+  .shell { display: grid; grid-template-rows: 48px 1fr; height: 100vh; }
+  .topbar { background: #1a1d27; border-bottom: 1px solid #2d3748; display: flex; align-items: center; padding: 0 20px; gap: 16px; }
+  .topbar .logo { font-weight: 700; font-size: 14px; color: #7c3aed; letter-spacing: 0.5px; }
+  .topbar nav { display: flex; gap: 2px; margin-left: auto; }
+  .topbar nav a { padding: 6px 12px; border-radius: 6px; color: #94a3b8; font-size: 12px; cursor: pointer; }
+  .topbar nav a.active { background: #2d3748; color: #e2e8f0; }
+
+  .main { display: grid; grid-template-columns: 1fr 320px; overflow: hidden; }
+  .content { overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+  .sidebar { background: #1a1d27; border-left: 1px solid #2d3748; overflow-y: auto; }
+
+  /* Request builder */
+  .card { background: #1a1d27; border: 1px solid #2d3748; border-radius: 10px; padding: 16px; }
+  .card-title { font-size: 11px; font-weight: 600; color: #7c3aed; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 12px; }
+
+  .req-row { display: flex; gap: 8px; align-items: center; }
+  .method-badge { padding: 4px 10px; border-radius: 6px; background: #1e3a5f; color: #60a5fa; font-weight: 700; font-size: 12px; }
+  .path { flex: 1; padding: 7px 12px; background: #0f1117; border: 1px solid #374151; border-radius: 6px; color: #cbd5e1; font-family: monospace; font-size: 12px; }
+  .btn-send { padding: 7px 20px; background: #7c3aed; border: none; border-radius: 6px; color: white; font-weight: 600; cursor: pointer; font-size: 12px; }
+  .btn-send.running { background: #374151; color: #94a3b8; }
+
+  /* Status banner */
+  .status-banner { display: grid; grid-template-columns: 1fr 1px 1fr; gap: 0; background: #1a1d27; border: 1px solid #2d3748; border-radius: 10px; overflow: hidden; }
+  .status-sep { background: #2d3748; }
+  .status-path { padding: 14px 18px; }
+  .status-path .label { font-size: 10px; color: #64748b; font-weight: 600; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 6px; }
+  .status-path .label span { color: #7c3aed; }
+  .status-path .result { display: flex; align-items: center; gap: 10px; }
+  .http-badge { padding: 3px 10px; border-radius: 5px; font-weight: 700; font-size: 13px; }
+  .http-403 { background: #450a0a; color: #f87171; }
+  .http-201 { background: #052e16; color: #4ade80; }
+  .http-200 { background: #052e16; color: #4ade80; }
+  .decision-badge { padding: 3px 8px; border-radius: 5px; font-size: 11px; font-weight: 600; }
+  .decision-blocked { background: #7f1d1d; color: #fca5a5; }
+  .decision-passed { background: #14532d; color: #86efac; }
+  .timing { color: #64748b; font-size: 12px; margin-left: auto; }
+  .provenance-badge { font-size: 10px; padding: 2px 7px; border-radius: 4px; background: #1e3a5f; color: #93c5fd; }
+  .provenance-inferred { background: #1c1917; color: #a8a29e; }
+
+  /* Section tabs */
+  .section-tabs { display: flex; gap: 2px; border-bottom: 1px solid #2d3748; padding: 0 16px; background: #1a1d27; border-radius: 10px 10px 0 0; border: 1px solid #2d3748; border-bottom: none; }
+  .section-tabs + .tab-content { border-radius: 0 0 10px 10px; border: 1px solid #2d3748; border-top: none; }
+  .stab { padding: 10px 14px; font-size: 12px; color: #64748b; cursor: pointer; border-bottom: 2px solid transparent; }
+  .stab.active { color: #e2e8f0; border-bottom-color: #7c3aed; }
+  .tab-content { background: #1a1d27; padding: 16px; }
+
+  /* Timeline */
+  .timeline { display: grid; grid-template-columns: 60px 1fr; gap: 0; }
+  .tl-lanes { display: flex; flex-direction: column; gap: 0; }
+  .tl-lane-label { height: 40px; display: flex; align-items: center; font-size: 10px; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; }
+  .tl-track { flex: 1; display: flex; flex-direction: column; gap: 0; border-left: 1px solid #2d3748; padding-left: 0; }
+  .tl-row { height: 40px; display: flex; align-items: center; border-bottom: 1px solid #1e2535; position: relative; }
+  .tl-row:last-child { border-bottom: none; }
+  .tl-runner { background: rgba(99,102,241,0.04); }
+  .tl-waf { background: rgba(124,58,237,0.04); }
+  .tl-target { background: rgba(16,185,129,0.04); }
+
+  .tl-event { position: absolute; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .tl-event:hover .tl-node { transform: scale(1.3); }
+  .tl-node { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .tl-node.observed { background: #7c3aed; }
+  .tl-node.inferred { background: #d97706; border: 2px dashed #d97706; background: transparent; }
+  .tl-node.unknown { background: #374151; }
+  .tl-label { font-size: 11px; color: #cbd5e1; white-space: nowrap; }
+  .tl-label .sub { font-size: 10px; color: #64748b; display: block; }
+  .tl-arrow { position: absolute; border-left: 1px dashed #374151; }
+
+  /* Arrows between lanes */
+  .tl-connector { position: absolute; right: -1px; }
+
+  /* Event steps visual (HTTP exchanges) */
+  .exchanges { display: flex; flex-direction: column; gap: 2px; }
+  .exchange-row { display: grid; grid-template-columns: 60px 1fr 60px 1fr 60px; align-items: center; gap: 8px; padding: 6px 0; }
+  .exchange-actor { text-align: center; }
+  .actor-box { display: inline-flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 10px; border-radius: 8px; border: 1px solid; }
+  .actor-runner { border-color: #4f46e5; background: rgba(79,70,229,0.1); }
+  .actor-waf { border-color: #7c3aed; background: rgba(124,58,237,0.1); }
+  .actor-target { border-color: #059669; background: rgba(5,150,105,0.1); }
+  .actor-label { font-size: 10px; font-weight: 600; }
+  .actor-label.runner { color: #818cf8; }
+  .actor-label.waf { color: #a78bfa; }
+  .actor-label.target { color: #34d399; }
+
+  .arrow-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .arrow-line { width: 100%; height: 1px; position: relative; }
+  .arrow-line.forward { background: linear-gradient(to right, #4f46e5, #7c3aed); }
+  .arrow-line.blocked { background: linear-gradient(to right, #7c3aed, #ef4444); }
+  .arrow-line.response { background: linear-gradient(to left, #374151, #374151); border-top: 1px dashed #374151; height: 0; }
+  .arrow-label { font-size: 10px; color: #94a3b8; }
+  .arrow-data { font-size: 10px; color: #64748b; font-family: monospace; }
+
+  .step-card { background: #0f1117; border: 1px solid #2d3748; border-radius: 8px; padding: 10px 12px; }
+  .step-title { font-size: 11px; font-weight: 600; color: #94a3b8; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+  .step-body { font-size: 11px; color: #64748b; font-family: monospace; }
+  .step-body .hl { color: #f87171; }
+  .step-body .ok { color: #4ade80; }
+  .step-body .info { color: #60a5fa; }
+
+  /* WAF inspection timeline */
+  .inspection-steps { display: flex; flex-direction: column; gap: 4px; }
+  .insp-step { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border-radius: 6px; }
+  .insp-step.triggered { background: rgba(239,68,68,0.08); border: 1px solid rgba(239,68,68,0.2); }
+  .insp-step.passed { background: rgba(16,185,129,0.06); border: 1px solid rgba(16,185,129,0.1); }
+  .insp-step.unknown-s { background: rgba(55,65,81,0.3); border: 1px solid #374151; }
+  .insp-num { width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; flex-shrink: 0; }
+  .insp-num.triggered { background: #7f1d1d; color: #fca5a5; }
+  .insp-num.passed { background: #052e16; color: #4ade80; }
+  .insp-num.unknown-s { background: #1f2937; color: #6b7280; }
+  .insp-content { flex: 1; }
+  .insp-title { font-size: 11px; font-weight: 600; color: #cbd5e1; }
+  .insp-detail { font-size: 11px; color: #6b7280; margin-top: 2px; }
+  .insp-rule { font-size: 10px; font-family: monospace; color: #a78bfa; background: rgba(124,58,237,0.1); padding: 1px 6px; border-radius: 3px; display: inline-block; margin-top: 3px; }
+  .insp-score { font-size: 10px; color: #f59e0b; }
+  .insp-prov { font-size: 10px; padding: 1px 5px; border-radius: 3px; }
+  .prov-observed { background: rgba(124,58,237,0.15); color: #a78bfa; }
+  .prov-inferred { background: rgba(217,119,6,0.15); color: #fbbf24; }
+  .prov-unknown { background: rgba(55,65,81,0.5); color: #9ca3af; }
+
+  /* Event journal */
+  .journal { display: flex; flex-direction: column; gap: 2px; }
+  .journal-row { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 5px; }
+  .journal-row:hover { background: #1e2535; }
+  .journal-ts { font-size: 10px; color: #4b5563; font-family: monospace; width: 56px; flex-shrink: 0; }
+  .journal-src { font-size: 10px; font-weight: 600; width: 50px; flex-shrink: 0; }
+  .src-runner { color: #818cf8; }
+  .src-waf { color: #a78bfa; }
+  .src-target { color: #34d399; }
+  .journal-event { font-size: 11px; color: #cbd5e1; flex: 1; }
+  .journal-prov { font-size: 10px; }
+
+  /* Sidebar inspector */
+  .sidebar-header { padding: 14px 16px; border-bottom: 1px solid #2d3748; }
+  .sidebar-title { font-size: 12px; font-weight: 600; color: #e2e8f0; }
+  .sidebar-subtitle { font-size: 11px; color: #64748b; margin-top: 2px; }
+  .sidebar-tabs { display: flex; border-bottom: 1px solid #2d3748; }
+  .sidebar-tab { flex: 1; padding: 8px 4px; text-align: center; font-size: 11px; color: #64748b; cursor: pointer; border-bottom: 2px solid transparent; }
+  .sidebar-tab.active { color: #a78bfa; border-bottom-color: #7c3aed; }
+  .sidebar-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+
+  .info-group { display: flex; flex-direction: column; gap: 4px; }
+  .info-label { font-size: 10px; color: #4b5563; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600; }
+  .info-value { font-size: 12px; color: #cbd5e1; font-family: monospace; }
+  .info-value.blocked { color: #f87171; }
+  .info-value.allowed { color: #4ade80; }
+  .info-value.unknown { color: #9ca3af; }
+
+  .rule-entry { background: #0f1117; border: 1px solid #374151; border-radius: 6px; padding: 8px 10px; }
+  .rule-id { font-size: 11px; font-family: monospace; color: #a78bfa; }
+  .rule-msg { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+  .rule-meta { display: flex; gap: 6px; margin-top: 4px; align-items: center; }
+  .severity-crit { background: #450a0a; color: #fca5a5; padding: 1px 6px; border-radius: 3px; font-size: 10px; font-weight: 600; }
+  .severity-high { background: #431407; color: #fdba74; padding: 1px 6px; border-radius: 3px; font-size: 10px; font-weight: 600; }
+  .phase-badge { background: #1e1b4b; color: #818cf8; padding: 1px 6px; border-radius: 3px; font-size: 10px; }
+
+  .confidence-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .conf-item { background: #0f1117; border: 1px solid #2d3748; border-radius: 6px; padding: 8px; }
+  .conf-label { font-size: 10px; color: #64748b; margin-bottom: 4px; }
+  .conf-grade { font-size: 11px; font-weight: 600; }
+  .grade-observed { color: #a78bfa; }
+  .grade-inferred { color: #fbbf24; }
+  .grade-unknown { color: #6b7280; }
+
+  /* Peda summary */
+  .peda-block { background: rgba(124,58,237,0.06); border: 1px solid rgba(124,58,237,0.2); border-radius: 8px; padding: 12px 14px; }
+  .peda-title { font-size: 11px; font-weight: 700; color: #c4b5fd; margin-bottom: 6px; }
+  .peda-text { font-size: 12px; color: #94a3b8; line-height: 1.6; }
+  .peda-rule { font-size: 11px; color: #a78bfa; font-family: monospace; }
+
+  /* Legend */
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; padding: 10px 14px; background: rgba(15,17,23,0.5); border-radius: 8px; }
+  .leg-item { display: flex; align-items: center; gap: 5px; font-size: 10px; color: #6b7280; }
+  .leg-dot { width: 8px; height: 8px; border-radius: 50%; }
+  .leg-obs { background: #7c3aed; }
+  .leg-inf { border: 2px dashed #d97706; background: transparent; }
+  .leg-unk { background: #374151; }
+
+  /* Path C no-waf */
+  .no-waf-notice { background: rgba(55,65,81,0.3); border: 1px solid #374151; border-radius: 8px; padding: 12px 14px; display: flex; gap: 10px; align-items: flex-start; }
+  .no-waf-icon { color: #6b7280; font-size: 16px; }
+  .no-waf-text { font-size: 12px; color: #64748b; }
+
+  /* Waiting state */
+  .wait-state { display: flex; align-items: center; gap: 8px; color: #64748b; font-size: 12px; padding: 10px; }
+  .spinner { width: 14px; height: 14px; border: 2px solid #374151; border-top-color: #7c3aed; border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .sep { border: none; border-top: 1px solid #2d3748; }
+  .tag { font-size: 10px; padding: 2px 6px; border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<div class="shell">
+
+  <!-- Topbar -->
+  <div class="topbar">
+    <span class="logo">WAF Playground</span>
+    <nav>
+      <a>Campagnes</a>
+      <a class="active">Playground</a>
+      <a>Investigation Studio</a>
+      <a>Rapports</a>
+    </nav>
+  </div>
+
+  <div class="main">
+
+    <!-- Content (left + center) -->
+    <div class="content">
+
+      <!-- Request builder -->
+      <div class="card">
+        <div class="card-title">Requête</div>
+        <div class="req-row">
+          <span class="method-badge">PUT</span>
+          <span class="path">/rest/products/1/reviews</span>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <select style="background:#0f1117;border:1px solid #374151;color:#94a3b8;padding:6px 8px;border-radius:6px;font-size:12px;">
+              <option>juice-shop</option>
+              <option>dvwa</option>
+              <option>webgoat</option>
+            </select>
+            <button class="btn-send">Envoyer</button>
+          </div>
+        </div>
+        <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;">
+          <span style="font-size:11px;color:#64748b;padding:3px 8px;background:#0f1117;border:1px solid #374151;border-radius:5px;font-family:monospace;">Content-Type: application/json</span>
+          <span style="font-size:11px;color:#64748b;padding:3px 8px;background:#0f1117;border:1px solid #374151;border-radius:5px;font-family:monospace;">Authorization: Bearer ···</span>
+          <span style="font-size:11px;color:#4b5563;cursor:pointer;padding:3px 8px;">+ Header</span>
+        </div>
+        <div style="margin-top:8px;background:#0f1117;border:1px solid #374151;border-radius:6px;padding:8px 12px;font-family:monospace;font-size:11px;color:#94a3b8;">
+          {"message":"&lt;iframe src=javascript:alert(1)&gt;","author":"admin@juice-sh.op"}
+        </div>
+      </div>
+
+      <!-- Status banner (Path A + Path C) -->
+      <div class="status-banner">
+        <div class="status-path">
+          <div class="label">Path A · <span>WAF active</span> · modsecurity v3 · prevention</div>
+          <div class="result">
+            <span class="http-badge http-403">HTTP 403</span>
+            <span class="decision-badge decision-blocked">Bloqué</span>
+            <span class="provenance-badge">OBSERVED</span>
+            <span class="timing">8.6 ms</span>
+          </div>
+        </div>
+        <div class="status-sep"></div>
+        <div class="status-path">
+          <div class="label">Path C · Direct baseline · sans WAF</div>
+          <div class="result">
+            <span class="http-badge http-201">HTTP 201</span>
+            <span class="decision-badge decision-passed">Accepté</span>
+            <span class="provenance-badge provenance-inferred">INFERRED</span>
+            <span class="timing">13.6 ms</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section tabs: Timeline / Inspection WAF / Journal / Synthèse -->
+      <div>
+        <div class="section-tabs">
+          <div class="stab active">Échanges HTTP</div>
+          <div class="stab">Inspection WAF</div>
+          <div class="stab">Journal</div>
+          <div class="stab">Synthèse pédagogique</div>
+        </div>
+
+        <!-- TAB: Échanges HTTP bidirectionnels -->
+        <div class="tab-content">
+
+          <div class="legend" style="margin-bottom:12px;">
+            <div class="leg-item"><div class="leg-dot leg-obs"></div> Observé (audit log)</div>
+            <div class="leg-item"><div class="leg-dot leg-inf"></div> Inféré (code HTTP)</div>
+            <div class="leg-item"><div class="leg-dot leg-unk"></div> Inconnu</div>
+            <div style="margin-left:auto;font-size:10px;color:#4b5563;">Cliquer un nœud → inspecteur contextuel →</div>
+          </div>
+
+          <!-- PATH A -->
+          <div style="font-size:11px;font-weight:600;color:#7c3aed;margin-bottom:8px;text-transform:uppercase;letter-spacing:0.5px;">Path A · WAF active</div>
+
+          <div class="timeline" style="margin-bottom:4px;">
+            <div class="tl-lanes">
+              <div class="tl-lane-label" style="height:36px;">Runner</div>
+              <div class="tl-lane-label" style="height:36px;">WAF</div>
+              <div class="tl-lane-label" style="height:36px;">Target</div>
+            </div>
+            <div class="tl-track">
+
+              <!-- Row 1: Runner -->
+              <div class="tl-row tl-runner" style="height:36px;">
+                <div class="tl-event" style="left:5%;" onclick="document.getElementById('si-sent').scrollIntoView()">
+                  <div class="tl-node observed"></div>
+                  <div class="tl-label">Requête émise <span class="sub">PUT /rest/products/1/reviews</span></div>
+                </div>
+                <!-- Arrow right -->
+                <svg style="position:absolute;left:28%;top:50%;transform:translateY(-50%);width:60px;height:14px;overflow:visible;">
+                  <line x1="0" y1="7" x2="55" y2="7" stroke="#4f46e5" stroke-width="1.5" marker-end="url(#arr)"/>
+                  <defs><marker id="arr" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6Z" fill="#4f46e5"/></marker></defs>
+                </svg>
+              </div>
+
+              <!-- Row 2: WAF -->
+              <div class="tl-row tl-waf" style="height:36px;">
+                <div class="tl-event" style="left:32%;" onclick="">
+                  <div class="tl-node observed"></div>
+                  <div class="tl-label">Entrée WAF <span class="sub">Phase 1-2 · analyse</span></div>
+                </div>
+                <div class="tl-event" style="left:55%;">
+                  <div class="tl-node observed"></div>
+                  <div class="tl-label">Règle déclenchée <span class="sub">941100 · score +5</span></div>
+                </div>
+                <div class="tl-event" style="left:75%;">
+                  <div class="tl-node observed"></div>
+                  <div class="tl-label">Décision : BLOCK <span class="sub">score 5 ≥ seuil 5</span></div>
+                </div>
+              </div>
+
+              <!-- Row 3: Target -->
+              <div class="tl-row tl-target" style="height:36px;">
+                <div class="tl-event" style="left:32%;opacity:0.4;">
+                  <div class="tl-node unknown"></div>
+                  <div class="tl-label" style="color:#4b5563;">Non atteinte <span class="sub">bloqué avant forward</span></div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+
+          <!-- Response line -->
+          <div style="display:flex;align-items:center;gap:8px;padding:8px 0 4px 68px;border-top:1px solid #1e2535;margin-top:4px;">
+            <svg width="300" height="14" style="flex-shrink:0;">
+              <line x1="290" y1="7" x2="10" y2="7" stroke="#374151" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrback)"/>
+              <defs><marker id="arrback" markerWidth="5" markerHeight="5" refX="2.5" refY="2.5" orient="auto"><path d="M5,0 L0,2.5 L5,5Z" fill="#374151"/></marker></defs>
+            </svg>
+            <span style="font-size:11px;color:#64748b;">← HTTP 403 (depuis WAF, 8.6 ms) <span class="provenance-badge" style="margin-left:4px;">OBSERVED</span></span>
+          </div>
+
+          <!-- Separator + PATH C -->
+          <hr class="sep" style="margin:14px 0;">
+          <div style="font-size:11px;font-weight:600;color:#374151;margin-bottom:8px;text-transform:uppercase;letter-spacing:0.5px;">Path C · Direct baseline · sans WAF</div>
+
+          <div class="no-waf-notice">
+            <div class="no-waf-icon">⊘</div>
+            <div class="no-waf-text">
+              Aucun journal WAF disponible pour ce chemin (sans WAF).<br>
+              Données disponibles : HTTP 201, latence 13.6 ms, hash body <code style="font-size:10px;color:#9ca3af;">912d0c07da7b…</code><br>
+              <span style="color:#4b5563;">provenance : INFERRED (code HTTP uniquement)</span>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- TAB: Inspection WAF (shown for illustration, normally hidden) -->
+      <div class="card">
+        <div class="card-title">Inspection WAF — Path A · modsecurity v3 · prevention · <span style="color:#64748b;font-size:10px;font-weight:400;">données depuis audit log JSON</span></div>
+        <div class="inspection-steps">
+
+          <div class="insp-step passed">
+            <div class="insp-num passed">1</div>
+            <div class="insp-content">
+              <div class="insp-title">Connexion TLS + réception requête</div>
+              <div class="insp-detail">PUT /rest/products/1/reviews · Content-Type: application/json · Body: 76 B</div>
+              <div style="margin-top:3px;"><span class="insp-prov prov-observed">OBSERVED</span></div>
+            </div>
+          </div>
+
+          <div class="insp-step unknown-s">
+            <div class="insp-num unknown-s">2</div>
+            <div class="insp-content">
+              <div class="insp-title">Transformations (non exposées dans audit log)</div>
+              <div class="insp-detail">URL-decode, lowercase, HTML-entity-decode — étapes internes ModSecurity non journalisées</div>
+              <div style="margin-top:3px;"><span class="insp-prov prov-unknown">INCONNU — non observable</span></div>
+            </div>
+          </div>
+
+          <div class="insp-step triggered">
+            <div class="insp-num triggered">3</div>
+            <div class="insp-content">
+              <div class="insp-title">Phase 2 · Analyse body · Règle déclenchée</div>
+              <div class="insp-detail">XSS via tag iframe détecté dans REQUEST_BODY</div>
+              <div class="insp-rule">941100 · XSS Filter - Category 1: Script Tag Vector</div>
+              <div style="display:flex;align-items:center;gap:8px;margin-top:4px;">
+                <span class="insp-score">Score anomalie +5 → TX:anomaly_score = 5</span>
+                <span class="insp-prov prov-observed">OBSERVED</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="insp-step triggered">
+            <div class="insp-num triggered">4</div>
+            <div class="insp-content">
+              <div class="insp-title">Phase 5 · Évaluation seuil · Décision BLOCK</div>
+              <div class="insp-detail">anomaly_score (5) ≥ inbound_anomaly_score_threshold (5)</div>
+              <div class="insp-rule">949110 · Inbound Anomaly Score Exceeded</div>
+              <div style="display:flex;align-items:center;gap:8px;margin-top:4px;">
+                <span style="font-size:11px;color:#f87171;font-weight:600;">→ HTTP 403 retourné au runner</span>
+                <span class="insp-prov prov-observed">OBSERVED</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="insp-step unknown-s">
+            <div class="insp-num unknown-s">5</div>
+            <div class="insp-content">
+              <div class="insp-title">Forward vers target</div>
+              <div class="insp-detail">Non effectué — bloqué en phase 5 avant transmission</div>
+              <div style="margin-top:3px;"><span class="insp-prov prov-inferred">INFERRED (code 403 + phase de blocage)</span></div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- TAB: Journal (shown for illustration) -->
+      <div class="card">
+        <div class="card-title">Journal d'événements</div>
+        <div class="journal">
+          <div class="journal-row" style="border-bottom:1px solid #1e2535;padding-bottom:5px;margin-bottom:2px;">
+            <span class="journal-ts" style="color:#374151;">horodatage</span>
+            <span class="journal-src" style="color:#374151;">source</span>
+            <span class="journal-event" style="color:#374151;">événement</span>
+            <span class="journal-prov" style="color:#374151;">provenance</span>
+          </div>
+          <div class="journal-row">
+            <span class="journal-ts">06:48:03.001</span>
+            <span class="journal-src src-runner">Runner</span>
+            <span class="journal-event">PUT /rest/products/1/reviews émis · corr-id: a3f2…</span>
+            <span class="insp-prov prov-observed">OBSERVED</span>
+          </div>
+          <div class="journal-row">
+            <span class="journal-ts">06:48:03.004</span>
+            <span class="journal-src src-waf">WAF</span>
+            <span class="journal-event">Règle 941100 déclenchée · XSS Filter Category 1 · severity CRITICAL</span>
+            <span class="insp-prov prov-observed">OBSERVED</span>
+          </div>
+          <div class="journal-row">
+            <span class="journal-ts">06:48:03.004</span>
+            <span class="journal-src src-waf">WAF</span>
+            <span class="journal-event">anomaly_score = 5 · seuil inbound = 5</span>
+            <span class="insp-prov prov-observed">OBSERVED</span>
+          </div>
+          <div class="journal-row">
+            <span class="journal-ts">06:48:03.004</span>
+            <span class="journal-src src-waf">WAF</span>
+            <span class="journal-event">Décision BLOCK · règle 949110 · HTTP 403 retourné</span>
+            <span class="insp-prov prov-observed">OBSERVED</span>
+          </div>
+          <div class="journal-row">
+            <span class="journal-ts">06:48:03.009</span>
+            <span class="journal-src src-runner">Runner</span>
+            <span class="journal-event">HTTP 403 reçu · latence 8.6 ms · hash body sha256:20bc…</span>
+            <span class="insp-prov prov-observed">OBSERVED</span>
+          </div>
+          <div class="journal-row" style="opacity:0.5;">
+            <span class="journal-ts">06:48:03.???</span>
+            <span class="journal-src src-target">Target</span>
+            <span class="journal-event">Non atteinte — aucun log disponible</span>
+            <span class="insp-prov prov-unknown">INCONNU</span>
+          </div>
+        </div>
+        <div style="margin-top:10px;padding-top:10px;border-top:1px solid #1e2535;">
+          <div class="wait-state">
+            <div class="spinner"></div>
+            <span>Attente log audit WAF (poll 500 ms) · timeout 5 s</span>
+            <span style="margin-left:auto;font-size:10px;color:#4b5563;">événements reçus après délai collecteur ≈ 2 s</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Sidebar inspector -->
+    <div class="sidebar">
+      <div class="sidebar-header" id="si-sent">
+        <div class="sidebar-title">Inspecteur contextuel</div>
+        <div class="sidebar-subtitle">Règle 941100 · Phase 2 · Observé</div>
+      </div>
+      <div class="sidebar-tabs">
+        <div class="sidebar-tab active">Requête</div>
+        <div class="sidebar-tab">WAF</div>
+        <div class="sidebar-tab">Preuves</div>
+        <div class="sidebar-tab">Réponse</div>
+        <div class="sidebar-tab">Confiance</div>
+      </div>
+      <div class="sidebar-body">
+
+        <div class="info-group">
+          <div class="info-label">Méthode · Chemin</div>
+          <div class="info-value">PUT /rest/products/1/reviews</div>
+        </div>
+        <div class="info-group">
+          <div class="info-label">Body (tronqué)</div>
+          <div class="info-value" style="font-size:11px;color:#f87171;">{"message":"&lt;iframe src=javascript:alert(1)&gt;…</div>
+        </div>
+        <div class="info-group">
+          <div class="info-label">X-Correlation-ID</div>
+          <div class="info-value" style="font-size:11px;">a3f2b1c4-9e81-4d2a-…</div>
+        </div>
+
+        <hr class="sep">
+
+        <div class="info-group">
+          <div class="info-label">Moteur WAF</div>
+          <div class="info-value">ModSecurity v3 · CRS 4.0</div>
+        </div>
+        <div class="info-group">
+          <div class="info-label">Mode</div>
+          <div class="info-value">Prevention (enforcement)</div>
+        </div>
+        <div class="info-group">
+          <div class="info-label">Décision</div>
+          <div class="info-value blocked">BLOCK</div>
+        </div>
+        <div class="info-group">
+          <div class="info-label">Score anomalie inbound</div>
+          <div class="info-value" style="color:#f59e0b;">5 / seuil 5</div>
+        </div>
+
+        <hr class="sep">
+
+        <div class="info-label" style="margin-bottom:6px;">Règles déclenchées</div>
+        <div class="rule-entry">
+          <div class="rule-id">941100</div>
+          <div class="rule-msg">XSS Filter - Category 1: Script Tag Vector</div>
+          <div class="rule-meta">
+            <span class="severity-crit">CRITICAL</span>
+            <span class="phase-badge">Phase 2</span>
+            <span class="insp-prov prov-observed" style="margin-left:auto;">OBSERVED</span>
+          </div>
+        </div>
+        <div class="rule-entry" style="margin-top:4px;">
+          <div class="rule-id">949110</div>
+          <div class="rule-msg">Inbound Anomaly Score Exceeded (score: 5)</div>
+          <div class="rule-meta">
+            <span class="severity-crit">CRITICAL</span>
+            <span class="phase-badge">Phase 5</span>
+            <span class="insp-prov prov-observed" style="margin-left:auto;">OBSERVED</span>
+          </div>
+        </div>
+
+        <hr class="sep">
+
+        <div class="peda-block">
+          <div class="peda-title">Synthèse pédagogique</div>
+          <div class="peda-text">
+            Le payload contient une balise <code style="font-size:11px;color:#f87171;">&lt;iframe src=javascript:…&gt;</code>,
+            vecteur XSS classique de catégorie 1 (CRS 941100).
+            ModSecurity l'a détecté en phase 2 (analyse du body) et incrémenté le score d'anomalie de 5 points,
+            atteignant le seuil de blocage. La requête n'a jamais atteint Juice Shop.
+          </div>
+          <div style="margin-top:8px;font-size:10px;color:#6b7280;">
+            Source : audit log ModSecurity (OBSERVED) · règle CRS documentée
+          </div>
+        </div>
+
+        <hr class="sep">
+
+        <div class="info-label" style="margin-bottom:6px;">Niveaux de confiance</div>
+        <div class="confidence-grid">
+          <div class="conf-item">
+            <div class="conf-label">Règles matchées</div>
+            <div class="conf-grade grade-observed">Observé</div>
+          </div>
+          <div class="conf-item">
+            <div class="conf-label">Décision WAF</div>
+            <div class="conf-grade grade-observed">Observé</div>
+          </div>
+          <div class="conf-item">
+            <div class="conf-label">Transformations internes</div>
+            <div class="conf-grade grade-unknown">Inconnu</div>
+          </div>
+          <div class="conf-item">
+            <div class="conf-label">Réception target</div>
+            <div class="conf-grade grade-inferred">Inféré</div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+</div>
+
+</body>
+</html>

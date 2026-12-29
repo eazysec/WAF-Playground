@@ -1,0 +1,70 @@
+# docker-compose.target-dvwa.yml
+# Override à ajouter à la stack principale pour activer DVWA.
+# Usage :
+#   ./start-v1.sh --targets dvwa
+#
+# 2 instances distinctes (D-comparabilité) :
+#   - dvwa-protected : derrière le WAF (waf-lab-backend-dvwa)
+#   - dvwa-baseline  : accès direct runner (waf-lab-baseline-dvwa)
+#
+# Prérequis : exécuter scripts/generate-waf-configs.py avant de démarrer la stack.
+
+services:
+  dvwa-protected:
+    image: vulnerables/web-dvwa:latest
+    profiles: ["dvwa"]
+    container_name: waf-dvwa-protected
+    networks:
+      - waf-lab-backend-dvwa
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "php -r \"exit(file_get_contents('http://127.0.0.1/') !== false ? 0 : 1);\""]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 5
+    labels:
+      waf-playground.lot: "12"
+      waf-playground.service: "dvwa-protected"
+      waf-playground.target: "dvwa"
+
+  dvwa-baseline:
+    image: vulnerables/web-dvwa:latest
+    profiles: ["dvwa"]
+    container_name: waf-dvwa-baseline
+    networks:
+      - waf-lab-baseline-dvwa
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "php -r \"exit(file_get_contents('http://127.0.0.1/') !== false ? 0 : 1);\""]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 5
+    labels:
+      waf-playground.lot: "12"
+      waf-playground.service: "dvwa-baseline"
+      waf-playground.target: "dvwa"
+
+  waf:
+    networks:
+      - waf-lab-backend-dvwa
+
+  runner:
+    networks:
+      - waf-lab-baseline-dvwa
+
+networks:
+  waf-lab-backend-dvwa:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.8.0/24
+
+  waf-lab-baseline-dvwa:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.9.0/24

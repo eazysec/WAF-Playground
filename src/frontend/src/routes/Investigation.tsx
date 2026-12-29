@@ -425,12 +425,6 @@ const PG_PATH_KEY = 'waf_pg_path'
 const PG_RECENT_PATHS_KEY = 'waf_pg_recent_paths'
 const MAX_RECENT_PATHS = 10
 
-function defaultPathForTarget(targetId: string, targets: TargetInfo[]): string {
-  const target = targets.find(t => t.id === targetId)
-  if (!target) return '/lab/http'
-  if (target.name.toLowerCase().includes('juice')) return '/rest/products/search?q='
-  return '/lab/http'
-}
 
 function getRecentPaths(targetId: string): string[] {
   try {
@@ -455,6 +449,7 @@ function addRecentPath(targetId: string, path: string): void {
 interface TargetInfo {
   id: string
   name: string
+  default_path: string
 }
 
 interface PlaygroundTabProps {
@@ -476,7 +471,7 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
   // Composeur
   const [method, setMethod] = useState('GET')
   const [path, setPath] = useState<string>(() => {
-    try { return sessionStorage.getItem(PG_PATH_KEY) ?? '/lab/http' } catch { return '/lab/http' }
+    try { return sessionStorage.getItem(`waf_pg_path_${sessionStorage.getItem(PG_TARGET_KEY) ?? 'default'}`) ?? '' } catch { return '' }
   })
   const [headerPairs, setHeaderPairs] = useState<{ key: string; value: string }[]>([])
   const [body, setBody] = useState('')
@@ -533,8 +528,8 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
   }, [targetId])
 
   useEffect(() => {
-    try { sessionStorage.setItem(PG_PATH_KEY, path) } catch { /* ignore */ }
-  }, [path])
+    try { sessionStorage.setItem(`waf_pg_path_${targetId}`, path) } catch { /* ignore */ }
+  }, [path, targetId])
 
   const hasBodyField = ['POST', 'PUT', 'PATCH'].includes(method)
   const canSend = path.trim().length > 0 && !sending
@@ -571,7 +566,8 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
 
   function handleTargetChange(newTargetId: string) {
     setTargetId(newTargetId)
-    setPath(defaultPathForTarget(newTargetId, availableTargets))
+    const target = availableTargets.find(t => t.id === newTargetId)
+    setPath(target?.default_path ?? '/')
   }
 
   const loadHistory = useCallback(async (q?: string) => {
@@ -597,10 +593,15 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
     if (IS_SIMULATED) return
     apiFetch<TargetInfo[]>('/api/playground/targets').then(data => {
       setAvailableTargets(data)
+      // Initialise le path depuis default_path si rien n'est stocké pour cette target
+      if (!path) {
+        const target = data.find(t => t.id === targetId)
+        if (target) setPath(target.default_path)
+      }
     }).catch(() => {
       // Erreur transitoire : on garde la target par défaut
     })
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     loadHistory()
@@ -933,6 +934,27 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
     const wafLatency = r.target_behavior_observed?.latency_ms
     const baseStatus = r.baseline_comparison?.http_status
     const baseLatency = r.baseline_comparison?.latency_ms
+
+    // HTTP 502 sur Path A avec une target non-default = container de la cible non démarré
+    const shotTargetId = detail.target_id ?? ''
+    const shotTargetName = detail.target_name ?? shotTargetId
+    if (wafStatus === 502 && shotTargetId && shotTargetId !== 'default') {
+      const remedy = `./start-v1.sh --targets ${shotTargetId}`
+      return (
+        <div className="space-y-3 rounded-lg border border-[var(--color-sev-high)] bg-[var(--color-bg-elevated)] p-4">
+          <div className="text-sm font-semibold text-[var(--color-sev-high)]">Cible non démarrée</div>
+          <p className="text-xs text-[var(--color-text-secondary)]">
+            Le WAF retourne HTTP 502 : le container de la cible{' '}
+            <code className="font-mono text-[var(--color-text-primary)]">{shotTargetName}</code>{' '}
+            n'est pas accessible. Cette cible nécessite des containers supplémentaires.
+          </p>
+          <p className="text-xs text-[var(--color-text-secondary)]">Exécutez sur la VM :</p>
+          <code className="block rounded bg-[var(--color-bg-base)] px-3 py-2 text-xs font-mono text-[var(--color-text-primary)] select-all">
+            {remedy}
+          </code>
+        </div>
+      )
+    }
 
     const hasNative = detail.waf_verdict !== null
     const displayVerdict = hasNative ? detail.waf_verdict : r.waf_decision_observed

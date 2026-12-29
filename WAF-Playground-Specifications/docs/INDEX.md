@@ -39,6 +39,8 @@ Lire AGENTS, sécurité, développement, décisions et progression avant tout lo
 - [docs/development/lots/LOT-10/README.md](development/lots/LOT-10/README.md)
 - [docs/development/lots/LOT-11/README.md](development/lots/LOT-11/README.md)
 - [docs/development/lots/LOT-12/README.md](development/lots/LOT-12/README.md)
+- [docs/development/lots/LOT-13/README.md](development/lots/LOT-13/README.md)
+- [docs/development/lots/LOT-14/README.md](development/lots/LOT-14/README.md)
 - [docs/features/CAMPAIGNS.md](features/CAMPAIGNS.md)
 - [docs/features/LEARNING.md](features/LEARNING.md)
 - [docs/features/OBSERVABILITY.md](features/OBSERVABILITY.md)

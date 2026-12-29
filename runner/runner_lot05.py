@@ -134,19 +134,17 @@ def _validate_host(host: str) -> None:
     """Vérifie que l'hôte est dans ALLOWED_HOSTS et que son IP est privée.
 
     Lève RuntimeError si l'hôte est interdit ou si l'IP résolue est externe.
+    Laisse propager socket.gaierror (OSError) si DNS échoue : hôte autorisé mais
+    container non démarré. Cette erreur est traitée comme connection-error dans
+    execute_run (except Exception), et non comme refus de sécurité.
     """
     if host not in ALLOWED_HOSTS:
         raise RuntimeError(
             f"Destination interdite : '{host}' n'est pas dans la liste des hôtes autorisés "
             f"({', '.join(sorted(ALLOWED_HOSTS))})"
         )
-    # Résolution DNS : obligatoire, échec = refus (E2)
-    try:
-        ip = socket.gethostbyname(host)
-    except socket.gaierror as exc:
-        raise RuntimeError(
-            f"Destination refusée : résolution DNS impossible pour '{host}' : {exc}"
-        )
+    # Résolution DNS : gaierror propagée telle quelle (OSError → connection-error dans execute_run)
+    ip = socket.gethostbyname(host)
     if not _is_private_ip(ip):
         raise RuntimeError(
             f"Destination refusée : l'IP résolue pour '{host}' ({ip}) est externe (non RFC 1918)"

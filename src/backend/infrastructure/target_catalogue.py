@@ -33,6 +33,7 @@ class TargetEntry(NamedTuple):
     tls_backend: bool
     image: str
     version: str
+    default_path: str
     enabled: bool
 
 
@@ -86,6 +87,16 @@ class TargetCatalogue:
                 f"baseline_url doit commencer par http:// ou https://"
             )
 
+        raw_path = str(raw.get("default_path", "/"))
+        if not raw_path.startswith("/"):
+            raise ValueError(
+                f"target[{tid}].default_path doit commencer par '/' (reçu : {raw_path!r})"
+            )
+        if _SHELL_META.search(raw_path):
+            raise ValueError(
+                f"target[{tid}].default_path contient un caractère interdit : {raw_path!r}"
+            )
+
         return TargetEntry(
             id=tid,
             name=str(raw.get("name", tid)),
@@ -95,6 +106,7 @@ class TargetCatalogue:
             tls_backend=bool(raw.get("tls_backend", True)),
             image=str(raw.get("image", "")),
             version=str(raw.get("version", "")),
+            default_path=raw_path,
             enabled=bool(raw.get("enabled", False)),
         )
 

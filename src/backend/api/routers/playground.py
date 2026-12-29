@@ -713,9 +713,9 @@ async def delete_shot(run_id: str, db: Session = Depends(get_db)):
 
 @router.get("/playground/targets")
 async def list_targets(request: Request):
-    """Retourne les targets activées du catalogue. Champs publics : id, name uniquement."""
+    """Retourne les targets activées du catalogue. Champs publics : id, name, default_path."""
     catalogue = request.app.state.target_catalogue
-    return [{"id": t.id, "name": t.name} for t in catalogue.list_enabled()]
+    return [{"id": t.id, "name": t.name, "default_path": t.default_path} for t in catalogue.list_enabled()]
 
 
 @router.get("/playground/storage", response_model=StorageResponse)
