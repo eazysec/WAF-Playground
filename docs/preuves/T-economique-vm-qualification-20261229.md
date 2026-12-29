@@ -200,6 +200,15 @@ Détecté à 40s dans la boucle d'attente.
 ```
 PASS : nouveau cycle détecté, counter remis à 1, aucun cycle de l'ancienne instance inclus.
 
+Test ID absent ou invalide — comportement fail-safe :
+```
+$ journalctl _SYSTEMD_INVOCATION_ID=   → (vide)   PASS
+$ journalctl _SYSTEMD_INVOCATION_ID=00000000000000000000000000000000 → (vide)   PASS
+```
+Dans les 2 cas : `STATE` vide dans la boucle → affiche `(cycle en cours...)` → timeout 180s → exit 1. Faux succès impossible.
+
+**Garantie d'appartenance à la nouvelle instance :** l'ID est capturé après `sleep 2` (systemd assigne l'invocation ID en <100 ms lors du démarrage de l'unité). Pour vm-start.sh, la vérification `systemctl is-active` précède la capture et confirme que le service tourne. Résultat vide impossible sur un service actif (systemd 230+).
+
 ---
 
 ## 6. Résumé des critères de qualification
