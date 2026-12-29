@@ -2,6 +2,8 @@
 
 **Statut :** PLAN ACCORDÉ DÉFINITIVEMENT (17/12/2026) — EN ATTENTE D'AUTORISATION D'IMPLÉMENTATION.
 
+**Fonctionnalités introduites :** Aucune. Implémentation non démarrée (en attente C-06 + autorisation explicite).
+
 Prérequis obligatoires avant démarrage :
 1. LOT-01 clos.
 2. C-06 accordé.

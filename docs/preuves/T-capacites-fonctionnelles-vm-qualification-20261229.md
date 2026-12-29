@@ -212,18 +212,25 @@ GET /api/learning/workshops
 
 **Résultat session 3 :** PASS (backend + bundle front cohérents sur VM)
 
-### Gap de qualification — vérification graphique non faite
+### Qualification graphique — F6 (Playwright, 2026-12-29)
 
-La vérification par navigateur n'a pas pu être réalisée via SSH. Les 3 aspects ci-dessous sont
-couverts par revue du code source committé mais **pas par un test visuel sur VM** :
+Qualification automatisée via Playwright (Chromium headless) contre `https://192.168.56.101/learning`.
+Script : `tests/f6_learning_center_graphical.py`
+Screenshots : `docs/preuves/f6-learning-graphical/`
 
-| Aspect | Niveau de preuve |
-|--------|-----------------|
-| WorkshopDialog — affichage liste ateliers + ouverture dialog | Code source (Learning.tsx intègre WorkshopDialog) |
-| SimpleMarkdown — rendu Markdown dans le dialog | Code source (pas de dangerouslySetInnerHTML, 0 dépendance externe) |
-| Confirmation avant restauration checkpoint | Code source (WorkshopDialog.tsx:67-77 : setConfirmVisible(true) si requiresCheckpoint) |
+**Résultat : 14 PASS / 0 FAIL**
 
-Ces éléments nécessitent une vérification utilisateur via navigateur sur `https://192.168.56.101/`.
+| Critère | Résultat |
+|---------|---------|
+| C-F6-1 Page /learning accessible (title correct) | PASS |
+| C-F6-2 Onglets Expérimentation et Administration présents | PASS |
+| C-F6-3 7 ateliers dans onglet Expérimentation | PASS |
+| C-F6-4 1 atelier dans onglet Administration, total=8 | PASS |
+| C-F6-5 WorkshopDialog ouvert après clic Consulter W-01 | PASS |
+| C-F6-6 Markdown rendu dans le dialog (21 h1/h2, 30 p, 37 code) | PASS |
+| C-F6-7 Bouton "Démarrer l'expérience" présent dans W-01 | PASS |
+| C-F6-8 Dialog W-07 ouvert + "Cette action restaure" visible | PASS |
+| C-F6-9 Confirmation disparaît après Annuler | PASS |
 
 ---
 
@@ -262,6 +269,6 @@ W-12 (`workspace: administration`, `status: DRAFT`) :
 | Workshop DRAFT → 422 | PASS |
 | `GET /workshops/{id}` → content_md | PASS |
 | Markdown hors ligne sécurisé | PASS (code source) |
-| Vérification graphique UI browser (WorkshopDialog, Markdown, confirmation) | NON FAIT — revue code source uniquement |
+| Vérification graphique UI browser (WorkshopDialog, Markdown, confirmation) | PASS — Playwright 14/14 (2026-12-29) |
 | Non-régression tests locaux | PASS (+12 tests, 0 régression) |
 | `Fonctionnalités introduites` dans 15 READMEs lots | PASS |

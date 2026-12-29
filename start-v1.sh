@@ -11,7 +11,7 @@
 #   - Volumes et réseaux créés (lot-04 : docker compose -f docker-compose.lot-04.yml ... up --no-start).
 #
 # Usage :
-#   ./start-v1.sh [--waf modsecurity|coraza] [--targets juice-shop] [--dev-frontend] [--action up|down|ps|logs|help] [--dry-run]
+#   ./start-v1.sh [--waf modsecurity|coraza] [--targets juice-shop|dvwa|webgoat] [--dev-frontend] [--action up|down|ps|logs|help] [--dry-run]
 #
 # Exemples :
 #   ./start-v1.sh                                  # démarrage V1 avec ModSecurity (défaut)
@@ -37,7 +37,7 @@ WAF_ENGINE="modsecurity"
 ACTION="up"
 DRY_RUN=0
 COMPOSE_PROJECT="${COMPOSE_PROJECT:-waf}"
-TARGETS=""        # cible optionnelle : "juice-shop" (F38 LOT-12), "dvwa"
+TARGETS=""        # cible optionnelle : "juice-shop" (F38 LOT-12), "dvwa", "webgoat"
 DEV_FRONTEND=0    # bind mount src/frontend/dist/ — itérations rapides sans rebuild image
 
 # ── Parsing arguments ────────────────────────────────────────────────────────
@@ -81,7 +81,7 @@ USAGE
 
 OPTIONS
   --waf modsecurity|coraza   Moteur WAF (défaut : modsecurity)
-  --targets juice-shop|dvwa  Active une target secondaire (F38 LOT-12)
+  --targets juice-shop|dvwa|webgoat  Active une target secondaire (F38 LOT-12, W-12)
   --dev-frontend             Bind mount src/frontend/dist/ sur frontend-nginx (mode dev)
                              Prérequis : scripts/deploy-frontend.sh --build pour construire dist/
                              Qualification : démarrer sans --dev-frontend (image autonome)
@@ -154,6 +154,10 @@ fi
 if [[ "$TARGETS" == *"dvwa"* ]]; then
   COMPOSE_FILES+=(-f docker-compose.target-dvwa.yml)
   PROFILE_ARGS+=(--profile dvwa)
+fi
+if [[ "$TARGETS" == *"webgoat"* ]]; then
+  COMPOSE_FILES+=(-f docker-compose.target-webgoat.yml)
+  PROFILE_ARGS+=(--profile webgoat)
 fi  # [add-target:end] — marqueur utilisé par scripts/add-target.py, ne pas supprimer
 
 # Ajout override dev-frontend si demandé (bind mount src/frontend/dist/ sur frontend-nginx)

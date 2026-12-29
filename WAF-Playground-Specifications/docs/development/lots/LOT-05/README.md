@@ -2,6 +2,16 @@
 
 **Statut :** CLÔTURÉ — C-05 accordé 18/12/2026. Qualification VM 2026-12-16 : 40P / 0F / 3 INDET acceptés (G14-1, G14-2, D-39).
 
+**Fonctionnalités introduites :**
+- Runner long-polling (chemins A/B/C) avec auth Bearer token (D-37)
+- API backend : `/api/jobs` (réservation runs), `/api/runs/{id}/results`, `/api/runs/{id}/interrupt`
+- API checkpoints : CRUD, restauration, protection intégrité (image digest, corpus hash)
+- CLI Typer : orchestration adaptateur, transition hot-swap WAF
+- Watchdog hôte N1 (`watchdog_host.py`) : détection heartbeat périmé, arrêt VM VirtualBox
+- Watchdog invité N2 (`watchdog_guest.py`) : contrôles GV-1 à GV-13, arrêt services, heartbeat série
+- Corpus initial : 15 scénarios YAML (SQLi, XSS, traversal, injection de commande, etc.)
+- Collecteur `collecteur.py` livré en T-04-F, utilisé dans LOT-05
+
 ---
 
 ## Contexte stratégique

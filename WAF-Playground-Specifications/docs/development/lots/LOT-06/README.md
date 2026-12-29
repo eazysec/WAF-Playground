@@ -1,7 +1,13 @@
 # LOT-06 — Observabilité
 
-**Statut :** PLAN ACCORDÉ — 13/12/2026.
+**Statut :** PLAN ACCORDÉ — 13/12/2026. C-06 non accordé. Qualification VM en attente C-05 clos.
 Dépendances : C-05 accordé et clôturé pour le déploiement et la qualification VM. Le développement local de T-06-D et T-06-G sur données synthétiques est autorisé par accord utilisateur.
+
+**Fonctionnalités introduites (développement local T-06-D/T-06-G, non qualifiées VM) :**
+- Moteur de métriques `src/core/services/metrics_engine.py` : `evaluate_run`, `verdict`, matrices TP/TN/FP/FN, corrélation directe/indirecte, métriques de latence
+- Générateur de rapports `src/core/services/report_generator.py` : HTML autonome (hors ligne, sans dépendance externe) + JSON structuré, moteur partagé sans duplication
+- API `/api/runs/{id}/metrics` (`src/backend/api/routers/observability.py`) : métriques par run, `na_reason` si null, pagination
+- Tests TDD synthétiques couvrant verdicts, latence, corrélation, cohérence, couverture et rapports
 
 ---
 

@@ -1,6 +1,6 @@
 ---
 id: W-12
-status: DRAFT
+status: READY
 # min_lot: LOT-14 (remplacé par required_capabilities)
 required_capabilities: []
 requires_checkpoint: false
@@ -418,9 +418,37 @@ Normal au 1er démarrage si l'application initialise sa base de données. Attend
 
 ---
 
+## Critères de réussite
+
+- [ ] `targets.yml` contient un bloc `webgoat` valide (vhosts, URLs, default_path).
+- [ ] `docker-compose.target-webgoat.yml` créé avec 2 services (`webgoat-protected`, `webgoat-baseline`) sur des réseaux distincts.
+- [ ] `generate-waf-configs.py` s'exécute sans erreur et génère `vhost-webgoat-modsec.conf` et `vhost-webgoat-coraza.conf`.
+- [ ] Les 2 conteneurs WebGoat passent `healthy` (délai JVM attendu : 60-90 s).
+- [ ] `curl -sk -H "Host: webgoat" https://192.168.56.101/WebGoat/login -o /dev/null -w "%{http_code}"` retourne 200 ou 302.
+- [ ] `/api/playground/targets` retourne une entrée `webgoat` dans la liste.
+- [ ] Un shot `GET /WebGoat/login` depuis l'UI produit un résultat (verdict `allowed` ou `blocked`).
+- [ ] Retour arrière complet : conteneurs stoppés, bloc retiré de `targets.yml`, configs WAF régénérées, stack redémarrée sans WebGoat.
+
+## Critères et preuves de qualification de l'atelier
+
+**Niveau de qualification attendu :** exécution complète par un formateur ou apprenant autonome, avec preuves datées.
+
+**Preuves à fournir :**
+- Sortie de `generate-waf-configs.py` montrant `vhost-webgoat-*.conf` générés.
+- Sortie de `docker compose ps` montrant les 2 services WebGoat `healthy`.
+- Réponse HTTP au test de routage WAF (curl ou capture navigateur).
+- Réponse JSON de `/api/playground/targets` avec `webgoat` présent.
+- Capture du résultat d'un shot WebGoat depuis l'UI.
+- Sortie du retour arrière (ps après suppression).
+
+**Requalification nécessaire si :** changement de l'image WebGoat (nouveau port ou healthcheck), évolution du schéma de `targets.yml`, refactoring de `start-v1.sh`.
+
+---
+
 ## Références
 
 - Guide technique complet : `docs/guides/integration-nouvelle-cible.md`
 - Catalogue des cibles : `targets.yml`
+- Compose de référence : `docker-compose.target-webgoat.yml`
 - Architecture réseau : `docs/architecture/reseau.md`
 - OWASP WebGoat : https://owasp.org/www-project-webgoat/
