@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * T-09-K — Requalification LOT-09 (G30-G34 responsive, G35 clavier, G39 langue)
- * Exécution depuis la machine hôte vers https://192.168.56.101/
+ * Exécution depuis la machine hôte vers https://${VM_IP}/
  *
  * Usage : node tests/t09k/qualify.mjs [--save-captures]
  */
@@ -10,8 +10,9 @@ import { chromium } from '../../src/frontend/node_modules/playwright/index.mjs'
 import { writeFileSync, mkdirSync, existsSync } from 'fs'
 import { join, dirname } from 'path'
 import { fileURLToPath } from 'url'
+import { getVmIp } from '../../src/frontend/scripts/lib/vm-ip.mjs'
 
-const BASE_URL = 'https://192.168.56.101'
+const BASE_URL = `https://${getVmIp()}`
 const SAVE_CAPTURES = process.argv.includes('--save-captures')
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const capturesDir = join(__dirname, 'captures')

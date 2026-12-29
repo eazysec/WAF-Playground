@@ -1,15 +1,23 @@
 """
 F6 — Qualification graphique Learning Center (Playwright)
 Vérifie : liste ateliers, WorkshopDialog, rendu Markdown, confirmation checkpoint.
-Cible : https://192.168.56.101/learning
+Cible : https://${VM_IP}/learning
 """
 
+import os
+import re
 import sys
 import time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-BASE_URL = "https://192.168.56.101"
+VM_IP = os.environ.get('VM_IP', '')
+if not VM_IP: sys.exit('VM_IP non défini — sourcer exploitation/config.env')
+_oct = r'(25[0-5]|2[0-4]\d|1\d{2}|[1-9]\d|\d)'
+if not re.match(fr'^{_oct}(\.{_oct}){{3}}$', VM_IP): sys.exit(f'VM_IP invalide : {VM_IP!r}')
+if not VM_IP.startswith('192.168.56.'): sys.exit(f'VM_IP hors réseau host-only : {VM_IP!r}')
+
+BASE_URL = f"https://{VM_IP}"
 SCREENSHOTS_DIR = Path(__file__).parent.parent / "docs/preuves/f6-learning-graphical"
 SCREENSHOTS_DIR.mkdir(parents=True, exist_ok=True)
 

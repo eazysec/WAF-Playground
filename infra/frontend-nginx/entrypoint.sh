@@ -6,6 +6,9 @@
 
 set -e
 
+# VM_IP transmis par docker-compose (environment: VM_IP) ; validation faite côté host.
+: "${VM_IP:?VM_IP non défini — vérifier environment docker-compose}"
+
 # ── Certificats TLS ───────────────────────────────────────────────────────────
 # Volume waf-tls-lot04 monté en lecture seule sur /etc/waf-tls.
 # Si les certs signés CA (T-04-B) sont présents → on les utilise.
@@ -26,7 +29,7 @@ else
         -out "${FALLBACK_DIR}/tls.crt" \
         -days 1 \
         -subj "/CN=frontend-nginx-skeleton" \
-        -addext "subjectAltName=DNS:frontend-nginx,DNS:localhost,IP:192.168.56.101" \
+        -addext "subjectAltName=DNS:frontend-nginx,DNS:localhost,IP:${VM_IP}" \
         2>/dev/null
     echo "[frontend-nginx] Cert auto-signé généré dans ${FALLBACK_DIR} (1 jour). Remplacer par T-04-B." >&2
     NGINX_TLS_CERT="${FALLBACK_DIR}/tls.crt"

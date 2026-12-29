@@ -22,6 +22,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/../exploitation/lib/vm-ip.sh"
 REPO_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 FRONTEND_DIR="${REPO_DIR}/src/frontend"
 DIST_DIR="${FRONTEND_DIR}/dist"
@@ -30,6 +31,7 @@ DIST_BAK="${FRONTEND_DIR}/dist.bak"
 
 BUILD=0
 RELOAD_ONLY=0
+VM_IP="${VM_IP:-}"
 
 # ── Parsing arguments ────────────────────────────────────────────────────────
 
@@ -48,6 +50,8 @@ while [[ $# -gt 0 ]]; do
       exit 1 ;;
   esac
 done
+vm_ip_load
+vm_ip_validate
 
 # Par défaut : build si dist/ absent ou invalide, reload-only si dist/ valide
 if [[ "$RELOAD_ONLY" -eq 0 && "$BUILD" -eq 0 ]]; then
@@ -127,4 +131,4 @@ fi
 # Nettoyage du backup
 rm -rf "${DIST_BAK}"
 
-echo "[deploy-frontend] Déploiement terminé. Frontend disponible sur https://192.168.56.101"
+echo "[deploy-frontend] Déploiement terminé. Frontend disponible sur https://${VM_IP}"
