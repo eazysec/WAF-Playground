@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { apiFetch } from '@/lib/dataProvider'
+import { VerdictBadge } from './VerdictBadge'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -22,25 +23,6 @@ interface PayloadCategory {
 
 interface PayloadLibraryData {
   categories: PayloadCategory[]
-}
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-const VERDICT_COLORS: Record<string, string> = {
-  blocked:  '#ef4444',
-  detected: '#eab308',
-  allowed:  '#22c55e',
-}
-
-function VerdictBadge({ verdict }: { verdict: string }) {
-  return (
-    <span
-      className="inline-block rounded-full px-2 py-0.5 text-xs font-semibold text-white"
-      style={{ backgroundColor: VERDICT_COLORS[verdict] ?? '#6b7280' }}
-    >
-      {verdict}
-    </span>
-  )
 }
 
 // ─── Composant ────────────────────────────────────────────────────────────────

@@ -49,8 +49,10 @@ router = APIRouter(tags=["waf-config"])
 _BLOCKING_RUN_STATUSES = {"PENDING", "ADAPTER_READY", "RUNNING", "COMPLETING"}
 
 # ── Paramètres autorisés ──────────────────────────────────────────────────────
-_ALLOWED_PARAMS: set[str] = {"paranoia_level", "exclusions"}
+_ALLOWED_PARAMS: set[str] = {"paranoia_level", "exclusions", "rule_engine", "inbound_anomaly_threshold"}
 _PARANOIA_RANGE = range(1, 5)  # 1-4 inclus
+_VALID_RULE_ENGINES = {"blocking", "inspection"}
+_THRESHOLD_RANGE = range(1, 101)  # 1-100 inclus
 
 
 def _utcnow() -> str:
@@ -71,7 +73,13 @@ def _problem(status: int, detail: str) -> JSONResponse:
 
 
 def _validate_config_params(params: dict) -> None:
-    """Valide les paramètres de configuration WAF.
+    """Valide les paramètres de configuration WAF (LOT-08 / LOT-14).
+
+    Paramètres autorisés :
+        paranoia_level            int 1-4
+        rule_engine               "blocking" | "inspection"
+        inbound_anomaly_threshold int 1-100
+        exclusions                list[str] d'IDs CRS numériques
 
     Lève ValueError avec un message décrivant le problème.
     """
@@ -87,6 +95,18 @@ def _validate_config_params(params: dict) -> None:
         if not isinstance(pl, int) or pl not in _PARANOIA_RANGE:
             raise ValueError(
                 f"paranoia_level: {pl!r} is out of range; allowed values are 1, 2, 3, 4"
+            )
+    re = params.get("rule_engine")
+    if re is not None:
+        if re not in _VALID_RULE_ENGINES:
+            raise ValueError(
+                f"rule_engine: {re!r} is invalid; allowed values are 'blocking', 'inspection'"
+            )
+    thr = params.get("inbound_anomaly_threshold")
+    if thr is not None:
+        if not isinstance(thr, int) or thr not in _THRESHOLD_RANGE:
+            raise ValueError(
+                f"inbound_anomaly_threshold: {thr!r} is out of range; allowed values are 1-100"
             )
     exclusions = params.get("exclusions")
     if exclusions is not None:

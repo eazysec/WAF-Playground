@@ -48,8 +48,14 @@ def test_infer_waf_decision_unknown_500():
     assert lot05.infer_waf_decision(500) == "unknown"
 
 
-def test_infer_waf_decision_unknown_302():
-    assert lot05.infer_waf_decision(302) == "unknown"
+def test_infer_waf_decision_allowed_302():
+    """302 Redirect → 'allowed' : le WAF n'a pas bloqué, réponse applicative reçue."""
+    assert lot05.infer_waf_decision(302) == "allowed"
+
+
+def test_infer_waf_decision_allowed_307():
+    """307 Temporary Redirect → 'allowed' : le WAF n'a pas bloqué."""
+    assert lot05.infer_waf_decision(307) == "allowed"
 
 
 # ── Tests validation hôte ─────────────────────────────────────────────────────
@@ -258,21 +264,16 @@ def test_build_scenario_result_body_hash():
 
 # ── Tests redirection ─────────────────────────────────────────────────────────
 
-def test_execute_scenario_request_follows_redirect_allowed():
-    """Redirection vers destination autorisée → suivie."""
+def test_execute_scenario_request_returns_redirect_as_is():
+    """Redirection (301/307) → retournée telle quelle, sans suivi. Pas de requête client.get."""
     mock_client = MagicMock()
 
     redirect_resp = MagicMock()
-    redirect_resp.status_code = 301
-    redirect_resp.headers = {"location": "https://waf/new-path"}
+    redirect_resp.status_code = 307
+    redirect_resp.headers = {"location": "https://waf/new-path/"}
     redirect_resp.content = b""
 
-    final_resp = MagicMock()
-    final_resp.status_code = 200
-    final_resp.content = b"OK"
-
     mock_client.request.return_value = redirect_resp
-    mock_client.get.return_value = final_resp
 
     with patch("runner_lot05.socket.gethostbyname", return_value="10.0.0.1"):
         resp, latency = lot05._execute_scenario_request(
@@ -280,12 +281,14 @@ def test_execute_scenario_request_follows_redirect_allowed():
             "https://waf",
             {"method": "GET", "path": "/test"},
         )
-    assert resp.status_code == 200
-    mock_client.get.assert_called_once()
+
+    # La réponse de redirection est retournée telle quelle (pas de suivi)
+    assert resp.status_code == 307
+    mock_client.get.assert_not_called()
 
 
-def test_execute_scenario_request_refuses_redirect_to_forbidden():
-    """Redirection vers destination interdite → RuntimeError."""
+def test_execute_scenario_request_no_ssrf_via_redirect():
+    """Redirection vers hôte externe (google.com) → retournée telle quelle, pas d'exception."""
     mock_client = MagicMock()
 
     redirect_resp = MagicMock()
@@ -296,12 +299,15 @@ def test_execute_scenario_request_refuses_redirect_to_forbidden():
     mock_client.request.return_value = redirect_resp
 
     with patch("runner_lot05.socket.gethostbyname", return_value="10.0.0.1"):
-        with pytest.raises(RuntimeError, match="interdit"):
-            lot05._execute_scenario_request(
-                mock_client,
-                "https://waf",
-                {"method": "GET", "path": "/test"},
-            )
+        resp, latency = lot05._execute_scenario_request(
+            mock_client,
+            "https://waf",
+            {"method": "GET", "path": "/test"},
+        )
+
+    # Aucune requête vers google.com : le runner retourne la redirection sans la suivre
+    assert resp.status_code == 301
+    mock_client.get.assert_not_called()
 
 
 # ── Tests annulation mid-run ──────────────────────────────────────────────────

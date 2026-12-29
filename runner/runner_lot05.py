@@ -41,6 +41,8 @@ TLS_CA = os.environ.get("TLS_CA", "/etc/waf-tls/ca/ca.crt")
 RUNNER_API_TOKEN = os.environ.get("RUNNER_API_TOKEN", "")
 POLL_INTERVAL = float(os.environ.get("RUNNER_POLL_INTERVAL", "5"))
 JOB_TIMEOUT = float(os.environ.get("RUNNER_JOB_TIMEOUT", "15"))
+# Le backend long-poll /api/jobs pendant 30 s max → timeout de poll > 30 s.
+POLL_TIMEOUT = float(os.environ.get("RUNNER_POLL_TIMEOUT", "35"))
 HEARTBEAT_INTERVAL = float(os.environ.get("RUNNER_HEARTBEAT_INTERVAL", "10"))
 _TARGETS_FILE = os.environ.get("WAF_TARGETS_FILE", "/app/targets.yml")
 
@@ -132,19 +134,17 @@ def _validate_host(host: str) -> None:
     """Vérifie que l'hôte est dans ALLOWED_HOSTS et que son IP est privée.
 
     Lève RuntimeError si l'hôte est interdit ou si l'IP résolue est externe.
+    Laisse propager socket.gaierror (OSError) si DNS échoue : hôte autorisé mais
+    container non démarré. Cette erreur est traitée comme connection-error dans
+    execute_run (except Exception), et non comme refus de sécurité.
     """
     if host not in ALLOWED_HOSTS:
         raise RuntimeError(
             f"Destination interdite : '{host}' n'est pas dans la liste des hôtes autorisés "
             f"({', '.join(sorted(ALLOWED_HOSTS))})"
         )
-    # Résolution DNS : obligatoire, échec = refus (E2)
-    try:
-        ip = socket.gethostbyname(host)
-    except socket.gaierror as exc:
-        raise RuntimeError(
-            f"Destination refusée : résolution DNS impossible pour '{host}' : {exc}"
-        )
+    # Résolution DNS : gaierror propagée telle quelle (OSError → connection-error dans execute_run)
+    ip = socket.gethostbyname(host)
     if not _is_private_ip(ip):
         raise RuntimeError(
             f"Destination refusée : l'IP résolue pour '{host}' ({ip}) est externe (non RFC 1918)"
@@ -208,12 +208,12 @@ def infer_waf_decision(status_code: int) -> str:
     """Infère la décision WAF depuis le code HTTP de réponse.
 
     403 ou 406 → 'blocked'
-    200 → 'allowed'
-    autre → 'unknown'
+    2xx ou 3xx → 'allowed' (le WAF n'a pas bloqué ; réponse applicative ou redirection reçue)
+    autre (1xx, 4xx hors bloc, 5xx) → 'unknown'
     """
     if status_code in (403, 406):
         return "blocked"
-    if status_code == 200:
+    if 200 <= status_code < 400:
         return "allowed"
     return "unknown"
 
@@ -267,14 +267,11 @@ def _execute_scenario_request(
     )
     latency_ms = round((time.monotonic() - start) * 1000, 1)
 
-    # Gestion manuelle des redirections
-    if resp.status_code in (301, 302, 303, 307, 308):
-        location = resp.headers.get("location", "")
-        if location:
-            _validate_url(location)
-            start2 = time.monotonic()
-            resp = client.get(location, headers=headers)
-            latency_ms = round((time.monotonic() - start2) * 1000, 1)
+    # Les redirections (301/302/303/307/308) sont retournées telles quelles.
+    # Un 3xx est une réponse HTTP réelle : le WAF l'a laissée passer (→ "allowed").
+    # Suivre la redirection ajouterait une requête vers un hôte potentiellement
+    # différent (risque SSRF) et masquerait le comportement effectif WAF/application.
+    # La destination Location est capturée dans le résultat pour affichage.
 
     return resp, latency_ms
 
@@ -300,12 +297,18 @@ def _build_scenario_result(
             "http_status": waf_resp.status_code,
             "latency_ms": waf_latency_ms,
             "body_hash": hashlib.sha256(waf_resp.content).hexdigest(),
+            **({
+                "redirect_location": waf_resp.headers.get("location"),
+            } if waf_resp.status_code in (301, 302, 303, 307, 308) and waf_resp.headers.get("location") else {}),
         },
         "observation_provenance": "runner-inferred",
         "baseline_comparison": {
             "http_status": baseline_resp.status_code,
             "latency_ms": baseline_latency_ms,
             "body_hash": hashlib.sha256(baseline_resp.content).hexdigest(),
+            **({
+                "redirect_location": baseline_resp.headers.get("location"),
+            } if baseline_resp.status_code in (301, 302, 303, 307, 308) and baseline_resp.headers.get("location") else {}),
         },
         "sequence_number": sequence_number,
         "target_id": target_id,
@@ -321,6 +324,7 @@ def poll_job(client: Any) -> dict[str, Any] | None:
         resp = client.get(
             f"{BACKEND_URL}/api/jobs",
             headers=_auth_headers(),
+            timeout=POLL_TIMEOUT,
         )
         if resp.status_code == 204:
             return None
@@ -442,10 +446,12 @@ def execute_run(
             log.info("Run %s annulé mid-run après %d scénarios.", run_id, seq)
             return partial_results
 
+        # Identifiant de corrélation par scénario (même logique que le backend)
+        scenario_id = scenario.get("id", f"unknown-{seq}")
+        _corr_id = f"{execution_id}_{scenario_id}" if execution_id and scenario_id else None
+        _failed_url: str = WAF_URL
+
         try:
-            # Identifiant de corrélation par scénario (même logique que le backend)
-            scenario_id = scenario.get("id", "")
-            _corr_id = f"{execution_id}_{scenario_id}" if execution_id and scenario_id else None
             # Chemin A : vers WAF (avec X-Correlation-ID, Host header injecté si F38)
             waf_resp, waf_lat = _execute_scenario_request(
                 waf_client, WAF_URL, scenario,
@@ -453,13 +459,36 @@ def execute_run(
                 waf_vhost=effective_waf_vhost,
             )
             # Chemin C : vers target-baseline (sans waf_vhost, headers apprenant préservés)
+            _failed_url = effective_baseline_url
             baseline_resp, baseline_lat = _execute_scenario_request(
                 baseline_client, effective_baseline_url, scenario
             )
         except (RuntimeError, ValueError) as exc:
-            log.error("Scénario %s refusé (sécurité réseau) : %s", scenario.get("id"), exc)
+            log.error("Scénario %s refusé (sécurité réseau) : %s", scenario_id, exc)
             mark_run_completed(backend_client, run_id, failed=True)
             raise
+        except Exception as exc:
+            # Erreur réseau : container non démarré, timeout, hôte inconnu, etc.
+            # Poster un résultat d'erreur avant FAILED pour que l'UI affiche un diagnostic.
+            log.error("Scénario %s : erreur connexion (%s) : %s", scenario_id, _failed_url, exc)
+            _err_result = {
+                "execution_id": execution_id,
+                "scenario_id": scenario_id,
+                "scenario_classification": scenario.get("classification", "playground"),
+                "waf_decision_observed": "unknown",
+                "observation_provenance": "connection-error",
+                "target_behavior_observed": {
+                    "error": type(exc).__name__,
+                    "detail": str(exc)[:300],
+                    "failed_url": _failed_url,
+                    "target_id": snapshot.get("target_id", ""),
+                },
+                "baseline_comparison": None,
+                "sequence_number": seq,
+            }
+            post_partial_result(backend_client, run_id, _err_result)
+            mark_run_completed(backend_client, run_id, failed=True)
+            return partial_results
 
         result = _build_scenario_result(
             execution_id=execution_id,
@@ -504,6 +533,10 @@ def main_loop() -> None:
     backend_client = _make_secure_client(verify=tls_verify)  # TLS si CA disponible (E4)
     waf_client = _make_secure_client(verify=tls_verify)
     baseline_client = _make_secure_client(verify=tls_verify)
+
+    # Fichier de santé pour le healthcheck Docker (test -f /tmp/runner.healthy).
+    pathlib.Path("/tmp/runner.healthy").touch(mode=0o600)
+    log.info("Runner prêt (/tmp/runner.healthy créé).")
 
     try:
         while True:

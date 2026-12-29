@@ -230,8 +230,10 @@ class TestReloadConfigWithVolume:
             result = adapter.reload_config({"paranoia_level": 2})
 
             assert result["ok"] is True
-            assert result["paranoia_level"] == 2
             assert "op_id" in result
+            # LOT-14 : le retour est {"ok", "op_id", "applied"} — plus de clé top-level
+            assert "applied" in result
+            assert result["applied"]["paranoia_level"] == 2
 
             config_file = tmppath / "config-request.json"
             assert config_file.exists(), "config-request.json doit être créé dans le volume"
@@ -239,7 +241,7 @@ class TestReloadConfigWithVolume:
             with config_file.open() as f:
                 data = json.load(f)
             assert data["paranoia_level"] == 2
-            assert data["version"] == 1
+            assert data["version"] == 2  # LOT-14 : version 2
             assert "op_id" in data
             assert data["op_id"] == result["op_id"]
 
@@ -251,7 +253,8 @@ class TestReloadConfigWithVolume:
             result = adapter.reload_config({"paranoia_level": 3})
 
             assert result["ok"] is True
-            assert result["paranoia_level"] == 3
+            assert "applied" in result
+            assert result["applied"]["paranoia_level"] == 3
 
             config_file = tmppath / "config-request.json"
             assert config_file.exists()
@@ -259,7 +262,7 @@ class TestReloadConfigWithVolume:
             with config_file.open() as f:
                 data = json.load(f)
             assert data["paranoia_level"] == 3
-            assert data["version"] == 1
+            assert data["version"] == 2  # LOT-14 : version 2
 
     def test_modsecurity_reload_config_invalid_paranoia_level(self):
         """ModSecurityAdapter avec volume : paranoia_level=5 → ValueError."""

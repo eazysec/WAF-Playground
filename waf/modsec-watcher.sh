@@ -1,23 +1,33 @@
 #!/bin/sh
-# waf/modsec-watcher.sh — Watcher de configuration ModSecurity + CRS (LOT-08, Alternative C).
+# waf/modsec-watcher.sh — Watcher de configuration ModSecurity + CRS (LOT-08 / LOT-14).
 #
 # Surveille /var/waf-config/config-request.json (volume waf-config-rw, lecture seule).
-# Applique les changements via un fichier d'override CRS et nginx -s reload.
+# Applique les changements via des fichiers d'override CRS et nginx -s reload.
 #
-# Structure image owasp/modsecurity-crs :
-#   Les règles d'override s'écrivent dans le répertoire CRS configuré via
-#   WAF_RULES_OVERRIDE_DIR (défaut : /etc/modsecurity.d/owasp-crs, à qualifier G41 sur VM).
+# Champs acceptés dans config-request.json (tous optionnels sauf op_id) :
+#   op_id                     (string, requis)
+#   paranoia_level            int 1-4  → z-99-tuning-paranoia.conf
+#   rule_engine               "blocking"|"inspection"  → z-97-engine.conf
+#   inbound_anomaly_threshold int 1-100 → z-96-threshold.conf
+#   exclusions                list[string d'IDs CRS]  → z-98-tuning-exclusions.conf
 #
-# Confirmation : le backend vérifie via test comportemental (saga étape 8).
+# Chaque champ génère son propre fichier override uniquement s'il est présent.
+# Si absent : fichier non modifié (idempotent, config précédente conservée).
+#
+# z-96 utilise l'ID SecAction 9900110 (hors plage CRS 900000-999999, non conflictuel).
+# z-97 contient uniquement la directive SecRuleEngine (pas de SecAction).
+#
+# Confirmation : le backend vérifie via config_read() (saga étape 7).
 
 set -e
 
 VOLUME_DIR="${WAF_CONFIG_VOLUME:-/var/waf-config}"
 REQUEST_FILE="${VOLUME_DIR}/config-request.json"
-# Répertoire des règles d'override CRS (chemin image owasp/modsecurity-crs à qualifier G41)
 RULES_OVERRIDE_DIR="${WAF_RULES_OVERRIDE_DIR:-/etc/modsecurity.d/owasp-crs}"
 PARANOIA_OVERRIDE="${RULES_OVERRIDE_DIR}/z-99-tuning-paranoia.conf"
 EXCLUSIONS_OVERRIDE="${RULES_OVERRIDE_DIR}/z-98-tuning-exclusions.conf"
+THRESHOLD_OVERRIDE="${RULES_OVERRIDE_DIR}/z-96-threshold.conf"
+ENGINE_OVERRIDE="${RULES_OVERRIDE_DIR}/z-97-engine.conf"
 POLL_INTERVAL="${WAF_WATCHER_POLL_INTERVAL:-2}"
 
 LAST_CHECKSUM=""
@@ -45,46 +55,104 @@ validate_rule_id() {
     return 0
 }
 
+validate_rule_engine() {
+    re="$1"
+    case "$re" in
+        blocking|inspection) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+validate_threshold() {
+    t="$1"
+    case "$t" in
+        ''|*[!0-9]*) return 1 ;;
+    esac
+    if [ "$t" -lt 1 ] || [ "$t" -gt 100 ]; then
+        return 1
+    fi
+    return 0
+}
+
 apply_config() {
     op_id=$(jq -r '.op_id // empty' "$REQUEST_FILE" 2>/dev/null)
+
+    if [ -z "$op_id" ]; then
+        log "REFUSE: op_id absent"
+        return 1
+    fi
+
     pl=$(jq -r '.paranoia_level // empty' "$REQUEST_FILE" 2>/dev/null)
-
-    if [ -z "$op_id" ] || [ -z "$pl" ]; then
-        log "REFUSE: op_id ou paranoia_level absent"
-        return 1
-    fi
-
-    if ! validate_paranoia_level "$pl"; then
-        log "REFUSE: paranoia_level=${pl} hors plage 1-4"
-        return 1
-    fi
-
+    rule_engine=$(jq -r '.rule_engine // empty' "$REQUEST_FILE" 2>/dev/null)
+    threshold=$(jq -r '.inbound_anomaly_threshold // empty' "$REQUEST_FILE" 2>/dev/null)
     exclusion_ids=$(jq -r '.exclusions[]? // empty' "$REQUEST_FILE" 2>/dev/null)
 
-    log "APPLY: op_id=${op_id} paranoia_level=${pl}"
+    # Au moins un paramètre connu doit être présent
+    if [ -z "$pl" ] && [ -z "$rule_engine" ] && [ -z "$threshold" ] && [ -z "$exclusion_ids" ]; then
+        log "REFUSE: op_id=${op_id} — aucun paramètre de configuration reconnu"
+        return 1
+    fi
 
     mkdir -p "$RULES_OVERRIDE_DIR"
 
-    # Override paranoia_level (après crs-setup.conf, id dans la plage réservée CRS 900000-900099)
-    # CRS 4.x utilise TX.blocking_paranoia_level (blocage) + TX.detection_paranoia_level (détection).
-    # TX.paranoia_level est conservé pour compatibilité affichage /health.
-    printf 'SecAction "id:900001,phase:1,nolog,pass,t:none,setvar:TX.paranoia_level=%s,setvar:TX.blocking_paranoia_level=%s,setvar:TX.detection_paranoia_level=%s"\n' \
-        "$pl" "$pl" "$pl" > "${PARANOIA_OVERRIDE}.tmp"
-    mv "${PARANOIA_OVERRIDE}.tmp" "$PARANOIA_OVERRIDE"
+    log "APPLY: op_id=${op_id}"
 
-    # Exclusions
-    > "${EXCLUSIONS_OVERRIDE}.tmp"
-    for rule_id in $exclusion_ids; do
-        if validate_rule_id "$rule_id"; then
-            printf 'SecRuleRemoveById %s\n' "$rule_id" >> "${EXCLUSIONS_OVERRIDE}.tmp"
-        else
-            log "IGNORE: exclusion rule_id=${rule_id} invalide"
+    # ── paranoia_level → z-99 ─────────────────────────────────────────────────
+    if [ -n "$pl" ]; then
+        if ! validate_paranoia_level "$pl"; then
+            log "REFUSE: paranoia_level=${pl} hors plage 1-4"
+            return 1
         fi
-    done
-    mv "${EXCLUSIONS_OVERRIDE}.tmp" "$EXCLUSIONS_OVERRIDE"
+        printf 'SecAction "id:900001,phase:1,nolog,pass,t:none,setvar:TX.paranoia_level=%s,setvar:TX.blocking_paranoia_level=%s,setvar:TX.detection_paranoia_level=%s"\n' \
+            "$pl" "$pl" "$pl" > "${PARANOIA_OVERRIDE}.tmp"
+        mv "${PARANOIA_OVERRIDE}.tmp" "$PARANOIA_OVERRIDE"
+        log "paranoia_level=${pl} → ${PARANOIA_OVERRIDE}"
+    fi
+
+    # ── rule_engine → z-97 ───────────────────────────────────────────────────
+    if [ -n "$rule_engine" ]; then
+        if ! validate_rule_engine "$rule_engine"; then
+            log "REFUSE: rule_engine=${rule_engine} invalide (attendu: blocking|inspection)"
+            return 1
+        fi
+        case "$rule_engine" in
+            blocking)    directive="On" ;;
+            inspection)  directive="DetectionOnly" ;;
+        esac
+        printf 'SecRuleEngine %s\n' "$directive" > "${ENGINE_OVERRIDE}.tmp"
+        mv "${ENGINE_OVERRIDE}.tmp" "$ENGINE_OVERRIDE"
+        log "rule_engine=${rule_engine} → SecRuleEngine ${directive} → ${ENGINE_OVERRIDE}"
+    fi
+
+    # ── inbound_anomaly_threshold → z-96 ─────────────────────────────────────
+    # ID 9900110 : hors plage CRS (900000-999999), sans conflit avec SecAction 900110
+    # de crs-setup.conf. Chargé après 900110 (z-96 vient en fin d'alphabet) → last-write-wins.
+    if [ -n "$threshold" ]; then
+        if ! validate_threshold "$threshold"; then
+            log "REFUSE: inbound_anomaly_threshold=${threshold} hors plage 1-100"
+            return 1
+        fi
+        printf 'SecAction "id:9900110,phase:1,nolog,pass,t:none,setvar:tx.inbound_anomaly_score_threshold=%s"\n' \
+            "$threshold" > "${THRESHOLD_OVERRIDE}.tmp"
+        mv "${THRESHOLD_OVERRIDE}.tmp" "$THRESHOLD_OVERRIDE"
+        log "inbound_anomaly_threshold=${threshold} → ${THRESHOLD_OVERRIDE}"
+    fi
+
+    # ── exclusions → z-98 ────────────────────────────────────────────────────
+    if [ -n "$exclusion_ids" ] || jq -e '.exclusions' "$REQUEST_FILE" >/dev/null 2>&1; then
+        > "${EXCLUSIONS_OVERRIDE}.tmp"
+        for rule_id in $exclusion_ids; do
+            if validate_rule_id "$rule_id"; then
+                printf 'SecRuleRemoveById %s\n' "$rule_id" >> "${EXCLUSIONS_OVERRIDE}.tmp"
+            else
+                log "IGNORE: exclusion rule_id=${rule_id} invalide"
+            fi
+        done
+        mv "${EXCLUSIONS_OVERRIDE}.tmp" "$EXCLUSIONS_OVERRIDE"
+    fi
 
     if nginx -s reload 2>/dev/null; then
-        log "OK: nginx rechargé (op_id=${op_id} paranoia_level=${pl})"
+        log "OK: nginx rechargé (op_id=${op_id})"
         return 0
     else
         log "ERREUR: nginx -s reload échoué (op_id=${op_id})"

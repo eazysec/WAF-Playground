@@ -20,7 +20,7 @@ MANIFEST="$SCRIPT_DIR/python-manifest.sha256"
 REQUIREMENTS_HASHES="$SCRIPT_DIR/python-requirements-hashes.txt"
 
 # pip de pyenv Python 3.12 — télécharge nativement les wheels cp312/manylinux_2_28
-PYENV_PIP="${WAF_PIP_BIN:-/home/merlin/.pyenv/versions/3.12.8/bin/pip}"
+PYENV_PIP="${WAF_PIP_BIN:-${HOME}/.pyenv/versions/3.12.8/bin/pip}"
 
 echo "[INFO] Répertoire wheels : $WHEELS_DIR"
 echo "[INFO] pip utilisé : $PYENV_PIP"

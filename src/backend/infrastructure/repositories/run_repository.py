@@ -154,29 +154,60 @@ class RunRepository:
     def claim_next_adapter_ready(self, heartbeat_expiry_seconds: int = 90) -> Optional[Run]:
         """Réservation atomique : prend un run ADAPTER_READY ou expire les heartbeats.
 
-        Remet en ADAPTER_READY les runs RUNNING dont le heartbeat a expiré, puis tente
-        d'en réserver un. Retourne None si aucun run disponible.
+        Expiry heartbeat (2 passes) :
+        - Playground shots (corpus_hash IS NOT NULL) : RUNNING → INTERRUPTED + completed_at.
+          Résultat inconnu (runner disparu) : INTERRUPTED, pas FAILED. Pas de réexécution.
+        - Campaign runs (corpus_hash IS NULL) : RUNNING → ADAPTER_READY.
+          Réessai intentionnel : reproductibilité des campagnes.
 
-        Chaque write est suivi d'un commit() explicite DANS le Lock pour libérer le verrou
-        SQLite avant que le thread suivant entre dans la section critique. Sans ce commit,
-        deux threads concurrents peuvent se retrouver avec un write lock ouvert sur la même
-        connexion (flush sans commit), ce que busy_timeout ne résout pas (SQLITE_LOCKED).
+        Stale ADAPTER_READY (3e passe) :
+        - Playground shots ADAPTER_READY depuis > 300 s → CANCELLED.
+          Protège contre l'exécution tardive de shots abandonnés après redémarrage runner.
+
+        Réservation atomique ensuite : premier ADAPTER_READY → RUNNING.
+
+        Chaque write est suivi d'un commit() explicite DANS le Lock pour libérer le
+        verrou SQLite avant que le thread suivant entre dans la section critique.
         """
         from sqlalchemy import text as sa_text
         with _claim_lock:
             now = _utcnow()
 
-            # Expire les runs RUNNING sans heartbeat récent
+            # Playground shots expirés → INTERRUPTED (résultat inconnu, sans réexécution)
             self.db.execute(
                 sa_text(
-                    "UPDATE runs SET status = 'ADAPTER_READY', heartbeat_at = NULL, reserved_at = NULL "
+                    "UPDATE runs SET status = 'INTERRUPTED', completed_at = :now, "
+                    "heartbeat_at = NULL, reserved_at = NULL "
                     "WHERE status = 'RUNNING' AND heartbeat_at IS NOT NULL "
+                    "AND corpus_hash IS NOT NULL "
                     "AND (julianday(:now) - julianday(heartbeat_at)) * 86400 > :expiry"
                 ),
                 {"now": now, "expiry": heartbeat_expiry_seconds},
             )
-            # Commit immédiat : libère le write lock SQLite avant le SELECT et avant
-            # que le prochain thread puisse entrer dans _claim_lock.
+            # Campaign runs expirés → ADAPTER_READY (réessai possible)
+            self.db.execute(
+                sa_text(
+                    "UPDATE runs SET status = 'ADAPTER_READY', "
+                    "heartbeat_at = NULL, reserved_at = NULL "
+                    "WHERE status = 'RUNNING' AND heartbeat_at IS NOT NULL "
+                    "AND corpus_hash IS NULL "
+                    "AND (julianday(:now) - julianday(heartbeat_at)) * 86400 > :expiry"
+                ),
+                {"now": now, "expiry": heartbeat_expiry_seconds},
+            )
+            # Playground shots ADAPTER_READY trop anciens → CANCELLED (TTL 120 s)
+            # 120 s couvre un redémarrage runner normal (< 60 s) avec marge ×2.
+            # Un shot plus ancien est stale : l'utilisateur a abandonné la fenêtre.
+            # Protège contre l'exécution tardive après redémarrage runner.
+            self.db.execute(
+                sa_text(
+                    "UPDATE runs SET status = 'CANCELLED', completed_at = :now "
+                    "WHERE status = 'ADAPTER_READY' AND corpus_hash IS NOT NULL "
+                    "AND (julianday(:now) - julianday(created_at)) * 86400 > 120"
+                ),
+                {"now": now},
+            )
+            # Commit : libère le write lock SQLite
             self.db.commit()
 
             # Récupère le premier ADAPTER_READY et le réserve atomiquement
@@ -190,8 +221,6 @@ class RunRepository:
             obj.status = "RUNNING"
             obj.reserved_at = now
             obj.heartbeat_at = now
-            # Commit de la réservation dans le Lock : garantit que le run est
-            # marqué RUNNING avant que le thread suivant fasse son propre SELECT.
             self.db.commit()
             self.db.refresh(obj)
             return _run_from_model(obj)

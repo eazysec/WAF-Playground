@@ -1,0 +1,18 @@
+# docker-compose.dev-frontend.yml — Override dev : bind mount dist/ en lecture seule
+#
+# USAGE : activé uniquement avec --dev-frontend dans start-v1.sh.
+# Ne PAS inclure en qualification finale (utiliser start-v1.sh sans --dev-frontend).
+#
+# Ce fichier monte src/frontend/dist/ sur /usr/share/nginx/html dans le conteneur
+# frontend-nginx, en lecture seule. Le conteneur n'écrit jamais dans ce dossier.
+#
+# Prérequis : src/frontend/dist/index.html doit exister avant le premier démarrage.
+#   → scripts/deploy-frontend.sh [--build] construit le frontend et recharge nginx.
+#
+# Retour au mode image autonome : démarrer sans --dev-frontend.
+# Le conteneur sera recréé et le bind mount supprimé.
+
+services:
+  frontend-nginx:
+    volumes:
+      - ./src/frontend/dist:/usr/share/nginx/html:ro

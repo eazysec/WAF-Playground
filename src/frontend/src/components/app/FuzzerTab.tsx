@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { apiFetch } from '@/lib/dataProvider'
 import { PayloadLibrary, type PayloadItem } from './PayloadLibrary'
 import { applyRules, useMatchReplace } from './MatchReplace'
+import { VerdictBadge } from './VerdictBadge'
 
 // ─── Types API ────────────────────────────────────────────────────────────────
 
@@ -44,24 +45,6 @@ function extractPositions(template: string): string[] {
   return found
 }
 
-const VERDICT_COLORS: Record<string, string> = {
-  blocked:  '#ef4444',
-  allowed:  '#22c55e',
-  detected: '#eab308',
-  unknown:  '#6b7280',
-}
-
-function VerdictBadge({ verdict }: { verdict: string | null }) {
-  const v = verdict ?? 'unknown'
-  return (
-    <span
-      className="inline-block rounded-full px-2 py-0.5 text-xs font-semibold text-white"
-      style={{ backgroundColor: VERDICT_COLORS[v] ?? '#6b7280' }}
-    >
-      {v}
-    </span>
-  )
-}
 
 // ─── Props ────────────────────────────────────────────────────────────────────
 

@@ -268,9 +268,14 @@
     "col_verdict": "Verdict WAF",
     "col_status": "Statut",
     "col_actions": "Actions",
+    "cancel_shot": "Annuler le shot",
+    "shot_cancelled": "Shot annulé.",
+    "cancel_running_hint": "Shot en cours d'exécution — annulation impossible. Le délai d'exécution (90 s) finalisera le shot.",
     "action_replay": "Rejouer",
     "action_compare": "Comparer",
     "action_compare_selected": "✓ Sélectionné",
+    "compare_select_second": "Sélectionnez un 2e shot pour comparer",
+    "compare_cancel": "Annuler la sélection",
     "action_delete": "Supprimer",
     "action_delete_confirm": "Confirmer",
     "action_cancel": "Annuler",
@@ -285,7 +290,8 @@
     "rule_provenance_label": "Provenance",
     "waf_score_label": "Score d'anomalie",
     "target_label": "Application cible",
-    "col_target": "Target"
+    "col_target": "Target",
+    "redirect_location": "Location"
   },
   "encoder": {
     "tab_label": "Encoder/Decoder",
@@ -367,6 +373,21 @@
     "tag_title": "Tag (rouge=bypass, jaune=à investiguer, vert=attendu)",
     "bookmark_title": "Marquer ce shot",
     "col_label": "Tag"
+  },
+  "waf_config": {
+    "panel_title": "Config WAF",
+    "mode_label": "Mode",
+    "mode_blocking": "Blocage",
+    "mode_inspection": "Inspection",
+    "pl_label": "Niveau de paranoïa",
+    "threshold_label": "Seuil d'anomalie",
+    "apply": "Appliquer",
+    "applying": "Application…",
+    "reset": "Restaurer",
+    "applied_ok": "Configuration appliquée.",
+    "run_active_banner": "Shot en cours — modifications bloquées. Attendez la fin du shot.",
+    "inspection_note": "Mode Inspection : le WAF analyse mais ne bloque pas. Les requêtes atteignent toujours la cible. Utile pour observer quelles règles se déclenchent sans impact sur le trafic.",
+    "pending_indicator": "• modifications en attente"
   },
   "match_replace": {
     "title": "Transform Rules (Match & Replace)",

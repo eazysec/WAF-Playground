@@ -67,6 +67,7 @@ class ModSecurityAdapter(WafAdapterBase):
         paranoia_level: int = 1,
         inbound_anomaly_threshold: int = 5,
         outbound_anomaly_threshold: int = 4,
+        rule_engine: str = "blocking",
         product_version: str = PRODUCT_VERSION,
         *, collector_directory: Path | None = None, max_event_size: int = MAX_EVENT_SIZE,
         config_volume_path: Path | None = None,
@@ -77,6 +78,7 @@ class ModSecurityAdapter(WafAdapterBase):
         self._paranoia_level = paranoia_level
         self._inbound_threshold = inbound_anomaly_threshold
         self._outbound_threshold = outbound_anomaly_threshold
+        self._rule_engine = rule_engine
         self._product_version = product_version
         if max_event_size <= 0:
             raise ValueError("max_event_size must be positive")
@@ -201,11 +203,12 @@ class ModSecurityAdapter(WafAdapterBase):
         return "detection"
 
     def config_read(self) -> dict[str, Any]:
-        """Retourne la configuration active (depuis les env vars)."""
+        """Retourne la configuration active (depuis les env vars et l'état interne)."""
         return {
             "paranoia_level": self._paranoia_level,
             "inbound_anomaly_threshold": self._inbound_threshold,
             "outbound_anomaly_threshold": self._outbound_threshold,
+            "rule_engine": self._rule_engine,
             "product_version": self._product_version,
             "crs_version": self.CRS_VERSION,
         }
@@ -219,9 +222,11 @@ class ModSecurityAdapter(WafAdapterBase):
         Lève UnsupportedOperationError si config_volume_path est None.
         Lève ValueError si les paramètres sont invalides.
 
-        Paramètres acceptés :
-            paranoia_level  int 1-4 (obligatoire)
-            exclusions      list[str] d'IDs CRS numériques (optionnel)
+        Paramètres acceptés (tous optionnels, au moins un requis) :
+            paranoia_level            int 1-4
+            rule_engine               "blocking" | "inspection"
+            inbound_anomaly_threshold int 1-100
+            exclusions                list[str] d'IDs CRS numériques
         """
         if self._config_volume_path is None:
             raise UnsupportedOperationError(
@@ -229,31 +234,54 @@ class ModSecurityAdapter(WafAdapterBase):
                 reason="config_volume_path_not_configured",
             )
 
-        # Validation paranoia_level
         pl = params.get("paranoia_level")
-        if pl is None:
-            raise ValueError("paranoia_level est requis")
-        if not isinstance(pl, int) or pl < 1 or pl > 4:
-            raise ValueError(f"paranoia_level={pl!r} hors plage 1-4")
+        rule_engine = params.get("rule_engine")
+        threshold = params.get("inbound_anomaly_threshold")
+        exclusions = params.get("exclusions")
+
+        # Au moins un paramètre connu requis
+        if pl is None and rule_engine is None and threshold is None and exclusions is None:
+            raise ValueError("au moins un paramètre de configuration est requis")
+
+        # Validation paranoia_level
+        if pl is not None:
+            if not isinstance(pl, int) or pl < 1 or pl > 4:
+                raise ValueError(f"paranoia_level={pl!r} hors plage 1-4")
+
+        # Validation rule_engine
+        if rule_engine is not None:
+            if rule_engine not in ("blocking", "inspection"):
+                raise ValueError(f"rule_engine={rule_engine!r} invalide (attendu: blocking|inspection)")
+
+        # Validation inbound_anomaly_threshold
+        if threshold is not None:
+            if not isinstance(threshold, int) or threshold < 1 or threshold > 100:
+                raise ValueError(f"inbound_anomaly_threshold={threshold!r} hors plage 1-100")
 
         # Validation exclusions
-        exclusions = params.get("exclusions", [])
-        if not isinstance(exclusions, list):
-            raise ValueError("exclusions doit être une liste")
-        for eid in exclusions:
-            if not isinstance(eid, str) or not eid.isdigit():
-                raise ValueError(f"exclusion rule_id={eid!r} invalide (doit être un entier positif)")
-            if not (1 <= int(eid) <= 999999):
-                raise ValueError(f"exclusion rule_id={eid!r} hors plage 1-999999")
+        if exclusions is not None:
+            if not isinstance(exclusions, list):
+                raise ValueError("exclusions doit être une liste")
+            for eid in exclusions:
+                if not isinstance(eid, str) or not eid.isdigit():
+                    raise ValueError(f"exclusion rule_id={eid!r} invalide (entier positif attendu)")
+                if not (1 <= int(eid) <= 999999):
+                    raise ValueError(f"exclusion rule_id={eid!r} hors plage 1-999999")
 
         op_id = str(uuid.uuid4())
-        payload = {
+        payload: dict[str, Any] = {
             "op_id": op_id,
             "issued_at": datetime.now(timezone.utc).isoformat(),
-            "version": 1,
-            "paranoia_level": pl,
-            "exclusions": exclusions,
+            "version": 2,
         }
+        if pl is not None:
+            payload["paranoia_level"] = pl
+        if rule_engine is not None:
+            payload["rule_engine"] = rule_engine
+        if threshold is not None:
+            payload["inbound_anomaly_threshold"] = threshold
+        if exclusions is not None:
+            payload["exclusions"] = exclusions
 
         # Écriture atomique : fichier temporaire + os.rename (atomic sur même filesystem)
         volume_dir = Path(self._config_volume_path)
@@ -274,7 +302,16 @@ class ModSecurityAdapter(WafAdapterBase):
         os.chmod(tmp_path, 0o644)
         os.rename(tmp_path, target_path)
 
-        return {"ok": True, "op_id": op_id, "paranoia_level": pl}
+        # Mise à jour de l'état interne pour que config_read() reflète les nouvelles valeurs.
+        # Note : l'état WAF effectif sera vérifié par config_read() côté saga (étape 7).
+        if pl is not None:
+            self._paranoia_level = pl
+        if rule_engine is not None:
+            self._rule_engine = rule_engine
+        if threshold is not None:
+            self._inbound_threshold = threshold
+
+        return {"ok": True, "op_id": op_id, "applied": payload}
 
     def config_apply(self, snap_data: dict) -> Any:
         """Vérifie la configuration WAF active contre le snapshot (post docker-compose up).

@@ -12,6 +12,9 @@ from __future__ import annotations
 import json
 import uuid
 from typing import Optional, Any
+import logging
+
+log = logging.getLogger(__name__)
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -114,6 +117,8 @@ class ShotDetailResponse(BaseModel):
     waf_events: list[WafEventOut]
     waf_verdict: Optional[str]  # Verdict natif (audit log WAF) : blocked/detected/unknown ; null si absent
     waf_score: Optional[int]    # Score d'anomalie inbound depuis native_data ; null si absent
+    target_id: Optional[str] = None    # identifiant de la target (catalogue)
+    target_name: Optional[str] = None  # nom affiché de la target
 
 
 class ShotListItem(BaseModel):
@@ -126,6 +131,7 @@ class ShotListItem(BaseModel):
     waf_score: Optional[int] = None
     tag: Optional[str] = None
     bookmarked: bool = False
+    target_name: Optional[str] = None
 
 
 class ShotListResponse(BaseModel):
@@ -218,6 +224,8 @@ async def create_shot(payload: ShotCreate, request: Request, db: Session = Depen
     }
 
     adapter_type = _get_active_adapter_type(db)
+    if not adapter_type:
+        return _problem(400, "Aucun adaptateur WAF actif. Enregistrez un adaptateur avant d'envoyer un shot.", "no-active-adapter")
     campaign = _get_or_create_playground_campaign(db)
 
     # ScenarioVersion (category='playground')
@@ -260,22 +268,52 @@ async def create_shot(payload: ShotCreate, request: Request, db: Session = Depen
     db.flush()
     db.refresh(run_obj)
 
-    # Auto-transition PENDING → ADAPTER_READY pour que le runner pick it up
-    import os as _os
-    _missing = [k for k in (
-        "WAF_IMAGE_DIGEST", "TARGET_IMAGE_DIGEST", "SCENARIO_CORPUS_HASH",
-        "WAF_ADAPTER_VERSION", "WAF_CRS_VERSION", "RUNTIME_PROFILE",
-    ) if not _os.environ.get(k)]
-    if not _missing:
-        from backend.infrastructure.repositories.run_repository import RunRepository as RR
-        run_repo = RR(db)
-        try:
-            run_repo.transition_to_adapter_ready(run_obj.id)
-        except Exception:
-            pass  # reste PENDING, le runner le prendra quand même
+    # Auto-transition PENDING → ADAPTER_READY pour que le runner pick it up.
+    # Les champs de qualification (WAF_IMAGE_DIGEST, etc.) sont nullable dans RunSnapshot :
+    # la transition réussit même s'ils sont absents (cas normal en mode Playground hors qualification).
+    from backend.infrastructure.repositories.run_repository import RunRepository as RR
+    run_repo = RR(db)
+    try:
+        run_repo.transition_to_adapter_ready(run_obj.id)
+    except Exception as exc:
+        log.error(
+            "Transition PENDING→ADAPTER_READY échouée pour le shot %s : %s — "
+            "le shot reste PENDING et ne sera pas exécuté.",
+            run_obj.id, exc,
+        )
+        # On ne lève pas : le shot est créé mais bloqué, le runner ne le verra pas.
+        # C'est préférable à rollback : le shot est visible dans l'historique avec PENDING.
 
     db.commit()
     return ShotCreatedResponse(run_id=run_obj.id)
+
+
+@router.post("/playground/shots/{run_id}/cancel", status_code=200)
+async def cancel_shot(run_id: str, db: Session = Depends(get_db)):
+    """Annule un shot PENDING ou ADAPTER_READY → CANCELLED.
+
+    - PENDING / ADAPTER_READY : transition → CANCELLED immédiate.
+    - RUNNING : refusé (409) — le délai d'exécution (heartbeat expiry 90 s) prendra le relais.
+    - Terminal : refusé (409) — le shot est déjà dans un état final.
+    """
+    _TERMINAL = {"COMPLETED", "FAILED", "INTERRUPTED", "CANCELLED"}
+    obj = db.get(RunModel, run_id)
+    if obj is None:
+        return _problem(404, f"Shot {run_id!r} introuvable.", "not-found")
+    if obj.status in _TERMINAL:
+        return _problem(409, f"Shot déjà terminal ({obj.status}) — annulation impossible.", "already-terminal")
+    if obj.status == "RUNNING":
+        return _problem(
+            409,
+            "Shot en cours d'exécution — annulation non supportée. "
+            "Le délai d'exécution (heartbeat expiry) finalisera le shot automatiquement.",
+            "running-not-cancellable",
+        )
+    # PENDING ou ADAPTER_READY → CANCELLED
+    obj.status = "CANCELLED"
+    obj.completed_at = utcnow()
+    db.commit()
+    return {"run_id": run_id, "status": "CANCELLED"}
 
 
 @router.get("/playground/shots", response_model=ShotListResponse)
@@ -380,6 +418,7 @@ async def list_shots(limit: int = 20, q: Optional[str] = None, db: Session = Dep
         ann = annotations_map.get(r.id)
         score = score_map.get(r.id)
 
+        target_snapshot = p.get("target_snapshot") or {}
         item = ShotListItem(
             run_id=r.id,
             status=r.status,
@@ -390,6 +429,7 @@ async def list_shots(limit: int = 20, q: Optional[str] = None, db: Session = Dep
             waf_score=score,
             tag=ann.tag if ann else None,
             bookmarked=bool(ann.bookmarked) if ann else False,
+            target_name=target_snapshot.get("target_name"),
         )
         items.append(item)
 
@@ -614,6 +654,8 @@ async def get_shot(run_id: str, db: Session = Depends(get_db)):
         if waf_score is not None:
             break
 
+    target_snapshot = p.get("target_snapshot") or {}
+
     waf_events_out = [
         WafEventOut(
             id=e.id,
@@ -642,6 +684,8 @@ async def get_shot(run_id: str, db: Session = Depends(get_db)):
         waf_events=waf_events_out,
         waf_verdict=waf_verdict,
         waf_score=waf_score,
+        target_id=target_snapshot.get("target_id"),
+        target_name=target_snapshot.get("target_name"),
     )
 
 
@@ -669,9 +713,9 @@ async def delete_shot(run_id: str, db: Session = Depends(get_db)):
 
 @router.get("/playground/targets")
 async def list_targets(request: Request):
-    """Retourne les targets activées du catalogue. Champs publics : id, name uniquement."""
+    """Retourne les targets activées du catalogue. Champs publics : id, name, default_path."""
     catalogue = request.app.state.target_catalogue
-    return [{"id": t.id, "name": t.name} for t in catalogue.list_enabled()]
+    return [{"id": t.id, "name": t.name, "default_path": t.default_path} for t in catalogue.list_enabled()]
 
 
 @router.get("/playground/storage", response_model=StorageResponse)
