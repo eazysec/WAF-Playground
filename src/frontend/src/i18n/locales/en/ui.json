@@ -182,16 +182,10 @@
     "duration": "Estimated duration",
     "level": "Level",
     "min_lot": "Minimum required lot",
-    "admin_workshops_title": "Administration workshops",
+    "tab_experimentation": "Experimentation",
+    "tab_administration": "Administration",
     "w12_title": "Integrating a new target — WebGoat",
     "w12_description": "Integrate WebGoat as a WAF Playground target: Docker image, network isolation, vhost, qualification."
-  },
-  "profile": {
-    "workspace_label": "Workspace",
-    "experimentation": "Experimentation",
-    "administration": "Administration",
-    "switch_to_administration": "Switch to Administration",
-    "switch_to_experimentation": "Switch to Experimentation"
   },
   "checkpoints": {
     "title": "Checkpoints",

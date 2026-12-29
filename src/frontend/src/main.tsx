@@ -4,14 +4,11 @@ import { BrowserRouter } from 'react-router-dom'
 import './i18n/index'
 import './index.css'
 import App from './App.tsx'
-import { ProfileProvider } from './lib/ProfileContext'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
-      <ProfileProvider>
-        <App />
-      </ProfileProvider>
+      <App />
     </BrowserRouter>
   </StrictMode>,
 )
