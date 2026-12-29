@@ -11,10 +11,13 @@
 
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/../exploitation/lib/vm-ip.sh"
+
 # ── Paramètres ────────────────────────────────────────────────────────────────
 
 VM_NAME="waf-playground"
-VM_IP="192.168.56.101"
+VM_IP="${VM_IP:-}"
 VM_USER="waf-user"
 VM_PASS="changeme"
 
@@ -27,6 +30,8 @@ while [[ $# -gt 0 ]]; do
     *) echo "Option inconnue : $1" >&2; exit 1 ;;
   esac
 done
+vm_ip_load
+vm_ip_validate
 
 SSH_OPTS="-o StrictHostKeyChecking=no -o ConnectTimeout=5 -o BatchMode=no"
 SSH="sshpass -p ${VM_PASS} ssh ${SSH_OPTS} ${VM_USER}@${VM_IP}"

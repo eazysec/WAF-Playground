@@ -12,7 +12,7 @@
 #
 # waf-lab-public  (internal: false) :
 #   - Backend uniquement.
-#   - Permet la publication de 192.168.56.101:8000:8000 vers l'hôte.
+#   - Permet la publication de ${VM_IP}:8000:8000 vers l'hôte.
 #   - Le backend accède à Internet depuis ce réseau (intentionnel en LOT-03 :
 #     transmission observations vers futur WAF). Isolé côté target.
 #
@@ -58,8 +58,8 @@ services:
       - waf-lab-internal   # pour la communication avec le target
     ports:
       # Publié uniquement sur l'IP host-only de la VM (D-17)
-      # Remplacer 192.168.56.101 par l'IP host-only effective si différente
-      - "192.168.56.101:8000:8000"
+      # Sourcer exploitation/config.env avant docker compose up pour que VM_IP soit défini.
+      - "${VM_IP:?Exporter VM_IP ou sourcer exploitation/config.env}:8000:8000"
     volumes:
       - waf-backend-data:/data/backend
     environment:

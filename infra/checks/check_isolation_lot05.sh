@@ -6,10 +6,10 @@
 #
 # Usage :
 #   sudo bash check_isolation_lot05.sh
-#   sudo bash check_isolation_lot05.sh --ca /etc/waf-tls/ca.crt --vm-ip 192.168.56.101
+#   sudo bash check_isolation_lot05.sh --ca /etc/waf-tls/ca.crt --vm-ip "${VM_IP}"
 #
 # Variables d'environnement (toutes optionnelles) :
-#   WAF_VM_IP, WAF_CA_CERT, WAF_COMPOSE_PROJECT, RUNNER_API_TOKEN,
+#   VM_IP, WAF_CA_CERT, WAF_COMPOSE_PROJECT, RUNNER_API_TOKEN,
 #   WAF_FRONTEND_PORT, WAF_BACKEND_PORT, WAF_TARGET_PORT, WAF_COLLECTEUR_PORT
 #
 # Codes de sortie :
@@ -20,10 +20,11 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/../../exploitation/lib/vm-ip.sh"
 TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 
 # Paramètres configurables
-VM_IP="${WAF_VM_IP:-192.168.56.101}"
+VM_IP="${VM_IP:-}"
 HOST_IP="${WAF_HOST_IP:-192.168.56.1}"
 HOST_STATUS_PORT="${WAF_HOST_STATUS_PORT:-9090}"
 CHECKPOINT_ID="${WAF_CHECKPOINT_ID:-}"
@@ -45,6 +46,8 @@ while [[ $# -gt 0 ]]; do
         *) echo "Option inconnue : $1" >&2; exit 1 ;;
     esac
 done
+vm_ip_load
+vm_ip_validate
 
 # Compteurs
 PASS=0; FAIL=0; INDET=0

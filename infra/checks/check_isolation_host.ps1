@@ -103,8 +103,12 @@ if ($DryRun) {
 }
 
 # --- C4 : SSH vers la VM (port 22) ---
-Write-Host "[C4] Connectivité SSH vers la VM (192.168.56.101:22)"
-$vmIp = "192.168.56.101"
+$vmIp = $env:VM_IP
+if (-not $vmIp) { Write-Error 'VM_IP non défini — exporter VM_IP'; exit 1 }
+if ($vmIp -notmatch '^(25[0-5]|2[0-4]\d|1\d{2}|[1-9]\d|\d)(\.(25[0-5]|2[0-4]\d|1\d{2}|[1-9]\d|\d)){3}$') {
+    Write-Error "VM_IP invalide : '$vmIp'"; exit 1 }
+if (-not $vmIp.StartsWith('192.168.56.')) { Write-Error "VM_IP hors réseau host-only : '$vmIp'"; exit 1 }
+Write-Host "[C4] Connectivité SSH vers la VM (${vmIp}:22)"
 if ($DryRun) {
     Write-Host "  [DRY-RUN] Test-NetConnection $vmIp -Port 22" -ForegroundColor Yellow
 } else {

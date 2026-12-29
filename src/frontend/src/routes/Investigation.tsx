@@ -445,10 +445,32 @@ function addRecentPath(targetId: string, path: string): void {
 
 // ─── PlaygroundTab ────────────────────────────────────────────────────────────
 
+interface LastObservation {
+  ts: string
+  run_status: string
+  observation_provenance: string | null
+  http_status: number | null
+  attribution: 'waf' | 'target' | 'unknown' | null
+}
+
 interface TargetInfo {
   id: string
   name: string
   default_path: string
+  enabled: boolean
+  activated: boolean
+  last_observation: LastObservation | null
+}
+
+interface TargetListResponse { targets: TargetInfo[] }
+
+interface TargetCheckResult {
+  target_id: string
+  checked_at: string
+  waf_reachable: boolean
+  target_inferred: boolean | null
+  basis: string
+  waf_http_status: number | null
 }
 
 interface PlaygroundTabProps {
@@ -463,9 +485,16 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
 
   // Targets disponibles
   const [availableTargets, setAvailableTargets] = useState<TargetInfo[]>([])
+  const [targetsError, setTargetsError] = useState<string | null>(null)
   const [targetId, setTargetId] = useState<string>(() => {
     try { return sessionStorage.getItem(PG_TARGET_KEY) ?? 'default' } catch { return 'default' }
   })
+
+  // Probe on-demand
+  const probeIdRef = useRef<string | null>(null)
+  const [checkResult, setCheckResult] = useState<TargetCheckResult | null>(null)
+  const [checkLoading, setCheckLoading] = useState(false)
+  const [checkError, setCheckError] = useState<string | null>(null)
 
   // Composeur
   const [method, setMethod] = useState('GET')
@@ -565,8 +594,10 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
 
   function handleTargetChange(newTargetId: string) {
     setTargetId(newTargetId)
+    setCheckResult(null); setCheckError(null)
     const target = availableTargets.find(t => t.id === newTargetId)
     setPath(target?.default_path ?? '/')
+    if (target?.activated) checkTargetAvailability(newTargetId)
   }
 
   const loadHistory = useCallback(async (q?: string) => {
@@ -587,18 +618,37 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
     }
   }, [t]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  async function checkTargetAvailability(id: string) {
+    if (IS_SIMULATED) return
+    const myId = crypto.randomUUID()
+    probeIdRef.current = myId
+    setCheckLoading(true); setCheckResult(null); setCheckError(null)
+    try {
+      const r = await apiFetch<TargetCheckResult>(`/api/playground/targets/${id}/check`)
+      if (probeIdRef.current === myId) setCheckResult(r)
+    } catch (err) {
+      if (probeIdRef.current === myId)
+        setCheckError(err instanceof Error ? err.message : 'Erreur inconnue')
+    } finally {
+      if (probeIdRef.current === myId) setCheckLoading(false)
+    }
+  }
+
   // Chargement des targets disponibles au montage
   useEffect(() => {
     if (IS_SIMULATED) return
-    apiFetch<TargetInfo[]>('/api/playground/targets').then(data => {
-      setAvailableTargets(data)
+    apiFetch<TargetListResponse>('/api/playground/targets').then(data => {
+      setAvailableTargets(data.targets)
       // Initialise le path depuis default_path si rien n'est stocké pour cette target
       if (!path) {
-        const target = data.find(t => t.id === targetId)
+        const target = data.targets.find(t => t.id === targetId)
         if (target) setPath(target.default_path)
       }
-    }).catch(() => {
-      // Erreur transitoire : on garde la target par défaut
+      // Probe initiale si la target est activée
+      const current = data.targets.find(t => t.id === targetId)
+      if (current?.activated) checkTargetAvailability(targetId)
+    }).catch(err => {
+      setTargetsError(err instanceof Error ? err.message : 'Erreur inconnue')
     })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1124,7 +1174,12 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
     >
     <div className="inv-playground-main">
       {/* ── Config WAF (LOT-14) ────────────────────────────────────────── */}
-      <WafConfigPanel shotInFlight={sending} />
+      <WafConfigPanel shotInFlight={sending} onApplied={() => {
+        // Rotation UUID : la probe in-flight (UUID périmé) sera ignorée quand elle termine.
+        const activated = availableTargets.find(t => t.id === targetId)?.activated
+        if (activated) checkTargetAvailability(targetId)
+        else { setCheckResult(null); setCheckError(null) }
+      }} />
 
       {/* ── Composeur ──────────────────────────────────────────────────── */}
       <div className="rounded-lg border border-[var(--color-border)] bg-panel-surface p-4 space-y-3">
@@ -1132,19 +1187,46 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
 
         {/* Sélecteur de target (affiché seulement si > 1 target disponible) */}
         {availableTargets.length > 1 && (
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-[var(--color-text-secondary)] shrink-0">{t('playground.target_label')}</span>
-            <select
-              value={targetId}
-              onChange={e => handleTargetChange(e.target.value)}
-              className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2 py-1.5 text-sm text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-accent)]"
-              aria-label={t('playground.target_label')}
-              data-testid="playground-target"
-            >
-              {availableTargets.map(tgt => (
-                <option key={tgt.id} value={tgt.id}>{tgt.name}</option>
-              ))}
-            </select>
+          <div className="space-y-1" data-testid="target-check-area">
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-[var(--color-text-secondary)] shrink-0">{t('playground.target_label')}</span>
+              <select
+                value={targetId}
+                onChange={e => handleTargetChange(e.target.value)}
+                className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2 py-1.5 text-sm text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-accent)]"
+                aria-label={t('playground.target_label')}
+                data-testid="playground-target"
+              >
+                {availableTargets.map(tgt => (
+                  <option key={tgt.id} value={tgt.id}>{tgt.name}</option>
+                ))}
+              </select>
+            </div>
+            {/* Probe on-demand */}
+            {targetsError && (
+              <p role="alert" className="text-xs text-red-500">{targetsError}</p>
+            )}
+            {checkLoading && (
+              <p className="text-xs text-[var(--color-text-secondary)]">{t('playground.check_pending')}</p>
+            )}
+            {!checkLoading && checkError && (
+              <p role="alert" className="text-xs text-red-500">{checkError}</p>
+            )}
+            {!checkLoading && !checkError && checkResult && (() => {
+              const age = Math.round((Date.now() - new Date(checkResult.checked_at).getTime()) / 1000)
+              const ageStr = age < 60 ? `${age}s` : `${Math.round(age / 60)}min`
+              if (!checkResult.waf_reachable) {
+                const key = checkResult.basis === 'waf_timeout' ? 'check_waf_timeout' : 'check_waf_unreachable'
+                return <p className="text-xs text-orange-500">{t(`playground.${key}`, { age: ageStr })}</p>
+              }
+              if (checkResult.target_inferred === false) {
+                return <p className="text-xs text-orange-500">{t('playground.check_target_unreachable', { status: checkResult.waf_http_status, age: ageStr })}</p>
+              }
+              if (checkResult.target_inferred === null) {
+                return <p className="text-xs text-[var(--color-text-secondary)]">{t('playground.check_unknown', { basis: checkResult.basis, age: ageStr })}</p>
+              }
+              return <p className="text-xs text-green-600">{t('playground.check_ok', { age: ageStr })}</p>
+            })()}
           </div>
         )}
 

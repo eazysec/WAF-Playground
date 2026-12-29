@@ -11,7 +11,7 @@
  *   - sshpass installé sur l'hôte
  *
  * Usage :
- *   VM_IP=192.168.56.101 node src/frontend/scripts/qualify-lot09-vm.mjs
+ *   VM_IP=<ip> node src/frontend/scripts/qualify-lot09-vm.mjs
  *
  * Non-régression G1–G49 : lancée en tête via qualify-lot08-vm.mjs (bloquant si FAIL).
  *
@@ -25,13 +25,14 @@ import { mkdir, writeFile, readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { resolve, dirname } from 'node:path'
 import { chromium } from 'playwright'
+import { getVmIp } from './lib/vm-ip.mjs'
 
 const __dir = dirname(fileURLToPath(import.meta.url))
 const repoRoot = resolve(__dir, '../../..')
 const TODAY = new Date().toISOString().slice(0, 10).replace(/-/g, '')
 const evidenceDir = resolve(repoRoot, `docs/preuves/T-09-vm-qualification-${TODAY}`)
 
-const VM_IP = process.env.VM_IP ?? '192.168.56.101'
+const VM_IP = getVmIp()
 const VM_USER = process.env.VM_USER ?? 'waf-user'
 const VM_PASS = process.env.VM_PASS ?? 'changeme'
 const REAL_BASE = `https://${VM_IP}`

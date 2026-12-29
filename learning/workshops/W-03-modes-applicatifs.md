@@ -334,13 +334,3 @@ docker compose -f docker-compose.lot-03.yml ps
 # Attendu : backend et target en état "healthy"
 ```
 
-## Critères et preuves de qualification de l'atelier
-
-**Statut READY :** LOT-03 qualifié. Atelier complet. Qualification pédagogique non encore effectuée.
-
-**Conditions de passage à QUALIFIED :**
-- Atelier exécuté par au moins 1 apprenant sur le lab réel.
-- Preuves datées disponibles pour toutes les étapes (étapes 1 à 4).
-- Observations confirmées conformes aux attentes.
-
-**Requalification nécessaire si :** ajout ou modification de modules sur la cible, changement du mode par défaut, modification du schéma des observations (champs `observed`/`simulated`), modification du mécanisme de verrouillage du mode Vulnerable.

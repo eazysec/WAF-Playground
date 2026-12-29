@@ -5,7 +5,7 @@ docker-compose.lot-04.yml sans exécuter de conteneur.
 Périmètre :
 - Topologie réseau : memberships conformes à NETWORK-TOPOLOGY-V1.md (LOT-04).
 - Ports : port :443 publié uniquement sur frontend-nginx, aucun autre port publié hôte.
-- Pas de wildcard 0.0.0.0 ni bind ::* (sauf publication explicite restreinte à 192.168.56.101).
+- Pas de wildcard 0.0.0.0 ni bind ::* (sauf publication explicite restreinte à ${VM_IP}).
 - Réseaux internes : waf-lab-management/ingress/backend/baseline/observation tous internal: true.
 - waf-lab-public : internal: false (justifié — publication port :443, frontend-nginx uniquement).
 - Variables d'environnement critiques présentes (WAF_TARGET_PORT, WAF_ADAPTER, etc.).
@@ -120,11 +120,11 @@ class TestComposePorts:
                 )
 
     def test_frontend_nginx_publishes_443_on_host_only_ip(self, compose):
-        """frontend-nginx publie le port :443 sur 192.168.56.101 uniquement."""
+        """frontend-nginx publie le port :443 sur l'IP host-only (via VM_IP) uniquement."""
         ports = compose["services"]["frontend-nginx"]["ports"]
         port_strings = [str(p) for p in ports]
-        assert any("443" in p and "192.168.56.101" in p for p in port_strings), (
-            f"Port 443 sur 192.168.56.101 attendu dans {port_strings}"
+        assert any("443" in p and "${VM_IP" in p for p in port_strings), (
+            f"Port 443 via VM_IP host-only attendu dans {port_strings}"
         )
 
     def test_no_wildcard_port_binding(self, compose):

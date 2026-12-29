@@ -17,9 +17,12 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/../../exploitation/lib/vm-ip.sh"
 TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-BACKEND_IP="${WAF_BACKEND_IP:-192.168.56.101}"
+VM_IP="${VM_IP:-}"
 BACKEND_PORT="${WAF_BACKEND_PORT:-8000}"
+vm_ip_load
+vm_ip_validate
 BACKEND_INTERNAL_PORT="${WAF_BACKEND_INTERNAL_PORT:-8000}"
 TARGET_SERVICE="${WAF_TARGET_SERVICE:-waf-target}"
 BACKEND_SERVICE="${WAF_BACKEND_SERVICE:-waf-backend}"
@@ -33,15 +36,15 @@ log_indet() { echo "[INDET] $1"; INDET=$((INDET+1)); }
 log_info()  { echo "[INFO]  $1"; }
 
 echo "=== check_isolation_lot03.sh === $TIMESTAMP"
-echo "Backend : $BACKEND_IP:$BACKEND_PORT"
+echo "Backend : $VM_IP:$BACKEND_PORT"
 echo ""
 
 # ──────────────────────────────────────────────────────────────────────────────
 # V-LOT03-1 : Backend accessible depuis l'hôte sur IP host-only
 # ──────────────────────────────────────────────────────────────────────────────
-log_info "V-LOT03-1 : Backend accessible sur $BACKEND_IP:$BACKEND_PORT"
+log_info "V-LOT03-1 : Backend accessible sur $VM_IP:$BACKEND_PORT"
 _v1_rc=0
-curl -sf --max-time 5 "http://$BACKEND_IP:$BACKEND_PORT/api/health" > /dev/null 2>&1 || _v1_rc=$?
+curl -sf --max-time 5 "http://$VM_IP:$BACKEND_PORT/api/health" > /dev/null 2>&1 || _v1_rc=$?
 if [ "$_v1_rc" -eq 0 ]; then
     log_pass "V-LOT03-1 : Backend /api/health répond"
 elif [ "$_v1_rc" -eq 7 ] || [ "$_v1_rc" -eq 28 ]; then
@@ -115,7 +118,7 @@ if docker exec "$TARGET_SERVICE" \
 import socket, sys
 try:
     socket.setdefaulttimeout(3)
-    s = socket.create_connection(('${BACKEND_IP}', 22), timeout=3)
+    s = socket.create_connection(('${VM_IP}', 22), timeout=3)
     s.close()
     sys.exit(0)   # joignable — FAIL
 except Exception:
@@ -133,7 +136,7 @@ log_info "V-LOT03-6 : Test corrélation backend → target"
 CID="lot03-cid-$(date +%s)"
 RESP=$(curl -sf --max-time 5 \
     -H "X-Correlation-ID: $CID" \
-    "http://$BACKEND_IP:$BACKEND_PORT/api/health" 2>/dev/null || echo "")
+    "http://$VM_IP:$BACKEND_PORT/api/health" 2>/dev/null || echo "")
 if echo "$RESP" | grep -q "ok"; then
     log_pass "V-LOT03-6 : Requête corrélée transmise avec succès"
 else

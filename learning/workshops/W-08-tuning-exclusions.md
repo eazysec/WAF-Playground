@@ -197,10 +197,3 @@ Conserver :
 2. Restaurer checkpoint factory : `POST /api/learning/workshops/W-08/start` ou procédure formateur.
 3. Vérifier `GET /api/checkpoints/env` → `status=healthy`.
 
-## Critères et preuves de qualification
-
-L'atelier est QUALIFIED quand :
-- Exécuté sur VM réelle LOT-08 déployé, avec runs COMPLETED réels.
-- Critères de réussite ci-dessus tous cochés par un apprenant.
-- Preuves datées conservées dans `docs/preuves/`.
-- Durée réelle mesurée et corrigée dans le frontmatter.

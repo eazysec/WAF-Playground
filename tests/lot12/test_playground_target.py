@@ -89,8 +89,9 @@ def _make_app(sessions, catalogue: TargetCatalogue) -> FastAPI:
 # ── Tests GET /api/playground/targets ─────────────────────────────────────────
 
 class TestListTargets:
-    def test_returns_enabled_targets_only(self, tmp_path):
-        """GET /api/playground/targets retourne uniquement les targets enabled."""
+    def test_returns_enabled_activated_targets_only(self, tmp_path, monkeypatch):
+        """GET /api/playground/targets retourne uniquement les targets enabled ET activées."""
+        monkeypatch.setenv("PLAYGROUND_ACTIVE_TARGETS", "juice-shop")
         sessions = _make_sessions(tmp_path)
         cat = _make_catalogue(tmp_path)
         app = _make_app(sessions, cat)
@@ -99,13 +100,14 @@ class TestListTargets:
             resp = client.get("/api/playground/targets")
         assert resp.status_code == 200, resp.text
         data = resp.json()
-        ids = {t["id"] for t in data}
-        assert "default" in ids
-        assert "juice-shop" in ids
+        assert "targets" in data, "Réponse doit avoir la clé 'targets'"
+        ids = {t["id"] for t in data["targets"]}
+        assert "default" in ids          # toujours inclus
+        assert "juice-shop" in ids       # activée via env var
         assert "disabled-target" not in ids
 
-    def test_response_has_id_and_name_only(self, tmp_path):
-        """GET /api/playground/targets ne retourne que id et name, pas waf_vhost ni baseline_url."""
+    def test_response_has_required_fields(self, tmp_path):
+        """GET /api/playground/targets inclut id, name, default_path, enabled, activated."""
         sessions = _make_sessions(tmp_path)
         cat = _make_catalogue(tmp_path)
         app = _make_app(sessions, cat)
@@ -113,10 +115,12 @@ class TestListTargets:
         with TestClient(app) as client:
             resp = client.get("/api/playground/targets")
         assert resp.status_code == 200, resp.text
-        data = resp.json()
-        for item in data:
+        for item in resp.json()["targets"]:
             assert "id" in item
             assert "name" in item
+            assert "default_path" in item
+            assert "enabled" in item
+            assert "activated" in item
             # Champs server-side : ne doivent pas être exposés
             assert "waf_vhost" not in item
             assert "baseline_url" not in item
@@ -124,15 +128,53 @@ class TestListTargets:
             assert "tls_backend" not in item
             assert "image" not in item
 
-    def test_returns_2_items(self, tmp_path):
-        """GET /api/playground/targets retourne exactement 2 targets enabled."""
+    def test_returns_only_default_without_env_var(self, tmp_path, monkeypatch):
+        """Sans PLAYGROUND_ACTIVE_TARGETS, seule default est activée."""
+        monkeypatch.delenv("PLAYGROUND_ACTIVE_TARGETS", raising=False)
         sessions = _make_sessions(tmp_path)
         cat = _make_catalogue(tmp_path)
         app = _make_app(sessions, cat)
 
         with TestClient(app) as client:
             resp = client.get("/api/playground/targets")
-        assert len(resp.json()) == 2
+        assert resp.status_code == 200, resp.text
+        ids = {t["id"] for t in resp.json()["targets"]}
+        assert ids == {"default"}
+
+    def test_scope_all_returns_all_declared(self, tmp_path, monkeypatch):
+        """GET /api/playground/targets?scope=all retourne toutes, y compris disabled."""
+        monkeypatch.delenv("PLAYGROUND_ACTIVE_TARGETS", raising=False)
+        sessions = _make_sessions(tmp_path)
+        cat = _make_catalogue(tmp_path)
+        app = _make_app(sessions, cat)
+
+        with TestClient(app) as client:
+            resp = client.get("/api/playground/targets?scope=all")
+        assert resp.status_code == 200, resp.text
+        data = resp.json()["targets"]
+        ids = {t["id"] for t in data}
+        assert "default" in ids
+        assert "juice-shop" in ids
+        assert "disabled-target" in ids
+        assert len(data) == 3
+
+    def test_scope_all_has_enabled_and_activated_fields(self, tmp_path, monkeypatch):
+        """scope=all : enabled et activated sont corrects pour chaque target."""
+        monkeypatch.setenv("PLAYGROUND_ACTIVE_TARGETS", "juice-shop")
+        sessions = _make_sessions(tmp_path)
+        cat = _make_catalogue(tmp_path)
+        app = _make_app(sessions, cat)
+
+        with TestClient(app) as client:
+            resp = client.get("/api/playground/targets?scope=all")
+        assert resp.status_code == 200, resp.text
+        by_id = {t["id"]: t for t in resp.json()["targets"]}
+        assert by_id["default"]["enabled"] is True
+        assert by_id["default"]["activated"] is True      # toujours dans active_ids
+        assert by_id["juice-shop"]["enabled"] is True
+        assert by_id["juice-shop"]["activated"] is True   # dans PLAYGROUND_ACTIVE_TARGETS
+        assert by_id["disabled-target"]["enabled"] is False
+        assert by_id["disabled-target"]["activated"] is False
 
 
 # ── Tests POST /api/playground/shots avec target ──────────────────────────────
@@ -159,8 +201,9 @@ class TestCreateShotWithTarget:
         assert resp.status_code == 201, resp.text
         assert "run_id" in resp.json()
 
-    def test_valid_juice_shop_target_returns_201(self, tmp_path):
-        """POST avec target_id='juice-shop' valide → 201."""
+    def test_valid_juice_shop_target_returns_201(self, tmp_path, monkeypatch):
+        """POST avec target_id='juice-shop' valide et activée → 201."""
+        monkeypatch.setenv("PLAYGROUND_ACTIVE_TARGETS", "juice-shop")
         sessions = _make_sessions(tmp_path)
         cat = _make_catalogue(tmp_path)
         app = _make_app(sessions, cat)
@@ -191,8 +234,9 @@ class TestCreateShotWithTarget:
         assert resp.status_code == 400, resp.text
         assert "unknown-target" in resp.text
 
-    def test_target_snapshot_stored_in_payload_data(self, tmp_path):
+    def test_target_snapshot_stored_in_payload_data(self, tmp_path, monkeypatch):
         """Le target_snapshot est stocké dans payload_data du ScenarioVersion."""
+        monkeypatch.setenv("PLAYGROUND_ACTIVE_TARGETS", "juice-shop")
         from backend.infrastructure.db.models import ScenarioVersion, Run, Campaign
         sessions = _make_sessions(tmp_path)
         cat = _make_catalogue(tmp_path)

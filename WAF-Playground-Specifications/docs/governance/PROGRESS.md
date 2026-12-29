@@ -1,23 +1,27 @@
 # État initial
 Dernier lot validé : aucun. Développement : non commencé. Tests applicatifs et isolation : non exécutés, non vérifiés. Déploiement : aucun. Publication : aucune. Dossier documentaire à valider. Blocage : validation humaine et choix hyperviseur avant lot 00. Prochaine étape après accord : proposer plan du lot 00, sans coder avant autorisation spécifique. Consigner date, branche, commit, tests réels, preuves, risques et accord à chaque lot.
 
-# État courant — 2026-12-26
+# État courant — 2026-12-29
 
-**Dernier lot clos :** LOT-11 (C-11 accordé 26/12/2026, commit 5c71269, PR #13 mergée sur main 26/12/2026). T-11-E : 43 PASS / 0 FAIL. Preuves : `docs/preuves/T-11-E-vm-qualification-20261226.md`, `C-11-accord-20261226.md`.
+**Dernier lot clos :** LOT-14 (lots 12–15 + chantiers F54–F60 intégrés). PR #30 mergée sur `main` le 2026-12-29 (merge commit `8ebc27ff`). Branche `lot-14`.
 
-**Fonctions ajoutées en LOT-11 :**
-- Encoder/Decoder multi-étapes (7 transformations, frontend seul) — `EncoderDecoder.tsx`
-- Librairie payloads annotée ≥50 payloads OWASP A01-A10 — `GET /api/playground/payloads`
-- Fuzzer Sniper + Pitchfork — migration `fuzzer_jobs` + `Run.fuzzer_job_id`, 3 endpoints
-- Comparaison Paranoia Level PL1→4 — D-49-A implémentée (`modsec-override-audit.conf`), 2 endpoints
-- UI : Payload Library en colonne latérale sur Investigation — `PayloadLibrary variant=panel` (commit 2536f9c)
+**Fonctions ajoutées / consolidées dans PR #30 :**
+- **F57** : capacités fonctionnelles WAF — `waf_capabilities`, `WorkshopDialog`, `SimpleMarkdown`, remplacement de `min_lot`/`CURRENT_LOT` (commit 24bf0f3)
+- **F58** : intégration WebGoat — healthcheck `bash /dev/tcp`, W-12 READY, 9/9 C-WG PASS (commits dcf4cda→acfa5da)
+- **F59** : gestion targets actives — `PLAYGROUND_TARGETS` dans `.env`, filtre `PLAYGROUND_ACTIVE_TARGETS` backend/UI (commits 3b80ba1→af7cdb1)
+- **F60** : UX cibles (4 niveaux : déclarée / activée / vérifiée / dernière observation) — probe on-demand TTL 30s, UUID anti-stale A→B→A, race condition config WAF couverte (`onApplied` → UUID rotation), 12/12 Playwright PASS, 10/10 G-CHECKs VM PASS ModSec + Coraza (commits 2f35041→f6106b1)
+- **LOT-15** : watchdog profil économique par défaut (CPU -58 %, throttling -61 %), espaces Expérimentation/Administration dans `/learning` (commits f6f8e6e→5d0ac68)
+- **F56** : SQLite busy_timeout 10s, PENDING stale cleanup, messages UI apprenant (commit 97fdb77)
+- **LOT-13** : HTTPQL + annotations + Match & Replace, cycle de vie shots, redirections HTTP (commits bcc46e5→29f5035)
 
-**Décision clé :** D-49-A accordée et implémentée (override PL par header `X-WF-PL`).
+**Décisions clés confirmées :**
+- Probe on-demand : dict replacement (jamais `.clear()`) pour cache invalidation thread-safe
+- UUID par probe (`crypto.randomUUID()`) comparé à `probeIdRef.current` pour éviter résultats obsolètes A→B→A et race condition config WAF
+- `PLAYGROUND_ACTIVE_TARGETS` = seul mécanisme de filtrage targets UI (plus de ping HTTP)
+- Profil économique watchdog : délai borné `[8s, 40s]`, isolation recovery, non-intrusivité confirmée
 
-**Lot en cours :** LOT-12 (F38) — Targets multiples Playground (Juice Shop + catalogue). Branche `lot-12`, commit 8ff1061. Qualification VM T-12-E : **94/94 PASS** (47/47 ModSecurity + 47/47 Coraza, 2026-12-26). C-12 en attente d'accord. Preuves : `docs/preuves/T-12-E-vm-qualification-20261226.md`.
+**Lot en cours :** aucun. `main` à jour (commit `8ebc27ff`). VM synchronisée (frontend déployé via docker cp + nginx reload, backend sur commit lot-14).
 
-**Tests Juice Shop sur VM (2026-12-26) :** SQLi `' OR 1=1--` → WAF 403 / baseline 500. SQLi double-encodé → WAF 403 / baseline 404. XSS `<script>alert(1)</script>` → WAF 403 / baseline 200. ModSecurity normalise les encodages avant évaluation CRS.
+**VM (waf-user@192.168.56.101) :** `default` + `juice-shop` + `dvwa` actifs (`PLAYGROUND_ACTIVE_TARGETS=juice-shop,dvwa`). WebGoat configuré mais non activé. Tous containers healthy.
 
-**Bugs LOT-12 identifiés (2026-12-26) :**
-- #14 : `WAF_ALLOWED_BASELINES` écrasé par `target-juice-shop.yml` (runner rejette shots target par défaut). Contournement : `docker-compose.juice-shop-baselines.yml` sur VM.
-- #15 : vhosts nginx et réseau WAF non câblés automatiquement au démarrage Juice Shop (502). Contournement manuel appliqué sur VM.
+**Tests :** 12/12 Playwright PASS (f60-target-check.spec.ts). 85/85 pytest PASS (lot12 + lot14/F60). Backend : 201 tests PASS.

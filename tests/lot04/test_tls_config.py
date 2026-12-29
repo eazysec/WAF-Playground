@@ -9,10 +9,19 @@ Phase RED → GREEN :
 Les tests de comportement TLS (connexion réelle, validation CA, refus cert invalide)
 sont dans tests/lot04/test_tls_behavior.py (nécessitent des conteneurs — T-04-G scope).
 """
+import os
+import re
+import sys
 import pathlib
 import stat
 import subprocess
 import pytest
+
+VM_IP = os.environ.get('VM_IP', '')
+if not VM_IP: sys.exit('VM_IP non défini — sourcer exploitation/config.env')
+_oct = r'(25[0-5]|2[0-4]\d|1\d{2}|[1-9]\d|\d)'
+if not re.match(fr'^{_oct}(\.{_oct}){{3}}$', VM_IP): sys.exit(f'VM_IP invalide : {VM_IP!r}')
+if not VM_IP.startswith('192.168.56.'): sys.exit(f'VM_IP hors réseau host-only : {VM_IP!r}')
 
 PROJECT = pathlib.Path(__file__).parents[2]
 TLS_SCRIPT = PROJECT / "infra" / "scripts" / "tls" / "gen-ca-and-certs.sh"
@@ -43,7 +52,7 @@ CA_KEY_MUST_NOT_BE_IN_CERTS = CERTS_DIR / "ca" / "ca.key"
 
 # SANs attendus par service (noms DNS Docker)
 EXPECTED_SANS = {
-    "frontend/tls.crt": ["DNS:frontend-nginx", "IP Address:192.168.56.101"],
+    "frontend/tls.crt": ["DNS:frontend-nginx", f"IP Address:{VM_IP}"],
     "waf/server.crt": ["DNS:waf"],
     "waf/client.crt": ["DNS:waf"],
     "target/server.crt": ["DNS:target"],

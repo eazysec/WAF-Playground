@@ -26,12 +26,14 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/../../exploitation/lib/vm-ip.sh"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 TIMESTAMP="$(date -u +%Y%m%d)"
 BUNDLE_NAME="waf-lot06-${TIMESTAMP}"
 
 WITH_IMAGES=0
 OUTPUT_DIR="/tmp/waf-lot06-bundle"
+VM_IP="${VM_IP:-}"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -40,6 +42,8 @@ while [[ $# -gt 0 ]]; do
         *) echo "Option inconnue : $1" >&2; exit 1 ;;
     esac
 done
+vm_ip_load
+vm_ip_validate
 
 STAGING="${OUTPUT_DIR}/${BUNDLE_NAME}"
 
@@ -346,7 +350,7 @@ fi
 
 echo ""
 echo "=== Déploiement LOT-06 terminé ==="
-echo "Lancer la qualification : sudo bash checks/check_isolation_lot06.sh --vm-ip 192.168.56.101"
+echo "Lancer la qualification : sudo bash checks/check_isolation_lot06.sh --vm-ip ${VM_IP:?VM_IP non défini}"
 DEPLOY_SCRIPT
 
 chmod +x "$STAGING/deploy-lot06.sh"
@@ -406,8 +410,8 @@ echo "Archive : $ARCHIVE ($ARCHIVE_SIZE)"
 echo "SHA-256 : $(cat "$ARCHIVE_SHA")"
 echo ""
 echo "Transfert vers la VM :"
-echo "  scp $ARCHIVE waf-user@192.168.56.101:~/"
-echo "  scp $ARCHIVE_SHA waf-user@192.168.56.101:~/"
+echo "  scp $ARCHIVE waf-user@${VM_IP}:~/"
+echo "  scp $ARCHIVE_SHA waf-user@${VM_IP}:~/"
 echo ""
 echo "Sur la VM :"
 echo "  sha256sum --check $(basename "$ARCHIVE_SHA")"

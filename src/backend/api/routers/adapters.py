@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from backend.infrastructure.db.session import get_db
@@ -43,7 +43,7 @@ async def create_adapter(payload: AdapterCreate, db: Session = Depends(get_db)):
 
 
 @router.post("/adapters/activate", status_code=204)
-async def activate_adapter(payload: AdapterActivate, db: Session = Depends(get_db)):
+async def activate_adapter(request: Request, payload: AdapterActivate, db: Session = Depends(get_db)):
     """Active l'adaptateur du type indiqué et désactive les autres."""
     repo = AdapterRepository(db)
     found = repo.activate_by_type(payload.adapter_type)
@@ -58,6 +58,8 @@ async def activate_adapter(payload: AdapterActivate, db: Session = Depends(get_d
             },
         )
     db.commit()
+    # Invalider le cache des probes : le moteur WAF a changé.
+    request.app.state.target_check_cache = {}
 
 
 @router.get("/adapters/{adapter_id}", response_model=AdapterResponse)

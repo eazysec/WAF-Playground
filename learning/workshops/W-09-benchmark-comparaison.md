@@ -209,10 +209,3 @@ Conserver :
 1. Restaurer checkpoint factory.
 2. Vérifier `GET /api/checkpoints/env` → `status=healthy`.
 
-## Critères et preuves de qualification
-
-L'atelier est QUALIFIED quand :
-- Exécuté sur VM réelle LOT-09 déployé (Coraza et ModSecurity tous 2 actifs).
-- Critères de réussite ci-dessus tous cochés par un apprenant.
-- Preuves datées conservées dans `docs/preuves/`.
-- Durée réelle mesurée et corrigée dans le frontmatter.

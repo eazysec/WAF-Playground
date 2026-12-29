@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * T-10-E — Qualification UI LOT-10 Playground (G59, G61, G63)
- * Playwright Chromium headless depuis hôte vers https://192.168.56.101/
+ * Playwright Chromium headless depuis hôte vers https://${VM_IP}/
  *
  * Usage : node tests/t10e/qualify.mjs [--save-captures]
  */
@@ -10,8 +10,9 @@ import { chromium } from '../../src/frontend/node_modules/playwright/index.mjs'
 import { writeFileSync, mkdirSync } from 'fs'
 import { join, dirname } from 'path'
 import { fileURLToPath } from 'url'
+import { getVmIp } from '../../src/frontend/scripts/lib/vm-ip.mjs'
 
-const BASE_URL = 'https://192.168.56.101'
+const BASE_URL = `https://${getVmIp()}`
 const SAVE_CAPTURES = process.argv.includes('--save-captures')
 const __dirname = dirname(fileURLToPath(import.meta.url))
 if (SAVE_CAPTURES) mkdirSync(join(__dirname, 'captures'), { recursive: true })

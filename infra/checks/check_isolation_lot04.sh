@@ -6,10 +6,10 @@
 #
 # Usage :
 #   sudo bash check_isolation_lot04.sh
-#   sudo bash check_isolation_lot04.sh --ca /etc/waf-tls/ca.crt --vm-ip 192.168.56.101
+#   sudo bash check_isolation_lot04.sh --ca /etc/waf-tls/ca.crt --vm-ip "${VM_IP}"
 #
 # Variables d'environnement (toutes optionnelles) :
-#   WAF_VM_IP, WAF_FRONTEND_PORT, WAF_CA_CERT, WAF_COMPOSE_PROJECT,
+#   VM_IP, WAF_FRONTEND_PORT, WAF_CA_CERT, WAF_COMPOSE_PROJECT,
 #   WAF_TARGET_PORT, WAF_COLLECTEUR_PORT, WAF_BACKEND_PORT, WAF_HOST_IP
 #
 # Codes de sortie :
@@ -20,10 +20,11 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/../../exploitation/lib/vm-ip.sh"
 TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 
 # Paramètres configurables
-VM_IP="${WAF_VM_IP:-192.168.56.101}"
+VM_IP="${VM_IP:-}"
 FRONTEND_PORT="${WAF_FRONTEND_PORT:-443}"
 CA_CERT="${WAF_CA_CERT:-/etc/waf-tls/ca.crt}"
 COMPOSE_PROJECT="${WAF_COMPOSE_PROJECT:-waf-playground}"
@@ -41,7 +42,11 @@ while [[ $# -gt 0 ]]; do
         *) echo "Option inconnue : $1" >&2; exit 1 ;;
     esac
 done
+vm_ip_load
+vm_ip_validate
 
+# Commentaire : Variables d'environnement : VM_IP, WAF_FRONTEND_PORT, WAF_CA_CERT,
+#               WAF_COMPOSE_PROJECT, WAF_TARGET_PORT, WAF_COLLECTEUR_PORT, WAF_BACKEND_PORT, WAF_HOST_IP
 # Compteurs
 PASS=0; FAIL=0; INDET=0
 
@@ -1084,7 +1089,7 @@ else
     log_indet "V-04-G9-5 : Chaîne INPUT iptables vide ou absente"
 fi
 
-# V-04-G9-6 : Seul :443 exposé sur vboxnet0 (192.168.56.101)
+# V-04-G9-6 : Seul :443 exposé sur vboxnet0 (${VM_IP})
 log_info "V-04-G9-6 : Seul :443 exposé sur $VM_IP (vboxnet0)"
 SS_VBOX=$(ss -tlnp 2>/dev/null | grep "$VM_IP" || echo "")
 UNEXPECTED_PORT=$(echo "$SS_VBOX" | grep -v ":443" | grep -v "^State" || echo "")

@@ -105,12 +105,14 @@ services:
       - waf-lab-public      # Port :443 publié depuis ce réseau (DNAT)
       - waf-lab-management  # Proxy /api → backend:8000
     ports:
-      - "192.168.56.101:443:443"
+      # Sourcer exploitation/config.env avant docker compose up pour que VM_IP soit défini.
+      - "${VM_IP:?Exporter VM_IP ou sourcer exploitation/config.env}:443:443"
     volumes:
       - waf-tls-lot04:/etc/waf-tls:ro   # Certificats TLS (créés par T-04-B)
     environment:
       NGINX_BACKEND_HOST: backend
       NGINX_BACKEND_PORT: "8000"
+      VM_IP: "${VM_IP}"
     healthcheck:
       # Loopback HTTP (127.0.0.1:8080) : autonome, sans TLS, sans validation CA.
       # La validation TLS complète est testée dans check_isolation_lot04.sh (T-04-M G8).

@@ -492,22 +492,6 @@ Normal au 1er démarrage si l'application initialise sa base de données. Attend
 - [ ] Un shot `GET /WebGoat/login` depuis l'UI produit un résultat (verdict `allowed` ou `blocked`).
 - [ ] Retour arrière complet : conteneurs stoppés, bloc retiré de `targets.yml`, configs WAF régénérées, stack redémarrée sans WebGoat.
 
-## Critères et preuves de qualification de l'atelier
-
-**Niveau de qualification attendu :** exécution complète par un formateur ou apprenant autonome, avec preuves datées.
-
-**Preuves à fournir :**
-- Sortie de `generate-waf-configs.py` montrant `vhost-webgoat-*.conf` générés.
-- Sortie de `docker compose ps` montrant les 2 services WebGoat `healthy`.
-- Réponse HTTP au test de routage WAF : sortie de `docker exec waf-waf curl -sk -H "Host: webgoat" "https://127.0.0.1/WebGoat/login" -D - 2>&1 | head -5` montrant `HTTP/1.1 200` et un body contenant "WebGoat" (pas le HTML React).
-- Réponse JSON de `/api/playground/targets` avec `webgoat` présent.
-- Capture du résultat d'un shot WebGoat depuis l'UI.
-- Sortie du retour arrière (ps après suppression).
-
-**Requalification nécessaire si :** changement de l'image WebGoat (nouveau port ou healthcheck), évolution du schéma de `targets.yml`, refactoring de `start-v1.sh`.
-
----
-
 ## Références
 
 - Guide technique complet : `docs/guides/integration-nouvelle-cible.md`

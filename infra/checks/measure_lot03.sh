@@ -9,11 +9,15 @@
 
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/../../exploitation/lib/vm-ip.sh"
 TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-PROJECT_DIR="${WAF_PROJECT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
+PROJECT_DIR="${WAF_PROJECT_DIR:-$(cd "${SCRIPT_DIR}/../.." && pwd)}"
 OUTPUT="${1:-$PROJECT_DIR/docs/preuves/mesures-lot03-$TIMESTAMP.txt}"
-BACKEND_IP="${WAF_BACKEND_IP:-192.168.56.101}"
+VM_IP="${VM_IP:-}"
 BACKEND_PORT="${WAF_BACKEND_PORT:-8000}"
+vm_ip_load
+vm_ip_validate
 BACKEND_SERVICE="${WAF_BACKEND_SERVICE:-waf-backend}"
 TARGET_SERVICE="${WAF_TARGET_SERVICE:-waf-target}"
 LOAD_REQUESTS="${WAF_LOAD_REQUESTS:-50}"
@@ -53,8 +57,8 @@ echo ""
 # ── Génération de charge ──────────────────────────────────────────────────────
 echo "--- Génération de charge ($LOAD_REQUESTS requêtes) ---"
 for i in $(seq 1 "$LOAD_REQUESTS"); do
-    curl -sf --max-time 5 "http://$BACKEND_IP:$BACKEND_PORT/api/health" > /dev/null &
-    curl -sf --max-time 5 "http://$BACKEND_IP:$BACKEND_PORT/api/campaigns" > /dev/null &
+    curl -sf --max-time 5 "http://$VM_IP:$BACKEND_PORT/api/health" > /dev/null &
+    curl -sf --max-time 5 "http://$VM_IP:$BACKEND_PORT/api/campaigns" > /dev/null &
 done
 wait
 echo "Charge envoyée : $((LOAD_REQUESTS * 2)) requêtes"

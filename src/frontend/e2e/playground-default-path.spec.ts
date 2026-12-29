@@ -29,7 +29,7 @@ test('API /api/playground/targets retourne default_path correct', async ({ reque
   const data = await resp.json()
 
   for (const { id, expectedPath } of TARGETS) {
-    const target = data.find((t: { id: string }) => t.id === id)
+    const target = data.targets.find((t: { id: string }) => t.id === id)
     expect(target, `target ${id} absent de l'API`).toBeTruthy()
     expect(target.default_path, `default_path incorrect pour ${id}`).toBe(expectedPath)
   }

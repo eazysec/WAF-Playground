@@ -39,12 +39,16 @@
 
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/../../../exploitation/lib/vm-ip.sh"
+
 # ── Paramètres ──────────────────────────────────────────────────────────────
 OUT_DIR="certs/lot04"
 CA_KEY_DIR="/tmp/waf-ca-lot04"
 DAYS_CA=3650     # 10 ans pour la CA (installation unique)
 DAYS_LEAF=825    # 2 ans + 95 jours pour les certs feuilles (limite Apple/Chrome)
 KEY_BITS=2048    # RSA 2048 (suffisant pour un labo hors ligne)
+VM_IP="${VM_IP:-}"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -53,9 +57,9 @@ while [[ $# -gt 0 ]]; do
         *) echo "Option inconnue : $1" >&2; exit 1 ;;
     esac
 done
-
 # IP host-only de la VM (SAN pour frontend-nginx)
-VM_IP="${WAF_VM_IP:-192.168.56.101}"
+vm_ip_load
+vm_ip_validate
 
 echo "[TLS] Répertoire de sortie : ${OUT_DIR}"
 echo "[TLS] Répertoire clé CA    : ${CA_KEY_DIR} (ne pas versionner)"
