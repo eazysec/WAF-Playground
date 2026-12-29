@@ -171,32 +171,34 @@ Les scripts attendaient 60s max — insuffisant pour économique (cycle=120s, pr
 | `exploitation/vm-start.sh` | 60s max (seq 1 6, sleep 10) | **180s max** (seq 1 18) | 1,5 × cycle_s = marge suffisante |
 | `exploitation/vm-watchdog-recover.sh` | 60s max | **180s max** | Idem |
 
-### 5.2 Ancrage temporel sur le timestamp VM
+### 5.2 Identification précise de l'instance watchdog par invocation ID systemd
 
-Problème : `--since 'N minutes ago'` est calculé à l'instant de la requête journald, sans ancrage sur le redémarrage. Un ancien état HEALTHY ou FAILED dans la fenêtre glissante peut être retourné avant que le premier nouveau cycle ne se termine, causant une sortie prématurée erronée.
+Problème initial : `--since 'N minutes ago'` n'est pas ancré sur le restart. Un ancien état HEALTHY ou FAILED dans la fenêtre glissante peut être retourné avant que le premier nouveau cycle ne se termine. Risque résiduel avec `--since '${RESTART_TS}'` (timestamp seconde-précision) : un cycle terminé dans la même seconde que la capture est inclus (~0,76 % des cas).
 
-Correction : capturer le timestamp de la VM (`date '+%Y-%m-%d %H:%M:%S'`) juste avant le `systemctl restart`, puis utiliser `--since '${RESTART_TS}'` dans la boucle d'attente. Le timestamp et le journal étant tous 2 sur la VM, aucune synchronisation d'horloges n'est nécessaire.
+Correction finale : après `systemctl restart` (et le `sleep 2` existant), capturer l'identifiant d'invocation systemd de la nouvelle instance (`systemctl show --property=InvocationID --value`), puis filtrer les entrées journald par `_SYSTEMD_INVOCATION_ID=${INVOCATION_ID}`. Cet identifiant est un UUID 128 bits assigné par systemd à chaque démarrage de service : il n'existe aucun risque de collision avec une instance précédente, indépendamment du timing.
 
 | Script | Avant | Après | Raison |
 |--------|-------|-------|--------|
-| `exploitation/vm-start.sh` | `--since '4 minutes ago'` | **`--since '${RESTART_TS}'`** | Exclut tout état antérieur au restart courant |
-| `exploitation/vm-watchdog-recover.sh` | `--since '5 minutes ago'` | **`--since '${RESTART_TS}'`** | Idem |
+| `exploitation/vm-start.sh` | `--since '4 minutes ago'` | **`_SYSTEMD_INVOCATION_ID=${INVOCATION_ID}`** | Zéro ambiguïté de timing |
+| `exploitation/vm-watchdog-recover.sh` | `--since '5 minutes ago'` | **`_SYSTEMD_INVOCATION_ID=${INVOCATION_ID}`** | Idem |
 
-**Qualification VM — tests sur watchdog économique actif :**
+**Qualification VM (systemd 255, watchdog économique actif) :**
 
-Test négatif — RESTART_TS=2026-12-25 20:36:32, dernier cycle connu = Cycle 14 à 20:34:30 (antérieur au timestamp) :
+Restart → `INVOCATION_ID=7118c403c1f2409eb06b97fb771b06c8` (différent de l'ancien `43445ca6f08c49dcb0d9c6d1b51acdb2`).
+
+Test négatif — aucun cycle de l'ancienne instance dans le nouvel ID :
 ```
-$ journalctl --since '2026-12-25 20:36:32' | grep 'Cycle [0-9]* terminé' | tail -1
+$ journalctl _SYSTEMD_INVOCATION_ID=7118c403... | grep 'Cycle [0-9]* terminé' | tail -1
 (vide)
 ```
 PASS : aucun ancien état retourné.
 
-Test positif — attente cycle suivant :
+Test positif — attente premier cycle de la nouvelle instance :
 ```
-Cycle 15 terminé à 20:36:41. État : HEALTHY.
-Détecté en 10s dans la boucle d'attente.
+Cycle 1 terminé à 20:44:23. État : HEALTHY.
+Détecté à 40s dans la boucle d'attente.
 ```
-PASS : nouveau cycle détecté correctement après RESTART_TS.
+PASS : nouveau cycle détecté, counter remis à 1, aucun cycle de l'ancienne instance inclus.
 
 ---
 
@@ -216,7 +218,7 @@ PASS : nouveau cycle détecté correctement après RESTART_TS.
 | GV-11 protection : 5 réseaux Internal=true | **CONFIRMÉ** | docker network inspect ×5 |
 | Cohérence heartbeat N2→N1 : détection panne en 60s (2×30s) | **PASS** | Design doc §11, dans les bornes |
 | Scripts exploitation : timeout 60s→180s | **CORRIGÉ** | vm-start.sh + vm-watchdog-recover.sh |
-| Scripts exploitation : ancrage timestamp VM (RESTART_TS) | **CORRIGÉ** | §5.2 — test négatif + positif PASS sur VM |
+| Scripts exploitation : filtre `_SYSTEMD_INVOCATION_ID` (instance courante uniquement) | **CORRIGÉ** | §5.2 — test négatif + positif PASS, Cycle 1 détecté à 40s |
 | config.toml.example : profil par défaut économique | **MIS À JOUR** | infra/watchdog-guest/config.toml.example |
 | Fail-closed : détection ≤ 131s, arrêt ≤ 171s depuis injection | **ESTIMATION** | Analytique — mécanisme qualifié T-15-A |
 | Recovery double-passe : ~138s, 1 tentative par épisode | **ESTIMATION** | Analytique — mécanisme qualifié T-15-A |
@@ -238,6 +240,6 @@ PASS : nouveau cycle détecté correctement après RESTART_TS.
 | Fichier | Changement |
 |---------|-----------|
 | `infra/watchdog-guest/config.toml.example` | Profil par défaut `equilibre` → `economique` + commentaire explicatif |
-| `exploitation/vm-start.sh` | Timeout 60s → 180s ; `--since 'N min ago'` → `--since '${RESTART_TS}'` (timestamp VM) |
-| `exploitation/vm-watchdog-recover.sh` | Timeout 60s → 180s ; `--since 'N min ago'` → `--since '${RESTART_TS}'` (timestamp VM) |
+| `exploitation/vm-start.sh` | Timeout 60s → 180s ; `--since 'N min ago'` → `_SYSTEMD_INVOCATION_ID=${INVOCATION_ID}` |
+| `exploitation/vm-watchdog-recover.sh` | Timeout 60s → 180s ; `--since 'N min ago'` → `_SYSTEMD_INVOCATION_ID=${INVOCATION_ID}` |
 | `/etc/waf-watchdog-guest/config.toml` (VM) | `profile = "economique"` (hors dépôt git) |
