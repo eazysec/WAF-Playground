@@ -1,3 +1,10 @@
+---
+id: W-12
+status: DRAFT
+min_lot: LOT-14
+workspace: administration
+---
+
 # W-12 · Intégration d'une nouvelle cible — WebGoat
 
 | Champ | Valeur |
