@@ -39,6 +39,33 @@ Comprendre le mécanisme d'intégration d'une nouvelle application cible dans le
 
 ---
 
+## Avant de commencer — départ de zéro
+
+> WebGoat est déjà intégré dans le dépôt comme **solution de référence**. L'objectif pédagogique de cet atelier est de reproduire cette intégration depuis zéro, de comprendre chaque décision technique, puis de comparer son résultat avec la solution.
+
+Avant de commencer les étapes, supprimer l'intégration existante :
+
+```bash
+cd ~/WAF-Playground
+
+# 1. Retirer l'entrée webgoat de targets.yml
+# Supprimer le bloc (id: webgoat) et ses 9 lignes suivantes
+
+# 2. Supprimer le fichier Compose de référence
+rm docker-compose.target-webgoat.yml
+
+# 3. Supprimer le bloc start-v1.sh pour webgoat
+# Retirer le bloc "if [[ "$TARGETS" == *"webgoat"*" ..." de start-v1.sh
+
+# 4. Vérifier que webgoat n'est plus connu du système
+grep -r "webgoat" targets.yml docker-compose*.yml start-v1.sh 2>/dev/null
+# Attendu : aucune ligne
+```
+
+Une fois ces 4 opérations faites, le lab est dans l'état "avant intégration WebGoat". Suivre les étapes 1 à 8 pour reconstruire l'intégration. Comparer son fichier `docker-compose.target-webgoat.yml` avec la solution de référence disponible dans l'historique git (`git show HEAD:docker-compose.target-webgoat.yml`).
+
+---
+
 ## Contexte : pourquoi WebGoat ?
 
 OWASP WebGoat est une application intentionnellement vulnérable, conçue pour enseigner les failles web de manière interactive (injections, XSS, désérialisation, etc.). Contrairement à DVWA — centré sur des formulaires simples — WebGoat propose des leçons structurées avec des exercices corrigés.

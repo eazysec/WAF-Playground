@@ -1,8 +1,8 @@
 # LOT-07 — Frontend et investigation
 
-**Statut :** PLAN ACCORDÉ DÉFINITIVEMENT (17/12/2026) — EN ATTENTE D'AUTORISATION D'IMPLÉMENTATION.
+**Statut :** CLÔTURÉ — C-07 accordé 25/12/2026. Qualification VM 2026-12-21 : 26P / 0F / 8 INDET acceptés. (Mise à jour rétroactive 2026-12-29 — README resté au statut "PLAN ACCORDÉ" par oubli.)
 
-**Fonctionnalités introduites :** Aucune. Implémentation non démarrée (en attente C-06 + autorisation explicite).
+**Fonctionnalités introduites :** Dashboard React (Investigation, Learning, Benchmark, Playground), Studio D5, composant WafConfigPanel, Centre d'apprentissage avec ateliers.
 
 Prérequis obligatoires avant démarrage :
 1. LOT-01 clos.

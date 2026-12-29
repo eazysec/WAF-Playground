@@ -1,6 +1,6 @@
 # LOT-08 — Tuning WAF et rejeu expérimental
 
-**Statut :** PLAN ACCORDÉ DÉFINITIVEMENT (21/12/2026) — EN ATTENTE D'AUTORISATION D'IMPLÉMENTATION.
+**Statut :** CLÔTURÉ — C-08 accordé 22/12/2026. Qualification VM 2026-12-22 : 26P / 0F / 1 INDET. (Mise à jour rétroactive 2026-12-29.)
 **Fonctionnalités introduites :** Rule Lab (paranoia level, exclusions, snapshot WAF, rollback)
 
 Prérequis obligatoires avant démarrage :

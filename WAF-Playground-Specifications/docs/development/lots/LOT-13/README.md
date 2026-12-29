@@ -1,6 +1,6 @@
 # LOT-13 — HTTPQL, Annotations et Match & Replace
 
-**Statut :** PLAN SOUMIS — en attente d'accord humain avant implémentation.
+**Statut :** CLÔTURÉ — C-13 accordé 26/12/2026. Qualification VM 2026-12-26. (Mise à jour rétroactive 2026-12-29.)
 **Fonctionnalités introduites :** HTTPQL (filtrage avancé), Annotations de shots, Match & Replace
 
 ---
