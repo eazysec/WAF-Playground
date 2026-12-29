@@ -20,6 +20,7 @@ import {
   ChevronsRight,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useProfile } from '@/lib/ProfileContext'
 
 interface NavItem {
   labelKey: string
@@ -51,6 +52,7 @@ interface SidebarProps {
 
 export function Sidebar({ collapsed, onToggle }: SidebarProps) {
   const { t } = useTranslation('ui')
+  const { profile, toggleProfile } = useProfile()
 
   const toggleLabel = collapsed
     ? t('nav.sidebar_expand', { defaultValue: 'Développer le menu' })
@@ -110,6 +112,56 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
           )
         })}
       </ul>
+
+      {/* Sélecteur d'espace de travail */}
+      <div
+        className="border-t border-[var(--color-border)] p-2"
+        aria-label={t('profile.workspace_label', { defaultValue: 'Espace de travail' })}
+      >
+        {collapsed ? (
+          <button
+            onClick={toggleProfile}
+            title={
+              profile === 'experimentation'
+                ? t('profile.switch_to_administration', { defaultValue: 'Passer en Administration' })
+                : t('profile.switch_to_experimentation', { defaultValue: 'Passer en Expérimentation' })
+            }
+            className="w-full flex justify-center rounded p-1 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-elevated)]"
+            data-testid="profile-toggle-collapsed"
+          >
+            {profile === 'administration' ? '⚙' : '⚗'}
+          </button>
+        ) : (
+          <div className="flex gap-1">
+            <button
+              onClick={toggleProfile}
+              disabled={profile === 'experimentation'}
+              className={cn(
+                'flex-1 rounded px-2 py-1 text-xs font-medium transition-colors',
+                profile === 'experimentation'
+                  ? 'bg-[var(--color-accent)]/15 text-[var(--color-accent)] border border-[var(--color-accent)]/40 cursor-default'
+                  : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-elevated)]',
+              )}
+              data-testid="profile-btn-experimentation"
+            >
+              {t('profile.experimentation', { defaultValue: 'Expérimentation' })}
+            </button>
+            <button
+              onClick={toggleProfile}
+              disabled={profile === 'administration'}
+              className={cn(
+                'flex-1 rounded px-2 py-1 text-xs font-medium transition-colors',
+                profile === 'administration'
+                  ? 'bg-[var(--color-accent)]/15 text-[var(--color-accent)] border border-[var(--color-accent)]/40 cursor-default'
+                  : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-elevated)]',
+              )}
+              data-testid="profile-btn-administration"
+            >
+              {t('profile.administration', { defaultValue: 'Administration' })}
+            </button>
+          </div>
+        )}
+      </div>
     </nav>
   )
 }

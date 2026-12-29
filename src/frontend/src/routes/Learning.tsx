@@ -22,6 +22,7 @@ import { apiFetch } from '@/lib/dataProvider'
 import { PageHeader } from '@/components/app/PageHeader'
 import { Panel } from '@/components/app/Panel'
 import { GridLayout } from '@/components/app/GridLayout'
+import { useProfile } from '@/lib/ProfileContext'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -50,6 +51,7 @@ const CURRENT_LOT = 7
 
 export default function Learning() {
   const { t } = useTranslation(['ui', 'errors'])
+  const { profile } = useProfile()
   const [instructorView, setInstructorView] = useState(false)
   const [startError, setStartError] = useState<string | null>(null)
   const [startingId, setStartingId] = useState<string | null>(null)
@@ -325,6 +327,64 @@ export default function Learning() {
                 {startedInstructions}
               </pre>
             </Panel>
+          </div>
+        )}
+
+        {/* ── Ateliers administration (espace Administration uniquement) ───── */}
+        {profile === 'administration' && (
+          <div className="mt-8" data-testid="admin-workshops-section">
+            <h2 className="text-sm font-semibold text-[var(--color-text-primary)] mb-4">
+              {t('learning.admin_workshops_title', { ns: 'ui', defaultValue: 'Ateliers administration' })}
+            </h2>
+            <ul className="grid gap-4 sm:grid-cols-2">
+              <li
+                className="min-w-0 rounded-lg border border-[var(--color-border)] overflow-hidden flex flex-col"
+                style={{ background: 'linear-gradient(145deg, var(--color-bg-surface), var(--color-bg-primary) 90%)' }}
+                data-testid="admin-workshop-W-12"
+              >
+                <div className="h-1 bg-yellow-500" />
+                <div className="px-4 pt-3 pb-0 flex items-center justify-between gap-2">
+                  <span className="rounded-full border border-yellow-700/60 text-yellow-400 px-2 py-0.5 text-xs">
+                    {t('learning.status_draft', { ns: 'ui' })}
+                  </span>
+                  <span className="text-xs text-[var(--color-text-secondary)]">
+                    {t('learning.level', { ns: 'ui' })} 3/5 · 120 min
+                  </span>
+                </div>
+                <div className="px-4 pt-3 pb-3 flex-1 space-y-1 min-w-0">
+                  <p className="text-sm font-semibold text-[var(--color-text-primary)] leading-snug">
+                    W-12 · {t('learning.w12_title', { ns: 'ui', defaultValue: 'Intégration d\'une nouvelle cible — WebGoat' })}
+                  </p>
+                  <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed">
+                    {t('learning.w12_description', { ns: 'ui', defaultValue: 'Intégrer WebGoat comme cible WAF Playground : image Docker, isolation réseau, vhost, qualification.' })}
+                  </p>
+                </div>
+                <div className="px-4 pb-4 pt-2 border-t border-[var(--color-border-subtle)] space-y-2">
+                  {instructorView && (
+                    <div
+                      className="rounded border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-2 text-xs"
+                      data-testid="instructor-view-W-12"
+                    >
+                      <p className="font-medium text-[var(--color-text-primary)] mb-1">
+                        {t('learning.instructor_view', { ns: 'ui' })}
+                      </p>
+                      <p
+                        className="text-[var(--color-text-secondary)]"
+                        data-testid="data-completeness-W-12"
+                      >
+                        {t('reports.completeness', { ns: 'ui', value: 'N/A' })}
+                      </p>
+                    </div>
+                  )}
+                  <p
+                    className="text-xs text-[var(--color-text-secondary)]"
+                    data-testid="unavailable-W-12"
+                  >
+                    {t('learning.draft_unavailable', { ns: 'ui' })}
+                  </p>
+                </div>
+              </li>
+            </ul>
           </div>
         )}
       </div>
