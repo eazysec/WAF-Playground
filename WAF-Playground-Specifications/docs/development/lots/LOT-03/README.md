@@ -1,6 +1,6 @@
 # LOT-03 — Cible maison
 
-**Statut :** Plan révisé 13/12/2026 — en attente d'accord utilisateur avant implémentation.
+**Statut :** CLÔTURÉ — C-03 accordé 13/12/2026. (Mise à jour rétroactive 2026-12-29 — README resté au statut "en attente d'accord" par oubli.)
 **Fonctionnalités introduites :** Cible applicative maison (application web à sécuriser)
 **Dépendances :** LOT-02 CLÔTURÉ (C-02 accordé 12/12/2026). ADR-001 ACCEPTÉ (F8 — 13/12/2026). H-3 PASS (F4). T-02-J PASS (F5).
 **Références :** [Cibles](../../../features/TARGETS.md), [Sécurité](../../../security/SECURITY.md), [Développement](../../DEVELOPMENT.md), [ADR-001](../../../architecture/adr/ADR-001-architecture.md), [Topologie](../../../security/NETWORK-TOPOLOGY-V1.md), [PKG](../../../architecture/CONTAINER-PACKAGING.md), [CMP](../../../architecture/COMPOSE-ORCHESTRATION.md), [INT](../../../architecture/COMPONENT-INTEGRATION.md).
