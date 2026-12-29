@@ -312,6 +312,24 @@ for i in $(seq 1 30); do
   fi
 done
 
+# [1b/3] Rechargement du catalogue targets (uniquement si targets secondaires ajoutées)
+# Le backend charge targets.yml au démarrage. Si la stack était déjà en cours et que
+# targets.yml a été mis à jour (nouvelle cible), le backend doit être redémarré.
+if [[ -n "$TARGETS" ]]; then
+  echo "[1b/3] Rechargement du catalogue targets (restart backend)..."
+  docker restart waf-backend >/dev/null 2>&1
+  for i in $(seq 1 20); do
+    sleep 2
+    if _backend_alive; then
+      echo "[1b/3] Catalogue rechargé."
+      break
+    fi
+    if [[ "$i" -eq 20 ]]; then
+      echo "WARN[1b/3] Backend non joignable après redémarrage — catalogue non rechargé." >&2
+    fi
+  done
+fi
+
 # [2/3] Enregistrement adaptateur (idempotent)
 # Vérifie la présence de l'adaptateur du TYPE sélectionné, pas juste le total.
 EXISTING=$(_backend_get /api/adapters 2>/dev/null | python3 -c "

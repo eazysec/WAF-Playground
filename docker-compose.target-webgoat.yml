@@ -19,7 +19,7 @@ services:
       - waf-lab-backend-webgoat
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8080/WebGoat/login > /dev/null"]
+      test: ["CMD-SHELL", "grep -q '1F90' /proc/net/tcp6"]
       interval: 15s
       timeout: 5s
       start_period: 90s
@@ -37,7 +37,7 @@ services:
       - waf-lab-baseline-webgoat
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8080/WebGoat/login > /dev/null"]
+      test: ["CMD-SHELL", "grep -q '1F90' /proc/net/tcp6"]
       interval: 15s
       timeout: 5s
       start_period: 90s

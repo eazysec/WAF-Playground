@@ -117,18 +117,22 @@ docker compose -p waf ps --format "table {{.Name}}\t{{.Status}}"
 # Attendu : waf-waf, waf-backend, waf-target, waf-frontend-nginx tous "healthy"
 ```
 
-**Chemin A — requête via le WAF** (Host: target → proxy nginx → WAF ModSecurity → target interne) :
+**Remarque architecture** : le WAF n'est pas directement accessible depuis l'hôte (aucun port exposé à l'extérieur). Les requêtes test passent par `docker exec waf-waf curl` depuis la VM, ce qui envoie la requête à l'nginx du conteneur WAF (127.0.0.1) et déclenche bien l'inspection ModSecurity.
+
+**Chemin A — requête via le WAF** (WAF interne → ModSecurity → target interne) :
 
 ```bash
-# Requête légitime — doit passer
-curl -skv -H "Host: target" https://192.168.56.101/lab/http/inspect 2>&1 | grep -E "^< HTTP|^< X-"
-# Attendu : HTTP 200, en-têtes WAF visibles (ex. X-Request-Id)
+# Requête légitime — doit passer (exécuter depuis la VM)
+docker exec waf-waf curl -sk -H "Host: target" "https://127.0.0.1/lab/http/inspect" \
+  -o /dev/null -w "HTTP:%{http_code}\n"
+# Attendu : HTTP:200
 ```
 
 **Chemin A — payload SQLi — doit être bloqué en mode blocage :**
 
 ```bash
-curl -sk -H "Host: target" "https://192.168.56.101/lab/http/inspect?q=1'%20OR%20'1'='1" \
+docker exec waf-waf curl -sk -H "Host: target" \
+  "https://127.0.0.1/lab/http/inspect?q=1'%20OR%20'1'='1" \
   -o /dev/null -w "HTTP:%{http_code}\n"
 # Attendu : HTTP:403 (WAF bloque avant d'atteindre la cible)
 ```
@@ -156,8 +160,9 @@ Cette étape utilisera le RequestJourney du Cyber Investigation Studio (D5) pour
 - L'API `/api/observations` liste l'observation correspondante avec un `correlationId`.
 - Le champ `observed` contient la requête telle que reçue par la cible.
 - Le champ `simulated` contient l'effet fictif déterministe (ex. injection SQL simulée).
-- En chemin A, un payload SQLi retourne HTTP 403 (WAF bloque) — la cible ne reçoit rien.
+- En chemin A (via `docker exec waf-waf curl`), un payload SQLi retourne HTTP 403 — la cible ne reçoit rien.
 - Le champ `waf_decision_observed` distingue `blocked`, `allowed`, `detected` selon le mode WAF.
+- Le WAF n'est pas directement accessible depuis l'hôte : ses ports ne sont pas publiés. Les tests de chemin A passent par `docker exec`.
 
 ## Questions de réflexion
 
@@ -210,8 +215,8 @@ Aucune modification de l'état du laboratoire dans les étapes 1 et 2. Aucune ac
 - [ ] Requêtes GET et POST via chemin direct envoyées, code de statut et corps notés.
 - [ ] En-têtes de requête et de réponse identifiés (au moins 3 chacun).
 - [ ] Observation retrouvée dans l'API avec son `correlationId`, champs `observed` et `simulated` distingués.
-- [ ] Payload SQLi envoyé via WAF (chemin A) : HTTP 403 observé, pas d'observation cible créée.
-- [ ] Requête légitime via WAF (chemin A) : HTTP 200 observé, en-têtes WAF visibles.
+- [ ] Payload SQLi envoyé via WAF (chemin A, `docker exec waf-waf curl`) : HTTP 403 observé, pas d'observation cible créée.
+- [ ] Requête légitime via WAF (chemin A, `docker exec waf-waf curl`) : HTTP 200 observé.
 - [ ] Réponses aux questions 1, 2, 3 et 4.
 
 ## Critères et preuves de qualification de l'atelier
