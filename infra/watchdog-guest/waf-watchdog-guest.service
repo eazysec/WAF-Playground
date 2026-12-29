@@ -28,7 +28,7 @@ TimeoutStopSec=15
 # L'accès à /dev/ttyS0 nécessite le groupe dialout.
 User=waf-watchdog
 Group=docker
-SupplementaryGroups=dialout
+SupplementaryGroups=dialout waf-watchdog
 
 # Configuration.
 Environment=WATCHDOG_CONFIG=/etc/waf-watchdog-guest/config.toml
@@ -46,7 +46,8 @@ ProtectControlGroups=false   # Accès cgroups nécessaire pour docker stats
 RestrictRealtime=true
 
 # Limites de ressources (budget §7 du design — profil Minimal).
-CPUQuota=5%
+# LOT-15 : quota relevé de 5% à 10% sur mesure de throttling à 70% (84s/120s).
+CPUQuota=10%
 MemoryMax=50M
 TasksMax=20
 

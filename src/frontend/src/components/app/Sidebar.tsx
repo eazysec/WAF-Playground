@@ -110,6 +110,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
           )
         })}
       </ul>
+
     </nav>
   )
 }

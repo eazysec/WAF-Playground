@@ -48,7 +48,8 @@ import subprocess
 import sys
 import tempfile
 import time
-from typing import Any
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from typing import Any, NamedTuple
 
 # ── Constantes ────────────────────────────────────────────────────────────────
 
@@ -253,6 +254,44 @@ def _run(cmd: list[str], timeout: float = 5.0) -> tuple[int, str, str]:
 
 def _docker(*args, timeout: float = 5.0) -> tuple[int, str, str]:
     return _run(["docker"] + list(args), timeout=timeout)
+
+
+# ── Snapshot Docker (pré-fetch unique par cycle) ──────────────────────────────
+
+class _Snapshot(NamedTuple):
+    """Données docker inspect pré-fetches une fois par cycle (LOT-15).
+
+    containers : {nom_conteneur: dict inspect complet}
+    complete   : False si au moins 1 conteneur a disparu entre docker ps et docker inspect
+                 (topologie modifiée en cours de collecte). Dans ce cas GV-9 et GV-11
+                 retournent UNKNOWN — jamais PASS sur données incomplètes.
+    """
+    containers: dict
+    complete: bool
+
+
+def _snapshot_containers(cfg: Config) -> "_Snapshot | None":
+    """Pré-fetche l'état de tous les conteneurs actifs (1 docker ps + 1 docker inspect).
+
+    Retourne un _Snapshot ou None si docker indisponible ou timeout.
+    docker inspect avec plusieurs noms retourne nativement un tableau JSON.
+    rc=1 accepté : un conteneur a disparu pendant la collecte → complete=False.
+    """
+    rc_ps, out_ps, _ = _run(["docker", "ps", "--format", "{{.Names}}"], timeout=cfg.timeout_s)
+    if rc_ps != 0 or not out_ps.strip():
+        return None
+    names = [n for n in out_ps.strip().splitlines() if n]
+    if not names:
+        return _Snapshot(containers={}, complete=True)
+    rc_ins, out_ins, _ = _run(["docker", "inspect", *names], timeout=cfg.timeout_s + 2)
+    if rc_ins not in (0, 1):  # -1 timeout, -2 docker absent, -3 autre → fallback
+        return None
+    try:
+        items: list = json.loads(out_ins) if out_ins.strip() else []
+        containers = {item["Name"].lstrip("/"): item for item in items if "Name" in item}
+        return _Snapshot(containers=containers, complete=(rc_ins == 0))
+    except (json.JSONDecodeError, KeyError):
+        return None
 
 
 # ── Contrôles GV ─────────────────────────────────────────────────────────────
@@ -503,11 +542,31 @@ def _gv8(cfg: Config) -> tuple[str, str]:
     return PASS, "Tous les réseaux internes vérifiés ont Internal=true."
 
 
-def _gv9(cfg: Config) -> tuple[str, str]:
-    """GV-9 : Pas de wildcard 0.0.0.0 dans les ports publiés."""
-    rc, out, err = _docker(
-        "ps", "--format", "{{.Names}}",
-    )
+def _gv9(cfg: Config, snapshot: "_Snapshot | None" = None) -> tuple[str, str]:
+    """GV-9 : Pas de wildcard 0.0.0.0 dans les ports publiés.
+
+    Si snapshot fourni et complet : utilise les données pré-fetches (0 appel docker).
+    Si snapshot incomplet : retourne UNKNOWN (données partielles → jamais PASS injustifié).
+    Si snapshot=None : fallback sur les appels docker individuels (comportement original).
+    """
+    if snapshot is not None:
+        if not snapshot.complete:
+            return UNKNOWN, "Snapshot incomplet — vérification wildcard ports non exhaustive."
+        wildcards = []
+        for name, data in snapshot.containers.items():
+            ports = (data.get("NetworkSettings") or {}).get("Ports") or {}
+            for port, bindings in ports.items():
+                if not bindings:
+                    continue
+                for b in bindings:
+                    if (b or {}).get("HostIp") in ("0.0.0.0", "::"):
+                        wildcards.append(f"{name}:{port}")
+        if wildcards:
+            return FAIL, f"Ports wildcard détectés : {', '.join(wildcards)}"
+        return PASS, "Aucun port publié sur wildcard 0.0.0.0 (snapshot)."
+
+    # Fallback : appels docker individuels.
+    rc, out, err = _docker("ps", "--format", "{{.Names}}")
     if rc != 0:
         return UNKNOWN, f"docker ps échoué : {err[:100]}"
     containers = [c for c in out.strip().splitlines() if c]
@@ -517,11 +576,11 @@ def _gv9(cfg: Config) -> tuple[str, str]:
             "inspect", name, "--format", "{{json .NetworkSettings.Ports}}",
         )
         if rc2 != 0:
-            continue
+            return UNKNOWN, f"docker inspect {name} échoué — vérification wildcard incomplète."
         try:
             ports = json.loads(out2.strip() or "{}")
         except json.JSONDecodeError:
-            continue
+            return UNKNOWN, f"JSON invalide pour {name} — vérification wildcard incomplète."
         for port, bindings in ports.items():
             if not bindings:
                 continue
@@ -555,8 +614,13 @@ def _gv10(cfg: Config) -> tuple[str, str]:
     return PASS, "Permissions SQLite 0o600 vérifiées (ou aucun .db trouvé)."
 
 
-def _gv11(cfg: Config) -> tuple[str, str]:
-    """GV-11 : Aucun conteneur inattendu sur les réseaux WAF-lab."""
+def _gv11(cfg: Config, snapshot: "_Snapshot | None" = None) -> tuple[str, str]:
+    """GV-11 : Aucun conteneur inattendu sur les réseaux WAF-lab.
+
+    Si snapshot fourni et complet : utilise les données pré-fetches (0 appel docker).
+    Si snapshot incomplet : retourne UNKNOWN (données partielles → jamais PASS injustifié).
+    Si snapshot=None : fallback sur les appels docker individuels (comportement original).
+    """
     # Conteneurs attendus (par réseau).
     expected_on_waf_networks = {
         "waf-frontend", "waf-backend", "waf-runner",
@@ -564,23 +628,36 @@ def _gv11(cfg: Config) -> tuple[str, str]:
         # LOT-12 F38 : targets optionnelles (profil juice-shop)
         "waf-juice-shop-protected", "waf-juice-shop-baseline",
     }
+
+    if snapshot is not None:
+        if not snapshot.complete:
+            return UNKNOWN, "Snapshot incomplet — vérification conteneurs inattendus non exhaustive."
+        unexpected = []
+        for name, data in snapshot.containers.items():
+            networks = (data.get("NetworkSettings") or {}).get("Networks") or {}
+            on_waf_network = any(n.startswith("waf-lab") for n in networks)
+            if on_waf_network and name not in expected_on_waf_networks:
+                unexpected.append(name)
+        if unexpected:
+            return FAIL, f"Conteneurs inattendus sur réseaux waf-lab : {', '.join(unexpected)}"
+        return PASS, "Aucun conteneur inattendu sur les réseaux waf-lab-* (snapshot)."
+
+    # Fallback : appels docker individuels.
     rc, out, err = _docker("ps", "--format", "{{.Names}}")
     if rc != 0:
         return UNKNOWN, f"docker ps échoué : {err[:100]}"
-
     containers = [c.strip() for c in out.strip().splitlines() if c.strip()]
     unexpected = []
     for name in containers:
-        # Vérifier si ce conteneur est sur un réseau waf-lab-*.
         rc2, out2, _ = _docker(
             "inspect", name, "--format", "{{json .NetworkSettings.Networks}}",
         )
         if rc2 != 0:
-            continue
+            return UNKNOWN, f"docker inspect {name} échoué — vérification réseaux incomplète."
         try:
             networks = json.loads(out2.strip() or "{}")
         except json.JSONDecodeError:
-            continue
+            return UNKNOWN, f"JSON invalide pour {name} — vérification réseaux incomplète."
         on_waf_network = any(n.startswith("waf-lab") for n in networks)
         if on_waf_network and name not in expected_on_waf_networks:
             unexpected.append(name)
@@ -590,7 +667,7 @@ def _gv11(cfg: Config) -> tuple[str, str]:
     return PASS, "Aucun conteneur inattendu sur les réseaux waf-lab-*."
 
 
-# Registre de tous les contrôles.
+# Registre de tous les contrôles (ordre canonique GV-1→GV-11).
 CONTROLS_FN = {
     "GV-1": _gv1,
     "GV-2": _gv2,
@@ -604,6 +681,31 @@ CONTROLS_FN = {
     "GV-10": _gv10,
     "GV-11": _gv11,
 }
+
+# Phases d'exécution dans _run_all_controls() (LOT-15, optimisation perf).
+# Phase A : GVs rapides (ip/nft, 1 docker inspect ciblé), séquentiel + court-circuit sur FAIL critique.
+_PHASE_A_GVS: tuple[str, ...] = ("GV-1", "GV-2", "GV-5", "GV-7", "GV-8", "GV-6", "GV-9", "GV-11")
+# Phase B : GVs bloquants (docker exec, timeout jusqu'à 8s), parallèles via ThreadPoolExecutor.
+_PHASE_B_GVS: tuple[str, ...] = ("GV-3", "GV-4")
+# Phase C : GV non-critique (docker exec find), séquentiel, omis après tout FAIL critique.
+_PHASE_C_GVS: tuple[str, ...] = ("GV-10",)
+# GVs qui acceptent un snapshot Docker pré-fetché pour éviter les appels redondants.
+_SNAPSHOT_GVS: frozenset[str] = frozenset({"GV-9", "GV-11"})
+
+
+def _mark_unexecuted(results: dict, trigger_gv: str) -> None:
+    """Marque UNKNOWN les GVs absents de results après court-circuit sur FAIL critique.
+
+    Distingué en log de UNKNOWN 'résultat inconnu' par le message 'non exécuté'.
+    La machine à états traite UNKNOWN critique comme STATE_FAILED : pas de régression sécurité.
+    """
+    for gv_id in CONTROLS_FN:
+        if gv_id not in results:
+            results[gv_id] = UNKNOWN
+            log.debug(
+                "%s : UNKNOWN — non exécuté (court-circuit après FAIL critique sur %s).",
+                gv_id, trigger_gv,
+            )
 
 
 # ── Heartbeat série ───────────────────────────────────────────────────────────
@@ -960,17 +1062,86 @@ class WatchdogGuest:
         self._running = False
 
     def _run_all_controls(self) -> tuple[dict[str, str], list[str]]:
-        """Exécute tous les contrôles GV et retourne (résultats, actions)."""
+        """Exécute tous les contrôles GV et retourne (résultats, actions).
+
+        3 phases (LOT-15) :
+          A — GVs rapides (ip, docker inspect ciblé) : séquentiel, court-circuit sur FAIL critique.
+          B — GVs bloquants (docker exec GV-3/GV-4) : parallèles, ThreadPoolExecutor(max_workers=2).
+              wait=True : aucun worker ne déborde sur le cycle suivant. Délai post-FAIL borné
+              à max(temps_restant_GV3, temps_restant_GV4) ≤ cfg.timeout_s+5. En pratique,
+              FAIL = connexion établie (rc=0, <100ms) → les 2 workers se terminent quasi-simultanément.
+          C — GV non-critique (GV-10) : séquentiel, omis si FAIL critique en A ou B.
+
+        Snapshot Docker pré-fetché une fois par appel → observations fraîches garanties sur double-passe.
+        Snapshot incomplet (topologie modifiée) → GV-9/GV-11 retournent UNKNOWN, jamais PASS injustifié.
+        """
         results: dict[str, str] = {}
-        for gv_id, fn in CONTROLS_FN.items():
+
+        # Phase 0 : snapshot unique par appel (frais même en double-passe).
+        snapshot = _snapshot_containers(self.cfg)
+
+        # Phase A : GVs rapides, séquentiels, court-circuit sur premier FAIL critique.
+        for gv_id in _PHASE_A_GVS:
+            fn = CONTROLS_FN[gv_id]
+            try:
+                if gv_id in _SNAPSHOT_GVS:
+                    result, detail = fn(self.cfg, snapshot)
+                else:
+                    result, detail = fn(self.cfg)
+            except Exception as exc:
+                result, detail = UNKNOWN, str(exc)
+                log.error("%s : exception inattendue : %s", gv_id, exc)
+            results[gv_id] = result
+            log.log(
+                logging.WARNING if result in (FAIL, UNKNOWN) else logging.DEBUG,
+                "%s : %s — %s", gv_id, result, detail[:200],
+            )
+            if result == FAIL and gv_id in CRITICAL_CONTROLS:
+                _mark_unexecuted(results, gv_id)
+                return results, []
+
+        # Phase B : GVs bloquants en parallèle (GV-3, GV-4).
+        # ThreadPoolExecutor avec wait=True (context manager standard) : garantit qu'aucun
+        # worker ne déborde sur le cycle suivant. Pas d'augmentation de TasksMax.
+        b_gvs = [gv_id for gv_id in _PHASE_B_GVS if gv_id not in results]
+        if b_gvs:
+            with ThreadPoolExecutor(max_workers=len(b_gvs)) as executor:
+                b_futures = {
+                    executor.submit(CONTROLS_FN[gv_id], self.cfg): gv_id
+                    for gv_id in b_gvs
+                }
+                for future in as_completed(b_futures):
+                    gv_id = b_futures[future]
+                    try:
+                        result, detail = future.result()
+                    except Exception as exc:
+                        result, detail = UNKNOWN, str(exc)
+                        log.error("%s : exception inattendue : %s", gv_id, exc)
+                    results[gv_id] = result
+                    log.log(
+                        logging.WARNING if result in (FAIL, UNKNOWN) else logging.DEBUG,
+                        "%s : %s — %s", gv_id, result, detail[:200],
+                    )
+            # Court-circuit Phase C après fin complète des workers Phase B.
+            for gv_id in b_gvs:
+                if results.get(gv_id) == FAIL and gv_id in CRITICAL_CONTROLS:
+                    _mark_unexecuted(results, gv_id)
+                    return results, []
+
+        # Phase C : GV non-critique (GV-10), omis si court-circuit précédent.
+        for gv_id in _PHASE_C_GVS:
+            fn = CONTROLS_FN[gv_id]
             try:
                 result, detail = fn(self.cfg)
-                results[gv_id] = result
-                level = logging.WARNING if result in (FAIL, UNKNOWN) else logging.DEBUG
-                log.log(level, "%s : %s — %s", gv_id, result, detail[:200])
             except Exception as exc:
-                results[gv_id] = UNKNOWN
+                result, detail = UNKNOWN, str(exc)
                 log.error("%s : exception inattendue : %s", gv_id, exc)
+            results[gv_id] = result
+            log.log(
+                logging.WARNING if result in (FAIL, UNKNOWN) else logging.DEBUG,
+                "%s : %s — %s", gv_id, result, detail[:200],
+            )
+
         return results, []
 
     def _do_cycle(self) -> None:

@@ -9,7 +9,12 @@
 # Toute valeur hors borne interdit le démarrage du Watchdog.
 
 # Profil de surveillance : economique | equilibre | renforce | personnalise
-profile = "equilibre"
+# economique (120s/30s) : profil recommandé sur VM Minimal — toutes activités laboratoire.
+#   Protections permanentes (VirtualBox host-only + Docker internal: true) garantissent
+#   l'isolation ; détection max ~131s acceptable au regard des risques réels.
+# equilibre (30s/10s) : si détection plus rapide requise (campagnes critiques intensives).
+# renforce (10s/5s) : throttle-bound sur VM Minimal — même période effective que economique.
+profile = "economique"
 
 # Intervalles (ignorés si profile != personnalise, sauf personnalise).
 # En profil personnalisé, ces valeurs remplacent les défauts du profil.

@@ -181,7 +181,11 @@
     "prerequisites": "Prerequisites",
     "duration": "Estimated duration",
     "level": "Level",
-    "min_lot": "Minimum required lot"
+    "min_lot": "Minimum required lot",
+    "tab_experimentation": "Experimentation",
+    "tab_administration": "Administration",
+    "w12_title": "Integrating a new target — WebGoat",
+    "w12_description": "Integrate WebGoat as a WAF Playground target: Docker image, network isolation, vhost, qualification."
   },
   "checkpoints": {
     "title": "Checkpoints",
