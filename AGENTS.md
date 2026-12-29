@@ -46,6 +46,14 @@ Lire dans cet ordre avant tout travail :
 - Aucun secret en git. Aucune publication sans accord explicite.
 - Campagnes interdites tant que l'isolation applicable n'est pas qualifiée (H-3 bloquant).
 
+## Mission LOT-06 — exécution autonome jusqu’à la soumission de C-06
+
+- À chaque reprise, lire le dernier état de `PROGRESS.md` et reprendre la première action autorisée qui fait avancer un critère C-06. L’autorisation d’exécuter la mission a déjà été donnée. Les décisions courantes et réversibles se prennent sans confirmation intermédiaire.
+- Enchaîner implémentation, TDD, intégration, qualification, non-régression et collecte des preuves. Après chaque résultat intermédiaire, exécuter la prochaine action possible. Si un contrôle est bloqué, traiter les autres en parallèle de la résolution du blocage, sans enfreindre DEV-001. Le journal doit permettre de reprendre avec les commandes, les résultats et les obstacles exacts.
+- Confier la revue indépendante à Claude Code en lui demandant explicitement de challenger les hypothèses, les verdicts et la portée des preuves. Appliquer et tester les corrections qui en découlent, puis relancer la revue sans demander à l’utilisateur de faire le relais à chaque itération.
+- Avant de rendre la main, relire la liste des critères C-06. La mission réussit uniquement quand le dossier de qualification complet est prêt et **C-06 est soumis à l’accord humain final**. Un PASS local, un verdict partiel, une image construite ou un bilan ne sont que des étapes.
+- Si aucune action autorisée ne permet d’avancer, consigner le blocage, les tentatives et les critères qu’il empêche de vérifier. Solliciter l’utilisateur seulement pour une décision structurante, une modification de périmètre ou de protections, une action non autorisée ou une intervention humaine indispensable. Le lot reste ouvert dans ce cas. Les protections et les critères de recette restent applicables à toutes les étapes.
+
 ## Structure du projet
 
 ```

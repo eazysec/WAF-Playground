@@ -1,12 +1,12 @@
 {
-  "timestamp": "2026-12-21T21-58-12Z",
+  "timestamp": "2026-12-22T22-35-38Z",
   "vm_ip": "192.168.56.101",
   "real_url": "https://192.168.56.101",
   "simulated_url": "https://192.168.56.101:8080",
   "summary": {
-    "pass": 26,
+    "pass": 23,
     "fail": 0,
-    "indet": 8
+    "indet": 9
   },
   "results": [
     {
@@ -148,21 +148,9 @@
       "extra": ""
     },
     {
-      "id": "G38-1",
-      "verdict": "PASS",
-      "detail": "Studio D5 rendu en mode simulated",
-      "extra": ""
-    },
-    {
-      "id": "G38-2",
-      "verdict": "PASS",
-      "detail": "0 appel API réel détecté (mode simulated — données fixtures)",
-      "extra": ""
-    },
-    {
-      "id": "G38-3",
-      "verdict": "PASS",
-      "detail": "Libellé mode simulé visible : \"Simulation\" (.d5-simulation présent)",
+      "id": "G38",
+      "verdict": "INDET",
+      "detail": "Erreur test mode simulated: page.goto: net::ERR_CONNECTION_REFUSED at https://192.168.56.101:8080/investigation/studio\nCall log:\n\u001b[2m  - navigating to \"https://192.168.56.101:8080/investigation/studio\", waiting until \"load\"\u001b[22m\n",
       "extra": ""
     },
     {
@@ -225,7 +213,6 @@
     "captures/g35-keyboard-learning.jpg",
     "captures/g36-offline.jpg",
     "captures/g37-learning.jpg",
-    "captures/g38-simulated-studio.jpg",
     "captures/g39-fr-overview.jpg",
     "captures/g39-fr-learning.jpg",
     "captures/g39-fr-checkpoints.jpg",

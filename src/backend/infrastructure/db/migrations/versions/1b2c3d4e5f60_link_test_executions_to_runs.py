@@ -15,5 +15,10 @@ def upgrade():
 
 
 def downgrade():
-    op.drop_index("ix_test_executions_run_id", table_name="test_executions")
-    op.execute("ALTER TABLE test_executions DROP COLUMN run_id")
+    # Later migrations can reflect the inline reference as a table-level foreign key.
+    # Remove that constraint explicitly before removing the column.
+    names = {"fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s"}
+    with op.batch_alter_table("test_executions", recreate="always", naming_convention=names) as batch:
+        batch.drop_index("ix_test_executions_run_id")
+        batch.drop_constraint("fk_test_executions_run_id_runs", type_="foreignkey")
+        batch.drop_column("run_id")

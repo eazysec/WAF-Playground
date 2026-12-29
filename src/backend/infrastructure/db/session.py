@@ -8,7 +8,7 @@ DATABASE_URL = os.getenv("WAF_DATABASE_URL", "sqlite:///./waf_playground.db")
 
 engine = create_engine(
     DATABASE_URL,
-    connect_args={"check_same_thread": False},
+    connect_args={"check_same_thread": False, "timeout": 10},
 )
 
 

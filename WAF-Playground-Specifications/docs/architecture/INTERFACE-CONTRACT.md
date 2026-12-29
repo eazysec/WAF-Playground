@@ -258,6 +258,37 @@ Dès qu'une issue est DONE, l'auteur peut reprendre une autre tâche du périmè
 
 ---
 
+## CI-09 — Qualification fonctionnelle indépendante (F26)
+
+Ce contrat intègre les responsabilités de Codex issues du chantier transversal F26 (patrimoine UC et qualification fonctionnelle).
+
+### Extension de CI-02
+
+Le tableau des responsabilités (CI-02) est complété :
+
+| Domaine | Auteur par défaut | Relecteur principal |
+|---|---|---|
+| Catalogue UC (docs/use-cases/) | Claude Code | Codex (challenge couverture) |
+| Critères d'acceptation UC | Claude Code | Codex (indépendance vs. implémentation) |
+| Tests fonctionnels indépendants | Codex | Claude Code |
+| Anomalies fonctionnelles (GitHub Issues) | Codex | Claude Code (correction) |
+| Brief de qualification (FQ-06) | Codex | — |
+| Requalification après correction | Codex | — |
+
+### Protocole de qualification
+
+Le protocole complet est dans [docs/testing/FUNCTIONAL-QUALIFICATION.md](../testing/FUNCTIONAL-QUALIFICATION.md). Les points-clés pour les relais CI-03 :
+
+1. Chaque handoff Claude → Codex doit indiquer les UC impactés par la mission et les tests fonctionnels attendus.
+2. Chaque avis CI-04 de Codex inclut une section sur la couverture UC atteinte et les anomalies bloquantes.
+3. Le critère `QUA-N` (revue Codex DONE) est satisfait uniquement quand la qualification fonctionnelle des UC Criticité Critique est PASS ou BLOQUÉ(cause documentée).
+
+### Continuité des responsabilités existantes
+
+Les responsabilités de contre-expertise technique et de sécurité de Codex (vérification des contrats d'interface, des schémas, des décisions architecturales) sont inchangées.
+
+---
+
 ## CI-08 — Adoption et mise à jour
 
 ### Adoption initiale

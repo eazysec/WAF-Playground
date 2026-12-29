@@ -1,9 +1,11 @@
 """Offline administrative entry point for opt-in observability retention."""
 
 import argparse
+from contextlib import closing
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import sqlite3
 
 from backend.infrastructure.db.session import SessionLocal, engine
 from backend.infrastructure.repositories.observability_retention import (
@@ -12,18 +14,21 @@ from backend.infrastructure.repositories.observability_retention import (
 
 
 def run_maintenance(dry_run: bool = True) -> dict:
-    """Programmatic entry point for qualification checks.
+    """Check that SQLite can read the schema, or compact the database offline.
 
-    Runs SQLite VACUUM on the backend database.
-    - dry_run=True  : vérifie seulement que le DB est accessible (pas de VACUUM).
-    - dry_run=False : exécute le VACUUM (application doit être arrêtée).
-    Retourne un dict avec les clés renvoyées par compact_observability.
+    Preview returns the checked path. It does not check for active writers or
+    estimate the disk space needed for VACUUM. Compaction returns disk measurements.
     """
-    if engine.url.get_backend_name() != "sqlite" or not engine.url.database:
+    filename = engine.url.database
+    if (engine.url.get_backend_name() != "sqlite" or not filename or filename == ":memory:"
+            or engine.url.query.get("uri")):
         return {"skipped": True, "reason": "not a file-based sqlite database"}
     if dry_run:
-        return {"dry_run": True, "db_path": engine.url.database}
-    return compact_observability(Path(engine.url.database), operator="qualification-vm")
+        uri = f"{Path(filename).resolve().as_uri()}?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True)) as connection:
+            connection.execute("PRAGMA schema_version").fetchone()
+        return {"dry_run": True, "db_path": filename}
+    return compact_observability(Path(filename), operator="qualification-vm")
 
 
 def main():

@@ -39,6 +39,8 @@ services:
       dockerfile: Dockerfile.coraza
     volumes:
       - waf-config-rw:/var/waf-config:ro
+      # nginx-coraza.conf sans coraza_waf on/off (directive absente de coraza-nginx v0.11.4)
+      - ./waf/nginx-coraza.conf:/etc/nginx/nginx.conf.template:ro
     environment:
       WAF_CONFIG_VOLUME: /var/waf-config
       WAF_ADAPTER: "coraza-crs"

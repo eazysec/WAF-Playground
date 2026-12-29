@@ -10,7 +10,7 @@ Serveur HTTPS mTLS :
 Garanties (spec T-04-F) :
     - Validation JSON à l'entrée (schéma, types, champs requis)
     - Écritures atomiques (write .tmp → rename)
-    - Répertoire 0o750, fichiers 0o600
+    - Répertoire 0o750, enveloppes 0o640, index privé 0o600 (D-45)
     - Quota : WAF_COLLECTOR_MAX_VOLUME_MB (défaut 500)
     - Rotation : suppression des plus anciens si quota dépassé
     - Dédoublonnage : observation_id déjà présent → rejeté (HTTP 409) avec log
@@ -31,10 +31,12 @@ import pathlib
 import re
 import shutil
 import ssl
+from stat import S_IMODE, S_ISREG
 import struct
 import tempfile
 import threading
 import time
+from collections.abc import Callable
 from typing import Any
 
 # ── Configuration ─────────────────────────────────────────────────────────────
@@ -61,7 +63,12 @@ REQUIRED_FIELDS: set[str] = {
 }
 
 # Sources autorisées (membres de waf-lab-observation).
-ALLOWED_SOURCES: set[str] = {"waf", "target"}
+SOURCE_CLIENTS = {"waf": "waf-client", "target": "target-client"}
+ALLOWED_SOURCES = frozenset(SOURCE_CLIENTS)
+_WAF_EVENT_ID = re.compile(r"[a-zA-Z0-9_-]{1,128}")
+_WAF_EVENT_TYPES = {"rule_match", "request", "response", "observed", "decision", "request_blocked"}
+_WAF_MODES = ("detection", "prevention")
+_ENVELOPE_NAME = re.compile(r"[0-9T]{14,19}_[a-zA-Z0-9_-]{1,64}\.json")
 
 # Format horodatage : ISO 8601 basique (YYYY-MM-DDTHH:MM:SS[.f][Z|±HH:MM])
 _TS_RE = re.compile(
@@ -80,55 +87,98 @@ log = logging.getLogger("collecteur")
 
 # ── Index de dédoublonnage ────────────────────────────────────────────────────
 
+def _sync_directory(path: pathlib.Path) -> None:
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 class DedupIndex:
-    """Index persisté des observation_id déjà reçus. Thread-safe."""
+    """Index persisté des identifiants acceptés ou réservés."""
 
     def __init__(self, path: pathlib.Path) -> None:
         self._path = path
         self._lock = threading.Lock()
-        self._index: dict[str, str] = {}  # {observation_id: timestamp_reçu}
+        self._index = {}
+        self.available = True
         self._load()
 
     def _load(self) -> None:
-        if self._path.exists():
-            try:
-                data = json.loads(self._path.read_text(encoding="utf-8"))
-                if isinstance(data, dict):
-                    self._index = data
-                log.info("Index dédoublonnage chargé (%d entrées).", len(self._index))
-            except (json.JSONDecodeError, OSError) as exc:
-                log.warning("Index dédoublonnage illisible, réinitialisé : %s", exc)
-                self._index = {}
+        try:
+            data = json.loads(self._path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict) or not all(
+                isinstance(record, str) or (
+                    isinstance(record, dict)
+                    and isinstance(record.get("digest"), str)
+                    and isinstance(record.get("filename"), str)
+                )
+                for record in data.values()
+            ):
+                raise ValueError("Format d’index inconnu")
+            self._index = data
+        except FileNotFoundError:
+            pass
+        except (ValueError, OSError, RecursionError):
+            self.available = False
+            log.error("Index dédoublonnage illisible, admissions suspendues.")
 
     def _save(self) -> None:
-        """Sauvegarde atomique de l'index."""
-        tmp = self._path.with_suffix(".tmp")
+        descriptor, name = tempfile.mkstemp(prefix=f"{self._path.name}.", suffix=".tmp",
+                                            dir=self._path.parent)
+        tmp = pathlib.Path(name)
         try:
-            tmp.write_text(
-                json.dumps(self._index, ensure_ascii=False),
-                encoding="utf-8",
-            )
+            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+                json.dump(self._index, stream, ensure_ascii=False)
+                stream.flush()
+                os.fsync(stream.fileno())
             tmp.replace(self._path)
-        except OSError as exc:
-            log.error("Échec sauvegarde index dédoublonnage : %s", exc)
+            _sync_directory(self._path.parent)
+        finally:
+            tmp.unlink(missing_ok=True)
 
     def seen(self, observation_id: str) -> bool:
         with self._lock:
             return observation_id in self._index
 
-    def mark(self, observation_id: str, received_at: str) -> None:
+    def pending(self, observation_id: str) -> dict | None:
         with self._lock:
-            self._index[observation_id] = received_at
-            self._save()
+            record = self._index.get(observation_id)
+            return record if isinstance(record, dict) else None
+
+    def pending_files(self) -> frozenset[str]:
+        with self._lock:
+            return frozenset(record["filename"] for record in self._index.values()
+                             if isinstance(record, dict))
+
+    def reserve(self, observation_id: str, digest: str, filename: str) -> None:
+        self._update(observation_id, {"digest": digest, "filename": filename})
+
+    def mark(self, observation_id: str, received_at: str) -> None:
+        self._update(observation_id, received_at)
+
+    def _update(self, observation_id: str, record) -> None:
+        with self._lock:
+            previous = self._index.get(observation_id)
+            self._index[observation_id] = record
+            try:
+                self._save()
+            except OSError:
+                if previous is None:
+                    self._index.pop(observation_id)
+                else:
+                    self._index[observation_id] = previous
+                raise
 
 
 # ── Gestion du volume ─────────────────────────────────────────────────────────
 
 def _volume_bytes(directory: pathlib.Path) -> int:
-    """Taille totale du répertoire d'observations (fichiers .json uniquement)."""
+    """Taille des observations JSON, hors métadonnées cachées."""
     total = 0
     try:
-        for f in directory.glob("*.json"):
+        for f in directory.glob("[!.]*.json"):
             try:
                 total += f.stat().st_size
             except OSError:
@@ -138,13 +188,14 @@ def _volume_bytes(directory: pathlib.Path) -> int:
     return total
 
 
-def _rotate_oldest(directory: pathlib.Path, target_bytes: int) -> int:
+def _rotate_oldest(directory: pathlib.Path, target_bytes: int,
+                   reserved: frozenset[str] = frozenset()) -> int:
     """Supprime les fichiers .json les plus anciens jusqu'à atteindre target_bytes.
 
     Retourne le nombre de fichiers supprimés.
     """
     files = sorted(
-        directory.glob("*.json"),
+        (path for path in directory.glob("[!.]*.json") if path.name not in reserved),
         key=lambda f: f.stat().st_mtime,
     )
     deleted = 0
@@ -182,8 +233,22 @@ def _validate(payload: Any) -> str | None:
         return "observation_id doit être une chaîne non vide."
 
     source = payload.get("source")
-    if source not in ALLOWED_SOURCES:
+    if not isinstance(source, str) or source not in ALLOWED_SOURCES:
         return f"source invalide : {source!r}. Valeurs autorisées : {sorted(ALLOWED_SOURCES)}"
+
+    if "waf_mode" in payload:
+        correlation = payload.get("correlation_id")
+        if (source != "waf" or payload["waf_mode"] not in _WAF_MODES
+                or not isinstance(correlation, str) or not _WAF_EVENT_ID.fullmatch(correlation)):
+            return "Le mode WAF requiert une observation WAF avec une corrélation valide."
+
+    if source == "waf":
+        event_id = payload["event_id"]
+        if not isinstance(event_id, str) or not _WAF_EVENT_ID.fullmatch(event_id):
+            return "event_id WAF invalide."
+        event_type = payload["event_type"]
+        if not isinstance(event_type, str) or event_type not in _WAF_EVENT_TYPES:
+            return "event_type WAF inconnu."
 
     ts = payload.get("timestamp")
     if not isinstance(ts, str) or not _TS_RE.match(ts):
@@ -204,21 +269,16 @@ def _validate(payload: Any) -> str | None:
 _write_lock = threading.Lock()
 
 
-def _write_observation(payload: dict[str, Any]) -> pathlib.Path:
+def _write_observation(payload: dict[str, Any], *,
+                       reserve: Callable[[], None] | None = None) -> pathlib.Path:
     """Écrit l'observation dans le volume de façon atomique.
 
     Algorithme : écriture dans un .tmp, puis rename (atomique POSIX).
-    Permissions : fichier 0o600.
+    Permissions : enveloppe 0o640.
 
     Retourne le chemin du fichier créé.
     """
-    obs_id = payload["observation_id"]
-    ts = payload["timestamp"]
-    # Nom de fichier : tri chronologique garanti par le préfixe.
-    safe_ts = re.sub(r"[^0-9T]", "", ts)[:19]  # ex. 20261213T120000
-    safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", obs_id)[:64]
-    filename = f"{safe_ts}_{safe_id}.json"
-    dest = DATA_DIR / filename
+    dest = DATA_DIR / _observation_filename(payload)
 
     content = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
@@ -228,21 +288,29 @@ def _write_observation(payload: dict[str, Any]) -> pathlib.Path:
         if current + len(content) > QUOTA_BYTES:
             # Rotation : libérer de l'espace jusqu'à ~80 % du quota.
             target = int(QUOTA_BYTES * 0.8)
-            deleted = _rotate_oldest(DATA_DIR, target)
+            deleted = _rotate_oldest(DATA_DIR, target, _dedup.pending_files())
             log.warning(
                 "Quota dépassé (%.1f Mo / %.1f Mo). Rotation : %d fichier(s) supprimé(s).",
                 current / 1024 / 1024,
                 QUOTA_BYTES / 1024 / 1024,
                 deleted,
             )
+            if _volume_bytes(DATA_DIR) + len(content) > QUOTA_BYTES:
+                raise OSError("Quota collecteur insuffisant après rotation.")
+
+        if reserve is not None:
+            reserve()
 
         # Écriture atomique.
         fd, tmp_path = tempfile.mkstemp(dir=DATA_DIR, suffix=".tmp")
         try:
             with os.fdopen(fd, "wb") as fobj:
                 fobj.write(content)
-            os.chmod(tmp_path, 0o600)
+                fobj.flush()
+                os.fchmod(fobj.fileno(), 0o640)
+                os.fsync(fobj.fileno())
             os.replace(tmp_path, dest)
+            _sync_directory(DATA_DIR)
         except Exception:
             try:
                 os.unlink(tmp_path)
@@ -250,18 +318,68 @@ def _write_observation(payload: dict[str, Any]) -> pathlib.Path:
                 pass
             raise
 
-    # Permissions du répertoire (maintenues au démarrage, vérifiées ici).
-    try:
-        DATA_DIR.chmod(0o750)
-    except OSError:
-        pass
-
     return dest
+
+
+def _observation_filename(payload: dict) -> str:
+    safe_ts = re.sub(r"[^0-9T]", "", payload["timestamp"])[:19]
+    return f"{safe_ts}_{_observation_key(payload['observation_id'])}.json"
+
+
+def _observation_key(identifier: str) -> str:
+    return hashlib.sha256(identifier.encode("utf-8")).hexdigest()
+
+
+def _receive_observation(payload: dict[str, Any]) -> tuple[int, dict]:
+    """Serialize acceptance, replay checks and rotation for HTTP writers."""
+    identifier = payload["observation_id"]
+    with _ingest_lock:
+        if not _dedup.available:
+            return 503, {"error": "Index d’observations indisponible."}
+        was_seen = _dedup.seen(identifier)
+        pending = _dedup.pending(identifier)
+        digest = _observation_key(_canonical_observation(payload))
+        if pending and pending["digest"] != digest:
+            return 409, {"error": "Identifiant déjà réservé pour une autre observation.",
+                         "observation_id": identifier}
+        candidates = list(DATA_DIR.glob(f"*_{_observation_key(identifier)}.json"))
+        if was_seen and not candidates:
+            # Files from previous versions used a sanitized identifier in the filename.
+            legacy_id = re.sub(r"[^a-zA-Z0-9_-]", "", identifier)[:64]
+            candidates = list(DATA_DIR.glob(f"*_{legacy_id}.json"))
+        for candidate in candidates:
+            if not candidate.is_file() or candidate.is_symlink():
+                continue
+            try:
+                with candidate.open("rb") as stream:
+                    existing = json.loads(stream.read(MAX_BODY_BYTES + 1))
+            except (OSError, ValueError, RecursionError):
+                continue
+            if (isinstance(existing, dict) and existing.get("observation_id") == identifier
+                    and _canonical_observation(existing) == _canonical_observation(payload)):
+                if pending or not was_seen:
+                    _dedup.mark(identifier, time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+                return 200, {"status": "replayed", "observation_id": identifier}
+        if (was_seen and pending is None) or candidates:
+            return 409, {"error": "Identifiant déjà utilisé ou observation indisponible.",
+                         "observation_id": identifier}
+        def reserve():
+            _dedup.reserve(identifier, digest, _observation_filename(payload))
+
+        destination = _write_observation(payload, reserve=reserve if pending is None else None)
+        _dedup.mark(identifier, time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+        return 201, {"status": "accepted", "observation_id": identifier,
+                     "file": destination.name}
+
+
+def _canonical_observation(payload: dict) -> str:
+    return json.dumps(payload, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
 
 
 # ── Handler HTTP ──────────────────────────────────────────────────────────────
 
 _dedup = DedupIndex(DEDUP_INDEX_PATH)
+_ingest_lock = threading.Lock()
 
 
 class CollecteurHandler(http.server.BaseHTTPRequestHandler):
@@ -324,6 +442,9 @@ class CollecteurHandler(http.server.BaseHTTPRequestHandler):
             self._send_json(400, {"error": "Content-Length invalide."})
             return
 
+        if length <= 0:
+            self._send_json(400, {"error": "Content-Length invalide."})
+            return
         if length > MAX_BODY_BYTES:
             self._send_json(413, {"error": f"Corps trop volumineux (max {MAX_BODY_BYTES} octets)."})
             return
@@ -333,51 +454,32 @@ class CollecteurHandler(http.server.BaseHTTPRequestHandler):
         # Parsing JSON.
         try:
             payload = json.loads(raw.decode("utf-8"))
-        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-            log.warning("Corps JSON invalide depuis %s : %s", cn, exc)
-            self._send_json(400, {"error": f"JSON invalide : {exc}"})
+        except (ValueError, RecursionError):
+            log.warning("Corps JSON invalide depuis %s", cn)
+            self._send_json(400, {"error": "JSON invalide."})
             return
 
         # Validation schéma.
         err = _validate(payload)
         if err:
-            log.warning("Validation échouée (source=%s, cn=%s) : %s", payload.get("source"), cn, err)
+            log.warning("Validation d’une observation échouée (cn=%s)", cn)
             self._send_json(422, {"error": err})
             return
 
-        obs_id = payload["observation_id"]
-
-        # Dédoublonnage.
-        if _dedup.seen(obs_id):
-            log.info("Doublon ignoré : observation_id=%s, cn=%s", obs_id, cn)
-            self._send_json(409, {
-                "error": "Doublon",
-                "observation_id": obs_id,
-                "note": "observation_id déjà présent, ignoré.",
-            })
+        if SOURCE_CLIENTS[payload["source"]] != cn:
+            self._send_json(403, {"error": "Source non autorisée pour ce certificat client."})
             return
 
-        # Écriture atomique.
-        received_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         try:
-            dest = _write_observation(payload)
+            status, response = _receive_observation(payload)
         except OSError as exc:
-            log.error("Échec écriture observation %s : %s", obs_id, exc)
+            log.error("Échec écriture observation (%s)", type(exc).__name__)
             self._send_json(500, {"error": "Erreur d'écriture interne."})
             return
-
-        # Marquer comme vu (après écriture réussie).
-        _dedup.mark(obs_id, received_at)
-
-        log.info(
-            "Observation acceptée : id=%s source=%s cn=%s fichier=%s",
-            obs_id, payload.get("source"), cn, dest.name,
-        )
-        self._send_json(201, {
-            "status": "accepted",
-            "observation_id": obs_id,
-            "file": dest.name,
-        })
+        if status == 201 and "waf_mode" in payload:
+            log.info("Observation WAF admise waf_mode=%s event_id=%s correlation_id=%s",
+                     payload["waf_mode"], payload["event_id"], payload["correlation_id"])
+        self._send_json(status, response)
 
 
 # ── Serveur HTTPS mTLS ────────────────────────────────────────────────────────
@@ -396,13 +498,43 @@ def _build_ssl_context() -> ssl.SSLContext:
     return ctx
 
 
+def _prepare_volume() -> None:
+    """Apply D-45 to known collector data before opening the ingestion port."""
+    DATA_DIR.mkdir(parents=True, mode=0o700, exist_ok=True)
+    identity = (os.geteuid(), os.getegid())
+    directory = DATA_DIR.lstat()
+    if DATA_DIR.is_symlink() or (directory.st_uid, directory.st_gid) != identity:
+        raise PermissionError("Propriétaire ou groupe du volume collecteur inattendu")
+    private = {DEDUP_INDEX_PATH.name, DEDUP_INDEX_PATH.with_suffix(".tmp").name}
+    for path in DATA_DIR.iterdir():
+        if path.name in private:
+            mode = 0o600
+        elif _ENVELOPE_NAME.fullmatch(path.name):
+            mode = 0o640
+        else:
+            if S_IMODE(path.lstat().st_mode) & 0o077:
+                raise PermissionError("Entrée non gérée et accessible dans le volume collecteur")
+            continue
+        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            info = os.fstat(descriptor)
+            if (not S_ISREG(info.st_mode) or info.st_nlink != 1
+                    or (info.st_uid, info.st_gid) != identity):
+                raise PermissionError("Entrée du volume collecteur non conforme")
+            if S_IMODE(info.st_mode) != mode:
+                os.fchmod(descriptor, mode)
+                os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+    DATA_DIR.chmod(0o750)
+
+
 def main() -> None:
-    # Initialisation du répertoire de données.
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
     try:
-        DATA_DIR.chmod(0o750)
+        _prepare_volume()
     except OSError as exc:
-        log.warning("chmod 0o750 sur %s échoué : %s", DATA_DIR, exc)
+        log.error("Préparation du volume collecteur impossible (%s)", type(exc).__name__)
+        raise SystemExit(1) from exc
 
     # Vérification des certs TLS.
     for path, label in [(TLS_CERT, "cert serveur"), (TLS_KEY, "clé serveur"), (CA_CERT, "CA")]:

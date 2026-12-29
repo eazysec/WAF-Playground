@@ -235,3 +235,114 @@ def test_lot06_downgrade_refuses_null_metrics(tmp_path):
     with engine.connect() as conn:
         assert conn.execute(text("SELECT na_reason FROM metric_results")).scalar_one() == "unavailable"
     assert "collector_cursors" in inspect(engine).get_table_names()
+
+
+def test_run_backed_execution_migration_preserves_legacy_observations(tmp_path):
+    from sqlalchemy.exc import IntegrityError
+
+    url = f"sqlite:///{tmp_path / 'telemetry.db'}"
+    cfg = _make_cfg(url)
+    command.upgrade(cfg, "1b2c3d4e5f60")
+    engine = create_engine(url)
+    from backend.infrastructure.db.models import (
+        Adapter, Campaign, CampaignRun, ConfigurationSnapshot, Run, ScenarioVersion,
+        TargetInstance, WafInstance,
+    )
+
+    # Seed parents and dependent records on the prior schema using real identifiers.
+    with engine.begin() as conn:
+        for model, values in (
+            (Adapter, dict(id="adapter", name="fixture", adapter_type="modsecurity", contract_version="1")),
+            (WafInstance, dict(id="waf", adapter_id="adapter", name="fixture")),
+            (ConfigurationSnapshot, dict(id="snapshot", waf_instance_id="waf",
+                                         snapshot_hash="fixture", config_data="{}")),
+            (ScenarioVersion, dict(id="scenario", scenario_id="fixture", version="1", content_hash="fixture",
+                                   category="fixture", objective="fixture", expected_behavior="fixture",
+                                   payload_data="{}")),
+            (TargetInstance, dict(id="target", name="fixture", target_type="fixture", internal_endpoint="fixture")),
+            (Campaign, dict(id="campaign", name="fixture")),
+            (CampaignRun, dict(id="legacy", campaign_id="campaign", configuration_snapshot_id="snapshot",
+                               scenario_version_id="scenario", target_instance_id="target",
+                               adapter_engine_version="fixture", runner_version="fixture")),
+            (Run, dict(id="run", campaign_id="campaign", adapter_type="modsecurity")),
+        ):
+            conn.execute(model.__table__.insert().values(**values))
+        conn.execute(text("INSERT INTO test_executions "
+                          "(id,campaign_run_id,correlation_id,sequence_number,status,started_at) "
+                          "VALUES ('old','legacy','old-correlation',0,'completed','fixture')"))
+        conn.execute(text("INSERT INTO observations (id,test_execution_id,observer_type,observed_at) "
+                          "VALUES ('observation','old','target_asgi','fixture')"))
+    command.upgrade(cfg, "head")
+    with engine.begin() as conn:
+        assert conn.scalar(text("SELECT test_execution_id FROM observations")) == "old"
+        assert conn.execute(text("PRAGMA foreign_key_check")).all() == []
+        conn.execute(text("INSERT INTO test_executions "
+                          "(id,run_id,correlation_id,sequence_number,status,started_at) "
+                          "VALUES ('new','run','new-correlation',0,'completed','fixture')"))
+        with pytest.raises(IntegrityError):
+            conn.execute(text("INSERT INTO test_executions "
+                              "(id,correlation_id,sequence_number,status,started_at) "
+                              "VALUES ('orphan','orphan-correlation',0,'completed','fixture')"))
+    with pytest.raises(RuntimeError, match="cannot retain run-backed"):
+        command.downgrade(cfg, "1b2c3d4e5f60")
+    assert {fk["referred_table"] for fk in inspect(engine).get_foreign_keys("test_executions")} == {
+        "runs", "campaign_runs", "scenario_results",
+    }
+
+
+def test_collection_freeze_downgrade_does_not_discard_protection(tmp_path):
+    url = f"sqlite:///{tmp_path / 'collector.db'}"
+    cfg = _make_cfg(url)
+    command.upgrade(cfg, "head")
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(text("INSERT INTO runs (id,campaign_id,adapter_type,status,execution_id,created_at,"
+                          "collector_frozen) VALUES ('frozen','fixture','fixture','INTERRUPTED',"
+                          "'attempt','fixture',1)"))
+    with pytest.raises(RuntimeError, match="cannot retain the collection freeze"):
+        command.downgrade(cfg, "2c3d4e5f6071")
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT collector_frozen FROM runs WHERE id='frozen'")) == 1
+
+
+def test_normalized_event_run_migration_backfills_only_explicit_execution_links(tmp_path):
+    from sqlalchemy.exc import IntegrityError
+
+    url = f"sqlite:///{tmp_path / 'event-runs.db'}"
+    cfg = _make_cfg(url)
+    command.upgrade(cfg, "3d4e5f607182")
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(text("INSERT INTO runs (id,campaign_id,adapter_type,status,execution_id,created_at) "
+                          "VALUES ('run','fixture','fixture','COMPLETED','attempt','fixture'), "
+                          "('other','fixture','fixture','COMPLETED','other-attempt','fixture')"))
+        conn.execute(text("INSERT INTO test_executions "
+                          "(id,run_id,campaign_run_id,correlation_id,sequence_number,status,started_at) "
+                          "VALUES ('linked','run',NULL,'direct',0,'completed','fixture'), "
+                          "('legacy',NULL,'fixture','old',0,'completed','fixture')"))
+        conn.execute(text("INSERT INTO normalized_events (id,test_execution_id,event_type,verdict,normalized_at) "
+                          "VALUES ('linked','linked','technical','unknown','fixture'), "
+                          "('legacy','legacy','technical','unknown','fixture')"))
+        conn.execute(text("INSERT INTO collector_cursors "
+                          "(id,run_id,adapter_instance_id,source_name,cursor_value,updated_at,finalized) "
+                          "VALUES ('cursor','run','fixture','audit','fixture','fixture',1)"))
+    command.upgrade(cfg, "head")
+    with engine.begin() as conn:
+        conn.exec_driver_sql("PRAGMA foreign_keys=ON")
+        assert conn.execute(text("SELECT id,run_id FROM normalized_events ORDER BY id")).all() == [
+            ("legacy", None), ("linked", "run"),
+        ]
+        assert conn.scalar(text("SELECT source_done FROM collector_cursors")) == 0
+        with pytest.raises(IntegrityError):
+            conn.execute(text("UPDATE normalized_events SET run_id='other' WHERE id='linked'"))
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE collector_cursors SET source_done=1"))
+    with pytest.raises(RuntimeError, match="cannot retain producer completion evidence"):
+        command.downgrade(cfg, "3d4e5f607182")
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE collector_cursors SET source_done=0"))
+    command.downgrade(cfg, "3d4e5f607182")
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT id,test_execution_id FROM normalized_events ORDER BY id")).all() == [
+            ("legacy", "legacy"), ("linked", "linked"),
+        ]

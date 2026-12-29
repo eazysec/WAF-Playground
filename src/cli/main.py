@@ -298,6 +298,22 @@ def experiment_start(
                 )
                 raise typer.Exit(code=1)
 
+            try:
+                catalog = adp_resp.json()
+            except ValueError:
+                catalog = None
+            items = catalog.get("items") if isinstance(catalog, dict) else None
+            candidates = [entry for entry in items if isinstance(entry, dict)
+                          and entry.get("adapterType") == adapter_type
+                          and entry.get("isActive") is True] if isinstance(items, list) else []
+            required = run.get("capabilitiesRequired")
+            available = candidates[0].get("capabilities") if len(candidates) == 1 else None
+            if (not isinstance(required, list) or not isinstance(available, list)
+                    or not all(isinstance(name, str) and name for name in required + available)
+                    or not set(required).issubset(available)):
+                typer.echo("Capacités requises non vérifiées. adapter-ready bloqué.", err=True)
+                raise typer.Exit(code=1)
+
         # e. POST adapter-ready
         _log("run.adapter_ready", before="PENDING", after="ADAPTER_READY", verdict=f"run_id={run_id}")
         if dry_run:

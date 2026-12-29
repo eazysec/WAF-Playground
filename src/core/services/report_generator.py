@@ -1,4 +1,4 @@
-"""Static exports from consolidated synthetic evaluation data."""
+"""Static exports from consolidated evaluation data."""
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from html import escape
@@ -25,6 +25,7 @@ class RunReportData:
     data_completeness: str = "unknown"
     comparability: str = "not_comparable"
     comparability_factors: tuple[str, ...] = ()
+    synthetic: bool = True
 
 
 class RunReportRepository(Protocol):
@@ -35,7 +36,8 @@ def report_from_repository(repository: RunReportRepository, run_id: str) -> dict
     data = repository.get_run_report(run_id)
     return build_report(run_id, data.evaluation, snapshot=data.snapshot,
                         data_completeness=data.data_completeness, comparability=data.comparability,
-                        comparability_factors=data.comparability_factors)
+                        comparability_factors=data.comparability_factors,
+                        synthetic=data.synthetic)
 
 
 def _scalars(data, fields):
@@ -70,7 +72,8 @@ def _coverage(data):
 
 
 def build_report(run_id, evaluation, *, snapshot=None, data_completeness="unknown",
-                 comparability="not_comparable", comparability_factors=(), generated_at=None):
+                 comparability="not_comparable", comparability_factors=(), generated_at=None,
+                 synthetic=True):
     if data_completeness not in {"complete", "partial", "incomplete", "unknown"}:
         raise ValueError("Invalid data completeness")
     if comparability not in {"comparable", "comparable_with_reservations", "not_comparable"}:
@@ -95,9 +98,9 @@ def build_report(run_id, evaluation, *, snapshot=None, data_completeness="unknow
         "unattributed_events": _counts(evaluation.get("unattributed_events", {})),
         "comparability": comparability,
         "comparability_factors": [factor for factor in comparability_factors if isinstance(factor, str)],
-        "simulated_data_note": "Données synthétiques. Observations simulées et impacts simulés comptés séparément.",
-        # This local report entry point is restricted to synthetic fixtures.
-        "_simulated": True,
+        "simulated_data_note": (("Données synthétiques. " if synthetic else "")
+                                + "Observations simulées et impacts simulés comptés séparément."),
+        "_simulated": synthetic,
     }
 
 
@@ -168,13 +171,14 @@ def render_html(report):
     coverage = report["coverage"]
     coverage_rows = [(label, data.get("evaluated"), data.get("eligible"))
                      for label, data in (("Témoins", coverage), ("Impacts simulés", coverage["simulated"]))]
+    body_tag = '<body data-simulated="true">' if report["_simulated"] else '<body>'
     return (
         '<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Rapport WAF</title>'
         '<style>body{font:1rem system-ui;max-width:70rem;margin:2rem auto;padding:0 1rem}'
         'table{border-collapse:collapse;max-width:100%;margin-bottom:1rem}'
         'td,th{padding:.35rem;border:1px solid #ccc;overflow-wrap:anywhere}'
         'th{text-align:left}.notice{border-left:.25rem solid #946000;padding-left:.6rem}</style>'
-        '</head><body data-simulated="true">'
+        f'</head>{body_tag}'
         f'<h1>Run {_safe(run["id"])}</h1><p>{_safe(report["simulated_data_note"])}</p>'
         f'<p>Complétude : {_safe(completeness)}</p><p>Comparabilité : {_safe(comparability)}</p>'
         + warning + (f"<ul>{factors}</ul>" if factors else "")

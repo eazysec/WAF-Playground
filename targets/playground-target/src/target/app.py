@@ -33,11 +33,19 @@ def create_app(store=None, transmitter=None) -> FastAPI:
 
     if transmitter is None:
         from target.transmission import ObservationTransmitter
-        transmitter = ObservationTransmitter(
-            backend_url=BACKEND_URL,
-            max_retries=TRANSMISSION_MAX_RETRIES,
-            retry_delay=TRANSMISSION_RETRY_DELAY,
-        )
+        collector_url = os.environ.get("WAF_COLLECTOR_URL")
+        if collector_url:
+            transmitter = ObservationTransmitter.for_collector(
+                collector_url, ca=os.environ["WAF_COLLECTOR_CA"],
+                cert=os.environ["WAF_COLLECTOR_CERT"], key=os.environ["WAF_COLLECTOR_KEY"],
+                max_retries=TRANSMISSION_MAX_RETRIES, retry_delay=TRANSMISSION_RETRY_DELAY,
+            )
+        else:
+            transmitter = ObservationTransmitter(
+                backend_url=BACKEND_URL,
+                max_retries=TRANSMISSION_MAX_RETRIES,
+                retry_delay=TRANSMISSION_RETRY_DELAY,
+            )
 
     app = FastAPI(
         title="WAF Playground Target",

@@ -26,3 +26,7 @@ degraded_threshold_cycles = 2
 
 # Timeout par contrôle individuel (secondes).
 control_timeout_s = 3
+
+# LOT-06 : activer avec un backend en service et la sonde de stockage activée.
+# Une santé HTTP 503 ou indéterminée déclenche la mise en sécurité N2.
+# check_run_storage = true

@@ -118,7 +118,7 @@ Le réseau interne `waf-lab-observation` limite les membres (WAF et target uniqu
 Garanties obligatoires :
 - Validation des données à l'entrée (schéma, types)
 - Écritures atomiques (pas de lecture partielle côté backend)
-- Permissions : répertoire 0o750, fichiers 0o600
+- Permissions (révision du 17/12/2026, D-45) : répertoire `0750`, enveloppes `0640`, index de dédoublonnage `0600`. Le GID `1003` (`waf-collector-data`) est réservé au collecteur et au backend. Le montage du volume côté backend reste en lecture seule. La règle initiale des enveloppes `0600` est remplacée.
 - Quotas : taille maximale du volume ; comportement défini si dépassé (refus ou rotation)
 - Rotation : archivage ou suppression des entrées les plus anciennes
 - Gestion des doublons (observationId déjà présent → rejeté ou ignoré silencieusement avec log)

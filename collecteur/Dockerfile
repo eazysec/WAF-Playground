@@ -14,12 +14,12 @@
 
 FROM python:3.11.11-slim
 
-RUN groupadd --gid 1003 collecteur && \
+RUN groupadd --gid 1003 waf-collector-data && \
     useradd --uid 1003 --gid 1003 --no-create-home --shell /sbin/nologin collecteur
 
 RUN mkdir -p /data/observations && \
-    chown -R collecteur:collecteur /data/observations && \
-    chmod 755 /data/observations
+    chown -R collecteur:waf-collector-data /data/observations && \
+    chmod 750 /data/observations
 
 WORKDIR /app
 

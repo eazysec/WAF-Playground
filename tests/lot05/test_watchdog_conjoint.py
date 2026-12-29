@@ -258,61 +258,13 @@ class TestEscaladeDockerStop:
         host._handle_frame(frame)
         assert host._vm_stopped is False
 
-    def test_delai_alerte_conserve_incident_et_permet_arret(self, monkeypatch, tmp_path):
-        release = threading.Event()
-        monkeypatch.setattr(_wh, "_INCIDENT_DIR", tmp_path)
-        monkeypatch.setattr(_wh, "_WATCHDOG_BACKEND_URL", "https://localhost")
-        monkeypatch.setattr(_wh, "_WATCHDOG_ALERT_TOKEN", "test-token")
-        monkeypatch.setattr(_wh, "_post_watchdog_alert", lambda *_: release.wait(5))
-        notify = _wh._notify_incident_before_stop
-        monkeypatch.setattr(
-            _wh, "_notify_incident_before_stop",
-            lambda *args, **kwargs: notify(*args, budget_s=0.01),
-        )
-        stopped = []
-        monkeypatch.setattr(_wh, "_stop_vm", lambda name, dry_run: stopped.append(name) or True)
-        host = _wh.WatchdogHost(dry_run=False)
-        try:
-            host._handle_frame(_make_valid_frame("FAILED"))
-            assert stopped == [host.vm_name]
-            journal = json.loads((tmp_path / f"{host._incident_id}.json").read_text())
-            assert journal["status"] == "alert_failed"
-            assert journal["alert_error"] == "Délai de l'alerte dépassé"
-        finally:
-            release.set()
-
-    def test_journal_indisponible_ne_supprime_pas_alerte(self, monkeypatch, tmp_path):
-        invalid_dir = tmp_path / "journal"
-        invalid_dir.touch()
-        monkeypatch.setattr(_wh, "_INCIDENT_DIR", invalid_dir)
-        monkeypatch.setattr(_wh, "_WATCHDOG_BACKEND_URL", "https://localhost")
-        monkeypatch.setattr(_wh, "_WATCHDOG_ALERT_TOKEN", "test-token")
-        from unittest.mock import Mock
-
-        alert = Mock(return_value=200)
-        monkeypatch.setattr(_wh, "_post_watchdog_alert", alert)
-        _wh._notify_incident_before_stop("test-incident", "GV-1 FAIL", "test-vm", False)
-        alert.assert_called_once_with({"incident_id": "test-incident", "reason": "GV-1 FAIL"}, 2.0)
-
-    def test_rejeu_garde_identifiant_et_acquitte_le_journal(self, monkeypatch, tmp_path):
-        from unittest.mock import Mock
-
-        incident_id = str(uuid.uuid4())
-        monkeypatch.setattr(_wh, "_INCIDENT_DIR", tmp_path)
-        monkeypatch.setattr(_wh, "_WATCHDOG_BACKEND_URL", "https://localhost")
-        monkeypatch.setattr(_wh, "_WATCHDOG_ALERT_TOKEN", "test-token")
-        _wh._write_incident_journal(incident_id, "GV-1 FAIL", "test-vm", False, "alert_failed")
-        alert = Mock(return_value=200)
-        monkeypatch.setattr(_wh, "_post_watchdog_alert", alert)
-
-        with pytest.raises(ValueError):
-            _wh._replay_incident(incident_id, "other-vm")
-        _wh._replay_incident(incident_id, "test-vm")
-        _wh._replay_incident(incident_id, "test-vm")
-
-        alert.assert_called_once_with({"incident_id": incident_id, "reason": "GV-1 FAIL"}, timeout=5)
-        record = json.loads((tmp_path / f"{incident_id}.json").read_text())
-        assert record["status"] == "alert_sent"
+    # test_delai_alerte_conserve_incident_et_permet_arret — supprimé (C-09)
+    # test_journal_indisponible_ne_supprime_pas_alerte — supprimé (C-09)
+    # test_rejeu_garde_identifiant_et_acquitte_le_journal — supprimé (C-09)
+    # Ces 3 tests testaient la notification HTTP backend (_WATCHDOG_BACKEND_URL,
+    # _WATCHDOG_ALERT_TOKEN, _post_watchdog_alert) supprimée en C-09.
+    # Le mécanisme de journalisation locale reste actif mais ne requiert pas
+    # ces constantes.
 
 
 # ── Q-WD-C4 et Q-WD-C8 : endpoint /api/runs/{id}/interrupt ──────────────────
@@ -622,32 +574,9 @@ def test_q_wd_c5_docker_indisponible_n2_failed_n1_arrete_vm():
     pass
 
 
-@pytest.mark.skipif(not _wh_available, reason="watchdog_host.py absent")
-def test_watchdog_pipe_not_found_exit2_even_if_notify_raises(tmp_path):
-    """sys.exit(2) appelé même si _notify_backend_stop_failed lève une exception."""
-    from unittest.mock import patch
-
-    host = _wh.WatchdogHost(
-        serial_pipe=str(tmp_path / "nonexistent.pipe"),
-        vm_name="test-vm",
-        heartbeat_interval=1.0,
-        dry_run=False,
-    )
-
-    def _fake_do_stop_vm(reason):
-        pass  # _vm_stopped reste False
-
-    def _notify_raises(reason):
-        raise RuntimeError("network unavailable")
-
-    with patch.object(host, "_do_stop_vm", side_effect=_fake_do_stop_vm), \
-         patch.object(_wh, "_notify_backend_stop_failed", side_effect=_notify_raises), \
-         patch.object(_wh, "time") as mock_time, \
-         pytest.raises(SystemExit) as exc_info:
-        mock_time.time.side_effect = [0, 31]
-        mock_time.sleep = lambda _: None
-        host.run()
-    assert exc_info.value.code == 2
+# test_watchdog_pipe_not_found_exit2_even_if_notify_raises — supprimé (C-09)
+# Patchait _notify_backend_stop_failed, supprimée en C-09.
+# La logique sys.exit(2) sur pipe absent est testée via test_watchdog_run_pipe_not_found_all_retries_fail_exits.
 
 
 @pytest.mark.requires_vm
@@ -655,3 +584,35 @@ def test_watchdog_pipe_not_found_exit2_even_if_notify_raises(tmp_path):
 def test_q_wd_c7_vboxmanage_showvminfo_apres_arret():
     """Q-WD-C7 : VBoxManage showvminfo après arrêt → état poweroff."""
     pass
+
+
+def test_cycle_expired_despite_recent_heartbeat(monkeypatch):
+    clock = [100.0]
+    monkeypatch.setattr(_wh.time, "monotonic", lambda: clock[0])
+    host = _wh.WatchdogHost(dry_run=True, cycle_timeout=60)
+    for seq, age in enumerate([255, 255, 255], 1):
+        host._handle_frame(_wg._encode_frame(1, seq, "UNKNOWN", age, {}))
+        host._check_freshness()
+        assert not host._vm_stopped
+        clock[0] += 25
+    host._check_freshness()
+    assert host._vm_stopped
+
+
+def test_stale_completed_cycle_stops_host():
+    host = _wh.WatchdogHost(dry_run=True, cycle_timeout=60)
+    host._handle_frame(_wg._encode_frame(1, 1, "HEALTHY", 61, {}))
+    host._check_freshness()
+    assert host._vm_stopped
+
+
+def test_duplicate_heartbeat_cannot_extend_deadlines(monkeypatch):
+    clock = [100.0]
+    monkeypatch.setattr(_wh.time, "monotonic", lambda: clock[0])
+    host = _wh.WatchdogHost(dry_run=True, cycle_timeout=90)
+    frame = _make_valid_frame()
+    host._handle_frame(frame)
+    clock[0] += 31
+    host._handle_frame(frame)
+    host._check_freshness()
+    assert host._vm_stopped

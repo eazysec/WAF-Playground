@@ -25,20 +25,19 @@ FROM owasp/modsecurity-crs:4.9.0-nginx-alpine-202412120712
 # les opérations qui nécessitent des droits élevés (mkdir, chmod, chown).
 USER root
 
+RUN apk add --no-cache jq
+
 # Répertoires de logs et TLS créés par l'image de base, on ajoute ce qui manque.
-RUN mkdir -p /var/log/waf /run/nginx /etc/nginx/conf.d/vhosts && \
-    chown -R nginx:nginx /var/log/waf /run/nginx /etc/nginx/conf.d/vhosts
+RUN mkdir -p /var/log/waf /run/nginx /var/waf-config && \
+    chown -R nginx:nginx /var/log/waf /run/nginx /var/waf-config
 
 # Config nginx personnalisée avec TLS bidirectionnel et rechiffrement.
 COPY nginx-modsec.conf /etc/nginx/templates/conf.d/default.conf.template
 
 # Entrypoint personnalisé : génère cert auto-signé si CA absente, puis délègue à l'image de base.
-# Démarre aussi le watcher de configuration en arrière-plan (LOT-08 / LOT-14, Alternative C).
 COPY modsec-entrypoint.sh /docker-entrypoint.d/01-waf-tls.sh
 RUN chmod +x /docker-entrypoint.d/01-waf-tls.sh
 
-# Watcher de configuration LOT-08/LOT-14 : surveille /var/waf-config/config-request.json
-# et applique paranoia_level, rule_engine, inbound_anomaly_threshold, exclusions.
 COPY modsec-watcher.sh /watcher.sh
 RUN chmod +x /watcher.sh
 

@@ -46,18 +46,12 @@ class ResetWafRequest(_Base):
     checkpoint_id: Optional[str] = None
 
 
+class EnvStatusResponse(_Base):
+    status: str
+    active_runs: int = 0
+    observability_pressure: dict | None = None
+
+
 class RestorationStatusResponse(_Base):
     restoration_id: str = ""
     checkpoint_id: str = ""
-
-
-class ResetStatusResponse(_Base):
-    status: str           # 'idle' | 'healthy'
-    active_runs: int
-
-
-class RestoreResponse(_Base):
-    ok: bool
-    checkpoint_id: str
-    target: dict
-    waf: dict
