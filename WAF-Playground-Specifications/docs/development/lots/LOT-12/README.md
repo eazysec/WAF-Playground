@@ -1,6 +1,7 @@
 # LOT-12 — Targets multiples Playground (F38)
 
 **Statut :** QUALIFICATION COMPLÈTE — 106/106 PASS + 74 tests locaux + G83 11/11 + G84 9/9 + G85 12/12 PASS (2026-12-26). C-12 en attente d'accord.
+**Fonctionnalités introduites :** Targets multiples Playground, watchdog GV-6 amélioré (label-based, bornage restart)
 
 Commits clés : `442288f` (F38 implémentation), `72f9e4f` (watchdog GV-6 + breach.flag), `0a1d16c` (cfg.protected_targets + auto-restart), `6403807` (GV-6 générique label-based + récupération unifiée + double-passe), `8797741` (round 4 : 1 cycle PASS, `_failed_pass_cycles` supprimé, `degraded_n` découplé), `e3b9ba8` (round 5 : bornage restart D-57, `_recovery_attempted`). Qualification T-12-E : 53/53 PASS ModSecurity + 53/53 PASS Coraza + G83 11/11 + G84 9/9. Preuve : `docs/preuves/T-12-E-vm-qualification-20261226.md`.
 

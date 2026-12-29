@@ -1,6 +1,7 @@
 # LOT-05 — Scénarios, runner et orchestration comparative
 
 **Statut :** PLAN ACCORDÉ — 13/12/2026. En attente C-04 et accord humain d'implémentation.
+**Fonctionnalités introduites :** Scénarios de test, runner, orchestration comparative (2 adaptateurs en parallèle)
 
 ---
 

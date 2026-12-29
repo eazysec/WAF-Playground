@@ -2,7 +2,9 @@
 id: W-09
 version: "1.0"
 status: READY
-lot_minimum: LOT-05
+# lot_minimum: LOT-05 (remplacé par required_capabilities)
+required_capabilities: [detection]
+requires_checkpoint: false
 niveau: 4/5
 duree: 90-120 min (estimé)
 modalites: [guidée, autonome]

@@ -1,6 +1,7 @@
 # LOT-08 — Tuning WAF et rejeu expérimental
 
 **Statut :** PLAN ACCORDÉ DÉFINITIVEMENT (21/12/2026) — EN ATTENTE D'AUTORISATION D'IMPLÉMENTATION.
+**Fonctionnalités introduites :** Rule Lab (paranoia level, exclusions, snapshot WAF, rollback)
 
 Prérequis obligatoires avant démarrage :
 1. LOT-07 clos (C-07 accordé).

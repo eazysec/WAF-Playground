@@ -2,7 +2,9 @@
 id: W-08
 version: "1.0"
 status: READY
-lot_minimum: LOT-08
+# lot_minimum: LOT-08 (remplacé par required_capabilities)
+required_capabilities: [prevention]
+requires_checkpoint: true
 niveau: 3/5
 duree: 60-90 min (estimé)
 modalites: [guidée, semi-guidée]

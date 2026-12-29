@@ -1,6 +1,7 @@
 # LOT-09 — Qualification V1 et déploiement Coraza
 
 **Statut :** PLAN ACCORDÉ — EN ATTENTE D'AUTORISATION D'IMPLÉMENTATION.
+**Fonctionnalités introduites :** Coraza (2e adaptateur WAF), qualification V1, télémétrie native
 
 Prérequis obligatoires avant démarrage :
 1. LOT-08 clos (C-08 accordé).

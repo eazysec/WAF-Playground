@@ -1,4 +1,5 @@
 # LOT-07 — Frontend et investigation
+**Fonctionnalités introduites :** Dashboard, Studio d'investigation (graphe causal, timeline, trajet requête)
 Statut : non commencé. Dépendances : LOT-06 validé (ordre proposé, ajustable après accord).
 Objectif et périmètre : Dashboard, événements, trajet, Explain My Request. Exclusions : fonctionnalités V2/V3, publication et tout changement hors périmètre approuvé.
 Références : [document pertinent](../../../INDEX.md), [sécurité](../../../security/SECURITY.md), [processus](../../DEVELOPMENT.md).

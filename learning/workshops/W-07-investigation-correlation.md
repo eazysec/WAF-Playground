@@ -2,7 +2,9 @@
 id: W-07
 version: "1.0"
 status: READY
-lot_minimum: LOT-07
+# lot_minimum: LOT-07 (remplacé par required_capabilities)
+required_capabilities: [detection, logging]
+requires_checkpoint: true
 niveau: 3/5
 duree: 60 min (estimé)
 modalites: [guidée, semi-guidée]

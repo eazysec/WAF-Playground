@@ -1,6 +1,7 @@
 # LOT-04 — Abstraction WAF et TLS
 
 **Statut :** AUTORISÉ À IMPLÉMENTER — 13/12/2026.
+**Fonctionnalités introduites :** Abstraction WAF (adaptateur ModSecurity), TLS frontend, proxy nginx, certificats
 Bloquants levés : C-03 accordé (13/12/2026) + F20 clôturé (13/12/2026) + F14 validé (13/12/2026).
 
 ---

@@ -2,7 +2,9 @@
 id: W-03
 version: "1.0"
 status: READY
-lot_minimum: LOT-03
+# lot_minimum: LOT-03 (remplacé par required_capabilities)
+required_capabilities: [detection, prevention]
+requires_checkpoint: false
 niveau: 1/5
 duree: 30-45 min (estimé)
 modalites: [guidée, semi-guidée, autonome]

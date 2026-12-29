@@ -1,0 +1,230 @@
+// src/frontend/src/components/app/SimpleMarkdown.tsx
+// Renderer Markdown minimal hors ligne — aucune dépendance externe.
+// Handles : headings H1-H3, code blocks, lists, paragraphs, inline bold/code/links.
+// Sécurisé : pas de dangerouslySetInnerHTML. Images externes bloquées (alt text uniquement).
+
+import type { ReactNode } from 'react'
+
+// ── Inline renderer ──────────────────────────────────────────────────────────
+
+function renderInline(text: string): ReactNode[] {
+  const parts: ReactNode[] = []
+  let remaining = text
+  let key = 0
+
+  while (remaining.length > 0) {
+    // Bold **text**
+    const boldM = remaining.match(/\*\*(.+?)\*\*/)
+    // Inline code `text`
+    const codeM = remaining.match(/`([^`]+)`/)
+    // Link [text](url) — URL externe : target=_blank, interne : normal
+    const linkM = remaining.match(/\[([^\]]+)\]\(([^)]+)\)/)
+    // Italic *text* (single) — après bold pour éviter collision
+    const italicM = remaining.match(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/)
+
+    // Trouver le premier match
+    const matches = [
+      boldM && { type: 'bold' as const, m: boldM },
+      codeM && { type: 'code' as const, m: codeM },
+      linkM && { type: 'link' as const, m: linkM },
+      italicM && { type: 'italic' as const, m: italicM },
+    ].filter(Boolean) as { type: string; m: RegExpMatchArray }[]
+
+    if (matches.length === 0) {
+      parts.push(remaining)
+      break
+    }
+
+    const first = matches.reduce((a, b) => (a.m.index! <= b.m.index! ? a : b))
+    const { type, m } = first
+
+    if (m.index! > 0) {
+      parts.push(remaining.slice(0, m.index))
+    }
+
+    if (type === 'bold') {
+      parts.push(<strong key={key++}>{m[1]}</strong>)
+    } else if (type === 'code') {
+      parts.push(
+        <code key={key++} className="bg-[var(--color-bg-elevated)] px-1 rounded text-xs font-mono">
+          {m[1]}
+        </code>
+      )
+    } else if (type === 'link') {
+      const href = m[2]
+      const isExternal = /^https?:\/\//i.test(href)
+      parts.push(
+        <a
+          key={key++}
+          href={href}
+          className="text-[var(--color-accent)] underline"
+          {...(isExternal ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+        >
+          {m[1]}
+        </a>
+      )
+    } else if (type === 'italic') {
+      parts.push(<em key={key++}>{m[1]}</em>)
+    }
+
+    remaining = remaining.slice(m.index! + m[0].length)
+  }
+
+  return parts
+}
+
+// ── Block renderer ───────────────────────────────────────────────────────────
+
+interface Block {
+  type: 'h1' | 'h2' | 'h3' | 'codeblock' | 'list' | 'hr' | 'p'
+  content: string
+  items?: string[]
+  lang?: string
+}
+
+function parseBlocks(md: string): Block[] {
+  const lines = md.split('\n')
+  const blocks: Block[] = []
+  let i = 0
+
+  while (i < lines.length) {
+    const line = lines[i]
+
+    // Heading
+    if (line.startsWith('### ')) {
+      blocks.push({ type: 'h3', content: line.slice(4).trim() })
+      i++
+      continue
+    }
+    if (line.startsWith('## ')) {
+      blocks.push({ type: 'h2', content: line.slice(3).trim() })
+      i++
+      continue
+    }
+    if (line.startsWith('# ')) {
+      blocks.push({ type: 'h1', content: line.slice(2).trim() })
+      i++
+      continue
+    }
+
+    // Code block
+    if (line.startsWith('```')) {
+      const lang = line.slice(3).trim()
+      const codeLines: string[] = []
+      i++
+      while (i < lines.length && !lines[i].startsWith('```')) {
+        codeLines.push(lines[i])
+        i++
+      }
+      blocks.push({ type: 'codeblock', content: codeLines.join('\n'), lang })
+      i++ // skip closing ```
+      continue
+    }
+
+    // Horizontal rule
+    if (/^---+$/.test(line.trim()) || /^\*\*\*+$/.test(line.trim())) {
+      blocks.push({ type: 'hr', content: '' })
+      i++
+      continue
+    }
+
+    // List
+    if (/^[-*] /.test(line) || /^\d+\. /.test(line)) {
+      const items: string[] = []
+      while (i < lines.length && (/^[-*] /.test(lines[i]) || /^\d+\. /.test(lines[i]))) {
+        items.push(lines[i].replace(/^[-*] /, '').replace(/^\d+\. /, ''))
+        i++
+      }
+      blocks.push({ type: 'list', content: '', items })
+      continue
+    }
+
+    // Empty line — skip
+    if (line.trim() === '') {
+      i++
+      continue
+    }
+
+    // Paragraph : accumulate consecutive non-special lines
+    const paraLines: string[] = []
+    while (
+      i < lines.length &&
+      lines[i].trim() !== '' &&
+      !lines[i].startsWith('#') &&
+      !lines[i].startsWith('```') &&
+      !/^[-*] /.test(lines[i]) &&
+      !/^\d+\. /.test(lines[i]) &&
+      !/^---+$/.test(lines[i].trim())
+    ) {
+      paraLines.push(lines[i])
+      i++
+    }
+    if (paraLines.length > 0) {
+      blocks.push({ type: 'p', content: paraLines.join(' ') })
+    }
+  }
+
+  return blocks
+}
+
+// ── Component ────────────────────────────────────────────────────────────────
+
+interface Props {
+  content: string
+  className?: string
+}
+
+export function SimpleMarkdown({ content, className }: Props) {
+  const blocks = parseBlocks(content)
+
+  return (
+    <div className={className}>
+      {blocks.map((block, idx) => {
+        switch (block.type) {
+          case 'h1':
+            return (
+              <h1 key={idx} className="text-lg font-bold text-[var(--color-text-primary)] mt-4 mb-2 first:mt-0">
+                {renderInline(block.content)}
+              </h1>
+            )
+          case 'h2':
+            return (
+              <h2 key={idx} className="text-base font-semibold text-[var(--color-text-primary)] mt-4 mb-2">
+                {renderInline(block.content)}
+              </h2>
+            )
+          case 'h3':
+            return (
+              <h3 key={idx} className="text-sm font-semibold text-[var(--color-text-primary)] mt-3 mb-1">
+                {renderInline(block.content)}
+              </h3>
+            )
+          case 'codeblock':
+            return (
+              <pre key={idx} className="bg-[var(--color-bg-elevated)] rounded p-3 overflow-x-auto text-xs font-mono my-2 text-[var(--color-text-primary)]">
+                <code>{block.content}</code>
+              </pre>
+            )
+          case 'list':
+            return (
+              <ul key={idx} className="list-disc list-inside space-y-1 my-2 text-sm text-[var(--color-text-primary)]">
+                {(block.items ?? []).map((item, j) => (
+                  <li key={j}>{renderInline(item)}</li>
+                ))}
+              </ul>
+            )
+          case 'hr':
+            return <hr key={idx} className="border-[var(--color-border)] my-3" />
+          case 'p':
+            return (
+              <p key={idx} className="text-sm text-[var(--color-text-primary)] my-2 leading-relaxed">
+                {renderInline(block.content)}
+              </p>
+            )
+          default:
+            return null
+        }
+      })}
+    </div>
+  )
+}

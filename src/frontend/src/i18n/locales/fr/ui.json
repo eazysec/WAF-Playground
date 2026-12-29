@@ -273,7 +273,7 @@
     "col_status": "Statut",
     "col_actions": "Actions",
     "cancel_shot": "Annuler le shot",
-    "shot_cancelled": "Shot annulé.",
+    "shot_cancelled": "La requête a été annulée. Réessayez.",
     "cancel_running_hint": "Shot en cours d'exécution — annulation impossible. Le délai d'exécution (90 s) finalisera le shot.",
     "action_replay": "Rejouer",
     "action_compare": "Comparer",

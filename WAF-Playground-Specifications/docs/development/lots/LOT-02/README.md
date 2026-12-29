@@ -1,4 +1,5 @@
 # LOT-02 — Socle API et données
+**Fonctionnalités introduites :** Socle API (FastAPI), base de données (SQLite + Alembic), audit
 Statut : non commencé. Dépendances : LOT-01 validé (ordre proposé, ajustable après accord).
 Objectif et périmètre : Contrats API, persistance, migrations, audit. Exclusions : fonctionnalités V2/V3, publication et tout changement hors périmètre approuvé.
 Références : [document pertinent](../../../INDEX.md), [sécurité](../../../security/SECURITY.md), [processus](../../DEVELOPMENT.md).

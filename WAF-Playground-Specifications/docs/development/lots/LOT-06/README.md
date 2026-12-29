@@ -1,6 +1,7 @@
 # LOT-06 — Observabilité
 
 **Statut :** PLAN ACCORDÉ — 13/12/2026.
+**Fonctionnalités introduites :** Observabilité (collecte événements WAF, corrélation, télémétrie)
 Dépendances : C-05 accordé et clôturé (bloquant absolu).
 
 ---

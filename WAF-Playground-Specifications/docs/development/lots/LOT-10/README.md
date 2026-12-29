@@ -1,6 +1,7 @@
 # LOT-10 — HTTP Playground
 
 **Statut :** PLAN ACCORDÉ — implémentation non démarrée.
+**Fonctionnalités introduites :** HTTP Playground (envoi de requêtes HTTP libres, historique)
 
 Prérequis obligatoires avant démarrage :
 1. LOT-09 clos (C-09 accordé).

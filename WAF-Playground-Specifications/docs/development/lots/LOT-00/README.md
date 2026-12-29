@@ -1,6 +1,7 @@
 # LOT-00 — Infrastructure et isolation
 
 **Statut :** Terminé — accord humain de principe reçu (11/12/2026). Validation complète sur VM vierge différée à post-V1.
+**Fonctionnalités introduites :** Infrastructure Docker, isolation réseau, TLS, certificats
 **Décisions applicables :** D-03, D-11, D-12, D-13, D-16, D-17, D-18, D-19
 **Dépendances :** aucun lot précédent. Bloquant pour tous les lots suivants.
 
