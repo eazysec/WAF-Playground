@@ -162,14 +162,41 @@ Avec économique, `updated_at` dans state.json est mis à jour toutes les ~131s.
 
 ## 5. Corrections scripts exploitation
 
-Les scripts d'exploitation attendaient 60s max le premier cycle HEALTHY — insuffisant pour économique (cycle=120s, premier cycle ~131s).
+### 5.1 Timeout insuffisant pour le profil économique
+
+Les scripts attendaient 60s max — insuffisant pour économique (cycle=120s, premier cycle ~131s).
 
 | Script | Avant | Après | Raison |
 |--------|-------|-------|--------|
 | `exploitation/vm-start.sh` | 60s max (seq 1 6, sleep 10) | **180s max** (seq 1 18) | 1,5 × cycle_s = marge suffisante |
 | `exploitation/vm-watchdog-recover.sh` | 60s max | **180s max** | Idem |
-| `--since '2 minutes ago'` | vm-start.sh | **`--since '4 minutes ago'`** | Couvre le cycle depuis le redémarrage |
-| `--since '3 minutes ago'` | vm-watchdog-recover.sh | **`--since '5 minutes ago'`** | Idem |
+
+### 5.2 Ancrage temporel sur le timestamp VM
+
+Problème : `--since 'N minutes ago'` est calculé à l'instant de la requête journald, sans ancrage sur le redémarrage. Un ancien état HEALTHY ou FAILED dans la fenêtre glissante peut être retourné avant que le premier nouveau cycle ne se termine, causant une sortie prématurée erronée.
+
+Correction : capturer le timestamp de la VM (`date '+%Y-%m-%d %H:%M:%S'`) juste avant le `systemctl restart`, puis utiliser `--since '${RESTART_TS}'` dans la boucle d'attente. Le timestamp et le journal étant tous 2 sur la VM, aucune synchronisation d'horloges n'est nécessaire.
+
+| Script | Avant | Après | Raison |
+|--------|-------|-------|--------|
+| `exploitation/vm-start.sh` | `--since '4 minutes ago'` | **`--since '${RESTART_TS}'`** | Exclut tout état antérieur au restart courant |
+| `exploitation/vm-watchdog-recover.sh` | `--since '5 minutes ago'` | **`--since '${RESTART_TS}'`** | Idem |
+
+**Qualification VM — tests sur watchdog économique actif :**
+
+Test négatif — RESTART_TS=2026-12-25 20:36:32, dernier cycle connu = Cycle 14 à 20:34:30 (antérieur au timestamp) :
+```
+$ journalctl --since '2026-12-25 20:36:32' | grep 'Cycle [0-9]* terminé' | tail -1
+(vide)
+```
+PASS : aucun ancien état retourné.
+
+Test positif — attente cycle suivant :
+```
+Cycle 15 terminé à 20:36:41. État : HEALTHY.
+Détecté en 10s dans la boucle d'attente.
+```
+PASS : nouveau cycle détecté correctement après RESTART_TS.
 
 ---
 
@@ -189,6 +216,7 @@ Les scripts d'exploitation attendaient 60s max le premier cycle HEALTHY — insu
 | GV-11 protection : 5 réseaux Internal=true | **CONFIRMÉ** | docker network inspect ×5 |
 | Cohérence heartbeat N2→N1 : détection panne en 60s (2×30s) | **PASS** | Design doc §11, dans les bornes |
 | Scripts exploitation : timeout 60s→180s | **CORRIGÉ** | vm-start.sh + vm-watchdog-recover.sh |
+| Scripts exploitation : ancrage timestamp VM (RESTART_TS) | **CORRIGÉ** | §5.2 — test négatif + positif PASS sur VM |
 | config.toml.example : profil par défaut économique | **MIS À JOUR** | infra/watchdog-guest/config.toml.example |
 | Fail-closed : détection ≤ 131s, arrêt ≤ 171s depuis injection | **ESTIMATION** | Analytique — mécanisme qualifié T-15-A |
 | Recovery double-passe : ~138s, 1 tentative par épisode | **ESTIMATION** | Analytique — mécanisme qualifié T-15-A |
@@ -210,6 +238,6 @@ Les scripts d'exploitation attendaient 60s max le premier cycle HEALTHY — insu
 | Fichier | Changement |
 |---------|-----------|
 | `infra/watchdog-guest/config.toml.example` | Profil par défaut `equilibre` → `economique` + commentaire explicatif |
-| `exploitation/vm-start.sh` | Timeout attente HEALTHY 60s → 180s ; `--since '4 minutes ago'` |
-| `exploitation/vm-watchdog-recover.sh` | Timeout attente HEALTHY 60s → 180s ; `--since '5 minutes ago'` |
+| `exploitation/vm-start.sh` | Timeout 60s → 180s ; `--since 'N min ago'` → `--since '${RESTART_TS}'` (timestamp VM) |
+| `exploitation/vm-watchdog-recover.sh` | Timeout 60s → 180s ; `--since 'N min ago'` → `--since '${RESTART_TS}'` (timestamp VM) |
 | `/etc/waf-watchdog-guest/config.toml` (VM) | `profile = "economique"` (hors dépôt git) |
