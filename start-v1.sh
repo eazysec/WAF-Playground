@@ -31,6 +31,8 @@
 
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 # ── Paramètres par défaut ────────────────────────────────────────────────────
 
 WAF_ENGINE="modsecurity"
@@ -62,6 +64,24 @@ while [[ $# -gt 0 ]]; do
       exit 1 ;;
   esac
 done
+
+# ── Lecture PLAYGROUND_TARGETS (si --targets non passé) ──────────────────────
+# Priorité : 1) variable d'environnement shell, 2) fichier .env (gitignored).
+# Exemple .env : PLAYGROUND_TARGETS=juice-shop
+# Plusieurs cibles : PLAYGROUND_TARGETS=juice-shop,dvwa
+if [[ -z "$TARGETS" ]]; then
+  if [[ -n "${PLAYGROUND_TARGETS:-}" ]]; then
+    TARGETS="$PLAYGROUND_TARGETS"
+  else
+    _env_file="${SCRIPT_DIR}/.env"
+    if [[ -f "$_env_file" ]]; then
+      _pt=$(grep -E '^PLAYGROUND_TARGETS=' "$_env_file" | head -1 | cut -d= -f2- | tr -d '"'"'")
+      [[ -n "$_pt" ]] && TARGETS="$_pt"
+      unset _pt
+    fi
+    unset _env_file
+  fi
+fi
 
 # ── Validation ───────────────────────────────────────────────────────────────
 
@@ -124,7 +144,6 @@ fi
 
 # ── Construction de la commande Compose ──────────────────────────────────────
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
 COMPOSE_FILES=(
