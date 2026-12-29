@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-22T22-35-38Z",
+  "timestamp": "2026-12-29T22-56-07Z",
   "vm_ip": "192.168.56.101",
   "real_url": "https://192.168.56.101",
   "simulated_url": "https://192.168.56.101:8080",
@@ -18,7 +18,7 @@
     {
       "id": "G27-2",
       "verdict": "PASS",
-      "detail": "Page renderisée (549 caractères de contenu)",
+      "detail": "Page renderisée (602 caractères de contenu)",
       "extra": ""
     },
     {
@@ -60,31 +60,31 @@
     {
       "id": "G30",
       "verdict": "INDET",
-      "detail": "Run 59b30050-03b4-4366-8b88-c37fa0548f94: HTTP 200 mais 0 événement via API — timeline vide attendue, rendu correct mais non vérifiable",
+      "detail": "Run 7346a4c7-5919-4ed6-bce2-f0d285ff929b: 8 événements via API (ordre chronologique OK) mais 0 élément timeline dans l'UI — écart à examiner",
       "extra": ""
     },
     {
       "id": "G31",
       "verdict": "INDET",
-      "detail": "Run 59b30050-03b4-4366-8b88-c37fa0548f94: HTTP 200 mais 0 événement via API — graphe vide attendu, rendu correct mais non vérifiable",
+      "detail": "Run 7346a4c7-5919-4ed6-bce2-f0d285ff929b: 8 événements via API mais 0 nœud React Flow dans l'UI — écart à examiner",
       "extra": ""
     },
     {
       "id": "G32",
       "verdict": "INDET",
-      "detail": "Run 59b30050-03b4-4366-8b88-c37fa0548f94: 0 événements total, 0 avec correlation_quality=none",
+      "detail": "Run 7346a4c7-5919-4ed6-bce2-f0d285ff929b: 8 événements total, 0 avec correlation_quality=none",
       "extra": ""
     },
     {
       "id": "G33",
       "verdict": "INDET",
-      "detail": "Run 59b30050-03b4-4366-8b88-c37fa0548f94: detection.recall et detection.fpr null côté API (recall_det=null, FPR_det=null) — comparaison UI impossible",
+      "detail": "Run 7346a4c7-5919-4ed6-bce2-f0d285ff929b: detection.recall et detection.fpr null côté API (recall_det=null, FPR_det=null) — comparaison UI impossible",
       "extra": ""
     },
     {
       "id": "G34",
       "verdict": "INDET",
-      "detail": "Run 59b30050-03b4-4366-8b88-c37fa0548f94: data_completeness observé=\"unknown\" (partial requis pour ce contrôle)",
+      "detail": "Run 7346a4c7-5919-4ed6-bce2-f0d285ff929b: data_completeness=partial côté API — benchmark=oui, live-monitor=non",
       "extra": ""
     },
     {
@@ -144,7 +144,7 @@
     {
       "id": "G37-start",
       "verdict": "INDET",
-      "detail": "Bouton démarrer cliqué mais vue checkpoint non détectée",
+      "detail": "Page /learning sans erreur mais aucun bouton de démarrage disponible",
       "extra": ""
     },
     {
@@ -207,6 +207,7 @@
     "captures/g28-watchdog.jpg",
     "captures/g29-studio-d5.jpg",
     "captures/g30-timeline.jpg",
+    "captures/g34-completeness.jpg",
     "captures/g35-keyboard-overview.jpg",
     "captures/g35-keyboard-studio-d5.jpg",
     "captures/g35-keyboard-benchmark.jpg",
