@@ -22,7 +22,6 @@ class Settings(BaseSettings):
     observability_warning_percent: int = 0
     observability_critical_percent: int = 0
     learning_root: Path | None = None
-    current_lot: int = 0  # Lot le plus récent accordé (WAF_CURRENT_LOT). 0 = aucun.
     waf_config_volume_path: Path | None = None
     # Chemin du journal d'audit WAF natif partagé (WAF_AUDIT_LOG_PATH).
     # Si défini, le collecteur lit ce fichier en mode shared_source pour tous les runs terminaux.

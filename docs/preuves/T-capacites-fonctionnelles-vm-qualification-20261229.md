@@ -161,15 +161,69 @@ Pas de `CURRENT_LOT` dans les bundles compilés. `min_lot` présent uniquement e
 
 ---
 
-## État VM après qualification
+## État VM après qualification (session 2)
 
 ```
-GET /api/health
-→ watchdog: HEALTHY (tous GV PASS)
+GET /api/health (session 2 — après restauration suite à incident stash)
+→ watchdog: DEGRADED (heartbeat périmé — normal hors session active)
 → waf_capabilities: { available: ["detection","prevention","logging"], adapter_type: "modsecurity-crs" }
 ```
 
-Seed DB effectué : `WafInstance` + 3 `Capability` créés pour l'adaptateur `modsecurity-crs` actif.
+Backend requalifié après restauration des fichiers (incident stash pop lot-09). Frontend redéployé (bundle index-44_F45RR.js).
+
+Seed DB (WafInstance + 3 Capability) persistant depuis session 1.
+
+Vérifications session 2 :
+- C1 `/api/health` waf_capabilities : PASS
+- C2 workshops 8 ateliers, nouveaux champs, min_lot absent : PASS
+- C3 GET W-01 content_md 7881 chars : PASS
+- C4 POST W-01/start no checkpoint : { ok: true, checkpoint_restored: false } : PASS
+- C5 POST W-07/start requires_checkpoint : { ok: true, checkpoint_restored: true, checkpoint_id } : PASS
+- C6 POST W-03/start (detection+prevention) : { ok: true, checkpoint_restored: false } : PASS
+- C8 POST W-02/start DRAFT → 422 : PASS
+- C9 GET W-99 → 404 : PASS
+- C14 CURRENT_LOT absent bundle JS : PASS
+- Frontend content_md fetch (/workshops/${id}) présent dans bundle : PASS
+
+---
+
+## État VM — session 3 (clôture F57, 2026-12-29)
+
+Bundle actif sur VM après sessions 1+2 : remplacé par un build LOT-15 du 25/12 (sans fonctionnalités F57).
+Action corrective : redéploiement du bundle `index-44_F45RR.js` via bind mount `/home/waf-user/src/frontend/dist`.
+
+```
+GET https://192.168.56.101/
+→ src="/assets/index-44_F45RR.js"   ← bundle F57
+
+grep bundle sur VM :
+→ "Cette action restaure" : présent
+→ "waf_capabilities"      : présent
+→ "content_md"            : présent
+→ "requires_checkpoint"   : présent
+→ "requiresCheckpoint"    : présent
+
+GET /api/health
+→ { "waf_capabilities": { "available": ["detection","prevention","logging"], "adapter_type": "modsecurity-crs" } }
+
+GET /api/learning/workshops
+→ 8 ateliers, min_lot absent sur tous, required_capabilities + requires_checkpoint présents
+```
+
+**Résultat session 3 :** PASS (backend + bundle front cohérents sur VM)
+
+### Gap de qualification — vérification graphique non faite
+
+La vérification par navigateur n'a pas pu être réalisée via SSH. Les 3 aspects ci-dessous sont
+couverts par revue du code source committé mais **pas par un test visuel sur VM** :
+
+| Aspect | Niveau de preuve |
+|--------|-----------------|
+| WorkshopDialog — affichage liste ateliers + ouverture dialog | Code source (Learning.tsx intègre WorkshopDialog) |
+| SimpleMarkdown — rendu Markdown dans le dialog | Code source (pas de dangerouslySetInnerHTML, 0 dépendance externe) |
+| Confirmation avant restauration checkpoint | Code source (WorkshopDialog.tsx:67-77 : setConfirmVisible(true) si requiresCheckpoint) |
+
+Ces éléments nécessitent une vérification utilisateur via navigateur sur `https://192.168.56.101/`.
 
 ---
 
@@ -207,6 +261,7 @@ W-12 (`workspace: administration`, `status: DRAFT`) :
 | Watchdog FAILED non bloquant si no checkpoint | PASS (unitaire) |
 | Workshop DRAFT → 422 | PASS |
 | `GET /workshops/{id}` → content_md | PASS |
-| Markdown hors ligne sécurisé | PASS |
+| Markdown hors ligne sécurisé | PASS (code source) |
+| Vérification graphique UI browser (WorkshopDialog, Markdown, confirmation) | NON FAIT — revue code source uniquement |
 | Non-régression tests locaux | PASS (+12 tests, 0 régression) |
 | `Fonctionnalités introduites` dans 15 READMEs lots | PASS |

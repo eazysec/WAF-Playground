@@ -5,6 +5,12 @@ import time
 
 from fastapi import APIRouter
 from backend.config.settings import settings
+from backend.infrastructure.db.session import SessionLocal
+from backend.infrastructure.db.models import (
+    Capability as CapabilityModel,
+    WafInstance as WafInstanceModel,
+    Adapter as AdapterModel,
+)
 
 router = APIRouter(tags=["health"])
 
@@ -66,5 +72,24 @@ async def health():
                 "last_check": state.get("updated_at"),
                 "checks": checks,
             }
+
+    # Capacités WAF disponibles (adaptateur actif)
+    db = SessionLocal()
+    try:
+        rows = (
+            db.query(CapabilityModel.capability_name, AdapterModel.adapter_type)
+            .join(WafInstanceModel, CapabilityModel.waf_instance_id == WafInstanceModel.id)
+            .join(AdapterModel, WafInstanceModel.adapter_id == AdapterModel.id)
+            .filter(AdapterModel.is_active.is_(True), CapabilityModel.supported.is_(True))
+            .all()
+        )
+        response["waf_capabilities"] = {
+            "available": [r.capability_name for r in rows],
+            "adapter_type": rows[0].adapter_type if rows else None,
+        }
+    except Exception:
+        response["waf_capabilities"] = {"available": [], "adapter_type": None}
+    finally:
+        db.close()
 
     return response
