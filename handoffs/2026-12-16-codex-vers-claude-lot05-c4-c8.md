@@ -76,10 +76,12 @@ git diff --check
 
 ## Retour de revue du 17 décembre 2026
 
-Claude Code a rendu un avis **DONE** sur le diff local des six fichiers. L’empreinte annoncée au relais correspond encore au worktree. L’avis porte sur les correctifs C4/C8 et l’attestation CI-04 sur un SHA livré reste à consigner après le commit.
+Claude Code a rendu un avis **DONE** sur le diff local des six fichiers. L’attestation CI-04 est rapportée sur `d7d1b085183b37722286171a844fd1fef3284f65`. L’empreinte du diff commité pour ces six fichiers correspond exactement à celle du relais. Le commit contient aussi la preuve, ce brief et le générateur TLS.
 
 - Les deux affectations de `mock_time.time.side_effect` appartiennent à deux tests distincts. Chacune simule le dépassement du délai de 30 secondes dans son propre mock. [Tests Watchdog](../tests/lot05/test_watchdog_conjoint.py#L577)
 - Le refus de restauration HTTP 409 avec un run `RUNNING` est couvert par un test d’intégration existant et par l’essai VM avec le backend indisponible. [Test de restauration](../tests/lot05/test_checkpoints.py#L259)
 - Le rejeu VM a observé un timeout client Docker de cinq secondes sur l’arrêt groupé et la poursuite vers l’arrêt VM. Il ne mesure pas un refus d’arrêt de dix secondes isolé. [Chronologie VM](../WAF-Playground-Specifications/docs/preuves/lot-05-g14-5-c4c8-20261216.md#c4-avec-backend-joignable)
 
-La qualification globale reste à **40 PASS / 0 FAIL / 3 INDET**. Le détail du dernier `exit 2` imbriqué LOT-04 reste à établir. L’accord C-05 reste ouvert.
+Le message de commit indique que le journal est écrit si son répertoire est indisponible. Le code maintient dans ce cas la tentative d’alerte et journalise l’erreur localement dans les logs N1. L’écriture du fichier JSON dépend de la disponibilité du répertoire.
+
+La qualification globale reste à **40 PASS / 0 FAIL / 3 INDET**. Le détail du dernier `exit 2` imbriqué LOT-04 reste à établir. Le suivi F22 indique encore les mesures D-33 sur les profils Minimal et Recommandé, la validation humaine du corpus D-32 et l’accord C-05.

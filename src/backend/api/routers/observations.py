@@ -1,37 +1,34 @@
-"""POST /api/observations — réception des observations transmises par playground-target.
+"""Receive and persist minimal target observations against known executions."""
 
-Endpoint best-effort : accepte le payload de l'instrumentation ASGI de la cible,
-retourne 201. Le corps est limité par ContentSizeLimitMiddleware (global).
-La persistance structurée des observations est reportée à LOT-05/06 (observabilité).
-"""
-from fastapi import APIRouter
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel
-from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from backend.config.settings import settings
+from backend.infrastructure.db.models import TestExecution
+from backend.infrastructure.db.session import _audit_session, get_db
+from backend.infrastructure.repositories.target_observations import (
+    ObservationConflict, TargetObservation, save_target_observation,
+)
 
 router = APIRouter(tags=["observations"])
 
 
-class ObservationPayload(BaseModel):
-    model_config = {"extra": "allow"}
-
-    observation_id: str
-    correlation_id: str
-    created_at: str
-    method: str
-    path: str
-    captured_bytes: int
-    status: int
-    content_type: Optional[str] = None
-    content_observed: Optional[str] = None
-    content_simulated: Optional[str] = None
-    content_inferred: Optional[str] = None
-
-
 @router.post("/observations", status_code=201)
-async def receive_observation(payload: ObservationPayload):
-    """Accepte une observation de playground-target (best-effort, LOT-03)."""
-    return JSONResponse(
-        status_code=201,
-        content={"accepted": True, "observation_id": payload.observation_id},
-    )
+def receive_observation(payload: TargetObservation, db: Session = Depends(get_db)):
+    if not settings.persist_target_observations:
+        return {"accepted": True, "observation_id": payload.observation_id}
+
+    execution_id = db.scalar(select(TestExecution.id).where(
+        TestExecution.correlation_id == payload.correlation_id,
+    ))
+    if execution_id is None:
+        raise HTTPException(409, "Observation sans exécution corrélée")
+
+    try:
+        save_target_observation(db, execution_id, payload)
+    except ObservationConflict:
+        raise HTTPException(409, "Identifiant d’observation déjà utilisé") from None
+    if _audit_session.get() is not db:
+        db.commit()
+    return {"accepted": True, "observation_id": payload.observation_id}

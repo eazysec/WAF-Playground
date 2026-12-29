@@ -36,7 +36,7 @@ class RequestSample:
     timestamp_ms: float
     method: str
     path: str
-    response_status: int
+    response_status: int | None
     correlation_id: str | None = None
 
 
@@ -53,6 +53,7 @@ class WafEvent:
     response_status: int | None = None
     detection_status: str = "unknown"
     action: str = "unknown"
+    waf_mode: str = "unknown"
 
 
 @dataclass(frozen=True)
@@ -81,6 +82,8 @@ def _consolidate(observation: Observation, matches: list[tuple[WafEvent, str]]) 
         event.action for event, _ in matches
         if event.event_type == "decision" and event.action in ("allowed", "blocked", "detected_only")
     }
+    modes = {event.waf_mode for event, quality in matches
+             if quality == "direct" and event.waf_mode in ("detection", "prevention")}
     changes = {
         "correlation_quality": "direct" if any(quality == "direct" for _, quality in matches) else "indirect",
         "event_count": len(matches),
@@ -92,6 +95,8 @@ def _consolidate(observation: Observation, matches: list[tuple[WafEvent, str]]) 
     if actions:
         changes["action"] = next(iter(actions)) if len(actions) == 1 else "unknown"
         changes["action_provenance"] = "OBSERVED"
+    if modes:
+        changes["waf_mode"] = next(iter(modes)) if len(modes) == 1 else "unknown"
     return replace(observation, **changes)
 
 

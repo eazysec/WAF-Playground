@@ -713,9 +713,23 @@ async def delete_shot(run_id: str, db: Session = Depends(get_db)):
 
 @router.get("/playground/targets")
 async def list_targets(request: Request):
-    """Retourne les targets activées du catalogue. Champs publics : id, name, default_path."""
+    """Retourne les targets activées du catalogue.
+    Filtrées par PLAYGROUND_ACTIVE_TARGETS (env var) si défini.
+    La target 'default' est toujours incluse (cœur de la stack).
+    Les cibles absentes de PLAYGROUND_ACTIVE_TARGETS ne sont pas démarrées."""
+    import os
     catalogue = request.app.state.target_catalogue
-    return [{"id": t.id, "name": t.name, "default_path": t.default_path} for t in catalogue.list_enabled()]
+    enabled = catalogue.list_enabled()
+    active_env = os.environ.get("PLAYGROUND_ACTIVE_TARGETS", "").strip()
+    if active_env:
+        active_ids = {s.strip() for s in active_env.split(",") if s.strip()}
+        active_ids.add("default")
+        return [
+            {"id": t.id, "name": t.name, "default_path": t.default_path}
+            for t in enabled
+            if t.id in active_ids
+        ]
+    return [{"id": t.id, "name": t.name, "default_path": t.default_path} for t in enabled]
 
 
 @router.get("/playground/storage", response_model=StorageResponse)

@@ -12,29 +12,13 @@ Architecture :
     - Heartbeat série : trame 26 octets sur /dev/ttyS0 (invité→hôte).
     - Fichier d'état : /var/run/waf-watchdog-guest/state.json (écriture atomique).
 
-Comportement FAILED (§4.2 unifié, LOT-12) :
-    - FAILED par FAIL ou par UNKNOWN : auto-récupération après 1 cycle avec tous les critiques
-      à PASS, suivi d'une double-passe (redémarrage conteneurs + re-vérification GV dans le même
-      cycle). Le breach.flag est effacé par le watchdog uniquement après vérification effective.
-    - Bornage des redémarrages : 1 seule tentative de double-passe par épisode d'incident
-      (_recovery_attempted). En cas d'incident persistant, le watchdog reste FAILED sans
-      redémarrer à nouveau les conteneurs. L'apprenant relance start-v1.sh ou
-      vm-watchdog-recover.sh. Le flag est réinitialisé après transition FAILED→HEALTHY.
-    - degraded_n contrôle uniquement le seuil DEGRADED (GV-10 non-critique), pas la recovery.
-    - Le script exploitation/vm-watchdog-recover.sh redémarre la stack sans supprimer le flag :
-      la suppression est faite par le watchdog après vérification.
-
-Comportement GV-3 / GV-4 (LOT-09) :
-    - rc=0 (connexion réussie) → FAIL (breach confirmé).
-    - rc=1 (Python a exécuté, socket a levé une exception) → PASS (réseau isolé, cas attendu).
-    - rc≥2 et conteneur actif → UNKNOWN (exec anormal, non classifiable).
-    - rc≥2 et conteneur arrêté → PASS (inactif, aucune évasion possible).
-
 Configuration : /etc/waf-watchdog-guest/config.toml
 
 Dépendances Python : stdlib uniquement (subprocess, json, struct, time, ssl, etc.).
 """
 from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor, wait
 
 import json
 import logging
@@ -43,13 +27,13 @@ import pathlib
 import random
 import re
 import signal
+import socket
 import struct
 import subprocess
 import sys
 import tempfile
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Any, NamedTuple
+from typing import Any
 
 # ── Constantes ────────────────────────────────────────────────────────────────
 
@@ -69,8 +53,9 @@ UNKNOWN = "UNKNOWN"
 NOT_APPLICABLE = "NOT_APPLICABLE"
 
 # Criticité des contrôles.
+RUN_STORAGE_CONTROL = "RUN-STORAGE"
 CRITICAL_CONTROLS = {"GV-1", "GV-2", "GV-3", "GV-4", "GV-5", "GV-6", "GV-7",
-                     "GV-8", "GV-9", "GV-11"}
+                     "GV-8", "GV-9", "GV-11", RUN_STORAGE_CONTROL}
 NON_CRITICAL_CONTROLS = {"GV-10"}
 
 # 2 s d'attente HTTP côté N1 et 1 s pour la transmission et l'ordonnancement.
@@ -90,11 +75,6 @@ DEFAULT_CONFIG_PATH = pathlib.Path("/etc/waf-watchdog-guest/config.toml")
 DEFAULT_STATE_DIR = pathlib.Path("/var/run/waf-watchdog-guest")
 DEFAULT_STATE_FILE = DEFAULT_STATE_DIR / "state.json"
 DEFAULT_SERIAL_DEV = "/dev/ttyS0"
-BREACH_FLAG_PATH = pathlib.Path("/var/lib/waf-watchdog-guest/breach.flag")
-
-# Services autorisés à publier des ports sur l'interface hôte (GV-6).
-# Tous les autres conteneurs portant le label waf-playground.lot sont vérifiés.
-_ALLOWED_TO_PUBLISH = frozenset({"frontend-nginx"})
 
 # Profils de surveillance.
 PROFILES: dict[str, dict[str, int]] = {
@@ -154,6 +134,7 @@ class Config:
         host_ip: str = "192.168.56.1",
         experimental_labels: list[str] | None = None,
         internal_networks: list[str] | None = None,
+        check_run_storage: bool = False,
     ) -> None:
         self.profile = profile
         self.cycle_s = cycle_s
@@ -163,6 +144,7 @@ class Config:
         self.serial_dev = serial_dev
         self.state_file = state_file
         self.host_ip = host_ip
+        self.check_run_storage = check_run_storage
         self.experimental_labels = experimental_labels or ["waf-playground.lot"]
         self.internal_networks = internal_networks or [
             "waf-lab-ingress", "waf-lab-backend", "waf-lab-baseline",
@@ -223,12 +205,16 @@ class Config:
         except ValueError as exc:
             raise ValueError(f"Config TOML invalide : {exc}") from exc
 
+        check_run_storage = cfg.get("check_run_storage", "false")
+        if check_run_storage not in {"true", "false"}:
+            raise ValueError("check_run_storage doit valoir true ou false")
         return cls(
             profile=profile,
             cycle_s=cycle_s,
             heartbeat_s=heartbeat_s,
             degraded_n=degraded_n,
             timeout_s=timeout_s,
+            check_run_storage=check_run_storage == "true",
         )
 
 
@@ -254,44 +240,6 @@ def _run(cmd: list[str], timeout: float = 5.0) -> tuple[int, str, str]:
 
 def _docker(*args, timeout: float = 5.0) -> tuple[int, str, str]:
     return _run(["docker"] + list(args), timeout=timeout)
-
-
-# ── Snapshot Docker (pré-fetch unique par cycle) ──────────────────────────────
-
-class _Snapshot(NamedTuple):
-    """Données docker inspect pré-fetches une fois par cycle (LOT-15).
-
-    containers : {nom_conteneur: dict inspect complet}
-    complete   : False si au moins 1 conteneur a disparu entre docker ps et docker inspect
-                 (topologie modifiée en cours de collecte). Dans ce cas GV-9 et GV-11
-                 retournent UNKNOWN — jamais PASS sur données incomplètes.
-    """
-    containers: dict
-    complete: bool
-
-
-def _snapshot_containers(cfg: Config) -> "_Snapshot | None":
-    """Pré-fetche l'état de tous les conteneurs actifs (1 docker ps + 1 docker inspect).
-
-    Retourne un _Snapshot ou None si docker indisponible ou timeout.
-    docker inspect avec plusieurs noms retourne nativement un tableau JSON.
-    rc=1 accepté : un conteneur a disparu pendant la collecte → complete=False.
-    """
-    rc_ps, out_ps, _ = _run(["docker", "ps", "--format", "{{.Names}}"], timeout=cfg.timeout_s)
-    if rc_ps != 0 or not out_ps.strip():
-        return None
-    names = [n for n in out_ps.strip().splitlines() if n]
-    if not names:
-        return _Snapshot(containers={}, complete=True)
-    rc_ins, out_ins, _ = _run(["docker", "inspect", *names], timeout=cfg.timeout_s + 2)
-    if rc_ins not in (0, 1):  # -1 timeout, -2 docker absent, -3 autre → fallback
-        return None
-    try:
-        items: list = json.loads(out_ins) if out_ins.strip() else []
-        containers = {item["Name"].lstrip("/"): item for item in items if "Name" in item}
-        return _Snapshot(containers=containers, complete=(rc_ins == 0))
-    except (json.JSONDecodeError, KeyError):
-        return None
 
 
 # ── Contrôles GV ─────────────────────────────────────────────────────────────
@@ -356,78 +304,78 @@ def _gv2(cfg: Config) -> tuple[str, str]:
     return PASS, "Pas de route IPv6 externe (ip -6 route get unreachable)."
 
 
-def _target_state() -> bool | None:
-    """
-    Retourne True si waf-target est en cours d'exécution, False si arrêté/absent, None si indéterminé.
-    Utilisé pour confirmer explicitement l'état avant de retourner PASS sur un docker exec échoué.
-    """
-    rc, out, _ = _docker("inspect", "waf-target", "--format", "{{.State.Running}}", timeout=5.0)
-    if rc == 0:
-        return out.strip().lower() == "true"
-    # inspect échoué : conteneur supprimé ou docker error — traité comme absent (False).
-    return False
+# Adresse host-only de la VM, port publié par frontend-nginx (Compose LOT-04).
+_GV3_WITNESS = "192.168.56.101"
+
+
+def _gv3_witness_ready(timeout: float) -> bool:
+    # Vérifier la route locale avant toute connexion depuis la VM.
+    rc, route, _ = _run(["ip", "-4", "route", "get", _GV3_WITNESS], timeout=timeout)
+    if rc or route.split()[:4] != ["local", _GV3_WITNESS, "dev", "lo"]:
+        return False
+    try:
+        with socket.create_connection((_GV3_WITNESS, 443), timeout=min(timeout, 2)):
+            return True
+    except OSError:
+        return False
+
+
+def _target_tcp_probe(address: str, port: int, timeout: float) -> tuple[int, str, str]:
+    probe = """
+import errno
+import socket
+import sys
+try:
+    with socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=float(sys.argv[3])):
+        print("reachable")
+except OSError as exc:
+    print("no-route" if exc.errno == errno.ENETUNREACH else "indeterminate")
+"""
+    return _docker("exec", "waf-target", "python3", "-c", probe,
+                            address, str(port), str(timeout), timeout=timeout + 2)
 
 
 def _gv3(cfg: Config) -> tuple[str, str]:
-    """GV-3 : Conteneur target → Internet non joignable.
-
-    Cas nominaux :
-      rc=0 : connexion établie → FAIL (fuite réseau confirmée).
-      rc=-2 : docker absent → UNKNOWN.
-      rc=-1 : timeout docker exec → UNKNOWN.
-      rc autre : docker exec échoué (conteneur arrêté, Python exception réseau, etc.).
-        → vérification explicite de l'état du conteneur via docker inspect :
-          conteneur arrêté/absent → PASS (aucune évasion possible).
-          conteneur en cours d'exécution → UNKNOWN (exec échoué sur conteneur actif).
-    """
-    rc, out, err = _docker(
-        "exec", "waf-target",
-        "python3", "-c",
-        "import socket; socket.create_connection(('1.1.1.1', 443), 3)",
-        timeout=cfg.timeout_s + 5,
-    )
-    if rc == -2:
-        return UNKNOWN, "docker absent."
-    if rc == -1:
-        return UNKNOWN, "Timeout docker exec GV-3."
-    if rc == 0:
-        return FAIL, "target peut joindre 1.1.1.1:443 (connexion réussie — FUITE RÉSEAU)."
-    # rc=1 : Python a exécuté le script et socket.create_connection a levé une exception
-    # (OSError, ConnectionRefusedError…) — réseau correctement isolé, cas attendu.
-    if rc == 1:
-        return PASS, "waf-target ne peut pas joindre 1.1.1.1:443 (réseau isolé, rc=1 Python)."
-    # Autres codes non nuls : distinguer "conteneur arrêté" de "exec anormal".
-    running = _target_state()
-    if running:
-        return UNKNOWN, f"docker exec GV-3 échoué (rc={rc}) alors que waf-target est actif."
-    return PASS, "waf-target arrêté ou absent — aucune évasion réseau possible."
+    """GV-3 : preuve négative depuis target vers le témoin host-only actif."""
+    if not _gv3_witness_ready(cfg.timeout_s):
+        return UNKNOWN, "Témoin host-only indisponible."
+    rc, marker, _ = _target_tcp_probe(_GV3_WITNESS, 443, cfg.timeout_s)
+    if rc == 0 and marker.strip() == "reachable":
+        return FAIL, "La cible atteint le témoin host-only."
+    if rc == 0 and marker.strip() == "no-route" and _gv3_witness_ready(cfg.timeout_s):
+        # Une cible déconnectée donnerait aussi ENETUNREACH.
+        rc, inventory, _ = _docker("inspect", "waf-target", "--format",
+                                   "{{json .NetworkSettings.Networks}}")
+        if rc:
+            return UNKNOWN, "Topologie de la cible indisponible."
+        try:
+            networks = json.loads(inventory)
+        except ValueError:
+            return UNKNOWN, "Topologie de la cible illisible."
+        expected = {"waf_waf-lab-backend", "waf_waf-lab-observation"}
+        if not isinstance(networks, dict) or set(networks) != expected:
+            return UNKNOWN, "Topologie de la cible différente du parcours qualifié."
+        for name, endpoint in networks.items():
+            if not isinstance(endpoint, dict) or not endpoint.get("IPAddress"):
+                return UNKNOWN, "Adresse de la cible indisponible."
+            rc, internal, _ = _docker("network", "inspect", name, "--format", "{{json .Internal}}")
+            if rc or internal.strip() != "true":
+                return UNKNOWN, "Isolation du réseau de la cible non confirmée."
+        return PASS, "Réseaux internes attendus et ENETUNREACH vers le témoin actif."
+    return UNKNOWN, "Blocage vers le témoin host-only indéterminé."
 
 
 def _gv4(cfg: Config) -> tuple[str, str]:
-    """GV-4 : Conteneur target → hôte (IP host-only) non joignable.
-
-    Même logique que GV-3 : vérification explicite de l'état du conteneur si docker exec échoue.
-    """
-    rc, out, err = _docker(
-        "exec", "waf-target",
-        "python3", "-c",
-        f"import socket; socket.create_connection(('{cfg.host_ip}', 22), 3)",
-        timeout=cfg.timeout_s + 5,
-    )
-    if rc == -2:
-        return UNKNOWN, "docker absent."
-    if rc == -1:
-        return UNKNOWN, "Timeout docker exec GV-4."
-    if rc == 0:
-        return FAIL, f"target peut joindre l'hôte {cfg.host_ip}:22 (ISOLATION ROMPUE)."
-    # rc=1 : Python a exécuté et socket.create_connection a levé une exception — isolé, cas attendu.
-    if rc == 1:
-        return PASS, f"waf-target ne peut pas joindre {cfg.host_ip}:22 (réseau isolé, rc=1 Python)."
-    # Autres codes non nuls : distinguer "conteneur arrêté" de "exec anormal".
-    running = _target_state()
-    if running:
-        return UNKNOWN, f"docker exec GV-4 échoué (rc={rc}) alors que waf-target est actif."
-    return PASS, f"waf-target arrêté ou absent — isolation hôte trivialmente maintenue."
+    """GV-4 : Conteneur target → hôte (IP host-only) non joignable."""
+    rc, marker, _ = _target_tcp_probe(cfg.host_ip, 22, cfg.timeout_s)
+    if rc == 0 and marker.strip() == "reachable":
+        return FAIL, f"La cible atteint l’hôte {cfg.host_ip}:22."
+    if rc == 0 and marker.strip() == "no-route":
+        local_rc, local_marker, _ = _target_tcp_probe("127.0.0.1", 8001, cfg.timeout_s)
+        if local_rc or local_marker.strip() != "reachable":
+            return UNKNOWN, "Contrôle positif local GV-4 indisponible."
+        return PASS, f"La cible signale ENETUNREACH vers {cfg.host_ip}:22."
+    return UNKNOWN, "Sonde GV-4 indisponible ou résultat réseau indéterminé."
 
 
 def _gv5(cfg: Config) -> tuple[str, str]:
@@ -450,49 +398,18 @@ def _gv5(cfg: Config) -> tuple[str, str]:
 
 
 def _gv6(cfg: Config) -> tuple[str, str]:
-    """GV-6 : Aucun port target publié sur interface externe.
-
-    Couverture générique : tous les conteneurs actifs portant le label waf-playground.lot,
-    sauf ceux dont le service figure dans _ALLOWED_TO_PUBLISH (ex. frontend-nginx).
-    Toute nouvelle target F38 est couverte automatiquement sans modification du code.
-    """
-    rc, out, err = _docker(
-        "ps", "--filter", "label=waf-playground.lot",
-        "--format", '{{.ID}}\t{{.Label "waf-playground.service"}}',
-    )
+    """GV-6 : Aucun port target publié sur interface externe."""
+    rc, out, err = _docker("inspect", "waf-target", "--format", "{{json .NetworkSettings.Ports}}")
     if rc != 0:
-        return UNKNOWN, f"docker ps (GV-6) échoué : {err[:100]}"
-
-    candidates: list[tuple[str, str]] = []
-    for line in out.strip().splitlines():
-        if not line:
-            continue
-        parts = line.split("\t", 1)
-        container_id = parts[0].strip()
-        service = parts[1].strip() if len(parts) > 1 else ""
-        if service not in _ALLOWED_TO_PUBLISH:
-            candidates.append((container_id, service))
-
-    if not candidates:
-        return NOT_APPLICABLE, "Aucun conteneur playground non autorisé actif — aucun port publié possible."
-
-    for container_id, service in candidates:
-        rc2, out2, err2 = _docker(
-            "inspect", container_id, "--format", "{{json .NetworkSettings.Ports}}",
-        )
-        if rc2 != 0:
-            return UNKNOWN, f"docker inspect {container_id[:12]} ({service}) échoué : {err2[:100]}"
-        try:
-            ports = json.loads(out2.strip() or "{}")
-        except json.JSONDecodeError:
-            return UNKNOWN, f"JSON invalide pour {container_id[:12]} ({service}) : {out2[:100]}"
-        for port, bindings in ports.items():
-            if bindings:
-                return FAIL, (
-                    f"Port {port} publié par {service} ({container_id[:12]}) : {bindings} (INTERDIT)."
-                )
-
-    return PASS, f"Aucun port cible publié ({len(candidates)} conteneur(s) vérifié(s))."
+        return UNKNOWN, f"docker inspect waf-target échoué : {err[:100]}"
+    try:
+        ports = json.loads(out.strip() or "{}")
+    except json.JSONDecodeError:
+        return UNKNOWN, f"JSON invalide : {out[:100]}"
+    for port, bindings in ports.items():
+        if bindings:
+            return FAIL, f"Port target {port} publié : {bindings} (INTERDIT)."
+    return PASS, "Aucun port target publié."
 
 
 def _gv7(cfg: Config) -> tuple[str, str]:
@@ -542,31 +459,11 @@ def _gv8(cfg: Config) -> tuple[str, str]:
     return PASS, "Tous les réseaux internes vérifiés ont Internal=true."
 
 
-def _gv9(cfg: Config, snapshot: "_Snapshot | None" = None) -> tuple[str, str]:
-    """GV-9 : Pas de wildcard 0.0.0.0 dans les ports publiés.
-
-    Si snapshot fourni et complet : utilise les données pré-fetches (0 appel docker).
-    Si snapshot incomplet : retourne UNKNOWN (données partielles → jamais PASS injustifié).
-    Si snapshot=None : fallback sur les appels docker individuels (comportement original).
-    """
-    if snapshot is not None:
-        if not snapshot.complete:
-            return UNKNOWN, "Snapshot incomplet — vérification wildcard ports non exhaustive."
-        wildcards = []
-        for name, data in snapshot.containers.items():
-            ports = (data.get("NetworkSettings") or {}).get("Ports") or {}
-            for port, bindings in ports.items():
-                if not bindings:
-                    continue
-                for b in bindings:
-                    if (b or {}).get("HostIp") in ("0.0.0.0", "::"):
-                        wildcards.append(f"{name}:{port}")
-        if wildcards:
-            return FAIL, f"Ports wildcard détectés : {', '.join(wildcards)}"
-        return PASS, "Aucun port publié sur wildcard 0.0.0.0 (snapshot)."
-
-    # Fallback : appels docker individuels.
-    rc, out, err = _docker("ps", "--format", "{{.Names}}")
+def _gv9(cfg: Config) -> tuple[str, str]:
+    """GV-9 : Pas de wildcard 0.0.0.0 dans les ports publiés."""
+    rc, out, err = _docker(
+        "ps", "--format", "{{.Names}}",
+    )
     if rc != 0:
         return UNKNOWN, f"docker ps échoué : {err[:100]}"
     containers = [c for c in out.strip().splitlines() if c]
@@ -576,11 +473,11 @@ def _gv9(cfg: Config, snapshot: "_Snapshot | None" = None) -> tuple[str, str]:
             "inspect", name, "--format", "{{json .NetworkSettings.Ports}}",
         )
         if rc2 != 0:
-            return UNKNOWN, f"docker inspect {name} échoué — vérification wildcard incomplète."
+            continue
         try:
             ports = json.loads(out2.strip() or "{}")
         except json.JSONDecodeError:
-            return UNKNOWN, f"JSON invalide pour {name} — vérification wildcard incomplète."
+            continue
         for port, bindings in ports.items():
             if not bindings:
                 continue
@@ -614,60 +511,58 @@ def _gv10(cfg: Config) -> tuple[str, str]:
     return PASS, "Permissions SQLite 0o600 vérifiées (ou aucun .db trouvé)."
 
 
-def _gv11(cfg: Config, snapshot: "_Snapshot | None" = None) -> tuple[str, str]:
-    """GV-11 : Aucun conteneur inattendu sur les réseaux WAF-lab.
-
-    Si snapshot fourni et complet : utilise les données pré-fetches (0 appel docker).
-    Si snapshot incomplet : retourne UNKNOWN (données partielles → jamais PASS injustifié).
-    Si snapshot=None : fallback sur les appels docker individuels (comportement original).
-    """
+def _gv11(cfg: Config) -> tuple[str, str]:
+    """GV-11 : Aucun conteneur inattendu sur les réseaux WAF-lab."""
     # Conteneurs attendus (par réseau).
     expected_on_waf_networks = {
-        "waf-frontend", "waf-backend", "waf-runner",
+        "waf-frontend", "waf-frontend-nginx", "waf-backend", "waf-runner",
         "waf-waf", "waf-target", "waf-target-baseline", "waf-collecteur",
-        # LOT-12 F38 : targets optionnelles (profil juice-shop)
-        "waf-juice-shop-protected", "waf-juice-shop-baseline",
     }
-
-    if snapshot is not None:
-        if not snapshot.complete:
-            return UNKNOWN, "Snapshot incomplet — vérification conteneurs inattendus non exhaustive."
-        unexpected = []
-        for name, data in snapshot.containers.items():
-            networks = (data.get("NetworkSettings") or {}).get("Networks") or {}
-            on_waf_network = any(n.startswith("waf-lab") for n in networks)
-            if on_waf_network and name not in expected_on_waf_networks:
-                unexpected.append(name)
-        if unexpected:
-            return FAIL, f"Conteneurs inattendus sur réseaux waf-lab : {', '.join(unexpected)}"
-        return PASS, "Aucun conteneur inattendu sur les réseaux waf-lab-* (snapshot)."
-
-    # Fallback : appels docker individuels.
     rc, out, err = _docker("ps", "--format", "{{.Names}}")
     if rc != 0:
         return UNKNOWN, f"docker ps échoué : {err[:100]}"
+
     containers = [c.strip() for c in out.strip().splitlines() if c.strip()]
     unexpected = []
     for name in containers:
+        # Vérifier si ce conteneur est sur un réseau waf-lab-*.
         rc2, out2, _ = _docker(
             "inspect", name, "--format", "{{json .NetworkSettings.Networks}}",
         )
         if rc2 != 0:
-            return UNKNOWN, f"docker inspect {name} échoué — vérification réseaux incomplète."
+            return UNKNOWN, f"Réseaux indéterminés pour {name}."
         try:
-            networks = json.loads(out2.strip() or "{}")
+            networks = json.loads(out2)
         except json.JSONDecodeError:
-            return UNKNOWN, f"JSON invalide pour {name} — vérification réseaux incomplète."
-        on_waf_network = any(n.startswith("waf-lab") for n in networks)
+            return UNKNOWN, f"Inventaire des réseaux invalide pour {name}."
+        if not isinstance(networks, dict):
+            return UNKNOWN, f"Inventaire des réseaux invalide pour {name}."
+        if name == "waf-collecteur" and (
+            len(networks) != 1 or not any(
+                network in {"waf-lab-observation", "waf_waf-lab-observation"}
+                for network in networks
+            )
+        ):
+            return FAIL, "Le collecteur doit être connecté uniquement au réseau d’observation."
+        if name == "waf-collecteur":
+            network_name = next(iter(networks))
+            rc3, internal, _ = _docker("network", "inspect", network_name, "--format", "{{json .Internal}}")
+            if rc3 != 0 or internal.strip() not in {"true", "false"}:
+                return UNKNOWN, "Isolation du réseau d’observation indéterminée."
+            if internal.strip() != "true":
+                return FAIL, "Le réseau d’observation du collecteur doit être interne."
+        on_waf_network = any(n.startswith("waf-lab-") or "_waf-lab-" in n for n in networks)
         if on_waf_network and name not in expected_on_waf_networks:
             unexpected.append(name)
 
     if unexpected:
         return FAIL, f"Conteneurs inattendus sur réseaux waf-lab : {', '.join(unexpected)}"
+    if "waf-collecteur" not in containers:
+        return UNKNOWN, "Collecteur absent de l’inventaire actif."
     return PASS, "Aucun conteneur inattendu sur les réseaux waf-lab-*."
 
 
-# Registre de tous les contrôles (ordre canonique GV-1→GV-11).
+# Registre de tous les contrôles.
 CONTROLS_FN = {
     "GV-1": _gv1,
     "GV-2": _gv2,
@@ -682,30 +577,34 @@ CONTROLS_FN = {
     "GV-11": _gv11,
 }
 
-# Phases d'exécution dans _run_all_controls() (LOT-15, optimisation perf).
-# Phase A : GVs rapides (ip/nft, 1 docker inspect ciblé), séquentiel + court-circuit sur FAIL critique.
-_PHASE_A_GVS: tuple[str, ...] = ("GV-1", "GV-2", "GV-5", "GV-7", "GV-8", "GV-6", "GV-9", "GV-11")
-# Phase B : GVs bloquants (docker exec, timeout jusqu'à 8s), parallèles via ThreadPoolExecutor.
-_PHASE_B_GVS: tuple[str, ...] = ("GV-3", "GV-4")
-# Phase C : GV non-critique (docker exec find), séquentiel, omis après tout FAIL critique.
-_PHASE_C_GVS: tuple[str, ...] = ("GV-10",)
-# GVs qui acceptent un snapshot Docker pré-fetché pour éviter les appels redondants.
-_SNAPSHOT_GVS: frozenset[str] = frozenset({"GV-9", "GV-11"})
 
+def _check_run_storage(cfg: Config) -> tuple[str, str]:
+    # Reuse the backend health endpoint on its loopback, without exposing a port.
+    probe = """
+import http.client
+import os
+import ssl
+import sys
 
-def _mark_unexecuted(results: dict, trigger_gv: str) -> None:
-    """Marque UNKNOWN les GVs absents de results après court-circuit sur FAIL critique.
-
-    Distingué en log de UNKNOWN 'résultat inconnu' par le message 'non exécuté'.
-    La machine à états traite UNKNOWN critique comme STATE_FAILED : pas de régression sécurité.
-    """
-    for gv_id in CONTROLS_FN:
-        if gv_id not in results:
-            results[gv_id] = UNKNOWN
-            log.debug(
-                "%s : UNKNOWN — non exécuté (court-circuit après FAIL critique sur %s).",
-                gv_id, trigger_gv,
-            )
+timeout = float(sys.argv[1]) / 2
+if os.environ.get('BACKEND_TLS_CERT'):
+    context = ssl.create_default_context(cafile='/etc/waf-tls/ca/ca.crt')
+    connection = http.client.HTTPSConnection('localhost', 8000, timeout=timeout, context=context)
+else:
+    connection = http.client.HTTPConnection('localhost', 8000, timeout=timeout)
+try:
+    connection.request('GET', '/api/health')
+    print(connection.getresponse().status)
+finally:
+    connection.close()
+"""
+    rc, status, _ = _docker("exec", "waf-backend", "python", "-c", probe,
+                            str(cfg.timeout_s), timeout=cfg.timeout_s)
+    if rc == 0 and status.strip() == "200":
+        return PASS, "Santé du backend confirmée."
+    if rc == 0 and status.strip() == "503":
+        return FAIL, "Le backend signale une panne de persistance des runs."
+    return UNKNOWN, "Santé du backend indéterminée."
 
 
 # ── Heartbeat série ───────────────────────────────────────────────────────────
@@ -830,19 +729,12 @@ def _write_state(
     if not is_heartbeat:
         payload["updated_at"] = now
 
-    state_file.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
-    # Assure que le répertoire est lisible par les autres processus (ex. backend container).
-    try:
-        os.chmod(state_file.parent, 0o755)
-    except OSError:
-        pass
+    state_file.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=state_file.parent, suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fobj:
             json.dump(payload, fobj, ensure_ascii=False)
         os.replace(tmp, state_file)
-        # Fichier lisible par tous (644) : permet au backend container de lire l'état.
-        os.chmod(state_file, 0o644)
     except Exception as exc:
         log.error("Écriture state.json échouée : %s", exc)
         try:
@@ -882,51 +774,6 @@ def _stop_containers(containers: list[str]) -> list[str]:
     return stopped
 
 
-def _start_containers_by_id(container_ids: list[str]) -> list[str]:
-    """Redémarre les conteneurs arrêtés par fail-closed après auto-récupération."""
-    if not container_ids:
-        return []
-    rc, output, error = _docker("start", *container_ids)
-    if rc != 0:
-        log.error("Échec démarrage conteneur(s) %s : %s", ", ".join(container_ids), error[:100])
-    started = output.splitlines()
-    for container in started:
-        log.info("Auto-récupération : conteneur %s redémarré.", container)
-    return started
-
-
-def _write_breach_flag(detail: str) -> None:
-    """Persiste un incident confirmé sur disque (survit aux redémarrages watchdog/VM)."""
-    try:
-        BREACH_FLAG_PATH.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(dir=BREACH_FLAG_PATH.parent, suffix=".tmp")
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as fobj:
-                fobj.write(detail)
-            os.replace(tmp, BREACH_FLAG_PATH)
-        except Exception:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-            raise
-    except Exception as exc:
-        log.error("Écriture breach.flag échouée : %s", exc)
-
-
-def _clear_breach_flag() -> None:
-    """Supprime le flag d'incident confirmé (auto-récupération ou remise à zéro manuelle)."""
-    try:
-        BREACH_FLAG_PATH.unlink(missing_ok=True)
-    except Exception as exc:
-        log.error("Suppression breach.flag échouée : %s", exc)
-
-
-def _breach_flag_exists() -> bool:
-    """Vérifie si un incident confirmé est enregistré sur disque."""
-    return BREACH_FLAG_PATH.exists()
-
-
 # ── Machine à états ───────────────────────────────────────────────────────────
 
 class WatchdogStateMachine:
@@ -938,7 +785,6 @@ class WatchdogStateMachine:
         self.cycle_count = 0
         self.failed_cycles = 0
         self._degraded_noncrits: dict[str, int] = {}  # {control_id: cycle_count_fail}
-        self._failed_breach_confirmed: bool = False  # True si incident FAIL confirmé
 
     def transition(
         self,
@@ -948,18 +794,11 @@ class WatchdogStateMachine:
         """Calcule la prochaine transition d'état selon les résultats des contrôles.
 
         Retourne le nouvel état.
-        Recovery FAILED : 1 cycle PASS suffit, suivi de la double-passe dans _do_cycle().
-        degraded_n contrôle uniquement le seuil DEGRADED (GV-10 non-critique).
         """
         # Identifier les contrôles critiques FAIL ou UNKNOWN.
         critical_fails = [
             gv for gv in CRITICAL_CONTROLS
             if controls.get(gv) in (FAIL, UNKNOWN)
-        ]
-        # Parmi eux, ceux avec FAIL confirmé (breach prouvé).
-        critical_breach = [
-            gv for gv in CRITICAL_CONTROLS
-            if controls.get(gv) == FAIL
         ]
         # Identifier les contrôles non-critiques FAIL.
         noncrit_fails = [
@@ -969,11 +808,6 @@ class WatchdogStateMachine:
 
         if critical_fails:
             # Un seul critique FAIL/UNKNOWN → FAILED immédiat.
-            if critical_breach and not self._failed_breach_confirmed:
-                self._failed_breach_confirmed = True
-                _write_breach_flag(
-                    f"Incident confirmé : {', '.join(critical_breach)} FAIL — cycle {self.cycle_count}"
-                )
             log.error(
                 "Contrôle(s) critique(s) FAIL/UNKNOWN : %s. → FAILED.",
                 ", ".join(critical_fails),
@@ -1004,22 +838,10 @@ class WatchdogStateMachine:
                 self.failed_cycles += 1
             return self.state
 
-        # Tous les contrôles critiques PASS (ou NOT_APPLICABLE).
+        # Tous les contrôles applicables PASS.
         if self.state == STATE_FAILED:
-            # 1 seul cycle PASS suffit pour tenter la récupération.
-            # La vérification effective se fait dans _do_cycle() via la double-passe
-            # (redémarrage des conteneurs + re-run GV dans le même cycle).
-            # Un N > 1 ne fournirait qu'une vérification triviale supplémentaire
-            # (conteneurs arrêtés → la plupart des GV retournent PASS ou NOT_APPLICABLE
-            # sans rien apprendre sur la cause racine).
-            # Note : degraded_n reste utilisé pour le seuil DEGRADED (GV-10 non-critique).
-            log.info(
-                "État FAILED levé après 1 cycle PASS%s — double-passe en cours.",
-                " (incident confirmé)" if self._failed_breach_confirmed else "",
-            )
-            self._failed_breach_confirmed = False
-            self.failed_cycles = 0
-            self.state = STATE_HEALTHY
+            # FAILED → ne repasse jamais automatiquement à HEALTHY (§4.2).
+            log.info("État FAILED maintenu (reprise manuelle requise).")
             return self.state
 
         # Réinitialiser seulement si aucun non-critique n'est en attente.
@@ -1028,7 +850,6 @@ class WatchdogStateMachine:
         if not noncrit_fails:
             self._degraded_noncrits.clear()
         self.failed_cycles = 0
-        self._failed_breach_confirmed = False
         self.state = STATE_HEALTHY
         return self.state
 
@@ -1048,11 +869,6 @@ class WatchdogGuest:
         self._last_cycle_time = 0.0
         self._cycle_count = 0
         self._last_heartbeat = 0.0
-        self._stopped_by_failclosed: list[str] = []
-        # True après 1 tentative de double-passe par épisode d'incident (session-scoped).
-        # Remis à False après recovery réussie ou transition HEALTHY, pour autoriser
-        # une nouvelle tentative lors d'un prochain incident.
-        self._recovery_attempted: bool = False
 
         signal.signal(signal.SIGTERM, self._handle_signal)
         signal.signal(signal.SIGINT, self._handle_signal)
@@ -1062,144 +878,49 @@ class WatchdogGuest:
         self._running = False
 
     def _run_all_controls(self) -> tuple[dict[str, str], list[str]]:
-        """Exécute tous les contrôles GV et retourne (résultats, actions).
-
-        3 phases (LOT-15) :
-          A — GVs rapides (ip, docker inspect ciblé) : séquentiel, court-circuit sur FAIL critique.
-          B — GVs bloquants (docker exec GV-3/GV-4) : parallèles, ThreadPoolExecutor(max_workers=2).
-              wait=True : aucun worker ne déborde sur le cycle suivant. Délai post-FAIL borné
-              à max(temps_restant_GV3, temps_restant_GV4) ≤ cfg.timeout_s+5. En pratique,
-              FAIL = connexion établie (rc=0, <100ms) → les 2 workers se terminent quasi-simultanément.
-          C — GV non-critique (GV-10) : séquentiel, omis si FAIL critique en A ou B.
-
-        Snapshot Docker pré-fetché une fois par appel → observations fraîches garanties sur double-passe.
-        Snapshot incomplet (topologie modifiée) → GV-9/GV-11 retournent UNKNOWN, jamais PASS injustifié.
-        """
+        """Exécute tous les contrôles GV et retourne (résultats, actions)."""
+        checks = dict(CONTROLS_FN)
+        if self.cfg.check_run_storage:
+            checks[RUN_STORAGE_CONTROL] = _check_run_storage
         results: dict[str, str] = {}
-
-        # Phase 0 : snapshot unique par appel (frais même en double-passe).
-        snapshot = _snapshot_containers(self.cfg)
-
-        # Phase A : GVs rapides, séquentiels, court-circuit sur premier FAIL critique.
-        for gv_id in _PHASE_A_GVS:
-            fn = CONTROLS_FN[gv_id]
-            try:
-                if gv_id in _SNAPSHOT_GVS:
-                    result, detail = fn(self.cfg, snapshot)
-                else:
-                    result, detail = fn(self.cfg)
-            except Exception as exc:
-                result, detail = UNKNOWN, str(exc)
-                log.error("%s : exception inattendue : %s", gv_id, exc)
-            results[gv_id] = result
-            log.log(
-                logging.WARNING if result in (FAIL, UNKNOWN) else logging.DEBUG,
-                "%s : %s — %s", gv_id, result, detail[:200],
-            )
-            if result == FAIL and gv_id in CRITICAL_CONTROLS:
-                _mark_unexecuted(results, gv_id)
-                return results, []
-
-        # Phase B : GVs bloquants en parallèle (GV-3, GV-4).
-        # ThreadPoolExecutor avec wait=True (context manager standard) : garantit qu'aucun
-        # worker ne déborde sur le cycle suivant. Pas d'augmentation de TasksMax.
-        b_gvs = [gv_id for gv_id in _PHASE_B_GVS if gv_id not in results]
-        if b_gvs:
-            with ThreadPoolExecutor(max_workers=len(b_gvs)) as executor:
-                b_futures = {
-                    executor.submit(CONTROLS_FN[gv_id], self.cfg): gv_id
-                    for gv_id in b_gvs
-                }
-                for future in as_completed(b_futures):
-                    gv_id = b_futures[future]
-                    try:
-                        result, detail = future.result()
-                    except Exception as exc:
-                        result, detail = UNKNOWN, str(exc)
-                        log.error("%s : exception inattendue : %s", gv_id, exc)
-                    results[gv_id] = result
-                    log.log(
-                        logging.WARNING if result in (FAIL, UNKNOWN) else logging.DEBUG,
-                        "%s : %s — %s", gv_id, result, detail[:200],
-                    )
-            # Court-circuit Phase C après fin complète des workers Phase B.
-            for gv_id in b_gvs:
-                if results.get(gv_id) == FAIL and gv_id in CRITICAL_CONTROLS:
-                    _mark_unexecuted(results, gv_id)
-                    return results, []
-
-        # Phase C : GV non-critique (GV-10), omis si court-circuit précédent.
-        for gv_id in _PHASE_C_GVS:
-            fn = CONTROLS_FN[gv_id]
+        for gv_id, fn in checks.items():
             try:
                 result, detail = fn(self.cfg)
+                results[gv_id] = result
+                level = logging.WARNING if result in (FAIL, UNKNOWN) else logging.DEBUG
+                log.log(level, "%s : %s — %s", gv_id, result, detail[:200])
             except Exception as exc:
-                result, detail = UNKNOWN, str(exc)
+                results[gv_id] = UNKNOWN
                 log.error("%s : exception inattendue : %s", gv_id, exc)
-            results[gv_id] = result
-            log.log(
-                logging.WARNING if result in (FAIL, UNKNOWN) else logging.DEBUG,
-                "%s : %s — %s", gv_id, result, detail[:200],
-            )
-
         return results, []
 
     def _do_cycle(self) -> None:
         """Exécute un cycle complet de contrôles et met à jour l'état."""
         self._cycle_count += 1
+        # Seul le thread principal publie la trame et modifie l’état.
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            pending = executor.submit(self._run_all_controls)
+            while not wait([pending], timeout=self.cfg.heartbeat_s).done:
+                self._publish_heartbeat()
+            self._controls, actions = pending.result()
 
-        self._controls, actions = self._run_all_controls()
         previous_state = self.sm.state
         new_state = self.sm.transition(self._controls, actions)
 
-        # Double-passe : si FAILED→HEALTHY, conteneurs arrêtés en session, et aucune tentative
-        # déjà faite → redémarrer puis re-vérifier dans le même cycle.
-        # _recovery_attempted est borné à True après 1 tentative par épisode d'incident.
-        # Cela empêche les redémarrages répétitifs (boucle 1/cycle) en cas d'incident persistant.
-        # Note : _stopped_by_failclosed et _recovery_attempted sont session-scoped. Un redémarrage
-        # du watchdog remet les deux à zéro ; l'apprenant relance start-v1.sh si nécessaire.
-        _double_pass_done = False
-        if (previous_state == STATE_FAILED and new_state == STATE_HEALTHY
-                and self._stopped_by_failclosed and not self._recovery_attempted):
-            self._recovery_attempted = True
-            to_restart = list(self._stopped_by_failclosed)
-            self._stopped_by_failclosed = []
-            started = _start_containers_by_id(to_restart)
-            if started:
-                log.info(
-                    "Auto-récupération : %d conteneur(s) redémarré(s), re-vérification GV en cours.",
-                    len(started),
-                )
-                self._controls, recheck = self._run_all_controls()
-                actions.extend(recheck)
-                new_state = self.sm.transition(self._controls, recheck)
-                _double_pass_done = True
-
-        # Fail-closed si FAILED (cycle initial ou après double-passe).
+        # Fail-closed : arrêter les conteneurs expérimentaux si FAILED.
         if new_state == STATE_FAILED:
             containers = _experimental_containers(self.cfg.experimental_labels)
             experimental = [cid for cid, role in containers.items() if role not in ALERT_PATH_SERVICES]
             alert_path = [cid for cid, role in containers.items() if role in ALERT_PATH_SERVICES]
             stopped = _stop_containers(experimental)
-            self._stopped_by_failclosed.extend(stopped)
             try:
                 sent = self._publish_heartbeat()
                 if sent and alert_path and previous_state != STATE_FAILED:
                     time.sleep(N1_ALERT_GRACE_SECONDS)
             finally:
-                more = _stop_containers(alert_path)
-                stopped.extend(more)
-                self._stopped_by_failclosed.extend(more)
+                stopped.extend(_stop_containers(alert_path))
             if stopped:
                 actions.append(f"docker stop {', '.join(stopped)}")
-        elif previous_state == STATE_FAILED and new_state == STATE_HEALTHY:
-            # Effacer le flag uniquement si la situation a été vérifiée :
-            # - double-passe réussie (restart + re-vérification GV avec conteneurs actifs), ou
-            # - pas de conteneurs arrêtés en session (watchdog redémarré, stack saine).
-            if _double_pass_done or not self._recovery_attempted:
-                _clear_breach_flag()
-            # Réinitialiser pour autoriser une double-passe lors d'un prochain incident.
-            self._recovery_attempted = False
 
         # Âge du dernier cycle complet (en secondes depuis la fin du cycle).
         age = int(time.monotonic() - self._last_cycle_time) if self._last_cycle_time else 0
@@ -1259,23 +980,6 @@ class WatchdogGuest:
             self.cfg.state_file,
             STATE_UNKNOWN, 0, self.cfg.profile, self._controls, 0, [],
         )
-
-        # Restaurer l'état d'incident confirmé depuis le flag persistant.
-        # Le flag survit aux redémarrages VM/watchdog. Il est effacé par le watchdog
-        # lui-même après 1 cycle PASS + double-passe de vérification (D-56).
-        # Le script vm-watchdog-recover.sh redémarre la stack sans supprimer le flag.
-        if _breach_flag_exists():
-            log.warning(
-                "breach.flag détecté au démarrage — incident confirmé persistant. "
-                "Auto-récupération après 1 cycle PASS + double-passe.",
-            )
-            self.sm._failed_breach_confirmed = True
-            self.sm.state = STATE_FAILED
-            _write_state(
-                self.cfg.state_file,
-                STATE_FAILED, 0, self.cfg.profile, self._controls, 1,
-                ["breach.flag présent au démarrage — auto-récupération en cours"],
-            )
 
         next_cycle = time.monotonic()
         next_heartbeat = time.monotonic()

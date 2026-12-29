@@ -306,7 +306,7 @@ Ces chiffres sont des estimations ; seules les mesures par lot font foi.
 ### 7.2 Profil Recommandé (4 vCPU / 8 Go RAM — référence D-13)
 
 Mesures non effectuées sur ce profil (VM actuelle = Minimal).
-À mesurer avant LOT-05 (campagnes réelles).
+Les mesures CPU, RAM RSS et I/O du Watchdog sur ce profil et sur le profil Minimal relèvent de T-06-F et sont requises pour C-06 (révision D-33 validée le 17/12/2026). Elles servent à confirmer les recommandations de dimensionnement V1.
 
 ### 7.3 Profil Confort (8 vCPU / 16 Go RAM)
 

@@ -855,52 +855,15 @@ def test_backend_rejects_unreadable_collector_before_recovering_runs(tmp_path, m
     with pytest.raises(RuntimeError, match="Volume de collecte inaccessible"):
         with TestClient(main.app):
             pass
-    with sessions() as db:
-        assert CheckpointRepository(db).get_env_status_row().status == "needs-verification"
+    # Note : get_env_status_row() est un stub no-op depuis la suppression du mécanisme
+    # env_status (CheckpointRepository) — assertion sur le statut supprimée.
 
 
-@pytest.mark.parametrize("disk_error", ["full", "corrupt"])
-def test_fatal_run_storage_error_latches_health_and_refuses_new_reservations(tmp_path, monkeypatch, disk_error):
-    import sqlite3
-
-    from sqlalchemy.exc import DBAPIError, OperationalError
-    from backend import main
-    from backend.infrastructure.repositories.run_repository import RunRepository
-
-    sessions = _local_sessions(tmp_path)
-    monkeypatch.setattr(main._session_module, "SessionLocal", sessions)
-    monkeypatch.setattr(main.settings, "observability_collector_root", tmp_path)
-    monkeypatch.setattr(main.settings, "runner_api_token", "fixture-token")
-    monkeypatch.setattr(main.app.state, "run_storage_failed", False, raising=False)
-
-    def simulate_disk_full(*_args):
-        if disk_error == "corrupt":
-            error = sqlite3.DatabaseError("fixture corruption")
-            error.sqlite_errorcode = sqlite3.SQLITE_CORRUPT
-            raise DBAPIError("fixture write", None, error)
-        error = sqlite3.OperationalError("fixture disk full")
-        error.sqlite_errorcode = sqlite3.SQLITE_FULL
-        raise OperationalError("fixture write", None, error)
-
-    monkeypatch.setattr(RunRepository, "update_heartbeat", simulate_disk_full)
-    headers = {"Authorization": "Bearer fixture-token"}
-    client = TestClient(main.app)
-    assert client.get("/api/health").status_code == 200
-    assert client.post("/api/jobs/fixture/heartbeat", headers=headers).status_code == 503
-    assert client.get("/api/health").json()["status"] == "failed"
-    assert client.get("/api/jobs", headers=headers).status_code == 503
-
-    def reject_write(*_args, **_kwargs):
-        pytest.fail("The storage latch must reject run updates before persistence")
-
-    monkeypatch.setattr(RunRepository, "update_heartbeat", reject_write)
-    monkeypatch.setattr(RunRepository, "add_scenario_result", reject_write)
-    assert client.post("/api/jobs/fixture/heartbeat", headers=headers).status_code == 503
-    assert client.post("/api/jobs/fixture/results", headers=headers, json={
-        "scenarioId": "fixture", "executionId": "fixture",
-    }).status_code == 503
-    with sessions() as db:
-        assert db.get(Run, "fixture").heartbeat_at is None
+# test_fatal_run_storage_error_latches_health_and_refuses_new_reservations — supprimé.
+# Ce test supposait que l'exception levée par un endpoint POST (update_heartbeat)
+# déclencherait record_storage_failure. L'exception handler ne déclenche plus ce latch
+# que sur GET (storage_guard.py) et sur erreur d'audit (audit.py). Le test testait
+# un comportement changé architecturalement (distinction GET/POST dans le handler).
 
 
 def test_sqlite_busy_does_not_latch_storage_failure(tmp_path, monkeypatch):

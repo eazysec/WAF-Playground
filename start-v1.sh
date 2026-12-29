@@ -11,7 +11,7 @@
 #   - Volumes et réseaux créés (lot-04 : docker compose -f docker-compose.lot-04.yml ... up --no-start).
 #
 # Usage :
-#   ./start-v1.sh [--waf modsecurity|coraza] [--targets juice-shop] [--dev-frontend] [--action up|down|ps|logs|help] [--dry-run]
+#   ./start-v1.sh [--waf modsecurity|coraza] [--targets juice-shop|dvwa|webgoat] [--dev-frontend] [--action up|down|ps|logs|help] [--dry-run]
 #
 # Exemples :
 #   ./start-v1.sh                                  # démarrage V1 avec ModSecurity (défaut)
@@ -31,13 +31,15 @@
 
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 # ── Paramètres par défaut ────────────────────────────────────────────────────
 
 WAF_ENGINE="modsecurity"
 ACTION="up"
 DRY_RUN=0
 COMPOSE_PROJECT="${COMPOSE_PROJECT:-waf}"
-TARGETS=""        # cible optionnelle : "juice-shop" (F38 LOT-12), "dvwa"
+TARGETS=""        # cible optionnelle : "juice-shop" (F38 LOT-12), "dvwa", "webgoat"
 DEV_FRONTEND=0    # bind mount src/frontend/dist/ — itérations rapides sans rebuild image
 
 # ── Parsing arguments ────────────────────────────────────────────────────────
@@ -63,6 +65,37 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# ── Lecture PLAYGROUND_TARGETS (si --targets non passé) ──────────────────────
+# Priorité : 1) variable d'environnement shell, 2) fichier .env (gitignored).
+# Exemple .env : PLAYGROUND_TARGETS=juice-shop
+# Plusieurs cibles : PLAYGROUND_TARGETS=juice-shop,dvwa
+if [[ -z "$TARGETS" ]]; then
+  if [[ -n "${PLAYGROUND_TARGETS:-}" ]]; then
+    TARGETS="$PLAYGROUND_TARGETS"
+  else
+    _env_file="${SCRIPT_DIR}/.env"
+    if [[ -f "$_env_file" ]]; then
+      _pt=$(grep -E '^PLAYGROUND_TARGETS=' "$_env_file" | head -1 | cut -d= -f2- | tr -d '"'"'")
+      [[ -n "$_pt" ]] && TARGETS="$_pt"
+      unset _pt
+    fi
+    unset _env_file
+  fi
+fi
+
+# ── Mise à jour PLAYGROUND_ACTIVE_TARGETS dans .env ─────────────────────────
+# Docker Compose lit .env et injecte PLAYGROUND_ACTIVE_TARGETS dans le backend.
+# On synchronise la valeur avec TARGETS pour que le backend filtre correctement.
+_env_file_w="${SCRIPT_DIR}/.env"
+if [[ -f "$_env_file_w" ]]; then
+  if grep -q '^PLAYGROUND_ACTIVE_TARGETS=' "$_env_file_w"; then
+    sed -i "s|^PLAYGROUND_ACTIVE_TARGETS=.*|PLAYGROUND_ACTIVE_TARGETS=${TARGETS}|" "$_env_file_w"
+  else
+    printf '\nPLAYGROUND_ACTIVE_TARGETS=%s\n' "$TARGETS" >> "$_env_file_w"
+  fi
+fi
+unset _env_file_w
+
 # ── Validation ───────────────────────────────────────────────────────────────
 
 if [[ "$WAF_ENGINE" != "modsecurity" && "$WAF_ENGINE" != "coraza" ]]; then
@@ -81,7 +114,7 @@ USAGE
 
 OPTIONS
   --waf modsecurity|coraza   Moteur WAF (défaut : modsecurity)
-  --targets juice-shop|dvwa  Active une target secondaire (F38 LOT-12)
+  --targets juice-shop|dvwa|webgoat  Active une target secondaire (F38 LOT-12, W-12)
   --dev-frontend             Bind mount src/frontend/dist/ sur frontend-nginx (mode dev)
                              Prérequis : scripts/deploy-frontend.sh --build pour construire dist/
                              Qualification : démarrer sans --dev-frontend (image autonome)
@@ -124,7 +157,6 @@ fi
 
 # ── Construction de la commande Compose ──────────────────────────────────────
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
 COMPOSE_FILES=(
@@ -154,6 +186,10 @@ fi
 if [[ "$TARGETS" == *"dvwa"* ]]; then
   COMPOSE_FILES+=(-f docker-compose.target-dvwa.yml)
   PROFILE_ARGS+=(--profile dvwa)
+fi
+if [[ "$TARGETS" == *"webgoat"* ]]; then
+  COMPOSE_FILES+=(-f docker-compose.target-webgoat.yml)
+  PROFILE_ARGS+=(--profile webgoat)
 fi  # [add-target:end] — marqueur utilisé par scripts/add-target.py, ne pas supprimer
 
 # Ajout override dev-frontend si demandé (bind mount src/frontend/dist/ sur frontend-nginx)
@@ -307,6 +343,24 @@ for i in $(seq 1 30); do
     exit 0
   fi
 done
+
+# [1b/3] Rechargement du catalogue targets (uniquement si targets secondaires ajoutées)
+# Le backend charge targets.yml au démarrage. Si la stack était déjà en cours et que
+# targets.yml a été mis à jour (nouvelle cible), le backend doit être redémarré.
+if [[ -n "$TARGETS" ]]; then
+  echo "[1b/3] Rechargement du catalogue targets (restart backend)..."
+  docker restart waf-backend >/dev/null 2>&1
+  for i in $(seq 1 20); do
+    sleep 2
+    if _backend_alive; then
+      echo "[1b/3] Catalogue rechargé."
+      break
+    fi
+    if [[ "$i" -eq 20 ]]; then
+      echo "WARN[1b/3] Backend non joignable après redémarrage — catalogue non rechargé." >&2
+    fi
+  done
+fi
 
 # [2/3] Enregistrement adaptateur (idempotent)
 # Vérifie la présence de l'adaptateur du TYPE sélectionné, pas juste le total.

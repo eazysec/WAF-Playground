@@ -1,6 +1,6 @@
 # LOT-09 — Qualification V1 et déploiement Coraza
 
-**Statut :** PLAN ACCORDÉ — EN ATTENTE D'AUTORISATION D'IMPLÉMENTATION.
+**Statut :** CLÔTURÉ — C-09 accordé 25/12/2026. Qualification VM 2026-12-25. (Mise à jour rétroactive 2026-12-29.)
 **Fonctionnalités introduites :** Coraza (2e adaptateur WAF), qualification V1, télémétrie native
 
 Prérequis obligatoires avant démarrage :

@@ -1,6 +1,6 @@
 # LOT-10 — HTTP Playground
 
-**Statut :** PLAN ACCORDÉ — implémentation non démarrée.
+**Statut :** CLÔTURÉ — C-10 accordé 26/12/2026. Qualification VM 2026-12-25. (Mise à jour rétroactive 2026-12-29.)
 **Fonctionnalités introduites :** HTTP Playground (envoi de requêtes HTTP libres, historique)
 
 Prérequis obligatoires avant démarrage :

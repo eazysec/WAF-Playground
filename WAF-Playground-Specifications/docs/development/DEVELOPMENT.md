@@ -21,3 +21,7 @@ Tests unitaires, intégration, fonctionnels, architecture, sécurité, isolation
 ## DEV-005
 
 Git : commits cohérents, branches, rollback, versions, décisions, aucun secret, aucune publication externe sans accord.
+
+## DEV-006
+
+Revue Codex obligatoire avant la clôture de chaque lot. L'agent implémenteur (Claude Code ou Codex) produit un handoff au format `INTERFACE-CONTRACT.md` et passe la main à Codex pour revue. Verdict attendu : DONE ou Révision requise. Itération obligatoire si révision demandée ; aucune itération n'est limitée en nombre. Le critère de clôture du lot (C-N) ne peut pas être accordé sans verdict DONE de Codex. Ce gate s'intercale entre la non-régression transversale et les mesures de ressources dans le plan de clôture de chaque lot.

@@ -1,6 +1,6 @@
 # LOT-01 — UX/UI, design system et skeleton frontend
 
-**Statut :** Implémentation en cours (démarré 11/12/2026)
+**Statut :** CLÔTURÉ — C-01 accordé 11/12/2026. (Mise à jour rétroactive 2026-12-29 — README resté au statut "Implémentation en cours" par oubli.)
 **Fonctionnalités introduites :** Design system, squelette frontend, router, composants de base
 **Décisions applicables :** D-20, D-21, D-22, D-23, D-24, D-25
 **Dépendances :** LOT-00 terminé (accord de principe 11/12/2026)

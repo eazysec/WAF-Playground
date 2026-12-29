@@ -1,0 +1,79 @@
+# docker-compose.target-webgoat.yml
+# Override à ajouter à la stack principale pour activer OWASP WebGoat.
+# Usage :
+#   ./start-v1.sh --targets webgoat
+#
+# 2 instances distinctes (D-comparabilité) :
+#   - webgoat-protected : derrière le WAF (waf-lab-backend-webgoat)
+#   - webgoat-baseline  : accès direct runner (waf-lab-baseline-webgoat)
+#
+# Prérequis : exécuter scripts/generate-waf-configs.py avant de démarrer la stack.
+# La JVM WebGoat prend ~60 secondes au premier démarrage. start_period=90s.
+
+services:
+  webgoat-protected:
+    image: webgoat/webgoat:latest
+    profiles: ["webgoat"]
+    container_name: waf-webgoat-protected
+    networks:
+      - waf-lab-backend-webgoat
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - "CMD"
+        - "bash"
+        - "-c"
+        - "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /WebGoat/login HTTP/1.0\\r\\nHost: 127.0.0.1\\r\\n\\r\\n' >&3 && read -t 5 r <&3 && [[ $$r == HTTP/* ]]"
+      interval: 15s
+      timeout: 10s
+      start_period: 90s
+      retries: 5
+    labels:
+      waf-playground.lot: "14"
+      waf-playground.service: "webgoat-protected"
+      waf-playground.target: "webgoat"
+
+  webgoat-baseline:
+    image: webgoat/webgoat:latest
+    profiles: ["webgoat"]
+    container_name: waf-webgoat-baseline
+    networks:
+      - waf-lab-baseline-webgoat
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - "CMD"
+        - "bash"
+        - "-c"
+        - "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /WebGoat/login HTTP/1.0\\r\\nHost: 127.0.0.1\\r\\n\\r\\n' >&3 && read -t 5 r <&3 && [[ $$r == HTTP/* ]]"
+      interval: 15s
+      timeout: 10s
+      start_period: 90s
+      retries: 5
+    labels:
+      waf-playground.lot: "14"
+      waf-playground.service: "webgoat-baseline"
+      waf-playground.target: "webgoat"
+
+  waf:
+    networks:
+      - waf-lab-backend-webgoat
+
+  runner:
+    networks:
+      - waf-lab-baseline-webgoat
+
+networks:
+  waf-lab-backend-webgoat:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.10.0/24
+
+  waf-lab-baseline-webgoat:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.11.0/24

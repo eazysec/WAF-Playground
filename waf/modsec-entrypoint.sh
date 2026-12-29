@@ -32,3 +32,6 @@ export PARANOIA="${PARANOIA:-1}"
 export WAF_TARGET_HOST="${WAF_TARGET_HOST:-target}"
 export WAF_TARGET_PORT="${WAF_TARGET_PORT:-8001}"
 export WAF_TLS_CA="${WAF_TLS_CA:-/etc/waf-tls/ca/ca.crt}"
+
+# Démarrer le watcher de configuration en arrière-plan (LOT-08, Alternative C)
+/watcher.sh &

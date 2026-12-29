@@ -1,7 +1,7 @@
 ---
 id: W-02
 version: "0.1"
-status: DRAFT
+status: READY
 # lot_minimum: LOT-04 (remplacé par required_capabilities)
 required_capabilities: []
 requires_checkpoint: false
@@ -12,7 +12,7 @@ modalites: [guidée, semi-guidée]
 
 # W-02 — Comprendre le parcours HTTP
 
-> **Statut DRAFT :** cet atelier est en cours de rédaction. Les étapes 1 et 2 sont réalisables avec LOT-03. Les étapes 3 et 4 nécessitent LOT-04 (WAF actif) et LOT-07 (dashboard) respectivement.
+> **Étapes 1, 2 et 3 réalisables.** L'étape 4 (visualisation dashboard) reste bloquée sur LOT-07 non encore démarré.
 
 ## Objectifs pédagogiques
 
@@ -39,7 +39,7 @@ Niveau 2/5 (notions de base en réseau requises). Durée : 45 à 60 minutes (est
 
 ## Configuration initiale
 
-> Les commandes ci-dessous supposent l'adresse host-only par défaut `192.168.56.101`. Adapter selon l'installation (`ip addr` dans la VM pour confirmer). Le fichier Compose est celui de LOT-03 ; il sera remplacé par le profil LOT-04 quand ce lot sera qualifié.
+> Les commandes ci-dessous supposent l'adresse host-only par défaut `192.168.56.101`. Adapter selon l'installation (`ip addr` dans la VM pour confirmer).
 
 Depuis la VM :
 
@@ -64,7 +64,7 @@ Aucun. Interactions manuelles via `curl` directement.
 
 ## Déroulement pratique
 
-> Les étapes 1 et 2 sont réalisables maintenant (LOT-03 qualifié). Les étapes 3 et 4 sont planifiées et non encore qualifiables.
+> Les étapes 1, 2 et 3 sont réalisables maintenant. L'étape 4 reste planifiée (LOT-07 non encore démarré).
 
 ### Étape 1 — Anatomie d'une requête HTTP (15 min)
 
@@ -101,16 +101,51 @@ Observer :
 - La distinction entre `observed` (ce que la cible a reçu) et `simulated` (l'effet fictif).
 - Le champ `mode` indiquant le mode actuel de la cible.
 
-### Étape 3 — Le rôle du WAF dans le parcours *(planifié — LOT-04 requis)*
+### Étape 3 — Le rôle du WAF dans le parcours
 
-> *Non qualifiable actuellement. LOT-04 requis (WAF actif, profil Compose lot-04).*
+Le WAF s'intercale entre le runner et la cible selon 3 chemins distincts :
+- **Chemin A** — WAF actif : runner → WAF (inspecte, peut bloquer) → cible.
+- **Chemin B** — WAF transparent : runner → WAF (proxy pur, règles désactivées) → cible. Isole l'effet du proxy de l'effet des règles.
+- **Chemin C** — Baseline directe : runner → cible sans proxy. Référence pure.
 
-Cette étape montrera comment un WAF s'intercale entre le runner et la cible selon 3 chemins :
-- Chemin A — WAF actif : runner → WAF actif → cible. Le WAF inspecte et peut bloquer avant que la requête atteigne la cible.
-- Chemin B — WAF transparent : runner → WAF passthrough → cible. Proxy pur, aucune règle appliquée. Isole l'effet du proxy de l'effet des règles.
-- Chemin C — Baseline directe : runner → cible sans proxy. Référence pure pour mesurer l'effet net du WAF (différence A↔C).
+La comparaison A↔C mesure l'effet net du WAF. La comparaison B↔C isole l'effet du proxy seul.
 
-La comparaison A↔C permet de mesurer l'effet net du WAF.
+**Vérifier que la stack V1 (LOT-04) est démarrée** depuis la VM :
+
+```bash
+docker compose -p waf ps --format "table {{.Name}}\t{{.Status}}"
+# Attendu : waf-waf, waf-backend, waf-target, waf-frontend-nginx tous "healthy"
+```
+
+**Remarque architecture** : le WAF n'est pas directement accessible depuis l'hôte (aucun port exposé à l'extérieur). Les requêtes test passent par `docker exec waf-waf curl` depuis la VM, ce qui envoie la requête à l'nginx du conteneur WAF (127.0.0.1) et déclenche bien l'inspection ModSecurity.
+
+**Chemin A — requête via le WAF** (WAF interne → ModSecurity → target interne) :
+
+```bash
+# Requête légitime — doit passer (exécuter depuis la VM)
+docker exec waf-waf curl -sk -H "Host: target" "https://127.0.0.1/lab/http/inspect" \
+  -o /dev/null -w "HTTP:%{http_code}\n"
+# Attendu : HTTP:200
+```
+
+**Chemin A — payload SQLi — doit être bloqué en mode blocage :**
+
+```bash
+docker exec waf-waf curl -sk -H "Host: target" \
+  "https://127.0.0.1/lab/http/inspect?q=1'%20OR%20'1'='1" \
+  -o /dev/null -w "HTTP:%{http_code}\n"
+# Attendu : HTTP:403 (WAF bloque avant d'atteindre la cible)
+```
+
+Observer dans les observations backend la différence entre une requête bloquée (pas d'observation cible) et une requête légit (observation présente) :
+
+```bash
+curl -sk https://192.168.56.101/api/observations?limit=5 | python3 -m json.tool | \
+  grep -E '"correlationId"|"waf_decision_observed"'
+# waf_decision_observed: "blocked" vs "allowed"
+```
+
+**Ce que montre le chemin C (baseline) :** la cible reçoit le payload brut tel qu'envoyé, sans interception. Visible via le champ `baseline_comparison` dans les résultats d'expérience (LOT-05+).
 
 ### Étape 4 — Visualisation dans le dashboard *(planifié — LOT-07 requis)*
 
@@ -118,13 +153,16 @@ La comparaison A↔C permet de mesurer l'effet net du WAF.
 
 Cette étape utilisera le RequestJourney du Cyber Investigation Studio (D5) pour visualiser le parcours animé de la requête de bout en bout.
 
-## Observations attendues (étapes 1 et 2 uniquement)
+## Observations attendues (étapes 1, 2 et 3)
 
 - `curl -v` affiche les en-têtes de requête envoyés et les en-têtes de réponse reçus.
 - La cible retourne un corps JSON avec les données interprétées en mode simulate.
 - L'API `/api/observations` liste l'observation correspondante avec un `correlationId`.
 - Le champ `observed` contient la requête telle que reçue par la cible.
 - Le champ `simulated` contient l'effet fictif déterministe (ex. injection SQL simulée).
+- En chemin A (via `docker exec waf-waf curl`), un payload SQLi retourne HTTP 403 — la cible ne reçoit rien.
+- Le champ `waf_decision_observed` distingue `blocked`, `allowed`, `detected` selon le mode WAF.
+- Le WAF n'est pas directement accessible depuis l'hôte : ses ports ne sont pas publiés. Les tests de chemin A passent par `docker exec`.
 
 ## Questions de réflexion
 
@@ -172,15 +210,18 @@ Cette étape utilisera le RequestJourney du Cyber Investigation Studio (D5) pour
 
 Aucune modification de l'état du laboratoire dans les étapes 1 et 2. Aucune action de remise à zéro nécessaire.
 
+## Critères de réussite (étapes 1, 2 et 3)
+
+- [ ] Requêtes GET et POST via chemin direct envoyées, code de statut et corps notés.
+- [ ] En-têtes de requête et de réponse identifiés (au moins 3 chacun).
+- [ ] Observation retrouvée dans l'API avec son `correlationId`, champs `observed` et `simulated` distingués.
+- [ ] Payload SQLi envoyé via WAF (chemin A, `docker exec waf-waf curl`) : HTTP 403 observé, pas d'observation cible créée.
+- [ ] Requête légitime via WAF (chemin A, `docker exec waf-waf curl`) : HTTP 200 observé.
+- [ ] Réponses aux questions 1, 2, 3 et 4.
+
 ## Critères et preuves de qualification de l'atelier
 
-**Statut DRAFT :** cet atelier n'est pas encore qualifiable dans son intégralité.
-
-**Contenu disponible maintenant :** étapes 1 et 2 (LOT-03 qualifié). Réalisables via CLI/API sans dashboard.
-
-**Conditions de passage à READY :**
-- LOT-04 qualifié (chemin WAF actif disponible).
-- Étape 3 rédigée et vérifiable.
+**Statut READY :** étapes 1, 2 et 3 réalisables. Étape 4 (dashboard) bloquée sur LOT-07.
 
 **Conditions de passage à QUALIFIED :**
 - LOT-07 qualifié (dashboard RequestJourney) ou alternative CLI/API validée pour l'étape 4.

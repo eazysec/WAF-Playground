@@ -363,12 +363,19 @@ class WatchdogHost:
         vm_name: str = DEFAULT_VM_NAME,
         heartbeat_interval: float = 10.0,
         dry_run: bool = False,
+        cycle_timeout: float | None = None,
     ) -> None:
         self.serial_pipe = serial_pipe
         self.vm_name = vm_name
+        self.cycle_timeout = min(254, 3 * heartbeat_interval) if cycle_timeout is None else cycle_timeout
+        if not 0 < self.cycle_timeout < 255:
+            raise ValueError("Le délai de fraîcheur du cycle doit être compris entre 0 et 255 s (exclus).")
+        self._cycle_reference = time.monotonic()
         self.heartbeat_interval = heartbeat_interval
         self.dry_run = dry_run
-        self._startup_time: float = time.time()
+        self._startup_time = self._cycle_reference
+        self._session_id = None
+        self._last_seq = -1
         self._last_heartbeat_ts: Optional[float] = None
         self._invalid_frame_count: int = 0
         self._vm_stopped: bool = False
@@ -395,8 +402,22 @@ class WatchdogHost:
             return
 
         # Trame valide : reset compteur d'invalides.
+        if self._session_id is not None and frame["session_id"] != self._session_id:
+            self._do_stop_vm("session N2 modifiée")
+            return
+        if self._last_seq != -1 and not 0 < (frame["seq"] - self._last_seq) % (2**32) < 2**31:
+            return
         self._invalid_frame_count = 0
-        self._last_heartbeat_ts = time.time()
+        self._last_seq = frame["seq"]
+        self._session_id = frame["session_id"]
+        self._last_heartbeat_ts = time.monotonic()
+
+        age = frame["age_last_cycle"]
+        if age < 255:
+            self._cycle_reference = time.monotonic() - age
+        elif frame["state"] != "UNKNOWN":
+            self._do_stop_vm("âge du cycle saturé")
+            return
 
         state = frame["state"]
         log.info("Heartbeat N2 : état=%s seq=%d", state, frame["seq"])
@@ -447,9 +468,12 @@ class WatchdogHost:
         Si aucun heartbeat n'a encore été reçu, le délai est compté depuis le démarrage
         de N1. Dépasser 3×intervalle sans aucun heartbeat déclenche l'arrêt VM (F).
         """
+        if time.monotonic() - self._cycle_reference > self.cycle_timeout and self._last_heartbeat_ts is not None:
+            self._do_stop_vm("cycle de contrôle périmé")
+            return
         if self._last_heartbeat_ts is None:
             # Pas encore de heartbeat : compter depuis le démarrage.
-            elapsed = time.time() - self._startup_time
+            elapsed = time.monotonic() - self._startup_time
             if elapsed > 3 * self.heartbeat_interval:
                 log.error(
                     "Aucun heartbeat reçu depuis le démarrage (> 3×%ds) → arrêt VM.",
@@ -457,9 +481,7 @@ class WatchdogHost:
                 )
                 self._do_stop_vm("aucun heartbeat initial")
             return
-        if not check_heartbeat_freshness(
-            self._last_heartbeat_ts, self.heartbeat_interval
-        ):
+        if time.monotonic() - self._last_heartbeat_ts > 3 * self.heartbeat_interval:
             log.error(
                 "Heartbeat expiré (> 3×%ds) → arrêt VM.", int(self.heartbeat_interval)
             )
@@ -556,7 +578,13 @@ class WatchdogHost:
                         return
                     buf += chunk
                     # Extraire toutes les trames complètes de 26 octets du buffer.
-                    while len(buf) >= HEARTBEAT_FRAME_SIZE:
+                    while self._running and len(buf) >= HEARTBEAT_FRAME_SIZE:
+                        if self._session_id is None and not buf.startswith(HEARTBEAT_MAGIC):
+                            offset = buf.find(HEARTBEAT_MAGIC, 1, HEARTBEAT_FRAME_SIZE + 2)
+                            if offset > 0:
+                                self._handle_frame(buf[:offset])
+                                buf = buf[offset:]
+                                continue
                         frame_data, buf = buf[:HEARTBEAT_FRAME_SIZE], buf[HEARTBEAT_FRAME_SIZE:]
                         self._handle_frame(frame_data)
                 self._check_freshness()
@@ -624,6 +652,7 @@ def main() -> None:
         serial_pipe=serial_pipe,
         vm_name=vm_name,
         heartbeat_interval=interval,
+        cycle_timeout=float(os.environ.get("CYCLE_TIMEOUT_SECONDS", min(254, 3 * interval))),
         dry_run=dry_run,
     )
     _start_status_server(HOST_STATUS_PORT, HOST_STATUS_BIND)

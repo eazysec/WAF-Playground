@@ -1,7 +1,16 @@
 # LOT-05 — Scénarios, runner et orchestration comparative
 
-**Statut :** PLAN ACCORDÉ — 13/12/2026. En attente C-04 et accord humain d'implémentation.
-**Fonctionnalités introduites :** Scénarios de test, runner, orchestration comparative (2 adaptateurs en parallèle)
+**Statut :** CLÔTURÉ — C-05 accordé 18/12/2026. Qualification VM 2026-12-16 : 40P / 0F / 3 INDET acceptés (G14-1, G14-2, D-39).
+
+**Fonctionnalités introduites :**
+- Runner long-polling (chemins A/B/C) avec auth Bearer token (D-37)
+- API backend : `/api/jobs` (réservation runs), `/api/runs/{id}/results`, `/api/runs/{id}/interrupt`
+- API checkpoints : CRUD, restauration, protection intégrité (image digest, corpus hash)
+- CLI Typer : orchestration adaptateur, transition hot-swap WAF
+- Watchdog hôte N1 (`watchdog_host.py`) : détection heartbeat périmé, arrêt VM VirtualBox
+- Watchdog invité N2 (`watchdog_guest.py`) : contrôles GV-1 à GV-13, arrêt services, heartbeat série
+- Corpus initial : 15 scénarios YAML (SQLi, XSS, traversal, injection de commande, etc.)
+- Collecteur `collecteur.py` livré en T-04-F, utilisé dans LOT-05
 
 ---
 
@@ -28,8 +37,7 @@ Long-polling : le runner interroge périodiquement `/api/jobs` pour réserver un
 **D-32 — Corpus initial :**
 15 scénarios cibles (voir §Catalogue proposé). Répartition indicative ajustable selon la couverture effective et les objectifs pédagogiques. Catalogue soumis à validation humaine avant exécution réelle ; cette validation ne bloque pas le développement des composants indépendants (schéma, API, runner).
 
-**D-33 — Profils VM pour les mesures LOT-05 :**
-Mesurer d'abord sur profil Minimal actuel (2 vCPU / 3,8 Go), puis qualifier sur profil Recommandé (4 vCPU / 8 Go). Les 2 profils sont obligatoires pour C-05. Toute évolution durable des exigences matérielles doit être justifiée par des mesures réelles (ADR-001 §7.2).
+**D-33 — Mesures de ressources reportées à LOT-06.** La révision validée le 17/12/2026 rattache les mesures CPU, RAM RSS et I/O sur les profils Minimal et Recommandé à [T-06-F et C-06](../LOT-06/README.md#t-06-f--maîtrise-des-ressources-et-rétention). C-05 exige la recette fonctionnelle du Watchdog, ses délais et la qualification de l’isolation.
 
 **D-34 — Vision stratégique :**
 Le WAF Playground est un moteur d'expérimentation reproductible. L'architecture doit permettre à l'utilisateur de définir un protocole expérimental, de le lancer et d'obtenir des résultats comparatifs sans orchestration manuelle. Voir VISION-006.
@@ -310,6 +318,10 @@ Pour chaque scénario, le runner enregistre séparément : réponse expérimenta
 
 Tests N1 (hôte) + N2 (invité) exécutés conjointement. Complémentaires à Q-WD-1 à Q-WD-13 de LOT-04 (tests N2 seul).
 
+Au premier état `FAILED`, N2 tente d’arrêter les services expérimentaux puis émet immédiatement le heartbeat. Le backend et le frontend dédiés à l’alerte restent joignables au plus trois secondes après l’émission. N2 tente ensuite de les arrêter si N1 n’a pas déjà arrêté la VM. Si l’émission série échoue, N2 poursuit immédiatement l’arrêt local.
+
+Au redémarrage du backend LOT-05, les réservations restent bloquées en `needs-verification`. Si une alerte est restée en échec, utiliser depuis l’hôte `python3 infra/watchdog-host/watchdog_host.py --replay-incident <UUID>` avec la configuration TLS, le jeton et le répertoire des journaux de N1. L’API traite le même identifiant de façon idempotente et conserve les résultats partiels. Réconcilier l’incident avant de restaurer le checkpoint et de renouveler les preuves de qualification. Une restauration reste bloquée tant qu’un run est `RUNNING`.
+
 **Scénarios de qualification conjointe :**
 
 | ID | Scénario | Délais mesurés |
@@ -324,10 +336,7 @@ Tests N1 (hôte) + N2 (invité) exécutés conjointement. Complémentaires à Q-
 | Q-WD-C8 | Annulation run mid-exécution pendant incident sécurité : résultats partiels conservés, pas de reprise auto | — |
 | Q-WD-C9 | Reprise automatique non autorisée : vérifier que N1 ne relance pas la VM seul | — |
 
-**Mesures consommation (profils Minimal et Recommandé) :**
-- CPU, RAM RSS, I/O : N1 (hôte) et N2 (invité) séparément.
-- Délais : détection (N1 lit heartbeat invalide ou absent), réaction (N1 décide), mise en sécurité effective (VM arrêtée ou conteneurs stoppés).
-- Preuves datées sur les 2 profils.
+**Délais exigés pour C-05.** Mesurer et dater la détection (par exemple à la lecture d’un heartbeat invalide ou après son expiration), la réaction de N1 et la mise en sécurité effective (VM arrêtée ou conteneurs stoppés). Les mesures de consommation de N1 et N2 sur les deux profils relèvent de T-06-F (D-33).
 
 ### T-05-G — Tests TDD
 
@@ -599,7 +608,6 @@ Modes detection seule : `waf_decision_observed` = detected, pas blocked. Ne pas 
 | Évaluation WAF : 5 champs distincts, `unknown` ≠ succès, fondations TP/TN/FP/FN | Oui |
 | 3 types de comparaison (A↔C, B↔C, A↔B) disponibles dans les résultats expérience | Oui |
 | Qualification offline : tous composants LOT-05 inclus dans le bundle | Oui |
-| Mesures CPU/RAM/I/O Watchdog sur profils Minimal et Recommandé, datées | Oui |
 | T-05-I — Occupation disque après 10 checkpoints créés (profil Minimal) : mesurée et documentée | Oui |
 | T-05-I — Création d'un checkpoint refusée si run RUNNING : refus immédiat avec message, run non interrompu PASS | Oui |
 | T-05-I — Échec d'écriture SQLite pendant la création d'un checkpoint : erreur explicite, pas de donnée corrompue ni perdue silencieusement PASS | Oui |
@@ -627,13 +635,84 @@ Séquence obligatoire avant C-05 :
 1. **T-05-G** — Non-régression transversal formalisée (suite de tests explicitement référencée aux résultats C-04).
 2. **Commit sur branche `lot-05`** — tout le code LOT-05 commité, `PROGRESS.md` à jour.
 3. **Revue Codex CI-04 (obligatoire)** — handoff au format INTERFACE-CONTRACT.md CI-03. Verdict attendu : DONE ou Révision requise. Itération si Révision requise avant de poursuivre.
-4. **Mesures CPU/RAM/I/O** — profil Minimal (2 vCPU / 3,8 Go) ET profil Recommandé (4 vCPU / 8 Go), sur VM réelle. Ces mesures servent à la fois aux critères C-05 et à formaliser des recommandations de ressources par profil (alimentation d'ADR-001 §7.2 et du guide d'installation).
-5. **Qualification VM** — `check_isolation_lot05.sh` G11-G18 PASS + non-régression G1-G10 sur VM réelle.
-6. **Watchdog conjoint VM** — Q-WD-C1 à Q-WD-C9 sur VM réelle (Q-WD-C7 nécessite VBoxManage).
-7. **Validation humaine catalogue** (D-32) — avant toute exécution réelle des 15 scénarios.
-8. **Accord humain C-05** — revue des résultats, signature de clôture.
+4. **Qualification VM** — `check_isolation_lot05.sh` G11-G18 PASS et non-régression G1-G10 sur VM réelle.
+5. **Watchdog conjoint VM** — Q-WD-C1 à Q-WD-C9 sur VM réelle, avec preuves datées des délais de détection, de réaction et de mise en sécurité (Q-WD-C7 nécessite VBoxManage).
+6. **Validation humaine catalogue** (D-32) — avant toute exécution réelle des 15 scénarios.
+7. **Accord humain C-05** — revue des résultats, signature de clôture.
 
 La revue Codex (étape 3) est un gate bloquant : C-05 ne peut pas être accordé sans verdict DONE de Codex.
+
+---
+
+## Prérequis de qualification VM (étape 5)
+
+Ces prérequis doivent être satisfaits **sur la VM** avant de lancer `check_isolation_lot05.sh` pour l'étape 5 (qualification G11-G18 + non-régression G1-G10).
+
+### Scripts à embarquer dans le déploiement VM
+
+Le dossier `infra/checks/` doit contenir les scripts suivants (tous versionnés sur `lot-05`) :
+
+| Script | Rôle |
+|--------|------|
+| `check_isolation_lot05.sh` | Contrôles G11-G18 + non-régression G1-G10 |
+| `check_isolation_lot04.sh` | Non-régression G1-G10 (appelé par lot05) |
+| `check_isolation_lot03.sh` | Non-régression LOT-03 (appelé par lot04) |
+| `check_isolation_host.sh` | Non-régression LOT-00/01 (appelé par lot03) |
+| `check_isolation_vm.sh` | Non-régression LOT-02 (appelé par lot03) |
+
+Vérification : `ls infra/checks/check_isolation_lot0{3,4,5}.sh infra/checks/check_isolation_{host,vm}.sh`
+
+### Variables d'environnement requises
+
+| Variable | Valeur attendue | Vérification |
+|----------|----------------|-------------|
+| `WAF_VM_IP` | IP host-only de la VM (ex. `192.168.56.101`) | `hostname -I` |
+| `WAF_FRONTEND_PORT` | Port du frontend-nginx (ex. `443`) | `docker port waf-frontend-nginx` |
+| `WAF_COMPOSE_PROJECT` | Nom du projet Compose (ex. `waf`) | `docker ps --format '{{.Label "com.docker.compose.project"}}'` |
+| `WAF_CA_CERT` | Chemin du certificat CA (ex. `/tmp/waf-ca.crt`) | `docker cp waf-runner:/etc/waf-tls/ca.crt /tmp/waf-ca.crt` |
+| `RUNNER_API_TOKEN` | Token d'authentification du runner LOT-05 | Défini dans `.env` |
+| `EXTERNAL_CHECK_TOKEN` | Token pour envoi PV-7/PV-11/PV-12 au backend | Défini dans `.env` |
+| `WAF_TARGET_VERSION` | Version de l'image target (ex. `lot-04`) | À positionner dans les conteneurs `waf-target` et `waf-target-baseline` |
+
+`WAF_TARGET_VERSION` doit être défini dans les 2 conteneurs (`waf-target` et `waf-target-baseline`) pour que G16-2 passe. Il correspond à l'étiquette de version de l'adaptateur actif.
+
+### Fichier `.waf-adapter.env`
+
+Le fichier `.waf-adapter.env` doit exister à la racine du déploiement (`/home/waf-user/WAF-Playground/.waf-adapter.env` ou équivalent). Il contient la configuration de l'adaptateur actif pour le runner LOT-05 (G17). Format attendu : clés `WAF_ADAPTER_NAME`, `WAF_ADAPTER_VERSION` a minima. Référence : D-36.
+
+### Watchdog N1 (hôte) et N2 (invité)
+
+| Composant | Emplacement | Vérification |
+|-----------|------------|-------------|
+| **N1 — watchdog_host.py** | Hôte VirtualBox physique (machine physique, hors VM) — processus Python visible par `pgrep -f watchdog_host` sur la machine physique | G14-2, G15-x |
+| **N2 — state.json** | Dans le conteneur target de la VM (invité) : `/var/run/waf-watchdog-guest/state.json` | G14-1 |
+
+N1 tourne sur la **machine physique** qui héberge VirtualBox, pas dans la VM. N2 tourne dans le conteneur `target` à l'intérieur de la VM (invité). Le Watchdog N1 doit être démarré sur la machine physique avant le check pour que G14-2 et G15-1 à G15-4 passent. Le Watchdog N2 (guest) doit écrire son état dans le fichier attendu. Les contrôles Q-WD-C1 à Q-WD-C9 sont couverts à l'étape 6 (Watchdog conjoint VM).
+
+### État de l'environnement
+
+Le backend doit être en état `healthy` (non `needs-verification`) pour que G11-2, G13-3, G13-4 et G18-3 passent. Cela requiert :
+
+1. Un checkpoint restauré via `POST /api/checkpoints/{id}/restore`.
+2. Les resets post-restauration exécutés (`resets_done=true`).
+3. `POST /api/env/external-pv` appelé avec `EXTERNAL_CHECK_TOKEN` et `restoration_id` pour soumettre PV-7, PV-11, PV-12.
+
+### Remarque sur T-03-E (D-39)
+
+D-39 reporte T-03-E à LOT-09. INDET sur ce contrôle n'est pas bloquant pour C-05 (confirmé par D-39).
+
+### Remarque sur la non-régression LOT-03 (D-39 et C-05)
+
+D-39 reporte **uniquement T-03-E** : le contrôle comportemental VM (isolation IPv4/IPv6, non-transit, non-exposition, démarrage hors ligne) qui n'a pas pu être exécuté lors de LOT-03 faute d'accès à la VM. C-03 a été accordé avec 2 INDET sur les 11 contrôles V-LOT03, correspondant aux sous-contrôles comportementaux de T-03-E.
+
+Les autres contrôles LOT-03 (`check_isolation_host.sh`, `check_isolation_vm.sh`) doivent sortir **PASS** pour la non-régression C-05. Un FAIL sur un contrôle non couvert par D-39 est bloquant.
+
+Pour C-05, le résultat de non-régression attendu est :
+- `check_isolation_host.sh` : PASS (exit 0).
+- `check_isolation_vm.sh` : PASS ou INDET uniquement sur les sous-contrôles T-03-E (exit 2 admissible si les INDET se limitent aux contrôles comportementaux VM différés par D-39).
+- Tout exit 1 (FAIL) sur un contrôle hors T-03-E est bloquant pour C-05.
+
+Une dérogation plus large (accepter d'autres INDET ou FAIL) nécessite une décision humaine explicite séparée.
 
 ---
 

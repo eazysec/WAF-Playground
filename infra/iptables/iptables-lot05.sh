@@ -177,6 +177,100 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# Règle 4 — DOCKER-USER : runner → frontend-nginx NEW connexions bloquées (G3-6)
+#
+# En LOT-05, le runner se connecte directement au backend via HTTPS:8000 (D-37
+# Option B). Le chemin runner→frontend-nginx n'est pas utilisé et doit rester
+# interdit. Runner et frontend-nginx partagent waf-lab-management.
+# ---------------------------------------------------------------------------
+RUNNER_CTR_G36=$(docker ps \
+    --filter "name=${COMPOSE_PROJECT}-runner" \
+    --filter "status=running" \
+    --format '{{.Names}}' | head -1)
+FE_CTR_G36=$(docker ps \
+    --filter "name=${COMPOSE_PROJECT}-frontend" \
+    --filter "status=running" \
+    --format '{{.Names}}' | head -1)
+
+if [ -z "$RUNNER_CTR_G36" ] || [ -z "$FE_CTR_G36" ]; then
+    echo "[AVERT] runner ou frontend-nginx introuvable — règle runner→frontend-nginx (G3-6) non insérée"
+else
+    RUNNER_IPS_G36=$(docker inspect "$RUNNER_CTR_G36" \
+        --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' 2>/dev/null \
+        | tr ' ' '\n' | grep -v '^$')
+    FE_IPS_G36=$(docker inspect "$FE_CTR_G36" \
+        --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' 2>/dev/null \
+        | tr ' ' '\n' | grep -v '^$')
+
+    for R_IP in $RUNNER_IPS_G36; do
+        R_NET=$(echo "$R_IP" | awk -F. '{print $1"."$2"."$3}')
+        for F_IP in $FE_IPS_G36; do
+            F_NET=$(echo "$F_IP" | awk -F. '{print $1"."$2"."$3}')
+            if [ "$R_NET" = "$F_NET" ] && [ "$R_IP" != "$F_IP" ]; then
+                RULE4_CHECK=$(iptables -C DOCKER-USER \
+                    -s "$R_IP" -d "$F_IP" \
+                    -m conntrack --ctstate NEW -j DROP 2>&1 || echo "ABSENT")
+                if echo "$RULE4_CHECK" | grep -q "ABSENT"; then
+                    iptables -I DOCKER-USER 1 \
+                        -s "$R_IP" -d "$F_IP" \
+                        -m conntrack --ctstate NEW -j DROP
+                    echo "[AJOUT] DOCKER-USER DROP NEW : runner($R_IP) → frontend-nginx($F_IP)"
+                else
+                    echo "[DÉJÀ PRÉSENTE] DOCKER-USER DROP NEW : runner($R_IP) → frontend-nginx($F_IP)"
+                fi
+            fi
+        done
+    done
+fi
+
+# ---------------------------------------------------------------------------
+# Règle 5 — DOCKER-USER : waf → backend NEW connexions bloquées (G5-3)
+#
+# En LOT-05, le backend rejoint waf-lab-ingress pour la sonde backend→WAF.
+# Ce réseau est partagé avec le WAF, ce qui permettrait au WAF d'initier des
+# connexions vers le backend. G5-3 : seule la direction backend→WAF est autorisée.
+# ---------------------------------------------------------------------------
+WAF_CTR_G53=$(docker ps \
+    --filter "name=${COMPOSE_PROJECT}-waf" \
+    --filter "status=running" \
+    --format '{{.Names}}' | grep -v runner | head -1)
+BE_CTR_G53=$(docker ps \
+    --filter "name=${COMPOSE_PROJECT}-backend" \
+    --filter "status=running" \
+    --format '{{.Names}}' | head -1)
+
+if [ -z "$WAF_CTR_G53" ] || [ -z "$BE_CTR_G53" ]; then
+    echo "[AVERT] waf ou backend introuvable — règle waf→backend (G5-3) non insérée"
+else
+    WAF_IPS_G53=$(docker inspect "$WAF_CTR_G53" \
+        --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' 2>/dev/null \
+        | tr ' ' '\n' | grep -v '^$')
+    BE_IPS_G53=$(docker inspect "$BE_CTR_G53" \
+        --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' 2>/dev/null \
+        | tr ' ' '\n' | grep -v '^$')
+
+    for W_IP in $WAF_IPS_G53; do
+        W_NET=$(echo "$W_IP" | awk -F. '{print $1"."$2"."$3}')
+        for B_IP in $BE_IPS_G53; do
+            B_NET=$(echo "$B_IP" | awk -F. '{print $1"."$2"."$3}')
+            if [ "$W_NET" = "$B_NET" ] && [ "$W_IP" != "$B_IP" ]; then
+                RULE5_CHECK=$(iptables -C DOCKER-USER \
+                    -s "$W_IP" -d "$B_IP" \
+                    -m conntrack --ctstate NEW -j DROP 2>&1 || echo "ABSENT")
+                if echo "$RULE5_CHECK" | grep -q "ABSENT"; then
+                    iptables -I DOCKER-USER 1 \
+                        -s "$W_IP" -d "$B_IP" \
+                        -m conntrack --ctstate NEW -j DROP
+                    echo "[AJOUT] DOCKER-USER DROP NEW : waf($W_IP) → backend($B_IP)"
+                else
+                    echo "[DÉJÀ PRÉSENTE] DOCKER-USER DROP NEW : waf($W_IP) → backend($B_IP)"
+                fi
+            fi
+        done
+    done
+fi
+
+# ---------------------------------------------------------------------------
 # Vérification finale
 # ---------------------------------------------------------------------------
 echo ""

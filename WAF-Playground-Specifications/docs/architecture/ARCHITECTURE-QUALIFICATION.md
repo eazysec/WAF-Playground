@@ -15,6 +15,7 @@
 | QUA-J | Non-régression | Suites pertinentes des lots précédents |
 | QUA-K | Documentation | ADR, diagrammes, manifestes et preuves |
 | QUA-L | Validation | Accord humain avant fusion/passage de lot |
+| QUA-N | Revue Codex | Verdict DONE de Codex (handoff INTERFACE-CONTRACT.md) avant C-N |
 
 ## QUA-02 — Preuves
 Pour chaque contrôle : date, environnement, versions, configuration, commande, code retour, résultat attendu/réel, artefacts et limites. Statuts PASS, FAIL, SIMULÉ, INDÉTERMINÉ, NON_EXÉCUTÉ. Ne pas assimiler présence d’un fichier de configuration à application effective. Un grep ou un test réussi isolé ne démontre pas à lui seul la sécurité.

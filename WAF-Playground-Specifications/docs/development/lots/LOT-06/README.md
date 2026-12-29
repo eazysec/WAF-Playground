@@ -1,8 +1,13 @@
 # LOT-06 — Observabilité
 
-**Statut :** PLAN ACCORDÉ — 13/12/2026.
-**Fonctionnalités introduites :** Observabilité (collecte événements WAF, corrélation, télémétrie)
-Dépendances : C-05 accordé et clôturé (bloquant absolu).
+**Statut :** PLAN ACCORDÉ — 13/12/2026. C-06 non accordé. Qualification VM en attente C-05 clos.
+Dépendances : C-05 accordé et clôturé pour le déploiement et la qualification VM. Le développement local de T-06-D et T-06-G sur données synthétiques est autorisé par accord utilisateur.
+
+**Fonctionnalités introduites (développement local T-06-D/T-06-G, non qualifiées VM) :**
+- Moteur de métriques `src/core/services/metrics_engine.py` : `evaluate_run`, `verdict`, matrices TP/TN/FP/FN, corrélation directe/indirecte, métriques de latence
+- Générateur de rapports `src/core/services/report_generator.py` : HTML autonome (hors ligne, sans dépendance externe) + JSON structuré, moteur partagé sans duplication
+- API `/api/runs/{id}/metrics` (`src/backend/api/routers/observability.py`) : métriques par run, `na_reason` si null, pagination
+- Tests TDD synthétiques couvrant verdicts, latence, corrélation, cohérence, couverture et rapports
 
 ---
 
@@ -14,9 +19,10 @@ LOT-06 complète le moteur d'expérimentation (D-34) en rendant les observations
 
 ## Prérequis
 
-- **C-05 accordé et clôturé** : bloquant absolu.
-- Mesures réelles LOT-05 (profils Minimal et Recommandé) disponibles pour alimenter T-06-F.
+- **C-05 accordé et clôturé** pour le déploiement et la qualification VM. Le développement local sur données synthétiques est ouvert à T-06-D et T-06-G.
+- Après l’accord C-05, réaliser les mesures D-33 en T-06-F sur VM réelle, d’abord en profil Minimal puis en profil Recommandé. Ces preuves sont requises pour la clôture C-06.
 - Runner T-05-E livré et qualifié (chemins A/B/C, heartbeat, Bearer token D-37).
+- **Compatibilité target-ASGI / topologie LOT-04 vérifiée** : bloquant absolu. L'instrumentation LOT-03 (`target_asgi` middleware) doit acheminer ses observations via le collecteur (`waf-lab-observation`, mTLS), pas via un appel direct au backend (`waf-lab-management`). La target n'est pas joignable depuis `waf-lab-management`. Ne pas contourner les protections réseau. Si l'implémentation LOT-03 appelle directement `POST /api/observations` backend, un arbitrage structurel est requis avant tout démarrage.
 
 > `events(cursor)` et `normalize(event)` ne sont **pas** des prérequis LOT-05 : leur implémentation dans les adaptateurs appartient au périmètre de ce lot (T-06-B). Ne pas bloquer LOT-06 sur une fonctionnalité qui en constitue précisément le contenu.
 
@@ -98,6 +104,7 @@ Réutilisation des tables existantes. Aucune nouvelle table métier.
 | Colonne | Type | Valeurs admises |
 |---------|------|----------------|
 | `schema_version` | Text | versionnement du schéma normalisé |
+| `run_id` | Text | run déjà vérifié par le lien à l’exécution. Nullable pour les observations historiques sans lien explicite |
 | `adapter_id` | Text | id de l'instance adaptateur |
 | `engine_version` | Text | version du moteur WAF |
 | `detection_status` | Text | `detected` / `not_detected` / `unknown` / `unsupported` / `not_applicable` / `absent` / `invalid` |
@@ -141,6 +148,7 @@ Les ratios exposent `numerator` et `denominator`. Les distributions (`latency_p9
 | `drop_reason` | Text nullable | `queue_full` / `rotation` / `read_error` / `size_exceeded` |
 | `updated_at` | Text | ISO 8601 UTC |
 | `finalized` | Integer (Boolean) DEFAULT 0 | 1 uniquement après finalisation effective |
+| `source_done` | Integer (Boolean) DEFAULT 0 | 1 seulement si le sceau dédié confirme la fin des deux producteurs et correspond au dernier curseur lu |
 
 UNIQUE sur `(run_id, adapter_instance_id, source_name)`.
 
@@ -186,6 +194,8 @@ Table existante. L'endpoint `POST /api/observations` retourne 201 sans persister
 - `impact_simulated = False` par défaut (l'adaptateur WAF n'a pas connaissance du mode cible).
 - Événement avec champ indispensable absent ou invalide (`event_id`, `event_type`) → `InvalidEventError`.
 
+> **Point de vigilance — masquage à la source :** `normalize()` masque les données avant persistance SQLite, mais les logs natifs du WAF et le volume collecteur contiennent des données non masquées. T-06-B doit qualifier si une minimisation en amont (côté collecteur LOT-04 ou côté instrumentation WAF) est faisable sans perdre les informations nécessaires à la corrélation. Vérifier en particulier les IPs, tokens de session, User-Agent complets et paramètres de requête. `masked_at` atteste du moment du masquage, pas de son exhaustivité : valider l'absence de secrets sur l'ensemble du parcours (volume, SQLite, AuditLog, API, rapports, logs applicatifs backend).
+
 **No-WAF et Generic :**
 
 | Adaptateur | `events()` | `detection_status` | Interprétation |
@@ -208,7 +218,7 @@ Table existante. L'endpoint `POST /api/observations` retourne 201 sans persister
 - Champ absent → `"absent"` (pas `"unknown"`) PASS.
 - Événement invalide sur `event_id` → `InvalidEventError` PASS.
 - No-WAF `events(None)` → `UnsupportedOperationError` PASS.
-- Generic `events(None)` → itérateur vide, aucune exception PASS.
+- Generic `events(None)` → `UnsupportedOperationError(reason="unknown_adapter")` PASS.
 - Événement surdimensionné → rejeté + curseur avancé + `drop_reason="size_exceeded"` PASS.
 - `RotationDetectedError` levé lors d'une rotation → test côté collecteur T-06-C PASS.
 
@@ -247,7 +257,8 @@ Déclenchée par le backend à la clôture du run (run → COMPLETED ou FAILED) 
 Au démarrage du backend :
 
 1. **Runs en état RUNNING avec lease expirée** : vérifier via le mécanisme de lease LOT-05 si le run a un heartbeat actif. Si la lease est expirée (aucun heartbeat reçu depuis `T_lease`) et qu'aucun worker actif ne revendique ce run → le run est orphelin → transition RUNNING → INTERRUPTED via signal mémoire (mécanisme existant LOT-05, pas d'écriture disque requise). Ne pas interrompre un run dont la lease est valide.
-2. **Runs en état terminal (COMPLETED/FAILED/INTERRUPTED/CANCELLED) avec `finalized=False`** : tentative de réconciliation bornée (timeout `T_startup_reconcile`). CANCELLED : marquer `finalized=True` sans tenter de réconciliation (run explicitement annulé). Si réconciliation impossible → `data_completeness` rétrogradé depuis `complete` vers `incomplete` si applicable (un ancien statut `complete` ne doit pas subsister après une réconciliation échouée), avertissement loggué.
+2. **Runs en état terminal (COMPLETED/FAILED/INTERRUPTED) avec `finalized=False`** : tentative de réconciliation bornée (timeout `T_startup_reconcile`). Si réconciliation impossible → `data_completeness` rétrogradé depuis `complete` vers `incomplete` si applicable (un ancien statut `complete` ne doit pas subsister après une réconciliation échouée), avertissement loggué.
+3. **Runs CANCELLED avec `finalized=False`** : effectuer une réconciliation bornée pour conserver les événements déjà produits avant l'annulation (`data_completeness=partial` si des événements sont présents, `unknown` sinon). L'état terminal du run (CANCELLED) est distinct de la finalisation de sa collecte. Ne pas relancer les activités expérimentales annulées. Marquer `finalized=True` uniquement après cette réconciliation bornée (réussie ou expirée).
 
 Pas de reprise automatique d'un run INTERRUPTED. Vérifier l'arrêt effectif des activités de collecte (curseur gelé), pas uniquement la modification de l'état en mémoire.
 
@@ -261,6 +272,10 @@ Pas de reprise automatique d'un run INTERRUPTED. Vérifier l'arrêt effectif des
 | `unknown` | Adaptateur ne supporte pas `events()`, ou ses garanties de complétude sont indéterminées, ou la source ne peut fournir aucune garantie de complétude |
 
 La complétude ne peut être `complete` que si l'adaptateur peut réellement garantir que tous les événements ont été écrits dans le volume collecteur. En l'absence de cette garantie (ex. crash WAF mid-run, log buffer non flushé) → `partial` ou `unknown` selon les informations disponibles.
+
+Le fichier `.sealed-cursor` de la source dédiée peut porter `run_id`, le `cursor` opaque (`""` pour un flux vide) et les confirmations `producers.waf.source_done` et `producers.target.source_done`. Les deux producteurs doivent confirmer leur fin avant que le collecteur publie ce fichier sur le volume réservé. Le backend enregistre ces confirmations ensemble avec la finalisation. Le sceau historique contient uniquement une position. L’état `source_done` atteste la fin déclarée du flux. Établir la couverture `complete` exige aussi une preuve d’absence de perte à la source.
+
+Une observation WAF peut porter `waf_mode` (`detection` ou `prevention`) et son `correlation_id`. Le collecteur journalise le mode et les identifiants validés après admission par le certificat du WAF. Le backend conserve ce mode déclaré avec l’événement normalisé et l’utilise dans le verdict lorsque la corrélation est directe. Des déclarations contradictoires donnent `unknown`. Le mode seul ne permet pas de déduire une décision de blocage. Le relevé du mode actif reste à vérifier avec le producteur déployé.
 
 Un run COMPLETED avec `data_completeness != "complete"` : métriques calculées sur les données disponibles, avec mention explicite dans la réponse API et les rapports.
 
@@ -284,7 +299,8 @@ Un run COMPLETED avec `data_completeness != "complete"` : métriques calculées 
 - Run orphelin (RUNNING, lease expirée) au démarrage → INTERRUPTED, arrêt effectif de la collecte (curseur gelé), pas uniquement état mémoire PASS.
 - Run RUNNING avec lease valide au démarrage → aucune interruption PASS.
 - Réconciliation échouée depuis `data_completeness=complete` → rétrogradation vers `incomplete` PASS.
-- Run CANCELLED avec `finalized=False` → `finalized=True` sans réconciliation PASS.
+- Run CANCELLED avec `finalized=False` → réconciliation bornée + `data_completeness=partial` si événements présents + `finalized=True` PASS.
+- Run CANCELLED : activités expérimentales non relancées pendant la réconciliation PASS.
 
 ---
 
@@ -429,7 +445,7 @@ Les endpoints ne retournent jamais `raw_data`. Seuls les champs normalisés et m
 
 ## T-06-F — Maîtrise des ressources et rétention
 
-**Budgets :** déduits des mesures réelles LOT-05 + LOT-06. Pas de seuils fixés arbitrairement avant d'avoir les données.
+**Budgets.** Les déduire des mesures réelles du LOT-06, dont D-33, et des preuves de référence du LOT-05 applicables. Fixer les seuils à partir des données mesurées.
 
 **Points de mesure obligatoires :**
 - Volume moyen `RawWafEvent` + `NormalizedEvent` par campagne de 15 scénarios (profil Minimal).
@@ -437,6 +453,7 @@ Les endpoints ne retournent jamais `raw_data`. Seuls les champs normalisés et m
 - Croissance du fichier WAL pendant un run.
 - CPU et RAM du backend (boucle `events(cursor)` + `normalize()` + écriture SQLite groupée), en charge et en pic (burst court vs campagne longue).
 - CPU et RAM du collecteur (réception mTLS entrante + écriture volume), en charge et en pic.
+- D-33 — CPU, RAM RSS et I/O du Watchdog N1 (hôte) et N2 (invité), relevés séparément sur VM réelle. Mesurer d’abord le profil Minimal (2 vCPU / 3,8 Go), puis le profil Recommandé (4 vCPU / 8 Go), avec un protocole comparable. Produire des preuves datées pour les deux profils afin d’alimenter les budgets de ressources et les recommandations d’ADR-001 §7.2 et du guide d’installation.
 - Croissance cumulative sur N runs répétés (pas seulement la moyenne).
 - Coût des agrégations métriques sur un run de 15 scénarios.
 - Coût de la rétention (DELETE + VACUUM) mesuré hors campagne active.
@@ -469,7 +486,8 @@ SQLite en mode WAL : les pages libérées restent dans le fichier WAL jusqu'au c
 
 Quelle que soit la maintenance choisie :
 - Ne pas déclencher pendant une campagne active ou un benchmark.
-- Vérifier l'espace disponible avant toute opération qui double temporairement la taille du fichier.
+- Ne pas supposer qu'une opération de maintenance libère effectivement de l'espace disque : WAL checkpoint libère les pages WAL uniquement si aucun lecteur actif ne les retient ; incremental_vacuum libère les pages selon l'auto_vacuum configuré ; VACUUM crée une copie temporaire puis supprime l'original. Vérifier l'espace disponible et l'espace réellement libéré après l'opération, selon les mesures réelles.
+- Vérifier l'espace disponible avant toute opération qui double temporairement la taille du fichier (VACUUM).
 - Journaliser dans l'AuditLog avec taille avant/après mesurée.
 - Vérifier la taille effective après l'opération.
 
@@ -629,7 +647,8 @@ Tests sur VM réelle : G19–G26, profils Minimal et Recommandé. Documenter l'e
 | **T-06-H** G19 à G26 PASS (non-régression G1–G18 incluse) | Oui |
 | **T-06-H** G25 : délais de détection/réaction/mise en sécurité mesurés sur chaque défaillance contrôlée (collecteur, disque, SQLite, Watchdog, restart) PASS | Oui |
 | Incompatibilité target-ASGI → collecteur vérifiée et résolue avant démarrage | Oui |
-| Budgets ressources déduits des mesures réelles LOT-05 + LOT-06, documentés | Oui |
+| **T-06-F / D-33** CPU, RAM RSS et I/O de N1 et N2 sur profils Minimal et Recommandé, preuves VM datées | Oui |
+| Budgets ressources déduits des mesures réelles LOT-06 et des preuves de référence LOT-05 applicables, documentés | Oui |
 | Non-régression : résultats réels de C-05 (référence) | Oui |
 | Accord humain explicite | Oui |
 
@@ -637,7 +656,7 @@ Tests sur VM réelle : G19–G26, profils Minimal et Recommandé. Documenter l'e
 
 ## Gouvernance et prérequis
 
-- C-05 accordé et clôturé (bloquant absolu).
+- C-05 accordé et clôturé avant le déploiement et la qualification VM. L’ouverture locale anticipée est limitée à T-06-D et T-06-G sur données synthétiques.
 - DEV-001 : 1 seul agent actif à la fois sur le code.
 - Accord humain requis avant implémentation LOT-06.
 - Accord humain requis avant clôture LOT-06 (C-06).

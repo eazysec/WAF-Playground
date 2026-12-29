@@ -16,6 +16,7 @@ import logging
 import uuid
 import re
 from datetime import datetime, timezone
+from sqlalchemy.exc import DBAPIError
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 logger = logging.getLogger(__name__)
@@ -138,8 +139,24 @@ class AuditMiddleware:
             ))
             session.commit()
 
-        except Exception:
-            session.rollback()
+        except Exception as error:
+            from backend.api.storage_guard import record_storage_failure
+
+            storage_failed = record_storage_failure(scope, error)
+            try:
+                session.rollback()
+            except DBAPIError:
+                if not storage_failed:
+                    raise
+                logger.warning("Rollback unavailable after a critical storage failure")
+            if storage_failed:
+                response_body = b'{"detail":"Persistance des runs indisponible"}'
+                await send({
+                    "type": "http.response.start", "status": 503,
+                    "headers": [(b"content-type", b"application/json")],
+                })
+                await send({"type": "http.response.body", "body": response_body})
+                return
             logger.error(
                 "mutation + audit outcome rollback — sending 500",
                 exc_info=True,

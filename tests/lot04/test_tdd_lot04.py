@@ -150,6 +150,29 @@ class TestCollecteurSchemaValidation:
         del p["event_type"]
         assert self._validate(p) is not None
 
+    @pytest.mark.parametrize("value", [None, "", "bad/id", "x" * 129])
+    def test_invalid_waf_event_id_rejected(self, value):
+        assert self._validate(self._ok_payload(event_id=value)) is not None
+
+    @pytest.mark.parametrize("value", [None, [], "unsupported"])
+    def test_invalid_waf_event_type_rejected(self, value):
+        assert self._validate(self._ok_payload(event_type=value)) is not None
+
+    @pytest.mark.parametrize("adapter_name", ["modsecurity", "coraza"])
+    def test_waf_event_types_match_backend_normalizer(self, adapter_name):
+        from waf_sdk.adapters.coraza import CorazaAdapter
+        from waf_sdk.adapters.modsecurity import ModSecurityAdapter
+        from waf_sdk.collector_events import _EVENT_TYPES
+
+        assert _collecteur._WAF_EVENT_TYPES == _EVENT_TYPES
+        adapter = {"modsecurity": ModSecurityAdapter, "coraza": CorazaAdapter}[adapter_name]("", "")
+        envelope = self._ok_payload(event_type="request_blocked", event_id="x" * 128)
+        assert self._validate(envelope) is None
+        event = adapter.normalize(envelope)
+        assert event.event_id == envelope["event_id"]
+        assert event.event_type == "request_blocked"
+        assert event.normalized["detection_status"] == "unknown"
+
     def test_missing_timestamp(self):
         p = self._ok_payload()
         del p["timestamp"]
@@ -255,6 +278,7 @@ class TestCollecteurVolume:
         (tmp_path / "a.json").write_bytes(b"x" * 100)
         (tmp_path / "b.json").write_bytes(b"y" * 200)
         (tmp_path / "c.txt").write_bytes(b"z" * 999)  # ignoré
+        (tmp_path / ".dedup_index.json").write_bytes(b"x" * 1000)
         assert _collecteur._volume_bytes(tmp_path) == 300
 
     def test_rotate_oldest_removes_files(self, tmp_path):
@@ -539,3 +563,188 @@ class TestFourAdaptersComparability:
         assert m.metadata().product_version != c.metadata().product_version, (
             "ModSecurity et Coraza ont des versions produit distinctes (moteurs différents)"
         )
+
+
+@pytest.mark.skipif(not _collecteur_available, reason="collecteur.py absent")
+def test_collecteur_binds_observation_source_to_certificate(monkeypatch):
+    from io import BytesIO
+
+    payload = json.dumps({
+        "observation_id": "fixture",
+        "event_id": "fixture",
+        "source": "waf",
+        "event_type": "response",
+        "timestamp": "2026-12-17T00:00:00Z",
+        "native_data": {"http_status": 204},
+    }).encode()
+    handler = object.__new__(_collecteur.CollecteurHandler)
+    handler.path = "/observations"
+    handler.headers = {"Content-Length": str(len(payload))}
+    handler.rfile = BytesIO(payload)
+    handler._client_cn = lambda: "target-client"
+    responses = []
+    handler._send_json = lambda status, body: responses.append(status)
+    monkeypatch.setattr(_collecteur, "_write_observation",
+                        lambda _payload: pytest.fail("A mismatched source must not be stored"))
+
+    handler.do_POST()
+
+    assert responses == [403]
+
+
+@pytest.mark.skipif(not _collecteur_available, reason="collecteur.py absent")
+class TestCollecteurReplay:
+    @pytest.fixture
+    def volume(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(_collecteur, "DATA_DIR", tmp_path)
+        monkeypatch.setattr(_collecteur, "_dedup",
+                            _collecteur.DedupIndex(tmp_path / ".dedup_index.json"))
+        return tmp_path
+
+    @staticmethod
+    def payload():
+        return {
+            "observation_id": "observation", "event_id": "fixture",
+            "source": "target", "event_type": "response",
+            "timestamp": "2026-12-17T00:00:00Z", "native_data": {"http_status": 204},
+        }
+
+    def test_recovers_replay_after_file_written_without_index(self, volume):
+        payload = self.payload()
+        written = _collecteur._write_observation(payload)
+        status, response = _collecteur._receive_observation(dict(reversed(list(payload.items()))))
+        assert status == 200 and response["status"] == "replayed"
+        assert _collecteur._dedup.seen(payload["observation_id"])
+        assert list(volume.glob("[0-9]*_*.json")) == [written]
+
+    def test_only_observations_are_readable_by_the_volume_group(self, volume):
+        legacy = volume / "20261217T000000_legacy.json"
+        legacy.write_text("{}")
+        legacy.chmod(0o600)
+        index = volume / ".dedup_index.json"
+        index.write_text("{}")
+        index.chmod(0o644)
+
+        _collecteur._prepare_volume()
+        payload = self.payload()
+        _collecteur._receive_observation(payload)
+        current = volume / _collecteur._observation_filename(payload)
+
+        assert volume.stat().st_mode & 0o777 == 0o750
+        assert legacy.stat().st_mode & 0o777 == 0o640
+        assert current.stat().st_mode & 0o777 == 0o640
+        assert index.stat().st_mode & 0o777 == 0o600
+
+    def test_volume_migration_rejects_linked_envelopes(self, volume, tmp_path):
+        private_file = tmp_path / "private"
+        private_file.write_text("{}")
+        private_file.chmod(0o600)
+        (volume / "20261217T000000_legacy.json").symlink_to(private_file)
+
+        with pytest.raises(OSError):
+            _collecteur._prepare_volume()
+
+        assert private_file.stat().st_mode & 0o777 == 0o600
+
+    def test_accepts_once_and_rejects_changed_or_rotated_observation(self, volume):
+        payload = self.payload()
+        status, first = _collecteur._receive_observation(payload)
+        assert status == 201
+        assert _collecteur._receive_observation(payload)[0] == 200
+        assert _collecteur._receive_observation({**payload, "timestamp": "2026-12-17T00:00:01Z"})[0] == 409
+        (volume / first["file"]).unlink()
+        assert _collecteur._receive_observation(payload)[0] == 409
+
+    def test_legacy_observation_can_be_confirmed(self, volume):
+        payload = self.payload()
+        (volume / "20261217T000000_observation.json").write_text(json.dumps(payload))
+        _collecteur._dedup.mark(payload["observation_id"], payload["timestamp"])
+        assert _collecteur._receive_observation(payload)[0] == 200
+
+    def test_concurrent_retries_publish_one_observation(self, volume):
+        from concurrent.futures import ThreadPoolExecutor
+
+        payload = self.payload()
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            statuses = sorted(executor.map(
+                lambda _: _collecteur._receive_observation(payload)[0], range(8),
+            ))
+        assert statuses == [200] * 7 + [201]
+        assert len(list(volume.glob("[0-9]*_*.json"))) == 1
+
+    def test_index_write_failure_can_be_replayed(self, volume, monkeypatch):
+        payload = self.payload()
+        with monkeypatch.context() as patch:
+            def failed_mark(*_args):
+                raise OSError("fixture disk unavailable")
+
+            patch.setattr(_collecteur._dedup, "mark", failed_mark)
+            with pytest.raises(OSError):
+                _collecteur._receive_observation(payload)
+        index = _collecteur.DedupIndex(volume / ".dedup_index.json")
+        monkeypatch.setattr(_collecteur, "_dedup", index)
+        reservation = index.pending(payload["observation_id"])
+        assert reservation is not None
+        assert _collecteur._rotate_oldest(volume, 0, index.pending_files()) == 0
+        assert _collecteur._receive_observation({**payload, "source": "waf"})[0] == 409
+        assert _collecteur._receive_observation(payload)[0] == 200
+        assert _collecteur.DedupIndex(volume / ".dedup_index.json").pending(payload["observation_id"]) is None
+
+    def test_corrupt_index_blocks_admission(self, volume, monkeypatch):
+        path = volume / ".dedup_index.json"
+        path.write_text("{")
+        monkeypatch.setattr(_collecteur, "_dedup", _collecteur.DedupIndex(path))
+        assert _collecteur._receive_observation(self.payload())[0] == 503
+        assert not list(volume.glob("[0-9]*_*.json"))
+
+    def test_rotation_keeps_index_for_rejections_after_restart(self, volume, monkeypatch):
+        payload = self.payload()
+        assert _collecteur._receive_observation(payload)[0] == 201
+        path = volume / ".dedup_index.json"
+        os.utime(path, (0, 0))
+
+        assert _collecteur._rotate_oldest(volume, 0) == 1
+        assert path.is_file()
+        monkeypatch.setattr(_collecteur, "_dedup", _collecteur.DedupIndex(path))
+        assert _collecteur._receive_observation(payload)[0] == 409
+
+    def test_quota_failure_preserves_pending_file(self, volume, monkeypatch):
+        payload = self.payload()
+        index = _collecteur._dedup
+        index.reserve(payload["observation_id"],
+                      _collecteur._observation_key(_collecteur._canonical_observation(payload)),
+                      _collecteur._observation_filename(payload))
+        written = _collecteur._write_observation(payload)
+        monkeypatch.setattr(_collecteur, "QUOTA_BYTES", _collecteur._volume_bytes(volume))
+
+        with pytest.raises(OSError, match="Quota"):
+            _collecteur._receive_observation({**payload, "observation_id": "different"})
+        assert written.is_file()
+        assert not index.seen("different")
+
+    def test_quota_excludes_index_but_still_counts_observation_bytes(self, volume, monkeypatch):
+        payload = self.payload()
+        expected = len(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode())
+        index_path = volume / ".dedup_index.json"
+        index_path.write_text(json.dumps({"legacy" + str(i): "retained" for i in range(100)}))
+        monkeypatch.setattr(_collecteur, "_dedup", _collecteur.DedupIndex(index_path))
+        monkeypatch.setattr(_collecteur, "QUOTA_BYTES", expected)
+        assert _collecteur._receive_observation(payload)[0] == 201
+        assert _collecteur._volume_bytes(volume) == expected
+        assert index_path.stat().st_size > expected
+
+    def test_admission_at_quota_rotates_observation_and_keeps_index(self, volume, monkeypatch):
+        payload = self.payload()
+        _, first = _collecteur._receive_observation(payload)
+        first_file = volume / first["file"]
+        monkeypatch.setattr(_collecteur, "QUOTA_BYTES", first_file.stat().st_size)
+        # Keep the second envelope the same size, with a different identifier.
+        second = {**payload, "observation_id": "different01"}
+        status, response = _collecteur._receive_observation(second)
+
+        assert status == 201
+        assert not first_file.exists()
+        assert (volume / response["file"]).is_file()
+        index = _collecteur.DedupIndex(volume / ".dedup_index.json")
+        assert index.seen(payload["observation_id"])
+        assert index.seen(second["observation_id"])

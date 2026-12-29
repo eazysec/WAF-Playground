@@ -133,6 +133,20 @@ def test_native_detection_does_not_upgrade_unverified_action():
     assert row["prevention_eligibility"] == "unverified_provenance"
 
 
+def test_mode_requires_a_consistent_direct_correlation():
+    from core.services.metrics_engine import RequestSample, WafEvent, correlate_requests
+
+    observation = Observation("fixture", "benign", "unknown", "unknown", "unknown", "UNKNOWN")
+    request = RequestSample(observation, 1000, "GET", "/sample", 204, "sample-1")
+    detection = WafEvent("detection", "observed", correlation_id="sample-1", waf_mode="detection")
+    prevention = WafEvent("prevention", "observed", correlation_id="sample-1", waf_mode="prevention")
+    time_match = WafEvent("time-match", "observed", timestamp_ms=1000, method="GET", path="/sample",
+                          response_status=204, waf_mode="prevention")
+    assert correlate_requests([request], [detection], tolerance_ms=10).observations[0].waf_mode == "detection"
+    assert correlate_requests([request], [time_match], tolerance_ms=10).observations[0].waf_mode == "unknown"
+    assert correlate_requests([request], [detection, prevention], tolerance_ms=10).observations[0].waf_mode == "unknown"
+
+
 def test_incoherent_id_is_never_reassigned_by_time():
     from core.services.metrics_engine import RequestSample, WafEvent, correlate_requests
 

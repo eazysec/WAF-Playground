@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-22T02-38-27Z",
+  "timestamp": "2026-12-22T22-35-37Z",
   "vm_ip": "192.168.56.101",
   "real_url": "https://192.168.56.101",
   "non_regression": {
@@ -10,9 +10,9 @@
     }
   },
   "summary_g40_g49": {
-    "pass": 25,
+    "pass": 24,
     "fail": 0,
-    "indet": 1
+    "indet": 2
   },
   "results": [
     {
@@ -78,7 +78,7 @@
     {
       "id": "G42",
       "verdict": "PASS",
-      "detail": "Cycle comportemental PL1→PL2 confirmé sur ModSecurity-CRS. PL=1 : payload SQL \"||\" → HTTP 502 (non bloqué). PL=2 : payload SQL \"||\" → HTTP 403 (bloqué, règle 942120 active). WAF IP: 172.31.2.2.",
+      "detail": "Cycle comportemental PL1→PL2 confirmé sur ModSecurity-CRS. PL=1 : payload SQL \"||\" → HTTP 404 (non bloqué). PL=2 : payload SQL \"||\" → HTTP 403 (bloqué, règle 942120 active). WAF IP: 172.31.2.3.",
       "extra": ""
     },
     {
@@ -114,13 +114,13 @@
     {
       "id": "G45-intent-blocks",
       "verdict": "PASS",
-      "detail": "INTENT non finalisé bloque nouvelle saga → HTTP 409 \"A tuning operation (id=560f1892-e52c-4d8a-9f6e-22e75adb5c6b) is already in progress (INTENT)\"",
+      "detail": "INTENT non finalisé bloque nouvelle saga → HTTP 409 \"A tuning operation (id=b329f89d-f5ee-4afb-83d8-34166218b7d1) is already in progress (INTENT)\"",
       "extra": ""
     },
     {
       "id": "G45-intent-persists",
       "verdict": "PASS",
-      "detail": "WafTuningOperation INTENT persistée en DB: INTENT found: id=560f1892-e52c-4d8a-9f6e-22e75adb5c6b",
+      "detail": "WafTuningOperation INTENT persistée en DB: INTENT found: id=b329f89d-f5ee-4afb-83d8-34166218b7d1",
       "extra": ""
     },
     {
@@ -132,19 +132,19 @@
     {
       "id": "G46",
       "verdict": "PASS",
-      "detail": "Exclusion CRS confirmée sur ModSecurity-CRS (SecRuleRemoveById). PL=2 sans exclusion : payload \"||\" → HTTP 403 (bloqué). PL=2 + exclusion rule 942120 : payload \"||\" → HTTP  (non bloqué). WAF IP: 172.31.2.2.",
+      "detail": "Exclusion CRS confirmée sur ModSecurity-CRS (SecRuleRemoveById). PL=2 sans exclusion : payload \"||\" → HTTP 403 (bloqué). PL=2 + exclusion rule 942120 : payload \"||\" → HTTP 404 (non bloqué). WAF IP: 172.31.2.3.",
       "extra": ""
     },
     {
       "id": "G47-endpoint",
-      "verdict": "PASS",
-      "detail": "POST /api/waf/rollback sans snapshot → HTTP 404 \"No applied tuning operation found to rollback\" (endpoint opérationnel)",
+      "verdict": "INDET",
+      "detail": "POST /api/waf/rollback → HTTP 200: {\"ok\":true,\"rollback_op_id\":\"fb6f9337-2e7d-4e4a-b896-802d5a5ca052\",\"restored_to\":{\"paranoia_level\":1,\"inbound_anomaly_threshold\":5,\"outbound_anomaly_threshold\":4,\"product_version\":\"3.0.12\",\"crs_version\":\"4.9.0\"}}",
       "extra": ""
     },
     {
       "id": "G47-behavioral",
       "verdict": "PASS",
-      "detail": "Rollback ModSecurity-CRS confirmé. PL=2 APPLIED (op=12ef87c4) : payload \"||\" → 403 (bloqué). POST /api/waf/rollback → 200 (ROLLBACK_APPLIED, restauré vers: {\"paranoia_level\":1,\"inbound_anomaly_threshold\":5,\"outbound_anomaly_threshold\":4). Après rollback : payload \"||\" → 502 (blocage levé). WAF IP: 172.31.2.2.",
+      "detail": "Rollback ModSecurity-CRS confirmé. PL=2 APPLIED (op=3c048792) : payload \"||\" → 403 (bloqué). POST /api/waf/rollback → 200 (ROLLBACK_APPLIED, restauré vers: {\"paranoia_level\":1,\"inbound_anomaly_threshold\":5,\"outbound_anomaly_threshold\":4). Après rollback : payload \"||\" → 404 (blocage levé). WAF IP: 172.31.2.3.",
       "extra": ""
     },
     {
@@ -156,7 +156,7 @@
     {
       "id": "G48-behavioral",
       "verdict": "PASS",
-      "detail": "Source run (id=7f167fc9) corpus_hash=g48g49-qual-corpus…, status=COMPLETED. Replay run (id=520ae0c2) : source_run_id=7f167fc9 ✓, corpus_hash identique ✓. Lien run→source tracé en DB conformément à UC-TUN-003 (T-08-D).",
+      "detail": "Source run (id=7ff90127) corpus_hash=g48g49-qual-corpus…, status=COMPLETED. Replay run (id=edcb5f27) : source_run_id=7ff90127 ✓, corpus_hash identique ✓. Lien run→source tracé en DB conformément à UC-TUN-003 (T-08-D).",
       "extra": ""
     },
     {
@@ -168,7 +168,7 @@
     {
       "id": "G49-compare",
       "verdict": "PASS",
-      "detail": "GET /api/runs/7f167fc9/compare/520ae0c2 → 200. Structure D-46 complète (15 champs requis). comparability=comparable, fpCorrected=0, fnIntroduced=0. Métriques null/no_evaluation_result (aucun ScenarioResult — attendu sur runs injectés sans exécution réelle).",
+      "detail": "GET /api/runs/7ff90127/compare/edcb5f27 → 200. Structure D-46 complète (15 champs requis). comparability=comparable, fpCorrected=0, fnIntroduced=0. Métriques null/no_evaluation_result (aucun ScenarioResult — attendu sur runs injectés sans exécution réelle).",
       "extra": ""
     }
   ],

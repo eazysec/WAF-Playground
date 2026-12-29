@@ -6,10 +6,18 @@ GET /api/learning/workshops
   — Cache HTTP : ETag (MD5 du contenu) + Last-Modified (mtime max des fichiers).
   — Liste vide si le répertoire est absent ou vide : pas d'erreur fatale.
 
+GET /api/learning/workshops/{id}
+  — Retourne les métadonnées + content_md (corps markdown après le frontmatter).
+  — Toujours accessible quel que soit le statut (DRAFT, PLANNED, READY).
+
 POST /api/learning/workshops/{id}/start
-  — Démarre un atelier : vérifie les préconditions (statut READY, lot_minimum,
-    Watchdog HEALTHY, 0 run actif, checkpoint factory/instructor disponible),
-    restaure le checkpoint via LabResetService, retourne les consignes de démarrage.
+  — Démarre un atelier.
+  — Préconditions :
+      1. statut READY.
+      2. required_capabilities satisfaites (DB adaptateur actif).
+      3. Si requires_checkpoint=false : retour immédiat { ok, checkpoint_restored: false }.
+      4. Si requires_checkpoint=true : Watchdog HEALTHY, 0 run actif,
+         checkpoint factory/instructor disponible, restauration via LabResetService.
   — D-36 : préconditions vérifiées à l'exécution (SCENARIO_CORPUS_HASH, WAF_IMAGE_DIGEST).
   — D-38 : divergence hash corpus → blocage avec message explicite.
 """
@@ -28,6 +36,11 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from backend.config.settings import settings
+from backend.infrastructure.db.models import (
+    Adapter as AdapterModel,
+    Capability as CapabilityModel,
+    WafInstance as WafInstanceModel,
+)
 from backend.infrastructure.db.session import get_db
 from backend.infrastructure.repositories.checkpoint_repository import CheckpointRepository
 from backend.domain.lab_reset_service import LabResetService, LabResetError
@@ -69,25 +82,27 @@ def _workshops_root() -> Path:
     return Path(__file__).parent.parent.parent.parent.parent / "learning" / "workshops"
 
 
-def _parse_frontmatter(text: str) -> tuple[dict[str, str], int]:
+def _parse_frontmatter(text: str) -> tuple[dict, int]:
     """Extrait le frontmatter entre les premiers --- markers.
 
     Retourne (mapping clé→valeur, indice de fin du bloc frontmatter).
-    Les listes YAML (modalites: [...]) sont ignorées : non requises par le frontend.
+    Les listes YAML inline ([a, b]) sont parsées en list[str].
     """
     m = re.match(r"^---\r?\n(.*?)\r?\n---\r?\n", text, re.DOTALL)
     if not m:
         return {}, 0
-    fm: dict[str, str] = {}
+    fm: dict = {}
     for line in m.group(1).splitlines():
         if ":" not in line or line.startswith(" "):
             continue
         key, _, val = line.partition(":")
         val = val.strip()
-        # Ignorer les listes YAML
-        if val.startswith("["):
-            continue
-        fm[key.strip()] = val
+        # Listes YAML inline [a, b, c] ou []
+        if val.startswith("[") and val.endswith("]"):
+            inner = val[1:-1].strip()
+            fm[key.strip()] = [item.strip() for item in inner.split(",") if item.strip()] if inner else []
+        else:
+            fm[key.strip()] = val
     return fm, m.end()
 
 
@@ -112,11 +127,6 @@ def _build_workshop(md_path: Path) -> dict | None:
     raw_title = title_m.group(1).strip() if title_m else workshop_id
     title = re.sub(r"^W-\d+\s*[—–\-]+\s*", "", raw_title).strip() or raw_title
 
-    # min_lot : LOT-XX → entier (99 si aucun chiffre trouvé → atelier inaccessible)
-    lot_raw = fm.get("lot_minimum", "")
-    lot_m = re.search(r"(\d+)", lot_raw) if lot_raw else None
-    min_lot = int(lot_m.group(1)) if lot_m else 99
-
     # level : niveau X/5 → libellé
     niv_m = re.search(r"(\d+)", fm.get("niveau", "1"))
     niv = int(niv_m.group(1)) if niv_m else 1
@@ -129,19 +139,31 @@ def _build_workshop(md_path: Path) -> dict | None:
     raw_status = fm.get("status", "PLANNED")
     status = _STATUS_NORM.get(raw_status, "PLANNED")
 
+    # required_capabilities : liste YAML
+    req_caps_raw = fm.get("required_capabilities", [])
+    required_capabilities = req_caps_raw if isinstance(req_caps_raw, list) else []
+
+    # requires_checkpoint : bool
+    req_cp_raw = fm.get("requires_checkpoint", "false")
+    requires_checkpoint = str(req_cp_raw).lower() in ("true", "1", "yes")
+
+    # workspace : experimentation (défaut) | administration
+    workspace = str(fm.get("workspace", "experimentation")).strip()
+
     return {
         "id": workshop_id,
         "title": title,
         "status": status,
-        "min_lot": min_lot,
         "level": level,
         "duration_min": duration_min,
         "prerequisites": [],
-        "required_capabilities": [],
+        "required_capabilities": required_capabilities,
+        "requires_checkpoint": requires_checkpoint,
+        "workspace": workspace,
     }
 
 
-# ── Endpoint ───────────────────────────────────────────────────────────────────
+# ── Endpoints GET ───────────────────────────────────────────────────────────────
 
 @router.get("/learning/workshops")
 async def list_workshops(
@@ -195,6 +217,20 @@ async def list_workshops(
         return Response(status_code=304)  # type: ignore[return-value]
 
     return body
+
+
+@router.get("/learning/workshops/{workshop_id}")
+async def get_workshop(workshop_id: str) -> dict:
+    """Retourne les métadonnées et le contenu markdown d'un atelier.
+
+    Toujours accessible quel que soit le statut (consultation indépendante du lab).
+    """
+    result = _find_workshop(workshop_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail=f"Atelier '{workshop_id}' introuvable")
+    workshop, workshop_path = result
+    content_md = _extract_body(workshop_path)
+    return {**workshop, "content_md": content_md}
 
 
 # ── Helpers POST start ─────────────────────────────────────────────────────────
@@ -251,21 +287,23 @@ async def start_workshop(
     workshop_id: str,
     db: Session = Depends(get_db),
 ) -> dict:
-    """Démarre un atelier : vérifie les préconditions et restaure le checkpoint.
+    """Démarre un atelier.
 
-    Préconditions (D-36, D-38) :
+    Préconditions :
     1. Atelier trouvé et status READY.
-    2. lot_minimum satisfait (WAF_CURRENT_LOT).
-    3. Watchdog HEALTHY (WATCHDOG_STATUS env var).
-    4. 0 run actif (status RUNNING ou ADAPTER_READY).
-    5. Checkpoint factory ou instructor disponible.
-    6. Cohérence SCENARIO_CORPUS_HASH et WAF_IMAGE_DIGEST (D-36/D-38, via LabResetService).
+    2. required_capabilities satisfaites (adaptateur actif en DB).
+    3. Si requires_checkpoint=false : retour immédiat.
+    4. Si requires_checkpoint=true :
+       - Watchdog HEALTHY.
+       - 0 run actif (RUNNING ou ADAPTER_READY).
+       - Checkpoint factory ou instructor disponible.
+       - Cohérence SCENARIO_CORPUS_HASH et WAF_IMAGE_DIGEST (D-36/D-38).
     """
     # 1. Trouver l'atelier
     result = _find_workshop(workshop_id)
     if result is None:
         return _problem_start(404, f"Atelier '{workshop_id}' introuvable")
-    workshop, workshop_path = result
+    workshop, _workshop_path = result
 
     # 2. Status READY
     if workshop["status"] != "READY":
@@ -274,17 +312,33 @@ async def start_workshop(
             "Seuls les ateliers READY peuvent être démarrés."
         ))
 
-    # 3. lot_minimum satisfait
-    min_lot = workshop["min_lot"]
-    current_lot = settings.current_lot
-    if current_lot < min_lot:
-        return _problem_start(422, (
-            f"Atelier '{workshop_id}' requiert LOT-{min_lot:02d} "
-            f"(lot actuel : LOT-{current_lot:02d}). "
-            "Vérifiez que WAF_CURRENT_LOT est configuré correctement."
-        ))
+    # 3. Vérification des capacités requises
+    required_capabilities: list[str] = workshop.get("required_capabilities", [])
+    if required_capabilities:
+        rows = (
+            db.query(CapabilityModel.capability_name, AdapterModel.adapter_type)
+            .join(WafInstanceModel, CapabilityModel.waf_instance_id == WafInstanceModel.id)
+            .join(AdapterModel, WafInstanceModel.adapter_id == AdapterModel.id)
+            .filter(AdapterModel.is_active.is_(True), CapabilityModel.supported.is_(True))
+            .all()
+        )
+        available = {r.capability_name for r in rows}
+        adapter_type = rows[0].adapter_type if rows else None
+        missing = [c for c in required_capabilities if c not in available]
+        if missing:
+            caps_str = ", ".join(f"`{c}`" for c in missing)
+            adapter_msg = f" Adaptateur actif : {adapter_type}." if adapter_type else ""
+            return _problem_start(422, (
+                f"Capacité(s) WAF requise(s) non disponible(s) : {caps_str}.{adapter_msg}"
+            ))
 
-    # 4. Watchdog HEALTHY — vérification précoce pour retourner 503 explicite
+    # 4. Fast path : pas de restauration de checkpoint requise
+    if not workshop.get("requires_checkpoint", False):
+        return {"ok": True, "checkpoint_restored": False}
+
+    # 5. Checkpoint requis : contrôles lab
+
+    # 5a. Watchdog HEALTHY
     watchdog_status = os.environ.get("WATCHDOG_STATUS", "HEALTHY")
     if watchdog_status != "HEALTHY":
         return _problem_start(503, (
@@ -292,7 +346,7 @@ async def start_workshop(
             "Résoudre l'état du Watchdog avant de démarrer un atelier."
         ))
 
-    # 5. 0 run actif
+    # 5b. 0 run actif
     repo = CheckpointRepository(db)
     if repo.has_running_runs():
         return _problem_start(409, (
@@ -300,10 +354,9 @@ async def start_workshop(
             "Attendre la fin du run avant de démarrer un atelier."
         ))
 
-    # 6. Checkpoint factory ou instructor
+    # 5c. Checkpoint factory ou instructor disponible
     instructor_cps = repo.list(role="instructor")
     factory_cps = repo.list(role="factory")
-    # Préférence : instructor (préparé par le formateur), sinon factory (état initial)
     all_cps = instructor_cps + factory_cps
     if not all_cps:
         return _problem_start(422, (
@@ -312,13 +365,12 @@ async def start_workshop(
         ))
     checkpoint = all_cps[0]
 
-    # 7. Restauration (D-36/D-38 vérifiés à l'exécution par LabResetService._pre_validate)
+    # 5d. Restauration (D-36/D-38 vérifiés à l'exécution par LabResetService._pre_validate)
     try:
-        restore_result = _svc.restore_checkpoint(checkpoint.id, db)
+        _svc.restore_checkpoint(checkpoint.id, db)
         db.commit()
     except LabResetError as e:
         msg = str(e)
-        # D-38 : divergence hash corpus → message explicite
         if "scenario_corpus_hash" in msg or "corpus" in msg.lower():
             return _problem_start(422, (
                 f"Démarrage bloqué (D-38) : {msg}. "
@@ -327,13 +379,8 @@ async def start_workshop(
             ))
         return _problem_start(422, f"Restauration échouée : {msg}")
 
-    # 8. Consignes de démarrage : corps du fichier markdown
-    instructions_md = _extract_body(workshop_path)
-
     return {
         "ok": True,
-        "workshop_id": workshop_id,
+        "checkpoint_restored": True,
         "checkpoint_id": checkpoint.id,
-        "restore": restore_result,
-        "instructions_md": instructions_md,
     }

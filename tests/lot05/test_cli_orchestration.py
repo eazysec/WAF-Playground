@@ -206,6 +206,19 @@ def test_adapter_switch_dry_run_pas_compose(monkeypatch, tmp_path):
 
 # ── Tests experiment start --dry-run ─────────────────────────────────────────
 
+def test_experiment_start_refuses_unverified_capabilities(monkeypatch, tmp_path):
+    monkeypatch.setenv("WAF_PROJECT_DIR", str(tmp_path))
+    with patch("cli.main.httpx.get", side_effect=_mock_httpx_get), \
+         patch("cli.main._wait_for_waf_healthcheck", return_value=True), \
+         patch("subprocess.run", return_value=MagicMock(returncode=0)), \
+         patch("cli.main.httpx.post", return_value=MagicMock(is_success=False)) as post:
+        result = runner.invoke(app, ["experiment", "start", "exp-001"])
+
+    assert result.exit_code == 1
+    assert "Capacités requises non vérifiées" in result.stderr
+    post.assert_not_called()
+
+
 def test_experiment_start_dry_run_affiche_actions(monkeypatch, tmp_path):
     """--dry-run : affiche les actions, ne crée pas .waf-adapter.env."""
     monkeypatch.setenv("WAF_BACKEND_URL", "http://test-backend:8000")

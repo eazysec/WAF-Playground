@@ -135,6 +135,11 @@ services:
     image: waf-playground-backend:lot-04
     container_name: waf-backend
     restart: unless-stopped
+    group_add:
+      - "1003"  # D-45 : waf-collector-data, réservé au collecteur et au backend
+    depends_on:
+      collecteur:
+        condition: service_healthy
     networks:
       - waf-lab-management
     # Aucun port publié hôte (D-29-A B2 : backend non exposé en LOT-04).

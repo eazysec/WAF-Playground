@@ -4,9 +4,7 @@ from sqlalchemy.orm import Session
 
 from backend.infrastructure.db.models import CollectorCursor, NormalizedEvent, utcnow
 
-# Sentinel value stored in raw_data when a RawWafEvent payload is expired by retention.
-# Not valid JSON — distinguishable from any real WAF event payload.
-EXPIRED_RAW_PAYLOAD: str = "__EXPIRED__"
+EXPIRED_RAW_PAYLOAD = '{"retention":"expired"}'
 
 
 def save_batch(
@@ -22,7 +20,9 @@ def save_batch(
     rotation_uncertain: bool = False,
 ) -> CollectorCursor:
     """Flush one batch and its cursor together. The caller owns the transaction."""
-    if dropped_count < 0 or bool(dropped_count) != bool(drop_reason):
+    if rotation_uncertain and drop_reason != "rotation":
+        raise ValueError("Uncertain rotation requires a rotation reason")
+    if dropped_count < 0 or (bool(dropped_count) != bool(drop_reason) and not rotation_uncertain):
         raise ValueError("A positive loss count requires a reason")
     cursor = session.scalars(select(CollectorCursor).filter_by(
         run_id=run_id, adapter_instance_id=adapter_instance_id, source_name=source_name,
@@ -38,15 +38,17 @@ def save_batch(
         cursor.cursor_value = cursor_value
         cursor.dropped_count += dropped_count
         if drop_reason:
-            cursor.drop_reason = drop_reason
+            cursor.drop_reason = (
+                "mixed" if cursor.drop_reason and cursor.drop_reason != drop_reason else drop_reason
+            )
         cursor.updated_at = utcnow()
     session.flush()
     return cursor
 
 
 def reconcile_batch(session: Session, *, expected_cursor: str | None,
-                    source_complete: bool, **batch) -> CollectorCursor:
-    """Persist the final normalized batch; finalize only on confirmed end-of-source coverage."""
+                    source_complete: bool, source_done: bool = False, **batch) -> CollectorCursor:
+    """Persist the terminal position and any separate producer confirmations."""
     from backend.infrastructure.db.models import Run, TestExecution
 
     run = session.get(Run, batch["run_id"])
@@ -59,5 +61,6 @@ def reconcile_batch(session: Session, *, expected_cursor: str | None,
     cursor = save_batch(session, **batch)
     if source_complete and expected_cursor is not None and cursor.cursor_value == expected_cursor:
         cursor.finalized = True
+        cursor.source_done = source_done
         session.flush()
     return cursor

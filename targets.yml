@@ -31,3 +31,14 @@ targets:
     version: "latest"
     default_path: "/login.php"
     enabled: true
+
+  - id: webgoat
+    name: "OWASP WebGoat"
+    waf_vhost: "webgoat"
+    waf_backend_url: "http://webgoat-protected:8080"
+    baseline_url: "http://webgoat-baseline:8080"
+    tls_backend: false
+    image: "webgoat/webgoat"
+    version: "latest"
+    default_path: "/WebGoat/login"
+    enabled: true
