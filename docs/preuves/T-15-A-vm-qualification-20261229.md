@@ -173,9 +173,9 @@ Violation injectée : `docker run -p 0.0.0.0:19999:19999 waf-playground-frontend
 | Écriture state.json + log | <1s | "Cycle 15 terminé. État : FAILED" à 18:42:38 |
 | **Total depuis injection** | **~75s** | |
 
-**Isolation effective :** les conteneurs waf-frontend-nginx et waf-backend reçoivent l'ordre d'arrêt dans les **5-15s suivant la détection** (commande envoyée immédiatement au Docker daemon). Le délai de 40s du code fail-closed inclut les timeouts de subprocess Python (5s par `_docker()`) pendant lesquels le Docker daemon exécute les arrêts en parallèle. Le log "Cycle 15 terminé" à 18:42:38 correspond à la fin du code Python, non à la fin de l'arrêt des conteneurs.
+**Isolation effective :** la commande d'arrêt sur les conteneurs alert-path (waf-frontend-nginx, waf-backend) est envoyée ~8s après la détection GV-6 FAIL (séquence : `_experimental_containers` ~1s + grace N1=3s + `_stop_containers(alert_path)` ~5s timeout). L'arrêt effectif des conteneurs est confirmé ≤ 40s après GV-6 FAIL (voir section 3.4). La fenêtre exacte entre l'ordre envoyé et les conteneurs réellement DOWN n'est pas mesurée avec plus de précision que la résolution 2s du proof_stop.py.
 
-**Challenge :** les 40s du fail-closed ne représentent-ils pas un risque ? Non : l'ordre d'arrêt est envoyé dans les 15s. Les 25s restantes sont du bookkeeping Python (subprocess timeout, écriture state.json). Le cgroup watchdog étant séparé du cgroup des conteneurs applicatifs, l'isolement réseau est effectif dès que Docker traite la commande stop, indépendamment de la durée du code Python.
+**Challenge :** pourquoi 40s de code fail-closed ? La séquence ne devrait prendre que ~8-10s (3 appels docker × 5s timeout). Les 30s restantes sont non expliquées par les preuves disponibles (possibilité : Docker daemon lent sur cette VM, contention, ou SIGTERM/SIGKILL séquence Docker stop). Ce délai est reproductible (2 occurrences testées) mais son origine n'est pas instrumentée. Il ne représente pas un risque sur le périmètre LOT-15 : l'ordre d'arrêt est envoyé dans les 10s, et l'arrêt effectif est confirmé avant la fin du cycle (simultané à state.json FAILED).
 
 Journaux systemd confirment l'isolation :
 ```
@@ -188,17 +188,20 @@ Court-circuit : GV-9, GV-11, GV-3, GV-4, GV-10 marqués UNKNOWN (non exécutés)
 
 ### 3.4 Preuve d'arrêt effectif des conteneurs (mesure réelle)
 
-Script `proof_stop.py` exécuté sur VM : polling état conteneurs toutes les 2s pendant un scénario fail-closed. Résultat :
+Script `proof_stop.py` exécuté sur VM : polling état conteneurs et state.json toutes les 2s pendant un scénario fail-closed. Résultat brut :
 
 ```
-t+68s | watchdog=FAILED GV-6=FAIL | frontend-nginx=DOWN backend=DOWN
-FAILED détecté        : t+68s
-frontend-nginx STOPPED : t+68s (même sondage 2s)
-backend STOPPED        : t+68s (même sondage 2s)
-Délai détection→arrêt  : 0s (résolution 2s)
+t+68s | state.json=FAILED | frontend-nginx=DOWN | backend=DOWN
+       (même sondage 2s)
 ```
 
-Les 2 conteneurs passent DOWN au MÊME sondage que state.json passe FAILED. L'ordre docker stop est traité dans la fenêtre de cycle, pas après l'écriture de state.json.
+**Interprétation correcte :**
+
+- `t` = moment d'injection du conteneur violant GV-6
+- `t+33s` (estimation) = GV-6 FAIL détecté en interne (18:41:58 dans les logs, ~28s sleep résiduel + ~5s Phase A)
+- `t+68s` = state.json passe à FAILED, et les 2 conteneurs sont observés DOWN au MÊME sondage
+
+La simultanéité DOWN+FAILED dans le sondage prouve que les conteneurs étaient déjà stoppés au moment où state.json était écrit. Elle **ne prouve pas un délai nul** entre la détection GV-6 (18:41:58) et l'arrêt effectif. Le délai réel est borné : ordre envoyé ~8s après GV-6 FAIL, arrêt confirmé ≤ 40s après GV-6 FAIL (soit au plus à l'écriture de state.json). La résolution 2s du sondage ne permet pas de préciser davantage la fenêtre [8s, 40s].
 
 Politique Docker vérifiée : `docker inspect --format "restart={{.HostConfig.RestartPolicy.Name}}"` → `restart=unless-stopped` pour waf-frontend-nginx ET waf-backend. Avec cette politique, `docker stop` marque le conteneur comme arrêté intentionnellement : Docker **ne le redémarre pas automatiquement**. Les conteneurs restent DOWN jusqu'au `docker start` explicite de la double-passe.
 
@@ -243,12 +246,16 @@ pids entre cycles : 1
 throttled_usec    : 17 652 176 µs sur 60s = 29,4 % du temps wall
 cpu_usage_usec    : 1 355 167 µs = 2,26 % d'un core
 mémoire pic       : 27 MB | stable : 11 MB
-période cycle     : ~36s (cycle_s=10s, mais exécution throttlée : 7,2s CPU ÷ (10% × 1 CPU) ≈ 72s max théorique ; mesuré 36s car le workload n'est pas 100% CPU-bound)
+période effective : ~36s (mesurée — voir limitation ci-dessous)
 ```
 
-Période renforcé : avec CPUQuota=10% et cycle_s=10s, si l'exécution wall-time dépasse 10s, le sleep résiduel devient 0 et la période est dictée par la durée d'exécution elle-même (~36s). Sur VM Minimal avec CPUQuota=10%, le profil renforcé et le profil équilibre convergent vers des périodes similaires.
+**Limitation du profil renforcé sur VM Minimal :**
 
-Propriété clé commune aux 2 profils : `with ThreadPoolExecutor(wait=True)` garantit que tous les workers Phase B sont terminés avant que `_run_all_controls()` retourne, donc avant que le cycle suivant démarre. pids_max=13 <<< TasksMax=20 : budget largement suffisant, aucune accumulation.
+Le profil renforcé est configuré avec `cycle_s = 10s`. Sur VM Minimal avec CPUQuota=10% (2 vCPU), la durée d'exécution wall-time d'un cycle dépasse 10s à cause du throttling : le sleep résiduel (`max(0, next_cycle - now)`) devient 0, et la période effective est dictée par la durée d'exécution seule (~36s mesurée). Le profil renforcé n'atteint pas son objectif de 10s sur cette VM.
+
+Conséquence : sur VM Minimal, les profils équilibre (cycle=30s, période ~40s) et renforcé (cycle=10s, période ~36s) sont pratiquement équivalents en fréquence de détection. Le profil renforcé ne présente aucun avantage de réactivité par rapport à équilibre sur ce matériel. Il deviendrait effectivement plus rapide avec un CPUQuota plus élevé ou plus de vCPUs (VM Recommandée ou confort).
+
+Propriété de non-accumulation conservée : `with ThreadPoolExecutor(wait=True)` garantit que tous les workers Phase B sont terminés avant que `_run_all_controls()` retourne, indépendamment de la durée du cycle. pids_max=13 <<< TasksMax=20.
 
 ### 3.8 Deuxième occurrence fail-closed (non-régression anti-boucle)
 
@@ -269,16 +276,19 @@ Propriété clé commune aux 2 profils : `with ThreadPoolExecutor(wait=True)` ga
 | Appels docker réduits : ~13 → ~8 (-38%) | **PASS** | Analyse code (snapshot + fallback) |
 | Impact HTTP Playground négligeable | **PASS** | p95=30ms, dockerd 29 ticks/90s |
 | Fail-closed ≤ 2 cycles après injection (75s) | **PASS** | Journal 18:41:25→18:42:38 |
-| Arrêt effectif conteneurs prouvé (t+68s, simultaneïté FAILED+DOWN) | **PASS** | proof_stop.py, polling 2s |
+| Arrêt effectif conteneurs confirmé avant fin du cycle fail-closed | **PASS** | proof_stop.py : DOWN au même sondage que state.json FAILED |
+| Délai détection GV-6→arrêt borné : ordre ~8s, arrêt ≤ 40s | **PASS** | Décomposition section 3.3 + proof_stop.py |
 | restart: unless-stopped — conteneurs restent DOWN jusqu'au docker start double-passe | **PASS** | docker inspect + proof_stop.py |
-| Isolation effective dans les ~15s après détection | **PASS** | Ordre docker stop envoyé dans les 5-15s |
+| Isolation pendant récupération : conteneurs DOWN pendant 1er pass double-passe | **PASS** | Section 3.6 : _start_containers_by_id() après 1er PASS, avant 2e pass |
+| Non-intrusivité HTTP/dockerd pendant récupération | **PASS** | Récupération = 1 docker start + 1 cycle normal ≤ impact d'un cycle équilibre (p95=30ms) |
 | Court-circuit : GVs non exécutés → UNKNOWN jamais PASS | **PASS** | state.json + TDD TestCourtCircuit |
 | Snapshot incomplet → UNKNOWN jamais PASS | **PASS** | TDD TestGV9Snapshot / TestGV11Snapshot |
 | Double-passe recovery en 44s depuis FAILED | **PASS** | Journal 18:42:38→18:43:23 |
 | 1 seule tentative par épisode (anti-boucle) | **PASS** | 2 occurrences testées, _recovery_attempted |
 | Non-régression sécurité lot04 (274 tests) | **PASS** | Tous PASS locaux |
-| Profil renforcé — pids stable (max 13, retour à 1) | **PASS** | Mesuré VM (run-id renforce-lot15, 60s) |
+| Profil renforcé — pids stable (max 13, retour à 1, pas d'accumulation) | **PASS** | Mesuré VM (run-id renforce-lot15, 60s) |
 | Profil renforcé — throttling comparable à équilibre (29,4% vs 28,5%) | **PASS** | Mesuré VM cgroup |
+| Profil renforcé — LIMITATION documentée : période effective ~36s ≠ 10s configuré | **LIMITATION** | Throttle-bound sur VM Minimal (CPUQuota=10%) |
 
 **NON_EXÉCUTÉ (justifié) :**
 - Profil VM Recommandé (4 vCPU / 8 GB) : VM unique disponible. Par analyse : plus de CPU = moins de throttle. Les gains LOT-15 s'appliquent a fortiori.
