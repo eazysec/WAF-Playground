@@ -3255,3 +3255,94 @@ Tests contradictoires entre lots sans détection CI → `feedback_tests_contradi
 | `tests/glossary/__init__.py` | Créé |
 | `tests/glossary/test_glossary_backend.py` | Créé (22 tests) |
 | `tests/f-glossary-qualification.py` | Créé (script qualification VM) |
+
+---
+
+## Session 2027-01-01 — Stabilisation post-lot14 : F79/F80/F81 + 502 targets
+
+**Date :** 2027-01-01
+**Agent :** Claude Sonnet 4.6
+**Statut :** CLÔTURÉ — 5 PR mergées sur main, VM opérationnelle 5/5 smoke test PASS
+
+### Contexte
+
+Reprise après PR #42 (lot-14 : F74–F77). Session de correction de régressions découvertes
+au premier démarrage de la VM avec l'état post-merge.
+
+### F79 — Sélecteur cible Playground masqué
+
+**Cause réelle :** `.env` stockait `PLAYGROUND_ACTIVE_TARGETS` mais pas `PLAYGROUND_TARGETS`.
+`start-v1.sh` sans `--targets` lit `PLAYGROUND_TARGETS` pour restaurer les cibles ; absent
+→ `TARGETS=""` → `PLAYGROUND_ACTIVE_TARGETS` écrasé à vide → backend retourne 1 target →
+frontend masque le sélecteur (`availableTargets.length > 1`).
+
+**Cause secondaire (PR #43) :** guard `if [[ -f .env ]]` empêchait la création de `.env`
+sur installation fraîche.
+
+**Fix (PR #43 commit 3e2a93a + PR #44 commit c999edc) :** écrire `PLAYGROUND_TARGETS` et
+`PLAYGROUND_ACTIVE_TARGETS` ensemble dans `.env`, créer le fichier si absent.
+
+**Résultats :** 35/35 pytest PASS. API retourne 3 targets. Sélecteur visible.
+
+### F80 — 500 sur POST /api/playground/shots et GET /api/adapters
+
+**Cause :** 3 fichiers modifiés en F76 appelés par `playground.py` (bind-monté) et
+`adapter_repository.py` (bind-monté F80) n'étaient pas tous dans les volumes de
+`docker-compose.lot-14.yml` :
+- `adapter_repository.py` manquant → `AttributeError: any_switch_engaging` sur POST /shots
+- `core/domain/entities.py` manquant → `TypeError: switch_requested` sur GET /adapters
+
+**Fix (PR #45 commit 2ff1ed1 + PR #46 commit 5ed9ec2) :** 2 bind mounts ajoutés.
+
+**Résultats :** GET /adapters 200, POST /shots → run_id.
+
+### F81 — Smoke test nominal
+
+**Créé :** `exploitation/vm-smoke-test.sh` (PR #47, commit fdd7f6e).
+
+5 contrôles depuis la machine hôte :
+
+| ID | Contrôle |
+|----|----------|
+| S-01 | GET /api/health → status ok + watchdog HEALTHY |
+| S-02 | GET /api/playground/targets → ≥ 2 activées (sélecteur visible) |
+| S-03 | GET /api/adapters → 200 (bind mounts F76) |
+| S-04 | POST /api/playground/shots → run_id (pas de 500) |
+| S-05 | GET /api/playground/shots/{id} → shot dans l'historique |
+
+**Résultats :** 5/5 PASS. Test négatif S-02 validé.
+
+### 502 Juice Shop + DVWA
+
+**Cause :** commandes `docker compose up --no-deps --force-recreate backend` sans
+`-f docker-compose.target-juice-shop.yml` ni `-f docker-compose.target-dvwa.yml` →
+Docker Compose a déconnecté le WAF des réseaux `waf-lab-backend-juice-shop` et
+`waf-lab-backend-dvwa`.
+
+**Fix :** `VM_IP=192.168.56.101 bash start-v1.sh --targets juice-shop,dvwa` sur la VM.
+
+**Règle consignée en mémoire :** toujours passer par `start-v1.sh` pour tout redémarrage
+sur la VM. Jamais de `docker compose` direct sans les fichiers target.
+
+### État VM final
+
+- Moteur : modsecurity-crs
+- Targets : default + juice-shop + dvwa actives
+- Réseaux WAF : waf-lab-backend + waf-lab-backend-juice-shop + waf-lab-backend-dvwa
+- Smoke test : 5/5 PASS
+
+### PRs mergées sur main
+
+| PR | Commit | Objet |
+|----|--------|-------|
+| #43 | 3e2a93a | start-v1.sh : créer .env si absent |
+| #44 | c999edc | start-v1.sh : sync PLAYGROUND_TARGETS + PLAYGROUND_ACTIVE_TARGETS |
+| #45 | 2ff1ed1 | docker-compose.lot-14.yml : bind mount adapter_repository.py |
+| #46 | 5ed9ec2 | docker-compose.lot-14.yml : bind mount core/domain/entities.py |
+| #47 | fdd7f6e | exploitation/vm-smoke-test.sh : smoke test 5 contrôles |
+
+### Leçons consignées en mémoire
+
+- `feedback_playground_active_targets.md` : sync PLAYGROUND_TARGETS + PLAYGROUND_ACTIVE_TARGETS
+- `feedback_bind_mount_dependencies.md` : bind mounts en cascade (router → repository → entité)
+- `feedback_start_v1_obligatoire.md` : start-v1.sh obligatoire, jamais docker compose direct
