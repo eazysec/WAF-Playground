@@ -198,12 +198,6 @@ function targetModeLabel(mode?: string | null): string {
   return mode ?? '—'
 }
 
-function shortDigest(digest?: string | null): string {
-  if (!digest) return '—'
-  const parts = digest.split(':')
-  const hex = parts[1] ?? parts[0]
-  return hex.slice(0, 8)
-}
 
 // ── CopyButton ──────────────────────────────────────────────────────────────────
 
@@ -998,7 +992,7 @@ export default function Campaigns() {
                                   snapshot={snapshots[run.id]}
                                   snapshotExpanded={expandedSnapshots.has(run.id)}
                                   onToggleSnapshot={() => toggleSnapshot(run.id)}
-                                  t={t}
+                                  t={t as (key: string, opts?: object) => string}
                                 />
                               ))}
                             </div>
