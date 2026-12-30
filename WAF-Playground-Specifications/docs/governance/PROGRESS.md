@@ -25,3 +25,18 @@ Dernier lot validé : aucun. Développement : non commencé. Tests applicatifs e
 **VM (waf-user@192.168.56.101) :** `default` + `juice-shop` + `dvwa` actifs (`PLAYGROUND_ACTIVE_TARGETS=juice-shop,dvwa`). WebGoat configuré mais non activé. Tous containers healthy.
 
 **Tests :** 12/12 Playwright PASS (f60-target-check.spec.ts). 85/85 pytest PASS (lot12 + lot14/F60). Backend : 201 tests PASS.
+
+---
+
+# État courant — 2026-12-31
+
+**Branche active :** `transversal/lot14-cloture`, HEAD `13b33aa`.
+
+**Lots / fonctions clôturés depuis 2026-12-29 :**
+- **F65** (P2/P3/P6/P9 pédagogie) : PR #38 mergée main (30ea965). 4 workshops QUALIFIED VM.
+- **F70** à **F73** : corrections et fixes déployés VM (watchdog bind mount, pipeline audit, GV-10 SQLite, bug targets Playground).
+- **F74** (glossaire bilingue Learning Center) : `READY_FOR_HUMAN_ACCEPTANCE`, commits `f11e1dd`+`8cd78f8`+`1f72432`. 24/24 PASS VM. En attente acceptation humaine.
+- **F75** (Reporting — `/api/reports`, rapports expérience schéma 2.0, D-46 moteur commun) : commit `0608d81`. 214 pytest + 10/10 Playwright PASS VM.
+
+**En cours — qualification VM requise :**
+- **F76** — Sélection du moteur WAF depuis le dashboard hors campagne. Implémentation complète : migration Alembic (4 champs switch sur `AdapterModel`), 5 endpoints backend (`switch-request`, `switch-pending`, `switch-engage`, `switch-failed`, `switch-cancel`), `adapter_repository.py` enrichi, `waf-auto-orchestrate.py` étendu (priorité bascule avant expériences), page `/adapters` renommée "Moteur WAF" (polling adaptatif 2s ENGAGING/10s sinon), `WafActiveIndicator` composant partagé. 17/17 pytest PASS. TypeScript OK. En attente qualification VM et acceptation humaine.

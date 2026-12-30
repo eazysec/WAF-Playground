@@ -105,7 +105,24 @@
     "watchdog_unknown": "Watchdog inconnu"
   },
   "adapters": {
-    "page_subtitle": "Adaptateur WAF actif et catalogue des scénarios disponibles."
+    "page_subtitle": "Moteur WAF actif, sélection et catalogue des scénarios.",
+    "page_title": "Moteur WAF",
+    "active_engine": "Moteur actif",
+    "other_engines": "Autres moteurs disponibles",
+    "status_active": "ACTIF",
+    "status_engaging": "EN TRANSITION",
+    "status_unknown": "INCONNU",
+    "status_failed": "ÉCHEC",
+    "status_requested": "BASCULE EN ATTENTE",
+    "switch_pending_desc": "Bascule programmée. Elle s'exécutera dès qu'aucun test n'est actif.",
+    "engaging_desc": "Redémarrage du moteur en cours. Nouveaux tests suspendus.",
+    "failed_desc": "État du moteur inconnu. Vérifiez la console ou relancez le diagnostic.",
+    "activate_btn": "Activer",
+    "activate_tooltip_engaging": "Une transition est déjà en cours",
+    "activate_tooltip_run": "Un test est en cours, réessayez après sa fin",
+    "activate_tooltip_failed": "Moteur en état inconnu",
+    "activate_tooltip_watchdog": "Surveillance système indisponible",
+    "switch_error": "La demande a échoué ({{status}}). Réessayez."
   },
   "campaigns": {
     "title": "Campagnes",

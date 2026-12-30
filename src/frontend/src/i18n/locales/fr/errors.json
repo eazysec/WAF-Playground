@@ -6,7 +6,7 @@
   "run_active_no_checkpoint": "Un run est en cours. Création de point de contrôle impossible.",
   "scenario_not_validated": "Ce scénario n'est pas validé (D-32). Création de campagne impossible.",
   "path_traversal": "Chemin invalide. Accès refusé.",
-  "adapter_switch_ui_forbidden": "La bascule d'adaptateur est réservée à la CLI : waf adapter switch",
+  "adapter_switch_ui_forbidden": "La bascule de moteur WAF n'est pas disponible en ce moment.",
   "simulated_api_call": "apiFetch interdit en mode simulated. Utilisez getFixture() pour : {{path}}",
   "unknown": "Une erreur inattendue s'est produite."
 }

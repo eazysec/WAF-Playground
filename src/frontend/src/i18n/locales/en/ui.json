@@ -105,7 +105,24 @@
     "watchdog_unknown": "Watchdog unknown"
   },
   "adapters": {
-    "page_subtitle": "Active WAF adapter and available scenario catalogue."
+    "page_subtitle": "Active WAF engine, selection, and scenario catalogue.",
+    "page_title": "WAF Engine",
+    "active_engine": "Active engine",
+    "other_engines": "Other available engines",
+    "status_active": "ACTIVE",
+    "status_engaging": "SWITCHING",
+    "status_unknown": "UNKNOWN",
+    "status_failed": "FAILED",
+    "status_requested": "SWITCH PENDING",
+    "switch_pending_desc": "Switch scheduled. It will run as soon as no test is active.",
+    "engaging_desc": "Engine restarting. New tests are suspended.",
+    "failed_desc": "Engine state unknown. Check the console or restart the diagnostic.",
+    "activate_btn": "Activate",
+    "activate_tooltip_engaging": "A transition is already in progress",
+    "activate_tooltip_run": "A test is running, try again after it finishes",
+    "activate_tooltip_failed": "Engine in unknown state",
+    "activate_tooltip_watchdog": "System monitoring unavailable",
+    "switch_error": "Request failed ({{status}}). Please try again."
   },
   "campaigns": {
     "title": "Campaigns",
