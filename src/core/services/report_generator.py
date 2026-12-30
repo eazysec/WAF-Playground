@@ -22,7 +22,8 @@ _REPORT_CSS = (
     'background:#fff;color:#1a1a1a}'
     'table{border-collapse:collapse;max-width:100%;margin-bottom:1rem}'
     'td,th{padding:.35rem;border:1px solid #aaa;overflow-wrap:anywhere}'
-    'th{text-align:left}.notice{border-left:.25rem solid #946000;padding-left:.6rem}</style>'
+    'th{text-align:left}.notice{border-left:.25rem solid #946000;padding-left:.6rem}'
+    '.notice-info{border-left:.25rem solid #555;padding-left:.6rem;color:#555}</style>'
 )
 
 
@@ -172,10 +173,15 @@ def render_experiment_html(report):
     for run in runs:
         path_label = _safe(run.get("execution_path") or run.get("run_id", ""))
         completeness = run.get("data_completeness", "unknown")
-        alerts = {"partial": "Données partielles", "incomplete": "Données incomplètes",
-                  "unknown": "Complétude indéterminée"}
-        warning = (f'<p class="notice">{alerts[completeness]}</p>'
-                   if completeness in alerts else "")
+        _exp_labels = {"complete": "Complète", "partial": "Partielle",
+                       "incomplete": "Incomplète", "unknown": "Indéterminée"}
+        _exp_alerts = {"partial": "Données partielles : certaines métriques peuvent être sous-estimées."}
+        _exp_notices = {"incomplete": "Données insuffisantes sur ce run.",
+                        "unknown": "Collecte terminée, aucune perte constatée. L'exhaustivité ne peut être garantie."}
+        warning = (f'<p class="notice">{_exp_alerts[completeness]}</p>'
+                   if completeness in _exp_alerts else "")
+        if completeness in _exp_notices:
+            warning += f'<p class="notice-info">{_exp_notices[completeness]}</p>'
         sections.append(f'<h2>Run {path_label}</h2>')
         sections.append(warning)
         sections.append(_table(("Champ", "Valeur"), run.get("snapshot", {}).items()))
@@ -246,15 +252,23 @@ def render_html(report):
     completeness = report["data_completeness"]
     comparability = report["comparability"]
     alerts = {
-        "partial": "Données partielles",
-        "incomplete": "Données incomplètes",
-        "unknown": "Complétude indéterminée",
+        "partial": "Données partielles : certaines métriques peuvent être sous-estimées.",
+    }
+    notices = {
+        "incomplete": "Données insuffisantes sur ce run.",
+        "unknown": "Collecte terminée, aucune perte constatée. L'exhaustivité ne peut être garantie.",
     }
     warning = f'<p class="notice">{alerts[completeness]}</p>' if completeness in alerts else ""
+    if completeness in notices:
+        warning += f'<p class="notice-info">{notices[completeness]}</p>'
     if comparability == "not_comparable":
         warning += '<p class="notice">Comparaison non fiable</p>'
     elif comparability == "comparable_with_reservations":
         warning += '<p class="notice">Comparaison avec réserves</p>'
+    _completeness_labels = {
+        "complete": "Complète", "partial": "Partielle",
+        "incomplete": "Incomplète", "unknown": "Indéterminée",
+    }
     factors = "".join(f"<li>{_safe(factor)}</li>" for factor in report["comparability_factors"])
     verdict_tables = []
     for simulated in (False, True):
@@ -279,7 +293,8 @@ def render_html(report):
         f'<!doctype html><html lang="fr"><head><meta charset="utf-8">{_REPORT_CSS}'
         f'<title>Rapport WAF</title></head>{body_tag}'
         f'<h1>Run {_safe(run["id"])}</h1><p>{_safe(report["simulated_data_note"])}</p>'
-        f'<p>Complétude : {_safe(completeness)}</p><p>Comparabilité : {_safe(comparability)}</p>'
+        f'<p>Complétude : {_safe(_completeness_labels.get(completeness, completeness))}</p>'
+        f'<p>Comparabilité : {_safe(comparability)}</p>'
         + warning + (f"<ul>{factors}</ul>" if factors else "")
         + '<h2>Snapshot</h2>' + _table(("Champ", "Valeur"), run["snapshot"].items())
         + '<h2>Métriques</h2>' + _metric_table(report["metrics"], simulated=False)

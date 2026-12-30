@@ -46,7 +46,7 @@ def list_reports(offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=1
     items = []
     for run in runs:
         campaign = db.get(Campaign, run.campaign_id)
-        completeness = _completeness(db, run.id)["data_completeness"]
+        completeness = _completeness(db, run.id, adapter_type=run.adapter_type)["data_completeness"]
         items.append({
             "runId": run.id,
             "campaignId": run.campaign_id,
@@ -82,18 +82,19 @@ def run_verdicts(run_id: str, offset: int = Query(0, ge=0),
 
 @router.get("/runs/{run_id}/metrics")
 def run_metrics(run_id: str, db: Session = Depends(get_db)):
-    _require_run(db, run_id)
+    run = _require_run(db, run_id)
     evaluation = _evaluate_persisted_run(db, run_id)
     evaluation.pop("verdicts")
-    evaluation["coverage"]["data_completeness"] = _completeness(db, run_id)["data_completeness"]
+    evaluation["coverage"]["data_completeness"] = _completeness(
+        db, run_id, adapter_type=run.adapter_type)["data_completeness"]
     return evaluation
 
 
 
 @router.get("/runs/{run_id}/completeness")
 def run_completeness(run_id: str, db: Session = Depends(get_db)):
-    _require_run(db, run_id)
-    return _completeness(db, run_id)
+    run = _require_run(db, run_id)
+    return _completeness(db, run_id, adapter_type=run.adapter_type)
 
 
 @router.get("/runs/{run_id}/reports/{report_format}")
@@ -108,7 +109,7 @@ def run_report(run_id: str, report_format: Literal["html", "json"],
         _evaluate_persisted_run(db, run_id),
         snapshot={key: getattr(snapshot, key) for key in snapshot_fields}
         if snapshot is not None and snapshot.run_id == run_id else None,
-        data_completeness=_completeness(db, run_id)["data_completeness"],
+        data_completeness=_completeness(db, run_id, adapter_type=run.adapter_type)["data_completeness"],
         synthetic=False,
     )
     if report_format == "html":

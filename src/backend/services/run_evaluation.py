@@ -106,7 +106,7 @@ def _http_observations_for_run(run_id: str):
     )
 
 
-def _completeness(db: Session, run_id: str) -> dict:
+def _completeness(db: Session, run_id: str, *, adapter_type: str | None = None) -> dict:
     cursors = db.scalars(select(CollectorCursor).where(CollectorCursor.run_id == run_id)).all()
     dropped = sum(cursor.dropped_count for cursor in cursors)
     frozen = db.scalar(select(Run.collector_frozen).where(Run.id == run_id))
@@ -117,20 +117,36 @@ def _completeness(db: Session, run_id: str) -> dict:
             "size_exceeded", "unknown", "mixed", "collector_overflow",
         }
     }
-    # A finalized cursor alone does not establish that the source kept all events.
-    completeness = "incomplete" if frozen else ("partial" if dropped or drop_reasons else "unknown")
-    if frozen and any(cursor.finalized and cursor.source_name == "audit" for cursor in cursors):
-        waf_event = _events_for_run(run_id).limit(1).exists()
-        target_event = _http_observations_for_run(run_id).where(
-            HttpObservation.observer_type == "target_asgi",
-        ).limit(1).exists()
-        if db.scalar(select(waf_event | target_event)):
-            completeness = "partial"
-    return {
-        "data_completeness": completeness,
-        "dropped_count": dropped,
-        "drop_reasons": sorted(drop_reasons),
-    }
+    # Priority 1: effective loss regardless of frozen state.
+    if dropped > 0 or drop_reasons:
+        return {"data_completeness": "partial", "dropped_count": dropped,
+                "drop_reasons": sorted(drop_reasons)}
+    # Priority 2: run still in progress (not frozen).
+    if not frozen:
+        return {"data_completeness": "unknown", "dropped_count": 0, "drop_reasons": []}
+    # Priority 3: frozen — derive WAF applicability.
+    # Primary signal: adapter_type. Fallback: presence of an audit cursor.
+    if adapter_type is not None:
+        waf_applicable = adapter_type not in ("no-waf",)
+    else:
+        waf_applicable = any(c.source_name == "audit" for c in cursors)
+    target_event = _http_observations_for_run(run_id).where(
+        HttpObservation.observer_type == "target_asgi",
+    ).limit(1).exists()
+    if waf_applicable:
+        # WAF applicable: need a finalized audit cursor plus at least one event.
+        if any(cursor.finalized and cursor.source_name == "audit" for cursor in cursors):
+            waf_event = _events_for_run(run_id).limit(1).exists()
+            if db.scalar(select(waf_event | target_event)):
+                # Collection complete, no loss detected. Exhaustiveness not guaranteed
+                # on file-based sources (rotation between reads may drop silently).
+                return {"data_completeness": "unknown", "dropped_count": 0, "drop_reasons": []}
+        return {"data_completeness": "incomplete", "dropped_count": 0, "drop_reasons": []}
+    else:
+        # WAF not applicable (no-waf or no audit source): HTTP observations suffice.
+        if db.scalar(select(target_event)):
+            return {"data_completeness": "unknown", "dropped_count": 0, "drop_reasons": []}
+        return {"data_completeness": "incomplete", "dropped_count": 0, "drop_reasons": []}
 
 
 def _evaluate_persisted_run(
@@ -158,7 +174,8 @@ def _evaluate_persisted_run(
         .where(ScenarioResult.id.in_(results))
         .order_by(ScenarioResult.recorded_at, ScenarioResult.id)
     )
-    completeness = _completeness(db, run_id)["data_completeness"]
+    run_adapter_type = db.scalar(select(Run.adapter_type).where(Run.id == run_id))
+    completeness = _completeness(db, run_id, adapter_type=run_adapter_type)["data_completeness"]
     samples = []
     for row, correlation in rows:
         observation = replace(

@@ -147,7 +147,7 @@ export default function Reports() {
                     </span>
                   </div>
 
-                  {/* Mention complétude partielle */}
+                  {/* Notice par état de complétude */}
                   {report.dataCompleteness === 'partial' && (
                     <p
                       className="text-xs text-yellow-400"
@@ -155,7 +155,29 @@ export default function Reports() {
                     >
                       {t('reports.partial_completeness_hint', {
                         ns: 'ui',
-                        defaultValue: 'Certaines métriques peuvent être absentes ou inexactes.',
+                        defaultValue: 'Données partielles : certaines métriques peuvent être sous-estimées.',
+                      })}
+                    </p>
+                  )}
+                  {report.dataCompleteness === 'incomplete' && (
+                    <p
+                      className="text-xs text-[var(--color-text-secondary)]"
+                      data-testid={`incomplete-completeness-${report.runId}`}
+                    >
+                      {t('reports.incomplete_completeness_hint', {
+                        ns: 'ui',
+                        defaultValue: 'Données insuffisantes sur ce run.',
+                      })}
+                    </p>
+                  )}
+                  {report.dataCompleteness === 'unknown' && (
+                    <p
+                      className="text-xs text-[var(--color-text-secondary)]"
+                      data-testid={`unknown-completeness-${report.runId}`}
+                    >
+                      {t('reports.unknown_completeness_hint', {
+                        ns: 'ui',
+                        defaultValue: "Collecte terminée, aucune perte constatée. L'exhaustivité ne peut être garantie.",
                       })}
                     </p>
                   )}

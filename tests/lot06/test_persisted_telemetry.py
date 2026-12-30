@@ -359,7 +359,7 @@ def test_terminal_collection_expires_without_attestation_and_preserves_cursor(tm
         assert row.cursor_value == cursor
         assert row.finalized
         assert not row.source_done
-        expected = "partial" if has_event else "incomplete"
+        expected = "unknown" if has_event else "incomplete"
         assert observability._completeness(db, "fixture")["data_completeness"] == expected
 
 
