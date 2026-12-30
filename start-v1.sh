@@ -83,19 +83,21 @@ if [[ -z "$TARGETS" ]]; then
   fi
 fi
 
-# ── Mise à jour PLAYGROUND_ACTIVE_TARGETS dans .env ─────────────────────────
+# ── Synchronisation PLAYGROUND_TARGETS + PLAYGROUND_ACTIVE_TARGETS dans .env ─
 # Docker Compose lit .env et injecte PLAYGROUND_ACTIVE_TARGETS dans le backend.
-# On synchronise la valeur avec TARGETS pour que le backend filtre correctement.
-# Note : .env est créé s'il n'existe pas — sans cela, PLAYGROUND_ACTIVE_TARGETS
-# n'est jamais injecté et le backend retourne uniquement "default", masquant le
-# sélecteur de cible dans le Playground même quand des targets sont démarrées.
+# PLAYGROUND_TARGETS est la source de vérité persistée entre sessions : sans elle,
+# start-v1.sh lancé sans --targets ne peut pas restaurer TARGETS depuis .env et
+# écrase PLAYGROUND_ACTIVE_TARGETS avec une valeur vide → sélecteur cible masqué.
+# Les 2 variables sont toujours synchronisées ici. .env est créé s'il n'existe pas.
 _env_file_w="${SCRIPT_DIR}/.env"
-if grep -q '^PLAYGROUND_ACTIVE_TARGETS=' "$_env_file_w" 2>/dev/null; then
-  sed -i "s|^PLAYGROUND_ACTIVE_TARGETS=.*|PLAYGROUND_ACTIVE_TARGETS=${TARGETS}|" "$_env_file_w"
-else
-  printf '\nPLAYGROUND_ACTIVE_TARGETS=%s\n' "$TARGETS" >> "$_env_file_w"
-fi
-unset _env_file_w
+for _var in PLAYGROUND_TARGETS PLAYGROUND_ACTIVE_TARGETS; do
+  if grep -q "^${_var}=" "$_env_file_w" 2>/dev/null; then
+    sed -i "s|^${_var}=.*|${_var}=${TARGETS}|" "$_env_file_w"
+  else
+    printf '\n%s=%s\n' "$_var" "$TARGETS" >> "$_env_file_w"
+  fi
+done
+unset _env_file_w _var
 
 # ── Validation ───────────────────────────────────────────────────────────────
 
