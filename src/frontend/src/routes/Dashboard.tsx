@@ -70,7 +70,7 @@ const DISK_WARN_PCT = 70
 const DISK_CRIT_PCT = 90
 
 function mapIsolationState(status: string | undefined): IsolationState {
-  if (status === 'HEALTHY') return 'pass'
+  if (status === 'HEALTHY' || status === 'DEGRADED') return 'pass'
   if (status === 'FAILED') return 'fail'
   return 'indeterminate'
 }

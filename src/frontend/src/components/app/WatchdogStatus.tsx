@@ -1,19 +1,20 @@
 // src/frontend/src/components/app/WatchdogStatus.tsx — État du Watchdog (T-07-B)
-// États distincts : HEALTHY | FAILED | UNKNOWN | STALE (heartbeat périmé)
+// États distincts : HEALTHY | DEGRADED | FAILED | UNKNOWN | STALE (heartbeat périmé)
+// DEGRADED = contrôle non-critique en échec, non-bloquant.
 // HEALTHY n'est jamais présenté comme preuve d'isolation (spec T-07-B).
 
 import { useTranslation } from 'react-i18next'
 import { ShieldCheck, ShieldX, ShieldAlert, ShieldQuestion } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-export type WatchdogState = 'HEALTHY' | 'FAILED' | 'UNKNOWN' | 'STALE'
+export type WatchdogState = 'HEALTHY' | 'DEGRADED' | 'FAILED' | 'UNKNOWN' | 'STALE'
 
 /** Convertit le statut brut renvoyé par le backend en WatchdogState typé.
  *  Le backend est la seule source de vérité pour l'évaluation de l'état
  *  (y compris la détection de péremption du heartbeat via _STALE_THRESHOLD_S).
  */
 export function computeWatchdogState(status: string): WatchdogState {
-  if (status === 'HEALTHY' || status === 'FAILED' || status === 'STALE') return status
+  if (status === 'HEALTHY' || status === 'DEGRADED' || status === 'FAILED' || status === 'STALE') return status
   return 'UNKNOWN'
 }
 
@@ -34,7 +35,7 @@ export function WatchdogStatus({
 }: WatchdogStatusProps) {
   const { t } = useTranslation('ui')
 
-  const isBlocking = state !== 'HEALTHY'
+  const isBlocking = state !== 'HEALTHY' && state !== 'DEGRADED'
 
   const config = {
     HEALTHY: {
@@ -43,6 +44,13 @@ export function WatchdogStatus({
       colorClass: 'text-[var(--color-sev-ok)]',
       bgClass: 'bg-green-950/30 border-green-800/40',
       statusLabel: 'HEALTHY',
+    },
+    DEGRADED: {
+      icon: ShieldAlert,
+      labelKey: 'security.watchdog_degraded',
+      colorClass: 'text-yellow-400',
+      bgClass: 'bg-yellow-950/30 border-yellow-800/40',
+      statusLabel: 'DEGRADED',
     },
     FAILED: {
       icon: ShieldX,
