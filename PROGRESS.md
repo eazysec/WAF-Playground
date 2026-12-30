@@ -2525,11 +2525,32 @@ Nouveaux fichiers :
 
 Correctif : `export VM_IP` ajouté à `config.env` (commit 92d113e) pour propagation Node.js. Qualification VM : `qualify-lot09-vm.mjs` → 32 PASS / 0 FAIL / 19 INDET via `getVmIp()`.
 
-### F62 — Bug sélecteur cible Playground (commits 2673c65 + 4d4d7e1, 30/12/2026)
+### F62a — Bug sélecteur cible Playground (commits 2673c65 + 4d4d7e1, 30/12/2026)
 
 `PLAYGROUND_ACTIVE_TARGETS` vide → `_get_active_target_ids()` retournait `{"default"}` → le frontend masquait le sélecteur (`availableTargets.length <= 1`). Fix : valeur vide retourne `None` (pas de filtre) → toutes les targets `enabled=true` sont retournées, `activated=True` pour toutes.
 
 Fichiers : `src/backend/api/routers/playground.py` (3 points), `tests/lot12/test_playground_target.py` (test mis à jour). 11/11 PASS. Déployé VM. Correctif annexe : `VM_IP=${VM_IP}` passé explicitement dans l'appel SSH de `vm-deploy-backend.sh` (Docker Compose requiert `VM_IP` mais `start-v1.sh` ne source pas `config.env`).
+
+### F62b — Journey Declarative (commit 39f9181, 30/12/2026)
+
+Navigation déclarative dans le Learning Center : chaque atelier déclare sa destination dans son frontmatter (`destination_path`, `destination_label`). Le bouton CTA du `WorkshopDialog` s'adapte automatiquement.
+
+**Backend (`src/backend/api/routers/learning.py`) :**
+- 4 nouveaux champs frontmatter lus : `nature`, `destination_path`, `destination_tab`, `destination_label`
+- Allowlists `_ALLOWED_DESTINATION_PATHS` / `_ALLOWED_DESTINATION_TABS`
+- `metadata_warnings` : champs invalides collectés sans bloquer la consultation
+- `POST /workshops/{id}/start` retourne les champs de destination
+
+**Frontmatter des 8 ateliers** (`W-01`→`W-12`) : `nature` déclarée (theoretical/practical/administrative). `destination_path`/`destination_label` pour W-07 (`/investigation/studio`), W-08 (`/rule-lab`), W-09 (`/benchmark`), W-10 (`/investigation`).
+
+**Frontend :**
+- `WorkshopDialog` : logique CTA déclarative (`cta_verify` / `cta_prepare_navigate` / `cta_verify_navigate`)
+- `WorkshopInstructions` : route `/learning/{id}/instructions` pleine page, lecture seule
+- `Investigation.tsx` : tab actif piloté par `?tab=` (useSearchParams bidirectionnel)
+- `App.tsx` : route `/learning/{id}/instructions` sans sidebar
+- 7 nouvelles clés i18n fr+en
+
+**Qualification :** 9 pytest + 9 vitest + 13 Playwright PASS. Script Python VM : 35/35 PASS. Preuves : `docs/preuves/f62-learning-journey/` (7 screenshots).
 
 ---
 
