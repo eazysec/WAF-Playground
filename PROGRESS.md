@@ -2926,7 +2926,7 @@ Anomalie de déploiement résolue :
 
 **Date :** 30/12/2026
 **Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
-**Statut :** EN COURS — implémentation complète (backend + CLI + frontend), qualification VM requise
+**Statut :** CLÔTURÉ — 11/11 PASS. Preuve : `docs/preuves/T-F69-vm-qualification-20261230.md`. Commit 157bb87.
 
 ### Ce qui a été fait
 
