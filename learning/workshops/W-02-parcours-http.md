@@ -13,7 +13,7 @@ modalites: [guidée, semi-guidée]
 
 # W-02 — Comprendre le parcours d'une requête HTTP
 
-> **Étapes 1, 2 et 3 réalisables.** L'étape 4 (visualisation dashboard) reste bloquée sur LOT-07 non encore démarré.
+> **Étapes 1, 2 et 3 réalisables.** L'étape 4 (visualisation dashboard) requiert le composant RequestJourney du Studio, non disponible dans cette configuration de base.
 
 ## Objectifs pédagogiques
 
@@ -65,7 +65,7 @@ Aucun. Interactions manuelles via `curl` directement.
 
 ## Déroulement pratique
 
-> Les étapes 1, 2 et 3 sont réalisables maintenant. L'étape 4 reste planifiée (LOT-07 non encore démarré).
+> Les étapes 1, 2 et 3 sont réalisables maintenant. L'étape 4 reste planifiée (composant RequestJourney du Studio requis).
 
 ### Étape 1 — Anatomie d'une requête HTTP (15 min)
 
@@ -111,7 +111,7 @@ Le WAF s'intercale entre le runner et la cible selon 3 chemins distincts :
 
 La comparaison A↔C mesure l'effet net du WAF. La comparaison B↔C isole l'effet du proxy seul.
 
-**Vérifier que la stack V1 (LOT-04) est démarrée** depuis la VM :
+**Vérifier que la stack V1 est démarrée** depuis la VM :
 
 ```bash
 docker compose -p waf ps --format "table {{.Name}}\t{{.Status}}"
@@ -146,11 +146,11 @@ curl -sk https://192.168.56.101/api/observations?limit=5 | python3 -m json.tool 
 # waf_decision_observed: "blocked" vs "allowed"
 ```
 
-**Ce que montre le chemin C (baseline) :** la cible reçoit le payload brut tel qu'envoyé, sans interception. Visible via le champ `baseline_comparison` dans les résultats d'expérience (LOT-05+).
+**Ce que montre le chemin C (baseline) :** la cible reçoit le payload brut tel qu'envoyé, sans interception. Visible via le champ `baseline_comparison` dans les résultats d'expérience (runner opérationnel requis).
 
-### Étape 4 — Visualisation dans le dashboard *(planifié — LOT-07 requis)*
+### Étape 4 — Visualisation dans le dashboard *(planifié — composant RequestJourney requis)*
 
-> *Non qualifiable actuellement. LOT-07 requis (composant RequestJourney actif).*
+> *Non qualifiable actuellement. Le composant RequestJourney du Studio doit être actif.*
 
 Cette étape utilisera le RequestJourney du Cyber Investigation Studio (D5) pour visualiser le parcours animé de la requête de bout en bout.
 

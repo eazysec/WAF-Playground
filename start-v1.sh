@@ -2,7 +2,7 @@
 # start-v1.sh — Démarrage de la pile WAF Playground V1 complète
 #
 # Ce script est l'interface de déploiement V1 principale pour un nouvel utilisateur.
-# Il compose les fichiers Docker Compose par couches (LOT-04 → LOT-12), sélectionne
+# Il compose les fichiers Docker Compose par couches (infrastructure base, WAF, features), sélectionne
 # le moteur WAF, les targets optionnelles et gère le cycle de vie du laboratoire.
 #
 # Prérequis :
@@ -39,7 +39,7 @@ WAF_ENGINE="modsecurity"
 ACTION="up"
 DRY_RUN=0
 COMPOSE_PROJECT="${COMPOSE_PROJECT:-waf}"
-TARGETS=""        # cible optionnelle : "juice-shop" (F38 LOT-12), "dvwa", "webgoat"
+TARGETS=""        # cible optionnelle : "juice-shop", "dvwa", "webgoat" (W-12)
 DEV_FRONTEND=0    # bind mount src/frontend/dist/ — itérations rapides sans rebuild image
 
 # ── Parsing arguments ────────────────────────────────────────────────────────
@@ -114,7 +114,7 @@ USAGE
 
 OPTIONS
   --waf modsecurity|coraza   Moteur WAF (défaut : modsecurity)
-  --targets juice-shop|dvwa|webgoat  Active une target secondaire (F38 LOT-12, W-12)
+  --targets juice-shop|dvwa|webgoat  Active une target secondaire (voir W-12)
   --dev-frontend             Bind mount src/frontend/dist/ sur frontend-nginx (mode dev)
                              Prérequis : scripts/deploy-frontend.sh --build pour construire dist/
                              Qualification : démarrer sans --dev-frontend (image autonome)

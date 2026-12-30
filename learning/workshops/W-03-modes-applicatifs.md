@@ -44,7 +44,7 @@ Niveau 1/5. Durée : 30 à 45 minutes (estimé, non mesuré en contexte pédagog
 
 ## Capacités techniques requises
 
-- Module HTTP opérationnel sur la cible (disponible en LOT-03).
+- Module HTTP opérationnel sur la cible (profil backend+cible requis).
 - API backend opérationnelle.
 
 ## Versions et configurations de référence
@@ -56,11 +56,11 @@ Niveau 1/5. Durée : 30 à 45 minutes (estimé, non mesuré en contexte pédagog
 
 - `curl` via CLI dans la VM.
 - API REST du backend : `http://192.168.56.101:8000/`.
-- Dashboard : non requis pour cet atelier (planifié LOT-07).
+- Dashboard : non requis pour cet atelier (composant Studio non requis).
 
 ## Configuration initiale
 
-> Les commandes ci-dessous supposent l'adresse host-only par défaut `192.168.56.101` et le profil Compose LOT-03. Adapter selon l'installation effective. Le basculement de mode via variable d'environnement Docker est l'interface officielle en LOT-03 ; une commande CLI dédiée (`waf target mode`) est planifiée en LOT-05+.
+> Les commandes ci-dessous supposent l'adresse host-only par défaut `192.168.56.101` et le profil Compose LOT-03. Adapter selon l'installation effective. Le basculement de mode via variable d'environnement Docker est l'interface disponible dans cette version ; aucune commande CLI dédiée (`waf target mode`) n'est disponible.
 
 Depuis la VM :
 
@@ -189,7 +189,7 @@ docker compose -f docker-compose.lot-03.yml ps
 # Attendu : target en état "healthy"
 ```
 
-**Note :** le mode Vulnerable n'est pas utilisé dans cet atelier. Cette étape démontre uniquement le verrou de sécurité. L'activation réelle du mode Vulnerable nécessite également `WAF_TARGET_VULNERABLE_AUTHORIZED=1` et une autorisation explicite (LOT-05 minimum requis).
+**Note :** le mode Vulnerable n'est pas utilisé dans cet atelier. Cette étape démontre uniquement le verrou de sécurité. L'activation réelle du mode Vulnerable nécessite `WAF_TARGET_VULNERABLE_AUTHORIZED=1` et une autorisation explicite du formateur. Cette variable est délibérément absente de la configuration par défaut.
 
 ### Étape 5 — Les 2 lignes de défense (10 min)
 
@@ -246,7 +246,7 @@ Dans un déploiement réel, les 2 lignes coexistent. Le lab les rend observables
 - Mode Simulate : champ `simulated` contient l'effet fictif déterministe.
 - Mode Vulnerable sans `WAF_TARGET_VULNERABLE_AUTHORIZED=1` : refus de démarrage, logs explicites.
 
-Ces observations sont attendues sur la base des spécifications LOT-03. Elles ne constituent pas des résultats observés lors d'une session pédagogique.
+Ces observations sont attendues sur la base des spécifications du profil backend+cible. Elles ne constituent pas des résultats observés lors d'une session pédagogique.
 
 ## Questions de réflexion
 

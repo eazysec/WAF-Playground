@@ -87,5 +87,5 @@ else
     log "WARN" "Watchdog introuvable : ${WATCHDOG}"
 fi
 
-log "INFO" "VM '${VM_NAME}' démarrée. Accès depuis le navigateur hôte : http://192.168.56.x (port défini à partir de LOT-01)"
+log "INFO" "VM '${VM_NAME}' démarrée. Accès depuis le navigateur hôte : http://192.168.56.x (port host-only défini dans la configuration VM)"
 exit 0
