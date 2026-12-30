@@ -26,7 +26,8 @@ AUDIT_ADAPTERS: dict = {
 }
 
 
-def make_adapter(adapter_type: str, base_url: str, ca_bundle: str = "", config_volume_path=None):
+def make_adapter(adapter_type: str, base_url: str, ca_bundle: str = "",
+                 config_volume_path=None, ack_volume_path=None):
     """Instancie l'adaptateur SDK correspondant à adapter_type.
 
     À utiliser depuis le backend pour éviter les imports directs vers
@@ -37,11 +38,13 @@ def make_adapter(adapter_type: str, base_url: str, ca_bundle: str = "", config_v
             base_url=base_url,
             ca_bundle=ca_bundle,
             config_volume_path=config_volume_path,
+            ack_volume_path=ack_volume_path,
         )
     if adapter_type in ("coraza-crs", "coraza-nginx-crs", "coraza"):
         return CorazaAdapter(
             base_url=base_url,
             ca_bundle=ca_bundle,
             config_volume_path=config_volume_path,
+            ack_volume_path=ack_volume_path,
         )
     return NoWafAdapter(base_url=base_url)

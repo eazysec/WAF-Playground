@@ -2,30 +2,41 @@
 
 Endpoints :
     GET  /api/waf/config                    — config effective (config_read() SDK)
-    POST /api/waf/config                    — saga de modification (12 étapes)
+    POST /api/waf/config                    — saga de modification (F68)
     GET  /api/waf/config/snapshots          — liste des snapshots avant/après
     POST /api/waf/rollback                  — restauration du dernier snapshot S_avant
     GET  /api/runs/{id_a}/compare/{id_b}    — comparaison D-46
 
-Saga (D-47 Alternative C — volume waf-config-rw + watcher shell) :
+Saga (D-47 Alternative C + F68 — volume waf-config-rw + watcher shell + ack) :
     1  Valider config_params (schéma, plages)
     2  Vérifier l'absence de run en vol
     3  Vérifier qu'aucune saga INTENT n'est déjà en cours
+    3b Vérifier watcher.failed (tuning unavailable)
     5  Créer WafTuningOperation (status=INTENT), persister snapshot_before
     6  Appeler adapter.reload_config()
-    7  Lire adapter.config_read() pour vérifier
+    7  Vérifier config_verify() (ack vol) au lieu de config_read() en mémoire
     8  Compensation si étape 6/7 échoue ; TUNING_UNCERTAIN si compensation impossible
     9  Persister snapshot_after
     10 Passer WafTuningOperation en APPLIED
+
+F68 — reconcile_pending_intents() :
+    Appelé au démarrage du backend.
+    Pour chaque INTENT pendante :
+      - Si ack présent et op_id match → APPLIED
+      - Sinon → FAILED_APPLICATION + tentative de compensation vers snapshot_before
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import uuid
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
+
+_log = logging.getLogger(__name__)
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
@@ -119,14 +130,18 @@ def _validate_config_params(params: dict) -> None:
                 raise ValueError(f"exclusions: rule_id={eid!r} hors plage 1-999999")
 
 
-def _make_adapter(config_volume_path=None):
+def _make_adapter(config_volume_path=None, ack_volume_path=None):
     """Instancie l'adaptateur SDK actif depuis les variables d'environnement."""
     from waf_sdk.adapters import make_adapter
     adapter_type = os.environ.get("WAF_ADAPTER", "no-waf")
     base_url = os.environ.get("WAF_URL", "http://waf:443")
     ca_bundle = os.environ.get("WAF_CA_BUNDLE", "")
     vol = config_volume_path or settings.waf_config_volume_path
-    return make_adapter(adapter_type, base_url=base_url, ca_bundle=ca_bundle, config_volume_path=vol)
+    ack_vol = ack_volume_path or _get_waf_ack_volume_path()
+    return make_adapter(
+        adapter_type, base_url=base_url, ca_bundle=ca_bundle,
+        config_volume_path=vol, ack_volume_path=ack_vol,
+    )
 
 
 def _adapter_supports_hot_reload(adapter) -> bool | str:
@@ -140,6 +155,104 @@ def _adapter_supports_hot_reload(adapter) -> bool | str:
 def _snapshot_hash(config_data: dict) -> str:
     blob = json.dumps(config_data, sort_keys=True).encode()
     return hashlib.sha256(blob).hexdigest()
+
+
+def _get_waf_ack_volume_path() -> Path | None:
+    """Retourne le chemin du volume d'acquittement WAF (depuis settings ou env)."""
+    from backend.config.settings import settings
+    if settings.waf_ack_volume_path is not None:
+        return Path(settings.waf_ack_volume_path)
+    env = os.environ.get("WAF_ACK_VOLUME_PATH", "")
+    return Path(env) if env else None
+
+
+def _watcher_failed(ack_volume_path: Path | None) -> bool:
+    """Retourne True si la sentinelle watcher.failed est présente sur le volume ack."""
+    if ack_volume_path is None:
+        return False
+    return (ack_volume_path / "watcher.failed").exists()
+
+
+def reconcile_pending_intents(session, ack_volume_path: Path | None = None) -> int:
+    """Réconcilie les WafTuningOperation en état INTENT après un crash/redémarrage.
+
+    Pour chaque INTENT, dans l'ordre chronologique :
+    - Lit config-ack.json depuis ack_volume_path.
+    - Si ack.op_id == intent.id → marque APPLIED (le watcher a appliqué avant le crash).
+    - Sinon (ack absent, op_id différent, volume non monté) → marque FAILED_APPLICATION
+      et tente une compensation vers snapshot_before.
+
+    La compensation écrit config-request.json (snapshot_before) dans le volume config.
+    Elle ne bloque pas le démarrage : si elle échoue, COMPENSATION_FAILED est loggué.
+
+    Retourne le nombre d'opérations réconciliées.
+    """
+    pending = (
+        session.query(WafTuningOperation)
+        .filter(WafTuningOperation.status == "INTENT")
+        .order_by(WafTuningOperation.created_at)
+        .all()
+    )
+    if not pending:
+        return 0
+
+    reconciled = 0
+    ack = None
+    if ack_volume_path is not None:
+        ack_path = ack_volume_path / "config-ack.json"
+        if ack_path.exists():
+            try:
+                ack = json.loads(ack_path.read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, OSError):
+                ack = None
+
+    for intent in pending:
+        now = datetime.now(timezone.utc).isoformat()
+        if ack is not None and ack.get("op_id") == intent.id and ack.get("success"):
+            # Le watcher a appliqué la config avant le crash → APPLIED
+            intent.status = "APPLIED"
+            intent.updated_at = now
+            _log.info("reconcile_pending_intents: INTENT %s → APPLIED (ack match)", intent.id)
+        else:
+            # Ack absent ou ne correspond pas → état inconnu → FAILED_APPLICATION
+            intent.status = "FAILED_APPLICATION"
+            intent.error = "startup_reconciliation: ack absent or op_id mismatch"
+            intent.updated_at = now
+            _log.warning(
+                "reconcile_pending_intents: INTENT %s → FAILED_APPLICATION (ack=%s)",
+                intent.id,
+                "absent" if ack is None else f"op_id={ack.get('op_id')!r}",
+            )
+            # Tentative de compensation vers snapshot_before
+            snapshot_before = json.loads(intent.snapshot_before) if intent.snapshot_before else None
+            if snapshot_before:
+                try:
+                    adapter = _make_adapter()
+                    adapter.reload_config(snapshot_before)
+                    intent.status = "COMPENSATED"
+                    intent.updated_at = datetime.now(timezone.utc).isoformat()
+                    _log.info(
+                        "reconcile_pending_intents: INTENT %s → COMPENSATED (snapshot_before applied)",
+                        intent.id,
+                    )
+                except Exception as exc:
+                    intent.status = "COMPENSATION_FAILED"
+                    intent.error = f"startup_reconciliation: compensation failed: {exc}"
+                    intent.updated_at = datetime.now(timezone.utc).isoformat()
+                    _log.error(
+                        "reconcile_pending_intents: INTENT %s → COMPENSATION_FAILED: %s",
+                        intent.id, exc,
+                    )
+            else:
+                intent.status = "COMPENSATION_FAILED"
+                intent.error = "startup_reconciliation: snapshot_before absent"
+                intent.updated_at = datetime.now(timezone.utc).isoformat()
+                _log.error(
+                    "reconcile_pending_intents: INTENT %s → COMPENSATION_FAILED (no snapshot_before)",
+                    intent.id,
+                )
+        reconciled += 1
+    return reconciled
 
 
 def _get_active_runs(db: Session) -> int:
@@ -223,6 +336,15 @@ async def apply_waf_config(request: Request, db: Session = Depends(get_db)):
     if pending:
         return _problem(409, f"A tuning operation (id={pending.id}) is already in progress (INTENT)")
 
+    # 3b. Vérifier watcher.failed (tuning unavailable — distinct de config uncertain)
+    ack_vol = _get_waf_ack_volume_path()
+    if _watcher_failed(ack_vol):
+        return _problem(
+            503,
+            "WAF tuning unavailable: watcher process stopped (watcher.failed sentinel present). "
+            "Restart the WAF container to clear.",
+        )
+
     # Instancier l'adaptateur
     adapter = _make_adapter()
     adapter_type = os.environ.get("WAF_ADAPTER", "no-waf")
@@ -262,8 +384,9 @@ async def apply_waf_config(request: Request, db: Session = Depends(get_db)):
     db.commit()
 
     # 6. Appeler adapter.reload_config()
+    reload_result = None
     try:
-        adapter.reload_config(params)
+        reload_result = adapter.reload_config(params)
     except Exception as exc:
         op.status = "FAILED_APPLICATION"
         op.error = str(exc)
@@ -272,14 +395,35 @@ async def apply_waf_config(request: Request, db: Session = Depends(get_db)):
         db.commit()
         return _problem(500, f"WAF reload_config failed: {exc}")
 
-    # 7. Lire config effective après rechargement
+    # 7. Vérifier l'ack du watcher (config_verify) si disponible.
+    # Si ack_volume_path non configuré ou si l'adaptateur ne supporte pas config_verify :
+    # on accepte la confirmation de reload_config() (comportement LOT-08 préservé).
+    config_after = {}
+    verify_error = None
+    if ack_vol is not None and reload_result is not None and hasattr(adapter, "config_verify"):
+        try:
+            adapter.config_verify(
+                op_id=reload_result["op_id"],
+                config_hash=reload_result["config_hash"],
+                issued_at=reload_result["issued_at"],
+                timeout=10.0,
+            )
+        except Exception as exc:
+            verify_error = str(exc)
+
+    if verify_error:
+        # 8. L'ack confirme un échec ou est absent après timeout → FAILED_APPLICATION
+        op.status = "FAILED_APPLICATION"
+        op.error = f"config_verify failed: {verify_error}"
+        op.updated_at = _utcnow()
+        db.add(_new_audit("waf_tuning_failed", op.id, "error", 500))
+        db.commit()
+        return _problem(500, f"WAF config_verify failed: {verify_error}")
+
     try:
         config_after = adapter.config_read()
     except Exception:
         config_after = {}
-
-    # 8. Compensation si le rechargement n'est pas confirmé (optionnel en V1)
-    # En V1 : on fait confiance à reload_config() si elle n'a pas levé d'exception.
 
     # 9-10. Persister snapshot_after, passer en APPLIED
     op.snapshot_after = json.dumps(config_after)

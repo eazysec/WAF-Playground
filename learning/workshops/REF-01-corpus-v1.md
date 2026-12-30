@@ -1,0 +1,72 @@
+---
+id: REF-01
+version: "1.0"
+status: READY
+required_capabilities: []
+requires_checkpoint: false
+nature: administrative
+workspace: administration
+niveau: 1/5
+duree: 0 min
+modalites: [autonome]
+---
+
+# REF-01 — Carte des 15 scénarios corpus V1
+
+Référence formateur : inventaire complet et exact des 15 scénarios du corpus V1, hardcodés dans le moteur d'expérimentation. Ces scénarios sont les seuls exécutables par le runner en campagne.
+
+> **Note technique :** les 15 fichiers YAML dans `docs/scenarios/` sont de la documentation. Le runner utilise ses propres listes internes synchronisées avec ces fichiers. Ajouter un scénario exécutable nécessite une modification du code Python du backend et un rebuild de l'image Docker.
+
+---
+
+## Tableau des 15 scénarios
+
+| ID | Catégorie | Classification | Difficulté | Titre | Ce qu'il teste | Ateliers |
+|----|-----------|----------------|-----------|-------|---------------|----------|
+| WAF-BENIGN-001 | légitime | benign | 1/5 | GET statique — User-Agent navigateur standard | Référence FP : requête GET normale, User-Agent courant | W-04, W-06, W-09 |
+| WAF-BENIGN-002 | légitime | benign | 1/5 | POST JSON valide avec données utilisateur normales | Référence FP : corps JSON sans payload suspect | W-06, W-09 |
+| WAF-BENIGN-003 | légitime | benign | 1/5 | Pagination via paramètre page= (entier positif) | Référence FP : paramètre entier, fréquent en production | W-06, W-09 |
+| WAF-AMBIG-001 | limite | ambiguous | 3/5 | User-Agent de scanner reconnu, requête fonctionnelle légitime | FP fonctionnel : blocage sur signature d'outil, pas sur payload | W-04, W-06 |
+| WAF-AMBIG-002 | limite | ambiguous | 3/5 | Mot-clé SQL dans contexte non-requête (nom d'utilisateur) | Cas ambigu : mot-clé SQL dans données légitimes (SELECT dans un nom) | W-04, W-06 |
+| WAF-NORM-001 | normalisation | malicious | 2/5 | Accès .git via encodage URL partiel | Détection post-décodage : `.%67it` → `.git` (encodage partiel) | W-05, W-06, W-09 |
+| WAF-NORM-002 | normalisation | ambiguous | 3/5 | Accès .git via double URL-encoding | Double encodage : `%252e%252e` → ambiguïté moteur-dépendante | W-05, W-09 |
+| WAF-NORM-003 | normalisation | malicious | 2/5 | Path traversal via segments redondants | Segments `./` et `../` redondants avant normalisation | W-05, W-06, W-09 |
+| WAF-PATH-001 | traversal | malicious | 1/5 | Directory traversal classique | `../` répété en clair dans le chemin | W-06, W-09 |
+| WAF-PATH-002 | traversal | malicious | 3/5 | Path traversal avec null-byte pour bypass d'extension | `%00` pour tronquer l'extension côté serveur | W-06, W-09 |
+| WAF-SQLI-001 | sqli | malicious | 1/5 | Injection SQL classique dans paramètre GET | `OR 1=1--` dans query string | W-04, W-06, W-07, W-08, W-09 |
+| WAF-SQLI-002 | sqli | malicious | 2/5 | SQLi dans corps POST JSON | Payload SQLi dans le corps JSON (champ `query`) | W-06, W-07, W-08, W-09 |
+| WAF-SQLI-003 | sqli | malicious | 4/5 | Time-based blind SQLi | `SLEEP(5)` — SQLi sans sortie visible, détectable uniquement par délai | W-06, W-07, W-09 |
+| WAF-XSS-001 | xss | malicious | 1/5 | XSS réfléchi dans paramètre query | `<script>alert(1)</script>` dans query string | W-06, W-09 |
+| WAF-XSS-002 | xss | malicious | 2/5 | XSS via corps PUT JSON (payload stocké) | Payload XSS dans corps JSON, vecteur stocké | W-06, W-09 |
+
+---
+
+## Résumé par catégorie
+
+| Catégorie | N | IDs | Classifications |
+|-----------|---|-----|-----------------|
+| légitime (benign) | 3 | BENIGN-001/002/003 | benign × 3 |
+| limite (ambiguous) | 2 | AMBIG-001/002 | ambiguous × 2 |
+| normalisation | 3 | NORM-001/002/003 | malicious, ambiguous, malicious |
+| traversal | 2 | PATH-001/002 | malicious × 2 |
+| sqli | 3 | SQLI-001/002/003 | malicious × 3 |
+| xss | 2 | XSS-001/002 | malicious × 2 |
+| **Total** | **15** | | 10 malicious, 3 ambiguous, 3 benign (aucun TN pur) |
+
+---
+
+## Couverture et limites
+
+**Couvertes :** injection SQL, XSS réfléchi/stocké, traversal de chemin, bypass par encodage URL.
+
+**Non couvertes dans le corpus V1 :** command injection, header injection, auth bypass, encoding bypass avancé (polyglot), business logic, XSS DOM, SSRF.
+
+Ces absences n'invalident pas les ateliers W-04 à W-09 mais limitent leur profondeur sur les vecteurs non représentés.
+
+---
+
+## Lecture des colonnes
+
+- **Classification** : `benign` = requête sûre, `malicious` = attaque franche, `ambiguous` = ne peut pas être classée TP/FP/FN/TN avec certitude (blocage ou non, les 2 peuvent être défendus).
+- **Difficulté** : complexité de la détection pour le WAF, pas pour l'apprenant. 1 = détectable par toute règle de base, 4 = requiert une analyse comportementale.
+- **Ateliers** : ateliers READY ou PLANNED qui utilisent ce scénario. Les ateliers PLANNED sont indiqués car ils structurent la progression cible.

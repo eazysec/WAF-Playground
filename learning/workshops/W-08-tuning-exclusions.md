@@ -2,7 +2,6 @@
 id: W-08
 version: "1.0"
 status: READY
-# lot_minimum: LOT-08 (remplacé par required_capabilities)
 required_capabilities: [prevention]
 requires_checkpoint: true
 nature: practical
@@ -20,7 +19,7 @@ modalites: [guidée, semi-guidée]
 À l'issue de cet atelier, l'apprenant est capable de :
 - Appliquer une exclusion de règle CRS ciblée pour supprimer un faux positif identifié.
 - Vérifier que l'exclusion ne réduit pas la détection des attaques correspondantes (absence de FN introduit).
-- Utiliser le cycle complet saga LOT-08 : changement → snapshot → rejeu → comparaison → rollback si nécessaire.
+- Utiliser le cycle complet de tuning : changement → snapshot → rejeu → comparaison → rollback si nécessaire.
 - Lire et interpréter le delta `recall_det` et `FPR_det` entre 2 configurations.
 - Documenter une décision de tuning avec sa justification.
 
@@ -30,7 +29,7 @@ Niveau 3/5 (intermédiaire). Prérequis : W-07 réalisé (FP identifié). Durée
 
 ## Prérequis techniques
 
-- LOT-08 accordé : Rule Lab opérationnel (paranoia level, exclusions, snapshot, rollback).
+- Rule Lab opérationnel (paranoia level, exclusions, snapshot, rollback).
 - Diagnostic FP disponible (W-07 ou fourni par le formateur) : ID règle CRS + scénario.
 - Run COMPLETED de référence (PL1) disponible pour comparaison.
 
@@ -67,7 +66,7 @@ Niveau 3/5 (intermédiaire). Prérequis : W-07 réalisé (FP identifié). Durée
 
 ## Scénarios techniques réutilisés
 
-- WAF-NORM-001 à WAF-NORM-015 (corpus V1).
+- Corpus V1 complet (15 scénarios). Note : WAF-NORM-* = bypass par encodage/normalisation. Les injections SQL sont WAF-SQLI-*.
 - Scénario incluant la requête déclenchant le FP (identifié en W-07).
 
 ## Déroulement pratique
@@ -181,7 +180,7 @@ Question :
 ## Références techniques
 
 - Contrat D-46 : `GET /api/runs/{a}/compare/{b}`.
-- Saga tuning (LOT-08) : `POST /api/waf/config`, `POST /api/waf/config/snapshots`, `POST /api/waf/rollback`.
+- Cycle de tuning : `POST /api/waf/config`, `POST /api/waf/config/snapshots`, `POST /api/waf/rollback`.
 - AuditLog états : INTENT, APPLIED, COMPENSATED, ROLLBACK_APPLIED.
 - Contrat watcher D-47 Alt-C : rechargement sans recréation de conteneur.
 

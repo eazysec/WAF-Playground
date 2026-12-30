@@ -1,0 +1,12 @@
+[Unit]
+Description=Orchestrateur automatique WAF Playground — Timer 30 s
+Documentation=https://waf-playground.local
+
+[Timer]
+# Délai initial aléatoire pour éviter les collisions au démarrage VM
+RandomizedDelaySec=5
+OnBootSec=60
+OnUnitActiveSec=30
+
+[Install]
+WantedBy=timers.target

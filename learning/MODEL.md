@@ -11,7 +11,7 @@ Référence normative pour la rédaction des ateliers pédagogiques. Copier ce f
 id: W-XX                          # identifiant stable, jamais réutilisé
 version: "1.0"                    # sémantique : majeure.mineure
 status: PLANNED|DRAFT|READY|QUALIFIED|TO_REVALIDATE
-lot_minimum: LOT-XX               # lot technique requis pour réaliser l'atelier
+required_capabilities: []         # capacités fonctionnelles requises (ex. detection, prevention)
 niveau: X/5                       # 1=débutant, 5=expert
 duree: X min (estimé|mesuré)      # "estimé" jusqu'à la qualification
 modalites: [guidée, semi-guidée, autonome, évaluation]
@@ -64,7 +64,7 @@ Liste des identifiants YAML : `WAF-NORM-001`, `WAF-SQLI-001`, etc. "Aucun" si in
 
 ### Déroulement pratique
 
-Étapes numérotées. Chaque étape : objectif, commandes, ce qu'on observe. Marquer clairement les étapes planifiées non encore qualifiables avec `> *Planifié — LOT-XX requis.*`
+Étapes numérotées. Chaque étape : objectif, commandes, ce qu'on observe. Marquer clairement les étapes planifiées non encore qualifiables avec `> *Planifié — [fonctionnalité requise non disponible].*`
 
 ### Observations attendues
 
@@ -122,7 +122,7 @@ La qualification d'un lot technique ne constitue pas automatiquement la qualific
 
 ## Sections obligatoires vs optionnelles
 
-**Obligatoires :** id, version, status, lot_minimum, niveau, duree, objectifs pédagogiques, déroulement, observations attendues, critères de réussite, retour à l'état initial.
+**Obligatoires :** id, version, status, niveau, duree, objectifs pédagogiques, déroulement, observations attendues, critères de réussite, retour à l'état initial.
 
 **Optionnelles (selon pertinence) :** compétences visées, capacités techniques, références techniques, erreurs fréquentes, pistes de diagnostic, indices progressifs.
 

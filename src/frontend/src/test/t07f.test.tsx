@@ -14,24 +14,32 @@ import Reports from '@/routes/Reports'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+// Format brut renvoyé par GET /api/runs/{id}/metrics — utilisé par normalizeMetrics()
 const baseMetrics = {
   run_id: 'run-test-01',
-  detection: {
-    recall: { value: 0.92, numerator: 23, denominator: 25, na_reason: null },
-    fpr: { value: 0.04, numerator: 2, denominator: 50, na_reason: null },
+  metrics: {
+    detection: {
+      recall: { value: 0.92, numerator: 23, denominator: 25, na_reason: null },
+      fpr: { value: 0.04, numerator: 2, denominator: 50, na_reason: null },
+    },
+    prevention: {
+      recall: { value: 0.88, numerator: 22, denominator: 25, na_reason: null },
+      fpr: { value: 0.02, numerator: 1, denominator: 50, na_reason: null },
+    },
+    performance: {
+      latency_p50_ms_blocked: { value: 12, sample_size: 22, low_sample: false, percentile_method: 'nearest' },
+      latency_p95_ms_blocked: { value: 45, sample_size: 22, low_sample: false, percentile_method: 'nearest' },
+      latency_p99_ms_blocked: { value: 120, sample_size: 22, low_sample: false, percentile_method: 'nearest' },
+      latency_p50_ms_passed: { value: 8, sample_size: 50, low_sample: false, percentile_method: 'nearest' },
+      latency_p95_ms_passed: { value: 30, sample_size: 50, low_sample: false, percentile_method: 'nearest' },
+      latency_p99_ms_passed: { value: 85, sample_size: 50, low_sample: false, percentile_method: 'nearest' },
+      latency_p50_ms_error: { value: null, sample_size: 0, low_sample: false, percentile_method: 'nearest' },
+      latency_p95_ms_error: { value: null, sample_size: 0, low_sample: false, percentile_method: 'nearest' },
+      latency_p99_ms_error: { value: null, sample_size: 0, low_sample: false, percentile_method: 'nearest' },
+    },
   },
-  prevention: {
-    recall: { value: 0.88, numerator: 22, denominator: 25, na_reason: null },
-    fpr: { value: 0.02, numerator: 1, denominator: 50, na_reason: null },
-  },
-  latencies: {
-    blocked: { p50: 12, p95: 45, p99: 120, sample_size: 22, low_sample: false, percentile_method: 'nearest' },
-    passing: { p50: 8, p95: 30, p99: 85, sample_size: 50, low_sample: false, percentile_method: 'nearest' },
-    error: { p50: null, p95: null, p99: null, sample_size: 0, low_sample: false, percentile_method: 'nearest' },
-  },
+  coverage: { evaluated: 24, eligible: 25, data_completeness: 'complete' },
   unknowns: { count: 0, reasons: [] as string[] },
-  coverage: { covered: 24, total: 25 },
-  data_completeness: 'complete',
   comparability: { status: 'comparable', reasons: [] as string[] },
 }
 
@@ -89,9 +97,12 @@ describe('T-07-F — metric_value=null : na_reason affiché, valeur absente', ()
   it('affiche na_reason quand recall_det est null, sans la valeur en pourcentage', async () => {
     mockFetch({
       ...baseMetrics,
-      detection: {
-        recall: { value: null, numerator: 0, denominator: 25, na_reason: 'insufficient_data' },
-        fpr: baseMetrics.detection.fpr,
+      metrics: {
+        ...baseMetrics.metrics,
+        detection: {
+          recall: { value: null, numerator: 0, denominator: 25, na_reason: 'insufficient_data' },
+          fpr: baseMetrics.metrics.detection.fpr,
+        },
       },
     })
     renderBenchmark()
@@ -163,7 +174,7 @@ describe('T-07-F — comparability=not_comparable : mise en garde visible', () =
 
 describe('T-07-F — data_completeness=partial : mention explicite', () => {
   it('affiche un indicateur distinct quand data_completeness est partial', async () => {
-    mockFetch({ ...baseMetrics, data_completeness: 'partial' })
+    mockFetch({ ...baseMetrics, coverage: { ...baseMetrics.coverage, data_completeness: 'partial' } })
     renderBenchmark()
 
     await waitFor(() => screen.getByTestId('data-completeness-partial'))
@@ -188,9 +199,14 @@ describe('T-07-F — low_sample=true : flag visible dans la colonne concernée',
   it('affiche le flag low_sample dans la colonne erreur uniquement', async () => {
     mockFetch({
       ...baseMetrics,
-      latencies: {
-        ...baseMetrics.latencies,
-        error: { ...baseMetrics.latencies.error, low_sample: true },
+      metrics: {
+        ...baseMetrics.metrics,
+        performance: {
+          ...baseMetrics.metrics.performance,
+          latency_p50_ms_error: { ...baseMetrics.metrics.performance.latency_p50_ms_error, low_sample: true },
+          latency_p95_ms_error: { ...baseMetrics.metrics.performance.latency_p95_ms_error, low_sample: true },
+          latency_p99_ms_error: { ...baseMetrics.metrics.performance.latency_p99_ms_error, low_sample: true },
+        },
       },
     })
     renderBenchmark()
@@ -306,9 +322,12 @@ describe('T-09-D — G33 : MetricRow wrapper data-testid présent (6 cas)', () =
   it('cas 3 — recall-det-na présent quand valeur est null', async () => {
     mockFetch({
       ...baseMetrics,
-      detection: {
-        recall: { value: null, numerator: 0, denominator: 0, na_reason: 'no_data' },
-        fpr: baseMetrics.detection.fpr,
+      metrics: {
+        ...baseMetrics.metrics,
+        detection: {
+          recall: { value: null, numerator: 0, denominator: 0, na_reason: 'no_data' },
+          fpr: baseMetrics.metrics.detection.fpr,
+        },
       },
     })
     renderBenchmark()
@@ -318,7 +337,7 @@ describe('T-09-D — G33 : MetricRow wrapper data-testid présent (6 cas)', () =
   })
 
   it('cas 4 — recall-det-value présent quand data_completeness=partial', async () => {
-    mockFetch({ ...baseMetrics, data_completeness: 'partial' })
+    mockFetch({ ...baseMetrics, coverage: { ...baseMetrics.coverage, data_completeness: 'partial' } })
     renderBenchmark()
     await waitFor(() => screen.getByTestId('recall-det'))
     // La ligne est toujours présente ; la valeur dépend des données, pas de la complétude
@@ -326,7 +345,7 @@ describe('T-09-D — G33 : MetricRow wrapper data-testid présent (6 cas)', () =
   })
 
   it('cas 5 — recall-det-value présent quand data_completeness=unknown', async () => {
-    mockFetch({ ...baseMetrics, data_completeness: 'unknown' })
+    mockFetch({ ...baseMetrics, coverage: { ...baseMetrics.coverage, data_completeness: 'unknown' } })
     renderBenchmark()
     await waitFor(() => screen.getByTestId('recall-det'))
     expect(screen.getByTestId('recall-det-value')).toBeTruthy()

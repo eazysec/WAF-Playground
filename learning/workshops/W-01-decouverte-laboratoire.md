@@ -2,7 +2,6 @@
 id: W-01
 version: "1.0"
 status: READY
-# lot_minimum: LOT-00 (remplacé par required_capabilities)
 required_capabilities: []
 requires_checkpoint: false
 nature: theoretical
@@ -94,7 +93,7 @@ cd ~/WAF-Playground  # adapter selon l'emplacement du dépôt dans la VM
 bash infra/checks/check_isolation_vm.sh
 ```
 
-Résultat attendu : 11/11 PASS. Ces résultats correspondent aux preuves de qualification du LOT-00 (`docs/preuves/T-00-*.txt`).
+Résultat attendu : 11/11 PASS. Ces résultats correspondent aux preuves de qualification initiale du lab (`docs/preuves/T-00-*.txt`).
 
 ### Étape 4 — Test du fail-closed (10 min)
 
@@ -125,7 +124,7 @@ curl http://192.168.56.101:8000/health
 - Port 8000 (backend) : réponse 200 OK depuis l'hôte.
 - Depuis la VM : impossible de joindre internet (nftables + `internal: true`).
 
-Ces observations sont cohérentes avec les preuves de qualification LOT-00. Elles ne constituent pas des résultats observés lors d'une session pédagogique.
+Ces observations sont cohérentes avec les preuves de qualification initiale du lab. Elles ne constituent pas des résultats observés lors d'une session pédagogique.
 
 ## Questions de réflexion
 

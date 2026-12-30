@@ -2,7 +2,6 @@
 id: W-09
 version: "1.0"
 status: READY
-# lot_minimum: LOT-05 (remplacé par required_capabilities)
 required_capabilities: [detection]
 requires_checkpoint: false
 nature: practical
@@ -30,7 +29,7 @@ Niveau 4/5 (avancé). Prérequis : W-07 et W-08 réalisés. Durée : 90 à 120 m
 
 ## Prérequis techniques
 
-- LOT-09 accordé : Coraza déployé et qualifié, benchmark disponible dans l'UI.
+- Coraza déployé et qualifié, benchmark disponible dans l'UI.
 - Corpus V1 (D-32), 15 scénarios disponibles.
 - ModSecurity et Coraza accessibles depuis le dashboard.
 
@@ -50,8 +49,8 @@ Niveau 4/5 (avancé). Prérequis : W-07 et W-08 réalisés. Durée : 90 à 120 m
 ## Versions et configurations de référence
 
 - Corpus de référence V1 (D-32), 15 scénarios.
-- ModSecurity CRS (LOT-08), paranoia level 1.
-- Coraza CRS (LOT-09), paranoia level 1.
+- ModSecurity CRS, paranoia level 1.
+- Coraza CRS, paranoia level 1.
 - Checkpoint factory restauré avant chaque série.
 - Profil VM Minimal (conditions standard de référence).
 
@@ -65,11 +64,11 @@ Niveau 4/5 (avancé). Prérequis : W-07 et W-08 réalisés. Durée : 90 à 120 m
 1. Vérifier que le Watchdog est HEALTHY.
 2. Vérifier que ModSecurity et Coraza sont tous 2 déployés et accessibles.
 3. Restaurer le checkpoint factory.
-4. Lire `configDiff` pour les 2 moteurs avant de commencer (`GET /api/runs/{a}/compare/{b}`).
+4. Lire la configuration initiale des 2 moteurs avant de commencer (`GET /api/waf/config`).
 
 ## Scénarios techniques réutilisés
 
-- WAF-NORM-001 à WAF-NORM-015 (corpus V1 complet).
+- Corpus V1 complet (15 scénarios) : BENIGN × 3, AMBIG × 2, NORM × 3, PATH × 2, SQLI × 3, XSS × 2.
 
 ## Déroulement pratique
 

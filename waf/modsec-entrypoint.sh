@@ -33,5 +33,25 @@ export WAF_TARGET_HOST="${WAF_TARGET_HOST:-target}"
 export WAF_TARGET_PORT="${WAF_TARGET_PORT:-8001}"
 export WAF_TLS_CA="${WAF_TLS_CA:-/etc/waf-tls/ca/ca.crt}"
 
-# Démarrer le watcher de configuration en arrière-plan (LOT-08, Alternative C)
-/watcher.sh &
+# F66: Watcher avec redémarrage borné (max 5 tentatives, backoff exponentiel)
+_start_watcher_with_retry() {
+    _watcher_ack_dir="${WAF_ACK_VOLUME:-/var/waf-ack}"
+    _max=5
+    _attempt=0
+    _delay=1
+    while true; do
+        /watcher.sh || true
+        _attempt=$((_attempt + 1))
+        if [ "$_attempt" -ge "$_max" ]; then
+            echo "[waf/modsec] watcher.sh échoué $_max fois, écriture sentinelle watcher.failed" >&2
+            mkdir -p "$_watcher_ack_dir" || true
+            printf 'watcher failed after %d attempts\n' "$_attempt" \
+                > "${_watcher_ack_dir}/watcher.failed" || true
+            return 1
+        fi
+        echo "[waf/modsec] watcher.sh terminé (tentative $_attempt/$_max), redémarrage dans ${_delay}s" >&2
+        sleep "$_delay"
+        _delay=$((_delay * 2))
+    done
+}
+_start_watcher_with_retry &

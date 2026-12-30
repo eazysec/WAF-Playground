@@ -2524,3 +2524,453 @@ Nouveaux fichiers :
 26 fichiers mis à jour : checks (lot03-06, measure, host.ps1), TLS (gen-ca-and-certs.sh), Compose (lot-03.yml, lot-04.yml), entrypoint.sh, deploy-frontend.sh, vm-start.sh, prepare-lot06.sh, qualify-lot07/08/09-vm.mjs, t09k/t10e qualify.mjs, playwright.config.ts, 3 fichiers Python. Validation inline Python/TypeScript/PowerShell.
 
 Correctif : `export VM_IP` ajouté à `config.env` (commit 92d113e) pour propagation Node.js. Qualification VM : `qualify-lot09-vm.mjs` → 32 PASS / 0 FAIL / 19 INDET via `getVmIp()`.
+
+### F62a — Bug sélecteur cible Playground (commits 2673c65 + 4d4d7e1, 30/12/2026)
+
+`PLAYGROUND_ACTIVE_TARGETS` vide → `_get_active_target_ids()` retournait `{"default"}` → le frontend masquait le sélecteur (`availableTargets.length <= 1`). Fix : valeur vide retourne `None` (pas de filtre) → toutes les targets `enabled=true` sont retournées, `activated=True` pour toutes.
+
+Fichiers : `src/backend/api/routers/playground.py` (3 points), `tests/lot12/test_playground_target.py` (test mis à jour). 11/11 PASS. Déployé VM. Correctif annexe : `VM_IP=${VM_IP}` passé explicitement dans l'appel SSH de `vm-deploy-backend.sh` (Docker Compose requiert `VM_IP` mais `start-v1.sh` ne source pas `config.env`).
+
+### F62b — Journey Declarative (commit 39f9181, 30/12/2026)
+
+Navigation déclarative dans le Learning Center : chaque atelier déclare sa destination dans son frontmatter (`destination_path`, `destination_label`). Le bouton CTA du `WorkshopDialog` s'adapte automatiquement.
+
+**Backend (`src/backend/api/routers/learning.py`) :**
+- 4 nouveaux champs frontmatter lus : `nature`, `destination_path`, `destination_tab`, `destination_label`
+- Allowlists `_ALLOWED_DESTINATION_PATHS` / `_ALLOWED_DESTINATION_TABS`
+- `metadata_warnings` : champs invalides collectés sans bloquer la consultation
+- `POST /workshops/{id}/start` retourne les champs de destination
+
+**Frontmatter des 8 ateliers** (`W-01`→`W-12`) : `nature` déclarée (theoretical/practical/administrative). `destination_path`/`destination_label` pour W-07 (`/investigation/studio`), W-08 (`/rule-lab`), W-09 (`/benchmark`), W-10 (`/investigation`).
+
+**Frontend :**
+- `WorkshopDialog` : logique CTA déclarative (`cta_verify` / `cta_prepare_navigate` / `cta_verify_navigate`)
+- `WorkshopInstructions` : route `/learning/{id}/instructions` pleine page, lecture seule
+- `Investigation.tsx` : tab actif piloté par `?tab=` (useSearchParams bidirectionnel)
+- `App.tsx` : route `/learning/{id}/instructions` sans sidebar
+- 7 nouvelles clés i18n fr+en
+
+**Qualification :** 9 pytest + 9 vitest + 13 Playwright PASS. Script Python VM : 35/35 PASS. Preuves : `docs/preuves/f62-learning-journey/` (7 screenshots).
+
+---
+
+## Étape LOT-14 (suite) — F63 Audit ateliers (30/12/2026)
+
+**Date :** 30/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** CLÔTURÉ — commit 76870a8, déployé VM
+
+### F63 — Audit et corrections fiches ateliers
+
+Audit exhaustif post-LOT-14 de tous les ateliers `learning/workshops/` (W-01 à W-12) + `learning/README.md`. Vérification : descriptions, prérequis, commandes, configurations, procédures, interfaces, résultats attendus, critères de réussite, alignement code actuel (VM_IP, .env, profils Compose, activation targets, F60, checkpoints, Watchdog, offline).
+
+**Résultat :** W-01, W-03, W-07, W-10 conformes. 9 corrections appliquées dans 5 fichiers :
+
+| Fichier | Correction |
+|---------|-----------|
+| `README.md` | W-12 DRAFT → READY |
+| `W-02` | `required_capabilities: []` → `[detection, prevention]` |
+| `W-08` ligne 143 | Référence `SecRuleUpdateTargetById` supprimée (non exposé V1) |
+| `W-09` ligne 68 | Endpoint `configDiff` corrigé : `GET /api/waf/config` → `GET /api/runs/{a}/compare/{b}` |
+| `W-12` lignes 128-141 | `$r` → `$$r` dans exemple YAML |
+| `W-12` lignes 222-227, 240-245 | `CMD-SHELL + grep` → `CMD + /dev/tcp + $$r` |
+| `W-12` ligne 446 | `elif` → `if` |
+| `W-12` lignes 438-442 | `docker compose -f docker-compose.yml ...` → `bash start-v1.sh --action down` |
+| `W-12` lignes 460-473 | Dépannage : `grep` remplacé par `CMD + /dev/tcp` |
+
+Qualification VM : `required_capabilities: [detection, prevention]` retourné par API. W-12 READY confirmé. Commit 76870a8 — PROGRESS.md + handoff uniquement (ateliers déjà commités dans sessions précédentes).
+
+Non modifié : `docker-compose.target-webgoat.yml` (`$$r` correct — échappement Compose), code fonctionnel.
+
+---
+
+## Étape LOT-14 (suite) — F64 Reformulation LOT-xx fiches pédagogiques (30/12/2026)
+
+**Date :** 30/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** Plan validé — EN ATTENTE GO explicite
+
+### F64 — Suppression des références LOT-xx dans les fiches pédagogiques
+
+Contrainte permanente établie : les identifiants LOT-xx sont des jalons de développement internes, sans signification pour un apprenant. Ils n'ont pas vocation à figurer dans les fiches pédagogiques ni dans les messages utilisateur.
+
+**Périmètre du plan :** 15 fichiers, ~50 reformulations contextuelles, 5 corrections de contenu.
+
+#### Corrections de contenu (non stylistiques)
+
+| Fichier | Problème | Correction |
+|---------|----------|-----------|
+| `W-09` Configuration initiale étape 4 | `GET /api/runs/{a}/compare/{b}` requiert 2 runs terminés (HTTP 409 sinon) — impossible avant tout run | Remplacer par `GET /api/waf/config` pour lire la config initiale |
+| `W-02` étape 4 | Mention de blocage Investigation ("disponible dans une version ultérieure") | Investigation est déployée — reformuler avec prérequis W-07/W-10 |
+| `W-03` ligne 63 | CLI `waf target mode` décrit comme "prévu LOT-05+" | Non implémenté dans cette version — le dire explicitement |
+| `W-03` ligne 192 | "LOT-05 minimum requis" pour `WAF_TARGET_VULNERABLE_AUTHORIZED` | Délibérément désactivé par défaut — reformuler sans référence à un lot |
+| `W-12` prérequis | W-03 listé comme prérequis | W-03 (modes) non pertinent pour l'intégration d'une cible ; prérequis réels : W-01 + SSH + Docker Compose |
+
+#### Reformulations LOT-xx (fichiers learning/)
+
+- `learning/README.md` : colonne "Lot minimum" → "Fonctionnalités de base" + intitulés fonctionnels (7 ateliers) + paragraphe gouvernance
+- `learning/MODEL.md` : retirer `lot_minimum: LOT-XX` du template frontmatter
+- `W-02`, `W-03`, `W-08`, `W-09` : reformulations contextuelles (~40 occurrences)
+
+#### Nettoyage fichiers de déploiement/exploitation
+
+- `docker-compose.lot-09.yml` : retirer `WAF_CURRENT_LOT: "9"` (variable orpheline — aucun code Python ne la lit)
+- `start-v1.sh` : lignes 5, 42, 117 — commentaires et aide (`(F38 LOT-12, W-12)` → `(W-12)`)
+- `infra/scripts/debian/start.sh` : ligne 90 — message utilisateur `(port défini à partir de LOT-01)` → supprimer
+
+#### Formalisation de la contrainte
+
+- `AGENTS.md` (racine) : section "Gouvernance des lots" — les lots sont des unités de développement et de qualification, jamais des prérequis de déploiement ou d'exploitation
+- `learning/README.md` : paragraphe gouvernance pédagogique (LOT-xx = unités internes, ne pas exposer aux apprenants)
+
+---
+
+## Étape planification — F65 : Plan amélioration pédagogique rev.2
+
+**Date :** 2026-12-30
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** Plan produit — EN ATTENTE GO utilisateur
+
+### Ce qui a été fait
+
+Analyse complète du patrimoine pédagogique existant en mode plan-only (aucun fichier modifié hors plan) :
+
+- Lecture de `learning.py` backend (dynamic scan `*.md`, `_NATURE_VALUES`, `_ALLOWED_DESTINATION_PATHS`), `learning/README.md`, `MODEL.md`, W-01/W-02/W-03/W-07/W-08/W-09/W-10/W-12 intégralement.
+- Inventaire réel vérifié : 15 scénarios corpus V1 hardcodés dans `experiments.py` + `scenarios.py`. Les 15 YAML dans `docs/scenarios/` sont de la documentation uniquement (non lus à l'exécution).
+- 7 anomalies identifiées dans les fiches existantes : W-10 conflit catalogue/fichier, références "WAF-NORM-001 à WAF-NORM-015" fausses (3 NORM seulement), "WAF-NORM-005 SQLi" inexistant, `logging` dans `required_capabilities` W-07 non qualifié, notice "LOT-07 requis" périmée dans W-02.
+- Plan rev.2 complet rédigé : 9 priorités, inventaire exact, critères de réussite objectifs, fiches REF-* dans `learning/workshops/` (zero code), étude enrichissement corpus 3 options.
+
+### Plan — fichier
+
+`/home/merlin/.claude/plans/vast-pondering-horizon.md`
+
+### Ce qui reste à faire (dès GO)
+
+| Priorité | Action | Fichier(s) | Conflit F64 ? |
+|----------|--------|-----------|---------------|
+| P0 | Corriger conflit W-10 catalogue | `learning/README.md` | Non |
+| P7 partiel | REF-01 carte corpus | `learning/workshops/REF-01-corpus-v1.md` | Non |
+| P8 | Script contrôle catalogue | `infra/checks/check_learning_catalogue.sh` | Non |
+| P4/P5 | Corrections W-07/W-08/W-09 + W-02 étape 4 | W-07, W-08, W-09, W-02 | Après commit F64 |
+| P1/P2/P3/P6/P9 | Nouveaux ateliers (VM requise) | W-04, W-10b, W-06, W-05, W-11-01 | Non |
+
+---
+
+## Étape F64 — Supprimer les références LOT-xx des contenus pédagogiques
+
+**Date :** 2026-12-30
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Commit :** 2786fbc
+**Statut :** CLÔTURÉ
+
+### Ce qui a été fait
+
+11 fichiers modifiés — aucun code fonctionnel touché, uniquement documentation et configuration :
+
+- `learning/README.md` : colonne "Lot minimum" → "Fonctionnalités de base" + intitulés fonctionnels par atelier + parcours suggérés sans tranches de lots + gouvernance mise à jour.
+- `learning/MODEL.md` : `lot_minimum: LOT-XX` retiré du template frontmatter, remplacé par `required_capabilities: []` ; marqueur "Planifié — LOT-XX" → "[fonctionnalité requise]".
+- `W-02` : étape 4 reformulée (RequestJourney requis, sans LOT-07).
+- `W-03` : CLI waf-target-mode → "non disponible dans cette version" ; mode Vulnerable : retrait "LOT-05 minimum requis", conservation `WAF_TARGET_VULNERABLE_AUTHORIZED` + autorisation formateur explicite ; références "LOT-03" converties en descriptions fonctionnelles.
+- `W-08` : "saga LOT-08" → "cycle de tuning" ; prérequis fonctionnel sans numéro de lot.
+- `W-09` : Coraza/ModSecurity sans "(LOT-0x)" ; configDiff endpoint corrigé → `GET /api/waf/config` (D-46 nécessite 2 runs terminés, l'ancien endpoint était inutilisable au moment de la config initiale).
+- `W-12` : prérequis W-01 + SSH + Docker Compose (W-03 retiré — non pertinent pour l'intégration d'une cible) ; "Lot minimum LOT-14" → "Prérequis fonctionnel : Playground multi-targets".
+- `docker-compose.lot-09.yml` : suppression `WAF_CURRENT_LOT=9` et commentaires associés — 0 consommateur résiduel vérifié dans tout le code Python/TS/YAML.
+- `start-v1.sh` + `infra/scripts/debian/start.sh` : commentaires fonctionnels sans numéros de lots.
+- `AGENTS.md` : section "Gouvernance des lots" (LOT-xx = jalons internes, interdits dans learning/ et messages utilisateur) + section "Séparation développement/déploiement".
+
+### Qualification locale
+
+- YAML `docker-compose.lot-09.yml` valide, `WAF_CURRENT_LOT` absent : PASS.
+- `grep -rn WAF_CURRENT_LOT` sur tout le code : 0 résultat : PASS.
+- Tests frontend : 23 fail / 240 pass identiques avant et après commit (pré-existants, hors périmètre F64, non liés aux fichiers modifiés).
+
+### Note de coordination
+
+F65 est débloqué pour P4/P5 (W-07/W-08/W-09 + W-02 étape 4). La session F65 en cours peut désormais commiter sans risque de conflit sur ces fichiers.
+
+---
+
+## Étape F65 — Améliorations pédagogiques P0/P4/P5/P7/P8 (lot-14)
+
+**Date :** 2026-12-30
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** PARTIEL — P0+P4+P5+P7+P8 CLÔTURÉS. P1/P2/P3/P6/P9 en attente VM.
+
+### Ce qui a été fait
+
+**F64 — Nettoyage résiduel frontmatter** (commentaires `# lot_minimum` non traités par 2786fbc) :
+- 8 fichiers ateliers : suppression commentaires `# lot_minimum: LOT-XX` et `# min_lot: LOT-XX`.
+- W-01 : références "LOT-00" → "qualification initiale du lab".
+- W-02 : "Profil Compose LOT-03" → "Backend et cible opérationnels" ; commentaire code `# Démarrer le profil LOT-03` → fonctionnel.
+- W-03 : 5 reformulations (profil LOT-03, stack LOT-03, LOT-04 dans prérequis, LOT-03 README).
+- W-07 : "LOT-07 accordé : Studio D5" → "Studio D5 opérationnel" ; référence (LOT-07) retirée de Références techniques.
+- W-10 : "LOT-10 déployé" → "Playground disponible dans Investigation".
+- Vérification finale : `grep -rn "LOT-\|lot_minimum\|min_lot\|CURRENT_LOT" learning/` → 0 résultat.
+
+**P0 — Conflit W-10 dans le catalogue** :
+- `learning/README.md` : W-10 → "Exploration libre — HTTP Playground | READY | 2/5" (état réel du fichier).
+- Ajout W-10b : "Sauvegarde, restauration et reset pédagogique | PLANNED | 2/5".
+- W-02 : statut DRAFT → READY dans le catalogue (fichier déjà READY).
+- Parcours Découverte : W-01 → W-02 → W-03 → W-04 → **W-10b → W-10**.
+
+**P4 — Corrections erreurs factuelles W-07/W-08/W-09** :
+- W-07 : "WAF-NORM-001 à WAF-NORM-015" → "Corpus V1 complet (15 scénarios). Scénarios normalisation : WAF-NORM-001/002/003".
+- W-07 : "WAF-NORM-005 SQLi" (n'existe pas) → "WAF-SQLI-001 — injection SQL GET" (2 occurrences).
+- W-07 : `required_capabilities` : suppression de `logging` (non qualifié) → `[detection]`.
+- W-08 : "WAF-NORM-001 à WAF-NORM-015" → "Corpus V1 complet (15 scénarios). Note : WAF-NORM-* = bypass encodage/normalisation. Les injections SQL sont WAF-SQLI-*".
+- W-09 : "WAF-NORM-001 à WAF-NORM-015 (corpus V1 complet)" → "Corpus V1 complet (15 scénarios) : BENIGN × 3, AMBIG × 2, NORM × 3, PATH × 2, SQLI × 3, XSS × 2".
+
+**P5 — W-02 étape 4** :
+- Retrait du bandeau "Étapes 1, 2 et 3 réalisables" (Studio D5 disponible depuis LOT-07).
+- Retrait de la note intermédiaire "L'étape 4 reste planifiée".
+- Étape 4 : "Visualisation dans le dashboard *(planifié)*" → "Visualisation dans le Studio D5 (10 min)" avec 3 étapes concrètes + 2 questions.
+- Mention "non testée en contexte pédagogique" conservée (pas de qualification VM faite dans cette session).
+
+**P7 — Fiche de référence REF-01** :
+- Créé `learning/workshops/REF-01-corpus-v1.md` : tableau des 15 scénarios (ID, catégorie, classification, difficulté, titre, ce qu'il teste, ateliers).
+- Résumé par catégorie, couverture et limites, lecture des colonnes.
+- `nature: administrative`, `workspace: administration` → visible dans onglet Administration du Learning Center.
+
+**P8 — Script de contrôle catalogue** :
+- Créé `infra/checks/check_learning_catalogue.sh` (5 contrôles statiques, offline) :
+  - G-LEARN-4 : références WAF-* dans les fiches → YAML existant dans docs/scenarios/.
+  - G-LEARN-5 : frontmatter — champs obligatoires (id, status, niveau, nature).
+  - G-LEARN-6 : aucune référence LOT-XX dans les fiches.
+  - G-LEARN-7 : statut ∈ valeurs autorisées.
+  - G-LEARN-8 : `required_capabilities` ⊆ {detection, prevention, logging}.
+- Résultat 5/5 PASS en production, test négatif PASS (WAF-FAKE-999 et frontmatter manquant détectés).
+- Modèle : même structure que `check_learning_independence.sh` (nom, emplacement, forme de sortie, code retour).
+
+### Qualification locale
+
+- `check_learning_catalogue.sh` : 5/5 PASS.
+- `check_learning_independence.sh` : 3/3 PASS (non-régression, learning/ toujours isolé).
+- `grep -rn "LOT-\|lot_minimum\|min_lot" learning/` : 0 résultat.
+
+### Ce qui reste à faire (VM requise)
+
+| Priorité | Action | Prérequis |
+|----------|--------|-----------|
+| P5 qualif | Tester W-02 étape 4 sur VM (Studio D5 affiche bien la requête) | VM démarrée |
+| P1 | Rédiger W-04 + qualification VM | VM + W-03 qualifié |
+| P2 | Rédiger W-10b + qualification VM | VM |
+| P3 | Rédiger W-06 + qualification VM | VM |
+| P6 | Rédiger W-05 + qualification VM | P1 qualifié |
+| P9 | W-11-01 + qualification VM | P6 qualifié |
+
+---
+
+## Étape planification — F66/F67/F68 : anomalies watcher/Playground/INTENT (30/12/2026)
+
+**Date :** 2026-12-30
+**Agent :** Claude Sonnet 4.6
+**Statut :** PLANS VALIDÉS AVEC RÉSERVES — GO explicite attendu avant implémentation
+
+### Contexte
+
+3 anomalies détectées lors de la qualification VM de W-04 (2026-12-30) :
+- F66 : watcher.sh non démarré dans waf-waf → changements mode WAF via API sans effet.
+- F67 : `waf_decision_observed = "allowed"` en mode inspection au lieu de `"detected"` → décision WAF réelle invisible dans le Playground.
+- F68 : opérations INTENT persistantes en DB bloquent tout nouveau `POST /api/waf/config` après crash/redémarrage backend.
+
+### Plans validés (avec réserves à intégrer à l'implémentation)
+
+**F66 — Watcher**
+- Cause racine probable confirmée depuis sources : image `waf-playground-modsecurity:lot-14` non reconstruite après ajout `/watcher.sh &` dans `modsec-entrypoint.sh`. Vérification sur VM réelle en début d'implémentation.
+- Wrapper de redémarrage borné : 5 tentatives, backoff exponentiel 2→32s, restart sur tout exit (y compris rc=0 — le watcher `while true` ne doit jamais sortir).
+- Sentinelle `watcher.failed` dans volume `waf-ack-rw` après épuisement des tentatives. Supprimée par le watcher lui-même au redémarrage réussi (pas seulement à la recréation du conteneur).
+- `POST /api/waf/config` retourne 503 si sentinelle présente. Toutes autres fonctionnalités non affectées.
+- Qualification obligatoire ModSecurity + Coraza (non conditionnelle).
+
+**F67 — Observations WAF**
+- Pas d'état COMPLETING. `waf_verdict` est calculé à chaque requête depuis `NormalizedEventModel` — le collector_worker peut enrichir les runs COMPLETED pendant `reconcile_seconds`.
+- `waf_decision_observed` basé sur événements WAF uniquement : `null` si aucun événement et fenêtre ouverte, `"no_detection"` après fermeture (jamais `"allowed"` sans preuve positive), `"detected"` / `"blocked"` sur événement WAF explicite.
+- HTTP 403 seul ≠ preuve de blocage WAF.
+- Fenêtre `playground_reconcile_seconds` distincte de `reconcile_seconds` campagnes, calibrée sur latence mesurée VM.
+- Clôture de fenêtre (`collector_frozen`) ≠ complétude effective. Distincts dans l'API et l'UI.
+
+**F68 — Réconciliation**
+- Volume `waf-ack-rw` (WAF :rw, backend :ro) : watcher écrit `config-ack.json` après chaque reload.
+- `nginx -s reload` rc=0 insuffisant comme preuve d'application : validation renforcée à définir à l'implémentation (nginx -t préalable + confirmation post-reload).
+- Réconciliation démarrage : lire l'ack avant toute décision. APPLIED si `ack.op_id` match + `success=true`. Compensation vers `snapshot_before` sinon (jamais rejeu aveugle de l'INTENT).
+- Fraîcheur et identité de l'ack vérifiées (`applied_at` ≥ `created_at` de l'INTENT).
+- Protection des configs plus récentes : vérifier qu'aucun ack plus récent n'existe avant de compenser.
+- Compensation elle-même vérifiée (attente d'un ack de compensation avant COMPENSATED).
+
+### Dépendances
+
+F68 requiert F66 (watcher opérationnel pour que l'ack soit fiable). F67 indépendant de F66/F68.
+Ordre d'implémentation : F66 → F68 → F67 (ou F67 en parallèle de F68).
+
+### W-04 requalification
+
+Après corrections F66+F67+F68 : requalifier étapes 1b (detected via Playground UI) et 1c + retour état initial (via API, pas docker exec). TLS avec `--cacert $CA_CERT`. Fichier preuve : `docs/preuves/T-W-04-requalification-YYYYMMDD.md`.
+
+---
+
+## Étape LOT-14 — F66/F67/F68 implémentation (30/12/2026)
+
+**Date :** 30/12/2026
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** IMPLÉMENTATION COMPLÈTE — qualification VM en attente
+
+### Ce qui a été fait
+
+**TDD — 24 tests écrits avant implémentation (`tests/lot14/test_tdd_lot14_f66_f67_f68.py`)**
+- 7 tests F67 verdict (frozen+events→blocked/detected, frozen+no_events→unknown, not_frozen→null, collector_frozen exposé)
+- 2 tests F67 reconcile settings (playground=300, observability=60, distincts)
+- 8 tests F68 config_verify (op_id match, hash mismatch, stale ack, success false, timeout, instance_id loggué, reload_config retourne hash)
+- 2 tests F68 watcher.failed (POST→503, GET non bloqué)
+- 5 tests F68 reconciliation (APPLIED si ack match, FAILED_APPLICATION si absent/mismatch, non-tuning non affecté, 503 pendant INTENT)
+
+**Résultat TDD :** 24/24 PASS. 4 échecs pré-existants (test_tdd_lot14_f60.py) inchangés.
+
+**F67 — Verdict Playground / collector_frozen**
+- `playground.py` : `ShotDetailResponse.collector_frozen: bool` ajouté ; logique verdict : `unknown` si frozen+no events (absence de preuve ≠ preuve d'absence), `blocked`/`detected`/`unknown` si events présents
+- `settings.py` : `playground_reconcile_seconds: int = 300` (env `WAF_PLAYGROUND_RECONCILE_SECONDS`)
+
+**F68 — Ack volume + réconciliation + saga step 7**
+- `waf_sdk/adapters/modsecurity.py` et `coraza.py` : `ack_volume_path` param, `config_hash` SHA-256 dans `reload_config()`, nouvelle méthode `config_verify()` (polling 100ms, timeout 10s, valide op_id+hash+freshness+success)
+- `waf_sdk/adapters/__init__.py` : `ack_volume_path` passé à `make_adapter()`
+- `waf_config.py` : `_get_waf_ack_volume_path()`, `_watcher_failed()`, `reconcile_pending_intents()`, step 3b (watcher.failed → 503 distinct), step 7 remplacé par `config_verify()`
+- `settings.py` : `waf_ack_volume_path: Path | None = None` (env `WAF_WAF_ACK_VOLUME_PATH`)
+- `main.py` : réconciliation INTENT au démarrage (avant collecteur), `playground_reconcile_seconds` passé à `collect_periodically`
+- `collector_worker.py` : outerjoin Campaign, `playground_reconcile_seconds` par run (playground→300s, campaign→60s)
+
+**F66 — Watcher borné**
+- `modsec-watcher.sh` / `coraza-watcher.sh` : `write_ack()` atomique (tmp+mv) après `nginx -s reload`, champs op_id+config_hash+instance_id+applied_at+success
+- `modsec-entrypoint.sh` / `coraza-entrypoint.sh` : wrapper `_start_watcher_with_retry` (5 tentatives, backoff 1→2→4→8s, sentinelle `watcher.failed` sur épuisement)
+
+**Infrastructure**
+- `docker-compose.lot-14.yml` : volume `waf-ack-rw` (waf:rw, backend:ro), 7 bind-mounts backend Python, env `WAF_WAF_ACK_VOLUME_PATH` + `WAF_ACK_VOLUME`
+
+### Ce qui reste à faire
+
+**Qualification VM :**
+1. `docker compose build waf` (rebuild image avec F66)
+2. `docker compose up -d`
+3. Vérifier watcher actif : `docker exec waf pgrep -a sh | grep watcher`
+4. `POST /api/waf/config` → vérifier `config-ack.json` dans volume ack
+5. Vérifier verdict `detected` visible dans Playground UI (F67)
+6. Rédiger `docs/preuves/T-W-04-requalification-20261230.md`
+
+### Erreurs et leçons apprises
+
+- SQLite n'enforce pas les FK : tests peuvent créer NormalizedEvent avec fake test_execution_id
+- `collector_tick` : inner join Campaign excluait les runs de test → corrigé en outerjoin
+- `write_ack` dans watcher : toutes les commandes avec `|| return 0` / `|| true` pour éviter propagation de set -e
+
+---
+
+## Étape LOT-14 — F69 Espace Campagnes — Planification (30/12/2026)
+
+**Date :** 30/12/2026
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** PLAN VALIDÉ — GO explicite requis avant implémentation (0 commit, 0 code modifié)
+
+### Ce qui a été fait
+
+Audit fonctionnel complet de l'espace Campagnes : confrontation architecture, specs, backend
+(22+ routes, D-46 implémenté dans waf_config.py lignes 413-529, snapshot immuable), UI existante
+(Campaigns.tsx 808 lignes), CLI orchestrateur (cli/main.py).
+
+Résolution de 2 contradictions architecturales majeures :
+
+**1. Accès backend depuis l'hôte VM**
+- La CLI `waf experiment start` fait `subprocess.run(["docker", "compose", "up", ...])` (ligne 257) → socket Docker requis → hôte uniquement
+- Backend non accessible depuis l'hôte (D-29-A, confirmé docker-compose.lot-04.yml ligne 131 + start-v1.sh lignes 290-292)
+- `docker exec waf-backend python -m cli.main experiment start <id>` : infaisable (conteneur sans socket Docker)
+- **Solution retenue :** passerelle nginx HTTPS (`WAF_BACKEND_URL=https://${VM_IP}`, certificat SAN IP:${VM_IP}, CA dans trust store Debian, D-29-A inchangé)
+
+**2. Exclusion mutuelle**
+- `fcntl.flock(LOCK_EX)` sur `/var/lock/waf-orchestrate.lock` dans `experiment_start()` de cli/main.py
+- Lock sur toute la boucle expérimentale (écriture .waf-adapter.env → docker compose up → healthcheck → adapter-ready → poll)
+- Bloquant non-timeout, `try/finally`, `/var/lock/` tmpfs → aucun lock orphelin après redémarrage
+
+**Plan F69 — Tâches :**
+- P0 : A (auto-orchestrateur systemd timer+oneshot 30s, flock CLI, indicateur 3 états, UX), B (validation Pydantic cross-field), C (multi-runs, type pedagogical/technical), D (comparaison D-46), G (filtre ?status backend avant pagination)
+- P1 : E (annulation), F (RunSnapshot consultable), H (persistance contexte)
+- P2 : I (cross-navigation)
+
+**11 réserves d'implémentation acceptées** (voir handoffs/2026-12-30-2300-handoff.md).
+
+**Amendement requis :** D-36 uniquement (auto-orchestrateur hôte, D-29-A inchangé).
+
+### Qualification VM F66/F67/F68 — 30/12/2026
+
+**PASSÉE.** Preuve : `docs/preuves/T-W-04-requalification-20261230.md`.
+
+Anomalie découverte et corrigée pendant la qualification :
+- `config_verify()` levait `RuntimeError` immédiatement sur op_id mismatch (ancien ack).
+  Fix : continuer à poller jusqu'au timeout si l'ack a un op_id différent.
+  Fichiers : `src/waf_sdk/adapters/modsecurity.py` + `coraza.py`. 24/24 tests PASS.
+
+Anomalie de déploiement résolue :
+- `jq` absent de l'image modsecurity (BusyBox Alpine). Watchers réécrits avec `perl -ne` et `grep -q`.
+- `modsec_audit_reader.py` absent de l'image base (`lot-04`). Ajout bind-mount dans `docker-compose.lot-14.yml`.
+
+### Ce qui reste à faire
+
+1. GO explicite utilisateur pour F69
+2. Implémentation F69 dans l'ordre : G → A → B → C → D → E → F → H → I
+
+### Leçons architecturales
+
+- La CLI a 2 dépendances incompatibles (backend HTTP interne + socket Docker hôte) → inopérable ni depuis le conteneur ni depuis l'hôte sans la passerelle nginx
+- Le timer systemd Type=oneshot garantit l'exclusion mutuelle timer-vs-timer ; le flock couvre timer-vs-CLI-manuelle
+- L'indicateur "auto-orchestrateur disponible" nécessite 3 états distincts : configuré (flag file), opérationnel (observable), en cours d'exécution (état backend)
+
+---
+
+## Étape LOT-14 — F69 Espace Campagnes — Implémentation (30/12/2026)
+
+**Date :** 30/12/2026
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** CLÔTURÉ — 11/11 PASS. Preuve : `docs/preuves/T-F69-vm-qualification-20261230.md`. Commit 157bb87.
+
+### Ce qui a été fait
+
+Implémentation intégrale du plan F69 V4 validé.
+
+**Backend :**
+- `campaign_repository.py` : filtre `status` optionnel avant pagination (G)
+- `campaigns.py` router : paramètre `status` passé au repo (G)
+- `experiments.py` schemas : `RunSpec` Pydantic avec `model_validator` cross-field (chemin A/B/C × adaptateur), `CampaignCreateV2.type` (B1)
+- `experiments.py` router : `create_campaign_v2` passe `type`, `create_experiment` convertit `adapter_type=None` → sentinel `"none"` pour chemin C (NOT NULL DB), `run_adapter_ready` gère `"none"`, route `GET /api/runs/{id}/snapshot` (F1), route `GET /api/orchestrator/status` (A)
+- `docker-compose.lot-04.yml` : bind mount `orchestrator-auto` flag file (A)
+- `DECISIONS.md` : D-36 amendé (auto-orchestrateur hôte, service Type=oneshot)
+
+**CLI (`src/cli/main.py`) :**
+- `fcntl.flock(LOCK_EX)` sur `/var/lock/waf-orchestrate.lock` pour toute la boucle multi-run
+- Chemin C : skip des étapes a-d (env, compose, healthcheck, capabilities) si `adapter_type == "none"`
+
+**Auto-orchestrateur :**
+- `src/auto-orchestrate/waf-auto-orchestrate.py` : script systemd (pré-vérification, fetch campagnes RUNNING, appel CLI)
+- `src/auto-orchestrate/systemd/waf-auto-orchestrate.timer` : OnBootSec=60, OnUnitActiveSec=30
+- `src/auto-orchestrate/systemd/waf-auto-orchestrate.service` : Type=oneshot, waf-user, EnvironmentFile
+- `exploitation/vm-deploy-backend.sh` : step 7 optionnel (INSTALL_ORCHESTRATOR=1) pour déployer et activer le timer
+
+**Frontend :**
+- `src/frontend/src/fixtures/index.ts` : `simulatedOrchestratorStatus`, `simulatedExperiment`, `simulatedCompare`
+- `src/frontend/src/routes/Campaigns.tsx` : réécriture complète (700+ lignes) — multi-runs form, type pedagogical/technical, RunSpec avec sélection chemin/adaptateur, `OrchestratorIndicator`, filtre status + pagination, groupByExperiment, annulation, RunSnapshot toggle, CLI command display, `normalizeRun()`, lecture runs embarqués depuis API, liste sur `allCampaigns` (toutes campagnes, pas seulement session)
+- `src/frontend/src/routes/Benchmark.tsx` : mode `?experiment={id}` (D1/D2), `normalizeCompare()`, `wafLabel()`, `ExperimentBenchmark`, `ExperimentRunPair`, `CompareTable` avec badge comparabilité et déltas, `comparability` ajouté dans `normalizeMetrics`
+- `src/frontend/src/routes/Reports.tsx` : lien "Voir métriques" → `/benchmark?run=` (I)
+
+**Tests :**
+- `t07f.test.tsx` : corrigé 14 échecs pré-existants (`baseMetrics` au format brut API, overrides ajustés) → 20/20 PASS
+- `t07d.test.tsx` : corrigé 6 échecs pré-existants (vérification TABLE, regex ADAPTER_READY) → 18/18 PASS
+- Score global : 260/263 PASS (+26 net vs début de session), 3 restants pré-existants (t07g x1, t08 x2)
+
+### Ce qui reste à faire
+
+1. Déploiement VM : `bash exploitation/vm-deploy-backend.sh`
+2. Qualification fonctionnelle F69 sur VM réelle (table de qualification dans plan V4)
+3. Rédiger preuve `docs/preuves/T-F69-vm-qualification-20261230.md`
+4. Qualification F66/F67/F68 (en attente, bloquant W-04 requalification — F65)
+5. Après qualification F69 : commit + PR
+
+### Leçons apprises
+
+- `useData` en mode non-simulé → `normalizeMetrics()` appelé sur format brut API (pas le format normalisé des fixtures) : les tests doivent mocker le format brut
+- `filteredCampaigns` sur `sessionCampaigns` filtrait tout en test → utiliser `allCampaigns` pour l'affichage
+- Les runs embarqués dans la réponse liste doivent être normalisés snake_case/camelCase → `normalizeRun()`

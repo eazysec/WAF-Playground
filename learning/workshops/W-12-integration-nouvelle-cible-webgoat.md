@@ -1,7 +1,6 @@
 ---
 id: W-12
 status: READY
-# min_lot: LOT-14 (remplacé par required_capabilities)
 required_capabilities: []
 requires_checkpoint: false
 nature: administrative
@@ -18,8 +17,8 @@ duree: 120 min (estimé)
 | **Statut** | READY |
 | **Niveau** | 3/5 |
 | **Durée estimée** | 120 min |
-| **Lot minimum** | LOT-14 |
-| **Prérequis** | W-01, W-03, accès SSH à la VM |
+| **Prérequis fonctionnel** | Playground multi-targets disponible |
+| **Prérequis** | W-01, accès SSH à la VM, Docker Compose |
 | **Espace** | Administration |
 
 ---

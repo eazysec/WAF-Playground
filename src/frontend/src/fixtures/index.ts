@@ -167,6 +167,109 @@ export const simulatedCampaigns = {
   ],
 } as const
 
+// ── Orchestrateur ──────────────────────────────────────────────────────────────
+
+export const simulatedOrchestratorStatus = {
+  _simulated: _SIMULATED,
+  mode: 'auto' as 'auto' | 'manual',
+} as const
+
+// ── Expérience comparative simulée ─────────────────────────────────────────────
+// Expérience 3 runs : ModSecurity/A/simulate, Coraza/A/simulate, baseline/C
+
+export const simulatedExperiment = {
+  _simulated: _SIMULATED,
+  id: 'exp-demo-01',
+  name: 'Expérience comparative ModSec vs Coraza',
+  status: 'RUNNING',
+  created_at: '2026-12-30T10:00:00Z',
+  updated_at: '2026-12-30T10:00:30Z',
+  runs: [
+    {
+      id: 'run-exp-01',
+      campaign_id: 'camp-demo-01',
+      adapter_type: 'modsecurity-crs',
+      execution_path: 'A',
+      target_mode: 'simulate',
+      execution_id: 'exec-exp-01',
+      status: 'COMPLETED' as const,
+      heartbeat_at: null,
+      reserved_at: '2026-12-30T10:01:00Z',
+      completed_at: '2026-12-30T10:15:00Z',
+      created_at: '2026-12-30T10:00:05Z',
+      run_snapshot_id: 'snap-exp-01',
+      experiment_id: 'exp-demo-01',
+      experiment_order: 0,
+    },
+    {
+      id: 'run-exp-02',
+      campaign_id: 'camp-demo-01',
+      adapter_type: 'coraza-crs',
+      execution_path: 'A',
+      target_mode: 'simulate',
+      execution_id: 'exec-exp-02',
+      status: 'ADAPTER_READY' as const,
+      heartbeat_at: null,
+      reserved_at: null,
+      completed_at: null,
+      created_at: '2026-12-30T10:00:06Z',
+      run_snapshot_id: 'snap-exp-02',
+      experiment_id: 'exp-demo-01',
+      experiment_order: 1,
+    },
+    {
+      id: 'run-exp-03',
+      campaign_id: 'camp-demo-01',
+      adapter_type: 'none',
+      execution_path: 'C',
+      target_mode: 'simulate',
+      execution_id: 'exec-exp-03',
+      status: 'PENDING' as const,
+      heartbeat_at: null,
+      reserved_at: null,
+      completed_at: null,
+      created_at: '2026-12-30T10:00:07Z',
+      run_snapshot_id: null,
+      experiment_id: 'exp-demo-01',
+      experiment_order: 2,
+    },
+  ],
+} as const
+
+// ── Comparaison D-46 simulée ────────────────────────────────────────────────────
+
+export const simulatedCompare = {
+  _simulated: _SIMULATED,
+  run_id_a: 'run-exp-01',
+  run_id_b: 'run-exp-02',
+  comparability: {
+    status: 'comparable_with_reservations' as const,
+    reasons: ['different_adapter_version'],
+  },
+  data_completeness_a: 'complete',
+  data_completeness_b: 'partial',
+  metrics_a: {
+    detection: {
+      recall: { value: 0.92, numerator: 23, denominator: 25, na_reason: null },
+      fpr: { value: 0.04, numerator: 2, denominator: 50, na_reason: null },
+    },
+    prevention: {
+      recall: { value: 0.88, numerator: 22, denominator: 25, na_reason: null },
+      fpr: { value: 0.02, numerator: 1, denominator: 50, na_reason: null },
+    },
+  },
+  metrics_b: {
+    detection: {
+      recall: { value: 0.84, numerator: 21, denominator: 25, na_reason: null },
+      fpr: { value: 0.06, numerator: 3, denominator: 50, na_reason: null },
+    },
+    prevention: {
+      recall: { value: 0.80, numerator: 20, denominator: 25, na_reason: null },
+      fpr: { value: 0.04, numerator: 2, denominator: 50, na_reason: null },
+    },
+  },
+} as const
+
 // ── Métriques run ──────────────────────────────────────────────────────────────
 
 export const simulatedMetrics = {

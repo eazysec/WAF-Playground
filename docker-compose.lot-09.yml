@@ -1,8 +1,7 @@
 # docker-compose.lot-09.yml — Profil RUNTIME LOT-09 (Qualification V1 — Coraza + Learning)
 #
 # Surcharge la pile lot-04 + lot-05 + lot-06 + lot-07 + lot-08 avec les images et
-# variables LOT-09 : WAF_CURRENT_LOT=9 (ateliers pédagogiques déverrouillés à partir
-# de leur lot_minimum), images backend/frontend lot-09.
+# variables du profil V1 complet : images backend/frontend lot-09.
 #
 # Usage (qualification ModSecurity V1) :
 #   docker compose \
@@ -29,9 +28,6 @@
 #
 # Pour la livraison V1 complète, voir start-v1.sh (script documenté d'entrée).
 #
-# WAF_CURRENT_LOT=9 : active les ateliers pédagogiques dont lot_minimum ≤ 9.
-# Les lots antérieurs (LOT-05 lot_minimum par ex.) restent accessibles.
-#
 # Note qualification Windows (D-16) : NON_EXÉCUTÉ — aucune preuve disponible.
 # Scripts de qualification Windows préparés en T-09-H.
 
@@ -49,7 +45,6 @@ services:
       WAF_LEARNING_ROOT: /data/learning
       WAF_CONFIG_VOLUME: /var/waf-config
       WAF_WAF_CONFIG_VOLUME_PATH: /var/waf-config
-      WAF_CURRENT_LOT: "9"
       WAF_ADAPTER_TYPE: "modsecurity-crs"
       PLAYGROUND_ACTIVE_TARGETS: ${PLAYGROUND_ACTIVE_TARGETS:-}
     labels:

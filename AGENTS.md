@@ -54,6 +54,19 @@ Lire dans cet ordre avant tout travail :
 - Avant de rendre la main, relire la liste des critères C-06. La mission réussit uniquement quand le dossier de qualification complet est prêt et **C-06 est soumis à l’accord humain final**. Un PASS local, un verdict partiel, une image construite ou un bilan ne sont que des étapes.
 - Si aucune action autorisée ne permet d’avancer, consigner le blocage, les tentatives et les critères qu’il empêche de vérifier. Solliciter l’utilisateur seulement pour une décision structurante, une modification de périmètre ou de protections, une action non autorisée ou une intervention humaine indispensable. Le lot reste ouvert dans ce cas. Les protections et les critères de recette restent applicables à toutes les étapes.
 
+## Gouvernance des lots
+
+Les identifiants `LOT-XX` sont des jalons de développement internes. Ils n'ont pas de signification pour un apprenant ou un utilisateur du lab. Règles permanentes :
+
+- **Contenu pédagogique** (`learning/`) : aucun identifiant `LOT-XX` dans les fiches ateliers, le catalogue ou le modèle. Les prérequis s'expriment en fonctionnalités disponibles (`required_capabilities`, "Rule Lab actif", "Coraza déployé", etc.).
+- **Messages utilisateur** : aucun `LOT-XX` dans les messages affichés à l'apprenant par le backend ou le frontend.
+- **Scripts de déploiement** : les noms de fichiers historiques (`docker-compose.lot-04.yml`, etc.) sont conservés comme identifiants techniques stables. Les commentaires dans ces fichiers privilégient les intitulés fonctionnels plutôt que l'actualisation des numéros de lot.
+- **Variables d'environnement** : `WAF_CURRENT_LOT` est supprimée (orpheline depuis F57 — capacités gérées par `required_capabilities`). Toute variable de déverrouillage par numéro de lot est interdite.
+
+## Séparation développement / déploiement
+
+Les fichiers `docker-compose.lot-XX.yml` et `start-v1.sh` sont des artefacts de déploiement. Ils ne doivent pas être modifiés pour refléter l'avancement du développement (pas de numérotation de lot dans les commentaires fonctionnels). Toute nouvelle feature s'intègre via un fichier Compose additionnel ou un override, sans toucher aux fichiers existants sauf nécessité architecturale explicite. Les agents ne modifient les fichiers de déploiement que si la feature exige un nouveau service ou une nouvelle variable d'environnement ; les ajustements pédagogiques ne justifient pas de toucher à la pile Compose.
+
 ## Structure du projet
 
 ```

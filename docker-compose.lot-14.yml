@@ -1,8 +1,12 @@
-# docker-compose.lot-14.yml — Profil RUNTIME LOT-14 (Config WAF : rule_engine + seuil)
+# docker-compose.lot-14.yml — Profil RUNTIME LOT-14 (Config WAF : rule_engine + seuil + ack)
 #
 # Surcharge la pile lot-08 avec :
-#   - backend : bind mount de waf_config.py (étendu pour rule_engine + inbound_anomaly_threshold)
-#   - waf     : image lot-14 intégrant modsec-watcher.sh LOT-14
+#   - backend : bind mount des fichiers LOT-14 (F66/F67/F68), volume ack en lecture seule
+#   - waf     : image lot-14 intégrant modsec-watcher.sh LOT-14 + wrapper + écriture ack
+#
+# Volume waf-ack-rw :
+#   waf     : rw (watcher écrit config-ack.json et watcher.failed)
+#   backend : ro (backend lit config-ack.json via config_verify())
 #
 # Champs acceptés par POST /api/waf/config (params) :
 #   paranoia_level            int 1-4
@@ -16,7 +20,17 @@
 services:
   backend:
     volumes:
+      - ./src/backend/main.py:/app/backend/main.py:ro
+      - ./src/backend/config/settings.py:/app/backend/config/settings.py:ro
       - ./src/backend/api/routers/waf_config.py:/app/backend/api/routers/waf_config.py:ro
+      - ./src/backend/api/routers/playground.py:/app/backend/api/routers/playground.py:ro
+      - ./src/waf_sdk/adapters/__init__.py:/app/waf_sdk/adapters/__init__.py:ro
+      - ./src/waf_sdk/adapters/modsecurity.py:/app/waf_sdk/adapters/modsecurity.py:ro
+      - ./src/waf_sdk/adapters/coraza.py:/app/waf_sdk/adapters/coraza.py:ro
+      - ./src/waf_sdk/modsec_audit_reader.py:/app/waf_sdk/modsec_audit_reader.py:ro
+      - waf-ack-rw:/var/waf-ack:ro
+    environment:
+      WAF_WAF_ACK_VOLUME_PATH: /var/waf-ack
     labels:
       waf-playground.lot: "14"
 
@@ -25,8 +39,16 @@ services:
     build:
       context: waf
       dockerfile: Dockerfile.modsecurity
+    volumes:
+      - waf-ack-rw:/var/waf-ack:rw
+    environment:
+      WAF_ACK_VOLUME: /var/waf-ack
     labels:
       waf-playground.lot: "14"
+
+volumes:
+  waf-ack-rw:
+    name: waf_waf-ack
 
 networks:
   waf-lab-management:

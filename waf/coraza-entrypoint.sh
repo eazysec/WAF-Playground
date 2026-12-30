@@ -36,7 +36,27 @@ envsubst '${PARANOIA}' < /etc/nginx/nginx.conf.template > /tmp/nginx.conf
 printf 'SecAction "id:900099,phase:1,nolog,pass,t:none,setvar:tx.paranoia_level=%s,setvar:tx.blocking_paranoia_level=%s,setvar:tx.detection_paranoia_level=%s"\n' \
     "${PARANOIA}" "${PARANOIA}" "${PARANOIA}" > /etc/coraza/rules/99-paranoia.conf
 
-# Démarrer le watcher de configuration en arrière-plan (LOT-08, Alternative C)
-/watcher.sh &
+# F66: Watcher avec redémarrage borné (max 5 tentatives, backoff exponentiel)
+_start_watcher_with_retry() {
+    _watcher_ack_dir="${WAF_ACK_VOLUME:-/var/waf-ack}"
+    _max=5
+    _attempt=0
+    _delay=1
+    while true; do
+        /watcher.sh || true
+        _attempt=$((_attempt + 1))
+        if [ "$_attempt" -ge "$_max" ]; then
+            echo "[waf/coraza] watcher.sh échoué $_max fois, écriture sentinelle watcher.failed" >&2
+            mkdir -p "$_watcher_ack_dir" || true
+            printf 'watcher failed after %d attempts\n' "$_attempt" \
+                > "${_watcher_ack_dir}/watcher.failed" || true
+            return 1
+        fi
+        echo "[waf/coraza] watcher.sh terminé (tentative $_attempt/$_max), redémarrage dans ${_delay}s" >&2
+        sleep "$_delay"
+        _delay=$((_delay * 2))
+    done
+}
+_start_watcher_with_retry &
 
 exec nginx -c /tmp/nginx.conf -g "daemon off;"

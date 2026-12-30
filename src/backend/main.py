@@ -39,6 +39,26 @@ async def lifespan(_app: FastAPI):
                 next(entries, None)
         except OSError as error:
             raise RuntimeError("Volume de collecte inaccessible") from error
+    # F68: Réconciliation des INTENT au démarrage (avant tout autre service)
+    ack_vol = settings.waf_ack_volume_path
+    if ack_vol is not None:
+        from backend.api.routers.waf_config import reconcile_pending_intents
+        session = _session_module.SessionLocal()
+        try:
+            count = await asyncio.to_thread(
+                reconcile_pending_intents, session, ack_volume_path=ack_vol
+            )
+            session.commit()
+            if count:
+                logging.getLogger(__name__).info(
+                    "Startup: %d INTENT(s) réconcilié(s)", count
+                )
+        except Exception as exc:
+            session.rollback()
+            logging.getLogger(__name__).warning("Startup reconciliation failed: %s", exc)
+        finally:
+            session.close()
+
     if root is None and settings.audit_log_path is None:
         yield
         return
@@ -52,6 +72,7 @@ async def lifespan(_app: FastAPI):
     collector = asyncio.create_task(collect_periodically(
         _session_module.SessionLocal, root, settings.observability_poll_seconds, stop,
         reconcile_seconds=settings.observability_reconcile_seconds,
+        playground_reconcile_seconds=settings.playground_reconcile_seconds,
         audit_log_path=settings.audit_log_path,
     ))
     def report_collector_exit(task):

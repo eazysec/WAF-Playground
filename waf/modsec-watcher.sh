@@ -29,11 +29,26 @@ EXCLUSIONS_OVERRIDE="${RULES_OVERRIDE_DIR}/z-98-tuning-exclusions.conf"
 THRESHOLD_OVERRIDE="${RULES_OVERRIDE_DIR}/z-96-threshold.conf"
 ENGINE_OVERRIDE="${RULES_OVERRIDE_DIR}/z-97-engine.conf"
 POLL_INTERVAL="${WAF_WATCHER_POLL_INTERVAL:-2}"
+ACK_DIR="${WAF_ACK_VOLUME:-/var/waf-ack}"
 
 LAST_CHECKSUM=""
 
 log() {
     echo "[modsec-watcher] $1" >&2
+}
+
+write_ack() {
+    op_id="$1"
+    success="$2"
+    config_hash=$(sha256sum "$REQUEST_FILE" 2>/dev/null | awk '{print $1}')
+    applied_at=$(date -u +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null)
+    instance_id=$(hostname 2>/dev/null || echo "unknown")
+    mkdir -p "$ACK_DIR" || return 0
+    printf '{"op_id":"%s","config_hash":"%s","instance_id":"%s","applied_at":"%s","success":%s}\n' \
+        "$op_id" "$config_hash" "$instance_id" "$applied_at" "$success" \
+        > "${ACK_DIR}/config-ack.json.tmp" || return 0
+    mv "${ACK_DIR}/config-ack.json.tmp" "${ACK_DIR}/config-ack.json" || true
+    log "ACK écrit (op_id=${op_id}, success=${success})"
 }
 
 validate_paranoia_level() {
@@ -75,17 +90,17 @@ validate_threshold() {
 }
 
 apply_config() {
-    op_id=$(jq -r '.op_id // empty' "$REQUEST_FILE" 2>/dev/null)
+    op_id=$(perl -ne 'print $1 if /"op_id"\s*:\s*"([^"]+)"/' "$REQUEST_FILE" 2>/dev/null)
 
     if [ -z "$op_id" ]; then
         log "REFUSE: op_id absent"
         return 1
     fi
 
-    pl=$(jq -r '.paranoia_level // empty' "$REQUEST_FILE" 2>/dev/null)
-    rule_engine=$(jq -r '.rule_engine // empty' "$REQUEST_FILE" 2>/dev/null)
-    threshold=$(jq -r '.inbound_anomaly_threshold // empty' "$REQUEST_FILE" 2>/dev/null)
-    exclusion_ids=$(jq -r '.exclusions[]? // empty' "$REQUEST_FILE" 2>/dev/null)
+    pl=$(perl -ne 'print $1 if /"paranoia_level"\s*:\s*(\d+)/' "$REQUEST_FILE" 2>/dev/null)
+    rule_engine=$(perl -ne 'print $1 if /"rule_engine"\s*:\s*"([^"]+)"/' "$REQUEST_FILE" 2>/dev/null)
+    threshold=$(perl -ne 'print $1 if /"inbound_anomaly_threshold"\s*:\s*(\d+)/' "$REQUEST_FILE" 2>/dev/null)
+    exclusion_ids=$(perl -ne 'if (/"exclusions"\s*:\s*\[([^\]]*)\]/) { my $e=$1; $e=~s/"//g; $e=~s/,/ /g; print "$e" }' "$REQUEST_FILE" 2>/dev/null)
 
     # Au moins un paramètre connu doit être présent
     if [ -z "$pl" ] && [ -z "$rule_engine" ] && [ -z "$threshold" ] && [ -z "$exclusion_ids" ]; then
@@ -139,7 +154,7 @@ apply_config() {
     fi
 
     # ── exclusions → z-98 ────────────────────────────────────────────────────
-    if [ -n "$exclusion_ids" ] || jq -e '.exclusions' "$REQUEST_FILE" >/dev/null 2>&1; then
+    if [ -n "$exclusion_ids" ] || grep -q '"exclusions"' "$REQUEST_FILE" 2>/dev/null; then
         > "${EXCLUSIONS_OVERRIDE}.tmp"
         for rule_id in $exclusion_ids; do
             if validate_rule_id "$rule_id"; then
@@ -153,9 +168,11 @@ apply_config() {
 
     if nginx -s reload 2>/dev/null; then
         log "OK: nginx rechargé (op_id=${op_id})"
+        write_ack "$op_id" "true"
         return 0
     else
         log "ERREUR: nginx -s reload échoué (op_id=${op_id})"
+        write_ack "$op_id" "false"
         return 1
     fi
 }

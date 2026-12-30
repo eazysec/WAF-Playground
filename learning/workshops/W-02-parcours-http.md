@@ -2,7 +2,6 @@
 id: W-02
 version: "0.1"
 status: READY
-# lot_minimum: LOT-04 (remplacé par required_capabilities)
 required_capabilities: [detection, prevention]
 requires_checkpoint: false
 nature: practical
@@ -12,8 +11,6 @@ modalites: [guidée, semi-guidée]
 ---
 
 # W-02 — Comprendre le parcours d'une requête HTTP
-
-> **Étapes 1, 2 et 3 réalisables.** L'étape 4 (visualisation dashboard) reste bloquée sur LOT-07 non encore démarré.
 
 ## Objectifs pédagogiques
 
@@ -31,7 +28,7 @@ Niveau 2/5 (notions de base en réseau requises). Durée : 45 à 60 minutes (est
 ## Prérequis techniques
 
 - W-01 complété ou équivalent (lab démarré, isolation vérifiée).
-- Profil Compose LOT-03 démarré (backend + cible).
+- Backend et cible opérationnels.
 - `curl` disponible dans la VM ou depuis l'hôte (via backend sur 192.168.56.101:8000).
 
 ## Prérequis pédagogiques
@@ -47,7 +44,7 @@ Depuis la VM :
 ```bash
 cd ~/WAF-Playground
 
-# Démarrer le profil LOT-03
+# Démarrer la pile WAF Playground (backend + cible)
 docker compose -f docker-compose.lot-03.yml up -d
 
 # Vérifier que les 2 services sont sains
@@ -64,8 +61,6 @@ curl http://192.168.56.101:8000/health
 Aucun. Interactions manuelles via `curl` directement.
 
 ## Déroulement pratique
-
-> Les étapes 1, 2 et 3 sont réalisables maintenant. L'étape 4 reste planifiée (LOT-07 non encore démarré).
 
 ### Étape 1 — Anatomie d'une requête HTTP (15 min)
 
@@ -111,7 +106,7 @@ Le WAF s'intercale entre le runner et la cible selon 3 chemins distincts :
 
 La comparaison A↔C mesure l'effet net du WAF. La comparaison B↔C isole l'effet du proxy seul.
 
-**Vérifier que la stack V1 (LOT-04) est démarrée** depuis la VM :
+**Vérifier que la stack V1 est démarrée** depuis la VM :
 
 ```bash
 docker compose -p waf ps --format "table {{.Name}}\t{{.Status}}"
@@ -146,13 +141,21 @@ curl -sk https://192.168.56.101/api/observations?limit=5 | python3 -m json.tool 
 # waf_decision_observed: "blocked" vs "allowed"
 ```
 
-**Ce que montre le chemin C (baseline) :** la cible reçoit le payload brut tel qu'envoyé, sans interception. Visible via le champ `baseline_comparison` dans les résultats d'expérience (LOT-05+).
+**Ce que montre le chemin C (baseline) :** la cible reçoit le payload brut tel qu'envoyé, sans interception. Visible via le champ `baseline_comparison` dans les résultats d'expérience (runner opérationnel requis).
 
-### Étape 4 — Visualisation dans le dashboard *(planifié — LOT-07 requis)*
+### Étape 4 — Visualisation dans le Studio D5 (10 min)
 
-> *Non qualifiable actuellement. LOT-07 requis (composant RequestJourney actif).*
+Naviguer vers Investigation → onglet Studio D5.
 
-Cette étape utilisera le RequestJourney du Cyber Investigation Studio (D5) pour visualiser le parcours animé de la requête de bout en bout.
+1. Localiser la requête envoyée à l'étape 2 en cherchant son `correlationId` dans la timeline.
+2. Lire le graphe causal : identifier les 3 acteurs (runner, WAF, cible) et leurs liaisons.
+3. Identifier la décision WAF sur le parcours : champ `waf_decision_observed` dans les détails de l'événement.
+
+Questions :
+- Le graphe causal montre-t-il la même décision WAF que `GET /api/observations` ?
+- Quel acteur est absent du graphe si la requête est bloquée par le WAF avant d'atteindre la cible ?
+
+> *Étape non testée en contexte pédagogique — observations à vérifier sur lab réel (critère de qualification).*
 
 ## Observations attendues (étapes 1, 2 et 3)
 

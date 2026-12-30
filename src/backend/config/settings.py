@@ -27,6 +27,12 @@ class Settings(BaseSettings):
     # Si défini, le collecteur lit ce fichier en mode shared_source pour tous les runs terminaux.
     # Format attendu : JSON ModSecurity (SecAuditLogFormat JSON, une transaction par ligne).
     audit_log_path: Path | None = None
+    # Chemin du volume d'acquittement WAF (WAF_ACK_VOLUME_PATH).
+    # Le watcher écrit config-ack.json dans ce volume ; le backend le lit pour vérifier l'application.
+    waf_ack_volume_path: Path | None = None
+    # Durée de réconciliation pour les shots Playground (WAF_PLAYGROUND_RECONCILE_SECONDS).
+    # Plus longue que observability_reconcile_seconds pour capturer les événements WAF tardifs.
+    playground_reconcile_seconds: int = 300
 
     @property
     def database_path(self) -> str:
