@@ -25,7 +25,7 @@ La qualification d'un lot technique ne constitue pas automatiquement la qualific
 | ID | Titre | Statut | Lot minimum | Niveau |
 |----|-------|--------|-------------|--------|
 | W-01 | Découverte du laboratoire et de son isolation | READY | LOT-00 | 1/5 |
-| W-02 | Comprendre le parcours HTTP | DRAFT | LOT-04 | 2/5 |
+| W-02 | Comprendre le parcours d'une requête HTTP | DRAFT | LOT-04 | 2/5 |
 | W-03 | Découverte des modes applicatifs de la cible | READY | LOT-03 | 1/5 |
 | W-04 | Fonctionnement et décisions d'un WAF | PLANNED | LOT-04 | 2/5 |
 | W-05 | OWASP CRS et normalisation | PLANNED | LOT-05 | 3/5 |

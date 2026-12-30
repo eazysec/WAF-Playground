@@ -1,6 +1,6 @@
 // src/frontend/src/components/app/SimpleMarkdown.tsx
 // Renderer Markdown minimal hors ligne — aucune dépendance externe.
-// Handles : headings H1-H3, code blocks, lists, paragraphs, inline bold/code/links.
+// Handles : headings H1-H3, code blocks, lists, tables, paragraphs, inline bold/code/links.
 // Sécurisé : pas de dangerouslySetInnerHTML. Images externes bloquées (alt text uniquement).
 
 import type { ReactNode } from 'react'
@@ -76,10 +76,12 @@ function renderInline(text: string): ReactNode[] {
 // ── Block renderer ───────────────────────────────────────────────────────────
 
 interface Block {
-  type: 'h1' | 'h2' | 'h3' | 'codeblock' | 'list' | 'hr' | 'p'
+  type: 'h1' | 'h2' | 'h3' | 'codeblock' | 'list' | 'table' | 'hr' | 'p'
   content: string
   items?: string[]
   lang?: string
+  headers?: string[]
+  rows?: string[][]
 }
 
 function parseBlocks(md: string): Block[] {
@@ -121,6 +123,27 @@ function parseBlocks(md: string): Block[] {
       continue
     }
 
+    // Table : ligne qui commence et finit par |
+    if (/^\|.+\|$/.test(line.trim())) {
+      const tableLines: string[] = []
+      while (i < lines.length && /^\|.+\|$/.test(lines[i].trim())) {
+        tableLines.push(lines[i])
+        i++
+      }
+      const parseRow = (row: string) =>
+        row.split('|').slice(1, -1).map((cell) => cell.trim())
+      const isSeparator = (row: string) => /^\|[\s|:-]+\|$/.test(row.trim())
+      const [headerLine, ...rest] = tableLines
+      const dataLines = rest.filter((l) => !isSeparator(l))
+      blocks.push({
+        type: 'table',
+        content: '',
+        headers: parseRow(headerLine),
+        rows: dataLines.map(parseRow),
+      })
+      continue
+    }
+
     // Horizontal rule
     if (/^---+$/.test(line.trim()) || /^\*\*\*+$/.test(line.trim())) {
       blocks.push({ type: 'hr', content: '' })
@@ -154,7 +177,8 @@ function parseBlocks(md: string): Block[] {
       !lines[i].startsWith('```') &&
       !/^[-*] /.test(lines[i]) &&
       !/^\d+\. /.test(lines[i]) &&
-      !/^---+$/.test(lines[i].trim())
+      !/^---+$/.test(lines[i].trim()) &&
+      !/^\|.+\|$/.test(lines[i].trim())
     ) {
       paraLines.push(lines[i])
       i++
@@ -212,6 +236,39 @@ export function SimpleMarkdown({ content, className }: Props) {
                   <li key={j}>{renderInline(item)}</li>
                 ))}
               </ul>
+            )
+          case 'table':
+            return (
+              <div key={idx} className="overflow-x-auto my-3">
+                <table className="w-full text-sm border-collapse">
+                  <thead>
+                    <tr>
+                      {(block.headers ?? []).map((h, j) => (
+                        <th
+                          key={j}
+                          className="text-left px-3 py-1.5 font-semibold text-[var(--color-text-primary)] bg-[var(--color-bg-elevated)] border border-[var(--color-border)]"
+                        >
+                          {renderInline(h)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(block.rows ?? []).map((row, r) => (
+                      <tr key={r} className="even:bg-[var(--color-bg-elevated)]">
+                        {row.map((cell, j) => (
+                          <td
+                            key={j}
+                            className="px-3 py-1.5 text-[var(--color-text-secondary)] border border-[var(--color-border)]"
+                          >
+                            {renderInline(cell)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )
           case 'hr':
             return <hr key={idx} className="border-[var(--color-border)] my-3" />
