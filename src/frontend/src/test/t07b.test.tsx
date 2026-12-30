@@ -25,6 +25,10 @@ describe('computeWatchdogState', () => {
     expect(computeWatchdogState('FAILED')).toBe('FAILED')
   })
 
+  it('retourne DEGRADED si status=DEGRADED', () => {
+    expect(computeWatchdogState('DEGRADED')).toBe('DEGRADED')
+  })
+
   it('retourne UNKNOWN si status inconnu', () => {
     expect(computeWatchdogState('UNKNOWN')).toBe('UNKNOWN')
   })
@@ -36,7 +40,7 @@ describe('computeWatchdogState', () => {
 
 // ── WatchdogStatus component ──────────────────────────────────────────────────
 
-function renderWatchdog(state: 'HEALTHY' | 'FAILED' | 'UNKNOWN' | 'STALE', lng = 'fr') {
+function renderWatchdog(state: 'HEALTHY' | 'DEGRADED' | 'FAILED' | 'UNKNOWN' | 'STALE', lng = 'fr') {
   i18n.changeLanguage(lng)
   return render(
     <I18nextProvider i18n={i18n}>
@@ -61,6 +65,19 @@ describe('WatchdogStatus — FAILED bloquant', () => {
     renderWatchdog('HEALTHY')
     const el = screen.getByTestId('watchdog-status')
     expect(el.getAttribute('role')).toBe('status')
+  })
+})
+
+describe('WatchdogStatus — DEGRADED non-bloquant', () => {
+  it('a role=status (non-bloquant) quand DEGRADED', () => {
+    renderWatchdog('DEGRADED')
+    const el = screen.getByTestId('watchdog-status')
+    expect(el.getAttribute('role')).toBe('status')
+  })
+
+  it('affiche le label DEGRADED', () => {
+    renderWatchdog('DEGRADED')
+    expect(screen.getByTestId('watchdog-state-label').textContent).toBe('DEGRADED')
   })
 })
 

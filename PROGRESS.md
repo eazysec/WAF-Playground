@@ -3097,3 +3097,5 @@ Qualification : exécuter chaque atelier sur VM réelle, capturer preuves, dépo
 - `learning/workshops/W-05-owasp-crs-normalisation.md` : READY → QUALIFIED, section mise à jour.
 - `learning/workshops/W-11-01-fuzzer-sqli-sniper.md` : READY → QUALIFIED, section mise à jour.
 - `learning/README.md` : W-05/W-06/W-10b/W-11-01 READY → QUALIFIED.
+
+**Merge :** PR #38 mergée sur main — commit `30ea965` (2026-12-31).

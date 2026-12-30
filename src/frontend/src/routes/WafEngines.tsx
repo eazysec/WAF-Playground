@@ -1,7 +1,7 @@
 // src/frontend/src/routes/WafEngines.tsx — Moteurs WAF (T-07-B)
 // Données : GET /api/health
-// États Watchdog : HEALTHY | FAILED | UNKNOWN | STALE (heartbeat périmé)
-// BlockingBanner si isolation non HEALTHY.
+// États Watchdog : HEALTHY | DEGRADED | FAILED | UNKNOWN | STALE (heartbeat périmé)
+// BlockingBanner si isolation FAILED ou UNKNOWN/STALE (pas sur DEGRADED = non-critique).
 
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -32,7 +32,7 @@ interface HealthResponse {
 }
 
 function mapIsolationState(status: string | undefined): IsolationState {
-  if (status === 'HEALTHY') return 'pass'
+  if (status === 'HEALTHY' || status === 'DEGRADED') return 'pass'
   if (status === 'FAILED') return 'fail'
   return 'indeterminate'
 }

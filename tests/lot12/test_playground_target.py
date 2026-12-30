@@ -128,8 +128,8 @@ class TestListTargets:
             assert "tls_backend" not in item
             assert "image" not in item
 
-    def test_returns_all_enabled_without_env_var(self, tmp_path, monkeypatch):
-        """Sans PLAYGROUND_ACTIVE_TARGETS, toutes les targets enabled sont retournées (pas de filtre)."""
+    def test_returns_only_default_without_env_var(self, tmp_path, monkeypatch):
+        """Sans PLAYGROUND_ACTIVE_TARGETS, seul default est retourné (pas de filtre permissif)."""
         monkeypatch.delenv("PLAYGROUND_ACTIVE_TARGETS", raising=False)
         sessions = _make_sessions(tmp_path)
         cat = _make_catalogue(tmp_path)
@@ -140,8 +140,9 @@ class TestListTargets:
         assert resp.status_code == 200, resp.text
         ids = {t["id"] for t in resp.json()["targets"]}
         assert "default" in ids
-        assert "juice-shop" in ids
+        assert "juice-shop" not in ids
         assert "disabled-target" not in ids
+        assert len(ids) == 1
 
     def test_scope_all_returns_all_declared(self, tmp_path, monkeypatch):
         """GET /api/playground/targets?scope=all retourne toutes, y compris disabled."""

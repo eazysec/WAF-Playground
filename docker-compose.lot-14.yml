@@ -33,11 +33,18 @@ services:
       # waf-logs-lot04 est partagé en RW par le WAF (lot-04.yml) et en RO ici.
       # WAF_AUDIT_LOG_PATH active le mode shared-audit dans collector_worker.py.
       - waf-logs-lot04:/var/log/waf:ro
+      # F72 : état watchdog-guest écrit par le service systemd sur la VM hôte.
+      # Le watchdog utilise os.replace() (rename atomique) → Docker bind-mount sur un
+      # fichier individuel garde l'ancien inode et ne voit pas les mises à jour.
+      # Solution : monter le RÉPERTOIRE entier (Docker suit alors le répertoire, pas l'inode).
+      - /var/run/waf-watchdog-guest:/run/waf-watchdog-guest:ro
     environment:
       WAF_WAF_ACK_VOLUME_PATH: /var/waf-ack
       # F71 : chemin du journal d'audit ModSecurity (SecAuditLog JSON).
       # Le WAF écrit dans ce fichier via modsec-override-audit.conf.
       WAF_AUDIT_LOG_PATH: /var/log/waf/modsec-audit.json
+      # F72 : chemin du fichier d'état watchdog dans le répertoire monté.
+      WATCHDOG_STATE_FILE: /run/waf-watchdog-guest/state.json
     labels:
       waf-playground.lot: "14"
 

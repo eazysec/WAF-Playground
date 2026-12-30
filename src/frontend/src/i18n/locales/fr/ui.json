@@ -100,6 +100,7 @@
     "blocking_causes": "Causes de blocage",
     "allowed_actions": "Actions autorisées",
     "heartbeat_stale": "Heartbeat périmé (absence depuis {{duration}})",
+    "watchdog_degraded": "Watchdog dégradé (contrôle non-critique)",
     "watchdog_failed": "Watchdog en échec",
     "watchdog_unknown": "Watchdog inconnu"
   },
