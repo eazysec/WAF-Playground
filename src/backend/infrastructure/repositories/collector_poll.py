@@ -114,6 +114,7 @@ def poll_collector(session_factory, *, run_id, adapter, source_name, batch_size=
                 adapter_id=metadata.adapter_id, engine_version=metadata.product_version,
                 detection_status=normalized["detection_status"], provenance="OBSERVED",
                 waf_mode=normalized["waf_mode"],
+                action=normalized.get("action"),
                 correlation_quality="direct", masked_at=normalized["masked_at"],
                 impact_simulated=normalized["impact_simulated"],
             )

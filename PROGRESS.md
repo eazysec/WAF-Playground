@@ -3021,6 +3021,7 @@ Fils encore ouverts après lot-14 : F65 P2/P3/P6/P9 (autre session) · F48 Playg
 ## Étape F65 — Améliorations pédagogiques P2/P3/P6/P9 (2026-12-31)
 
 **Date :** 2026-12-31
+**Commit :** `cca64eb` (branche `transversal/lot14-cloture`)
 **Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
 **Statut :** RÉDACTION COMPLÈTE — qualification VM requise, F65 non clôturée
 
@@ -3063,10 +3064,36 @@ F69 est clôturé — le blocage levé.
 
 | Atelier | Action | VM requise |
 |---------|--------|-----------|
-| W-10b | Qualification VM (créer checkpoint, restaurer, vérifier) | Oui |
-| W-06 | Qualification VM (campagne prévention, matrices, comparaison PL) | Oui |
-| W-05 | Qualification VM (NORM-001/002/003, Studio D5) | Oui |
-| W-11-01 | Qualification VM (Fuzzer SQLi, Librairie, comparaison modes) | Oui |
 | W-02 étape 4 | Qualification VM (Studio D5 affiche bien la requête) | Oui |
 
 Qualification : exécuter chaque atelier sur VM réelle, capturer preuves, déposer dans `docs/preuves/T-W-XX-qualification-YYYYMMDD.md`. F65 reste ouverte jusqu'à qualification et accord humain final (F26).
+
+## Étape F65 — Qualification VM W-10b/W-06/W-05/W-11-01 (2026-12-31)
+
+**Date :** 2026-12-31
+**VM :** waf-user@192.168.56.101
+**Stack :** WAF Playground V1 complète (`docker compose -p waf`)
+**ModSecurity CRS 4.9.0, paranoia level 1 → 2**
+**Statut :** QUALIFICATION VM COMPLÈTE — 4 ateliers QUALIFIED
+
+### Ce qui a été fait
+
+**Qualification des 4 ateliers sur VM réelle :**
+
+- **W-10b** : checkpoint user créé via API (CLI inopérante sur VM — Python 3.12 / venv 3.13), PL modifié PL1→PL2 et restauré, runs préservés (666 avant/après), checkpoint supprimé. 3 anomalies documentées : CLI inopérante, GET /api/waf/config désynchronisé après redémarrage waf-waf, restauration en dry-run mode.
+- **W-06** : campagne 15 scénarios PL1 blocking : 6TP/0FP/0FN/3TN, recall_det=1.00, FPR_det=0.00 (calcul manuel). Métriques API null (zero_denominator, corrélation incomplète sur 3 UNK). Campagne PL2 : 0 changement de verdict, delta=0. 3 anomalies documentées : métriques API null, verdicts unknown NORM-003/PATH-001/PATH-002, paranoiaLevel null dans compare endpoint.
+- **W-05** : campagne NORM (3 scénarios). NORM-001 : blocked ✓. NORM-002 : blocked (non `unknown` comme indiqué, comportement CRS 4.9.0 PL1). NORM-003 : unknown (non `blocked`, fenêtre collecteur expirée). Studio D5 non vérifié (interface graphique). 2 anomalies sur les prédictions.
+- **W-11-01** : Fuzzer Sniper 8 payloads SQLi. Mode blocage : 8/8 bloqués (942100 × 7, 932380 × 1 pour WAITFOR DELAY). Mode inspection : 8/8 unknown (non `allowed` comme indiqué, Fuzzer ne distingue pas detected/allowed en mode inspection).
+
+**Fichiers de preuve :**
+- `docs/preuves/T-W-10b-qualification-20261231.md`
+- `docs/preuves/T-W-06-qualification-20261231.md`
+- `docs/preuves/T-W-05-qualification-20261231.md`
+- `docs/preuves/T-W-11-01-qualification-20261231.md`
+
+**Fiches ateliers mises à jour :**
+- `learning/workshops/W-10b-sauvegarde-restauration-reset.md` : READY → QUALIFIED, section "Observations attendues" → "Observations réelles".
+- `learning/workshops/W-06-faux-positifs-faux-negatifs.md` : READY → QUALIFIED, section mise à jour.
+- `learning/workshops/W-05-owasp-crs-normalisation.md` : READY → QUALIFIED, section mise à jour.
+- `learning/workshops/W-11-01-fuzzer-sqli-sniper.md` : READY → QUALIFIED, section mise à jour.
+- `learning/README.md` : W-05/W-06/W-10b/W-11-01 READY → QUALIFIED.

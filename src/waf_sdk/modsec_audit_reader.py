@@ -71,7 +71,7 @@ def _modsec_json_to_envelope(data: object) -> dict | None:
     response = tx.get("response") or {}
     http_code = response.get("http_code", 0) if isinstance(response, dict) else 0
     blocked = http_code in (403, 406)
-    event_type = "request_blocked" if blocked else "request"
+    event_type = "decision" if blocked else "request"
     waf_mode = "prevention" if blocked else "unknown"
 
     messages = tx.get("messages") or []
@@ -98,7 +98,7 @@ def _modsec_json_to_envelope(data: object) -> dict | None:
 
     timestamp = _parse_timestamp(str(tx.get("time_stamp", "")))
 
-    return {
+    envelope: dict = {
         "source": "waf",
         "event_id": event_id,
         "event_type": event_type,
@@ -107,6 +107,10 @@ def _modsec_json_to_envelope(data: object) -> dict | None:
         "timestamp": timestamp,
         "waf_mode": waf_mode,
     }
+    if blocked:
+        envelope["detection_status"] = "detected"
+        envelope["action"] = "blocked"
+    return envelope
 
 
 def read_modsec_audit_log(path: Path, cursor: str | None, max_event_size: int):

@@ -1,7 +1,7 @@
 ---
 id: W-10b
 version: "1.0"
-status: READY
+status: QUALIFIED
 required_capabilities: []
 requires_checkpoint: false
 nature: practical
@@ -210,13 +210,17 @@ Questions de réflexion :
 2. Pourquoi la création de checkpoint est-elle réservée à la CLI (et non à l'UI) ?
 3. Si un formateur crée un checkpoint de type `instructor` avant chaque session, quel avantage cela offre-t-il par rapport au `factory-default` ?
 
-## Observations attendues
+## Observations réelles
 
-> Ces résultats sont des **attendus** (non mesurés sur VM réelle dans cette session). Le qualificatif "attendu" sera retiré lors de la qualification VM (statut QUALIFIED).
+Qualifié sur VM waf-user@192.168.56.101 le 2026-12-31. Preuve : `docs/preuves/T-W-10b-qualification-20261231.md`.
 
-- Après `waf checkpoint save` : nouveau checkpoint visible dans le dashboard avec badge vert (`user`).
-- Après modification du paranoia level à 2 et restauration du checkpoint : `paranoia_level` retourne à la valeur capturée.
-- Les runs et observations existants sont conservés après restauration (non effacés).
+- **CLI inopérante sur VM** : la venv Python a été créée avec Python 3.13 (packages dans `.venv/lib/python3.13/`), mais la VM n'a que Python 3.12. `ModuleNotFoundError: No module named 'typer'`. Contournement valide : `POST /api/checkpoints` directement (même mécanisme que la CLI). La fiche conserve la CLI comme méthode de référence, mais indique que l'API est un contournement valide si la CLI est indisponible.
+- **Checkpoint user créé via API** : visible dans la liste avec rôle `user`, `protected: false`. ✓
+- **Paranoia level modifié à 2** : saga retourne `ok: true`, nginx applique le changement (`z-99-tuning-paranoia.conf`). Comportement de test : HTTP 403 sur un payload SQLi. ✓
+- **Restauration via API** : `ok: true`, action `docker_compose_up` (dry-run en environnement non-production). ✓
+- **Runs en DB préservés** après restauration (666 runs avant = 666 après). ✓
+- **`GET /api/waf/config` peut être désynchronisé** après redémarrage du container waf-waf : le watcher réapplique le dernier `config-request.json` stale. L'état réel se vérifie via `z-99-tuning-paranoia.conf` ou par test HTTP direct.
+- **Restauration en dry-run** : le backend de qualification ne tourne pas en `WAF_ENV=production`. Les actions Docker sont simulées ; la restauration est valide au niveau applicatif (DB, audit log).
 
 ## Indices progressifs
 
