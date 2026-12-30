@@ -309,6 +309,8 @@ API LOT-06 → mapper → StudioJourneyModel → { SVGScene, CausalGraphFlow, Ti
 
 **Routes :** `/benchmark`, `/reports`
 
+### Benchmark
+
 **Données :** `GET /api/runs/{id}/metrics`, `GET /api/experiments/{id}/metrics`, `GET /api/runs/{id}/verdicts`, `GET /api/runs/{id}/completeness`.
 
 **Contenu :**
@@ -319,7 +321,24 @@ API LOT-06 → mapper → StudioJourneyModel → { SVGScene, CausalGraphFlow, Ti
 - `impact_simulated=True` : données séparées, identifiées.
 - Comparaisons A↔C, B↔C, A↔B : `comparability` affiché. `not_comparable` → mise en garde, chiffres sans présentation comme résultats fiables. Raisons listées.
 - ECharts : histogramme latences par type d'action.
-- Reports : liste par run, consultation rapport HTML inline, export JSON. `data_completeness` explicite.
+
+### Reports (enrichi F75)
+
+**Données :** `GET /api/reports?offset=0&limit=20` → liste paginée des runs terminaux (COMPLETED / FAILED / INTERRUPTED / CANCELLED) ayant au moins 1 ScenarioResult. Triés par `completed_at` décroissant.
+
+**Champs par item :** `runId`, `campaignId`, `campaignName`, `experimentId`, `executionPath`, `adapterType`, `targetMode`, `completedAt`, `dataCompleteness`, `htmlUrl` (`/api/runs/{id}/reports/html`), `jsonUrl` (`/api/runs/{id}/reports/json`).
+
+**Libellés des chemins d'exécution (`PATH_LABELS`) :**
+
+| Chemin | Libellé affiché |
+|--------|-----------------|
+| A | WAF-actif |
+| B | WAF-passif |
+| C | Baseline-directe |
+
+**Affichage par carte :** `campaignName_pathLabel_adapterType` (délimiteur `_`). `data_completeness=partial` → texte en jaune. HTML chargé en lazy via `fetch` + `iframe srcdoc` sandboxé (pas de `dangerouslySetInnerHTML`). JSON exporté via `<a href download>`.
+
+**Tests Playwright (10) :** `src/frontend/e2e/reports-f75.spec.ts` — page charge sans erreur JS, titre visible, état liste/vide/erreur, `GET /api/reports` 200 + champs requis, pagination offset/limit, boutons HTML/JSON visibles si items, clic iframe, `GET .../reports/html` 200 text/html, `GET .../reports/json` 200 schema_version 1.0.
 
 **Tests TDD T-07-F :**
 - `metric_value=null` → `na_reason` affiché, valeur absente PASS.

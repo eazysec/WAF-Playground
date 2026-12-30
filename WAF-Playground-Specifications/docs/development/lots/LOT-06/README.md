@@ -523,11 +523,13 @@ La mise en sécurité ne dépend jamais d'une écriture SQLite, AuditLog ou fich
 
 ---
 
-## T-06-G — Rapports HTML et JSON (D-41)
+## T-06-G — Rapports HTML et JSON (D-41, enrichi F75)
 
-**Moteur** `report_generator` : indépendant de l'API et du `metrics_engine`. Lit les données consolidées via les repositories (pas de duplication de logique métier).
+**Moteur** `src/core/services/report_generator.py` : indépendant de l'API et du `metrics_engine`. Lit les données consolidées via les repositories (pas de duplication de logique métier).
 
-**Format JSON :**
+**Service partagé** `src/backend/services/run_evaluation.py` : regroupe `_evaluate_persisted_run`, `_completeness`, `_conditions`, `_events_for_run`, `_http_observations_for_run`. Paramètre `execution_path` : force `detection_status="not_applicable"` pour les chemins B et C. Utilisé par `observability.py` et `waf_config.py` (D-46) pour éviter les dépendances inter-routeurs.
+
+**Format JSON — run (`schema_version: "1.0"`) :**
 ```json
 {
   "schema_version": "1.0",
@@ -552,12 +554,22 @@ La mise en sécurité ne dépend jamais d'une écriture SQLite, AuditLog ou fich
 }
 ```
 
+**Format JSON — expérience (`schema_version: "2.0"`) :** généré par `build_experiment_report()`. Champs : `experiment_id`, `runs` (liste de runs avec metrics + verdicts + coverage chacun), `comparisons` (paires avec `comparability`, `comparability_factors`, `study_variable_differences`).
+
 **Format HTML :**
-- Fichier `.html` autonome : CSS inline, pas de JS externe, pas de fonts externes.
+- Fichier autonome : CSS dans constante `_REPORT_CSS` (un seul point de définition), pas de JS externe, pas de fonts externes.
+- `<meta name="color-scheme" content="light">` + `background: #fff; color: #1a1a1a` : lisibilité garantie dans une iframe héritant d'un thème sombre parent.
 - Contenu non fiable (noms, descriptions, valeurs issues des logs) : échappé via `html.escape()`.
 - Résultats simulés identifiés visuellement et par `data-simulated="true"`.
 - Lisible sans navigateur moderne (contenu principal sans JS).
-- Structure : en-tête run + snapshot, synthèse métriques, tableau verdicts, inconnues, complétude, notes de comparabilité.
+- Structure run : en-tête + snapshot, métriques, verdicts, couverture, exclusions, événements non attribués.
+- Structure expérience : section par run + tableau des comparaisons.
+
+**Endpoints backend :**
+- `GET /api/runs/{id}/reports/html` → `render_html(build_report(...))`
+- `GET /api/runs/{id}/reports/json` → `render_json(build_report(...))`
+- `GET /api/experiments/{id}/reports/html` → `render_experiment_html(build_experiment_report(...))`
+- `GET /api/experiments/{id}/reports/json` → `render_json(build_experiment_report(...))`
 
 **Tests TDD T-06-G :**
 - Rapport JSON valide selon schéma versionné PASS.
@@ -566,6 +578,7 @@ La mise en sécurité ne dépend jamais d'une écriture SQLite, AuditLog ou fich
 - `data_completeness != "complete"` → mention explicite dans les 2 formats PASS.
 - `comparability=not_comparable` → section de mise en garde dans les 2 formats PASS.
 - Données simulées identifiées séparément PASS.
+- `_REPORT_CSS` présent dans les 2 fonctions de rendu HTML PASS.
 
 ---
 
