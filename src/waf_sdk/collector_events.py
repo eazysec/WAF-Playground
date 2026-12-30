@@ -102,6 +102,14 @@ def normalize_envelope(envelope: dict, source: str, score_key: str) -> Event:
         timestamp = "absent"
     except (ValueError, TypeError, OverflowError):
         timestamp = "invalid"
+    _env_det = envelope.get("detection_status") if event_type == "decision" else None
+    _env_act = envelope.get("action") if event_type == "decision" else None
+    detection_status = (
+        "detected" if event_type == "rule_match"
+        else _env_det if _env_det in ("detected", "not_detected")
+        else "unknown"
+    )
+    action = _env_act if _env_act in ("allowed", "blocked", "detected_only") else None
     return Event(
         event_id=event_id,
         correlation_id=correlation,
@@ -110,11 +118,12 @@ def normalize_envelope(envelope: dict, source: str, score_key: str) -> Event:
         event_type=event_type,
         native_data=safe_native,
         normalized={
-            "detection_status": "detected" if event_type == "rule_match" else "unknown",
+            "detection_status": detection_status,
             "rule": rule,
             "waf_mode": mode if correlation and mode in _WAF_MODES else "unknown",
             "masked_at": datetime.now(timezone.utc).isoformat(),
             "impact_simulated": False,
+            "action": action,
         },
         timestamp=timestamp,
     )

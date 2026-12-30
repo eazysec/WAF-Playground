@@ -29,8 +29,15 @@ services:
       - ./src/waf_sdk/adapters/coraza.py:/app/waf_sdk/adapters/coraza.py:ro
       - ./src/waf_sdk/modsec_audit_reader.py:/app/waf_sdk/modsec_audit_reader.py:ro
       - waf-ack-rw:/var/waf-ack:ro
+      # F71 : lecture journal d'audit ModSecurity pour corréler les événements WAF natifs.
+      # waf-logs-lot04 est partagé en RW par le WAF (lot-04.yml) et en RO ici.
+      # WAF_AUDIT_LOG_PATH active le mode shared-audit dans collector_worker.py.
+      - waf-logs-lot04:/var/log/waf:ro
     environment:
       WAF_WAF_ACK_VOLUME_PATH: /var/waf-ack
+      # F71 : chemin du journal d'audit ModSecurity (SecAuditLog JSON).
+      # Le WAF écrit dans ce fichier via modsec-override-audit.conf.
+      WAF_AUDIT_LOG_PATH: /var/log/waf/modsec-audit.json
     labels:
       waf-playground.lot: "14"
 
@@ -41,6 +48,10 @@ services:
       dockerfile: Dockerfile.modsecurity
     volumes:
       - waf-ack-rw:/var/waf-ack:rw
+      # F71 : override SecAuditLog /dev/stdout → /var/log/waf/modsec-audit.json.
+      # Monté comme template : envsubst (étape 20) → 90-copy-modsecurity-config.sh le copie
+      # vers /etc/modsecurity.d/modsecurity-override.conf au démarrage.
+      - ./waf/modsec-override-audit.conf:/etc/nginx/templates/modsecurity.d/modsecurity-override.conf.template:ro
     environment:
       WAF_ACK_VOLUME: /var/waf-ack
     labels:
@@ -49,6 +60,9 @@ services:
 volumes:
   waf-ack-rw:
     name: waf_waf-ack
+  waf-logs-lot04:
+    external: true
+    name: waf-playground_waf-logs-lot04
 
 networks:
   waf-lab-management:
