@@ -104,6 +104,105 @@ def build_report(run_id, evaluation, *, snapshot=None, data_completeness="unknow
     }
 
 
+def build_experiment_report(experiment_id, runs_data, *, comparisons=(), generated_at=None):
+    """Build a schema 2.0 experiment report from per-run evaluation data.
+
+    runs_data: list of dicts with keys:
+        run_id, execution_path, adapter_type, evaluation, snapshot (dict|None),
+        data_completeness
+    comparisons: list of dicts with keys:
+        run_id_a, run_id_b, execution_path_a, execution_path_b,
+        comparability, comparability_factors, study_variable_differences
+    """
+    generated = generated_at or datetime.now(timezone.utc).isoformat()
+    runs_section = []
+    for rd in runs_data:
+        snapshot = rd.get("snapshot") or {}
+        evaluation = rd["evaluation"]
+        coverage = evaluation["coverage"]
+        unknowns = evaluation["unknowns"]
+        runs_section.append({
+            "run_id": rd["run_id"],
+            "execution_path": rd.get("execution_path"),
+            "adapter_type": rd.get("adapter_type"),
+            "snapshot": {k: snapshot[k] for k in _SNAPSHOT_FIELDS if isinstance(snapshot.get(k), str)},
+            "data_completeness": rd.get("data_completeness", "unknown"),
+            "metrics": _metric_sections(evaluation["metrics"]),
+            "simulated_metrics": _metric_sections(evaluation["simulated_metrics"]),
+            "verdicts": [_scalars(row, _VERDICT_FIELDS) for row in evaluation["verdicts"]],
+            "coverage": {**_coverage(coverage), "simulated": _coverage(coverage.get("simulated", {}))},
+            "unknowns": {
+                "count": unknowns["count"],
+                "reasons": [r for r in unknowns["reasons"] if isinstance(r, str)],
+                "counts": _counts(unknowns.get("counts", {})),
+            },
+            "unattributed_events": _counts(evaluation.get("unattributed_events", {})),
+        })
+    comparisons_section = [
+        {k: v for k, v in cmp.items() if isinstance(k, str)}
+        for cmp in comparisons
+    ]
+    return {
+        "schema_version": "2.0",
+        "generated_at": generated,
+        "experiment_id": experiment_id,
+        "runs": runs_section,
+        "comparisons": comparisons_section,
+    }
+
+
+def render_experiment_html(report):
+    exp_id = _safe(report.get("experiment_id", ""))
+    runs = report.get("runs", [])
+    comparisons = report.get("comparisons", [])
+    sections = [
+        '<!doctype html><html lang="fr"><head><meta charset="utf-8">'
+        f'<title>Rapport expérience {exp_id}</title>'
+        '<style>body{font:1rem system-ui;max-width:70rem;margin:2rem auto;padding:0 1rem}'
+        'table{border-collapse:collapse;max-width:100%;margin-bottom:1rem}'
+        'td,th{padding:.35rem;border:1px solid #ccc;overflow-wrap:anywhere}'
+        'th{text-align:left}.notice{border-left:.25rem solid #946000;padding-left:.6rem}</style>'
+        f'</head><body><h1>Expérience {exp_id}</h1>'
+        f'<p>Généré : {_safe(report.get("generated_at",""))}</p>',
+    ]
+    for run in runs:
+        path_label = _safe(run.get("execution_path") or run.get("run_id", ""))
+        completeness = run.get("data_completeness", "unknown")
+        alerts = {"partial": "Données partielles", "incomplete": "Données incomplètes",
+                  "unknown": "Complétude indéterminée"}
+        warning = (f'<p class="notice">{alerts[completeness]}</p>'
+                   if completeness in alerts else "")
+        sections.append(f'<h2>Run {path_label}</h2>')
+        sections.append(warning)
+        sections.append(_table(("Champ", "Valeur"), run.get("snapshot", {}).items()))
+        sections.append('<h3>Métriques</h3>' + _metric_table(run["metrics"], simulated=False))
+        verdict_rows = (
+            (row["scenario_id"], row.get("scenario_classification"),
+             row.get("verdict_det") or row.get("detection_exclusion"),
+             row.get("verdict_prev") or row.get("prevention_eligibility"))
+            for row in run["verdicts"] if not row.get("simulated")
+        )
+        sections.append('<h3>Verdicts</h3>' + _table(
+            ("Scénario", "Classification", "Détection", "Prévention"), verdict_rows,
+        ))
+    if comparisons:
+        sections.append('<h2>Comparaisons entre runs</h2>')
+        cmp_rows = (
+            (cmp.get("execution_path_a", cmp.get("run_id_a")),
+             cmp.get("execution_path_b", cmp.get("run_id_b")),
+             cmp.get("comparability"),
+             ", ".join(cmp.get("comparability_factors", [])) or "—",
+             ", ".join(cmp.get("study_variable_differences", [])) or "—")
+            for cmp in comparisons
+        )
+        sections.append(_table(
+            ("Run A", "Run B", "Comparabilité", "Facteurs limitants", "Variables volontaires"),
+            cmp_rows,
+        ))
+    sections.append('</body></html>')
+    return "".join(sections)
+
+
 def render_json(report):
     return json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2)
 

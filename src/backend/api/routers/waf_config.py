@@ -49,10 +49,14 @@ from backend.infrastructure.db.models import (
     Run,
     RunSnapshot,
     ScenarioResult,
-    MetricResult,
-    EvaluationResult,
     WafTuningOperation,
 )
+from backend.services.run_evaluation import (
+    _completeness,
+    _conditions,
+    _evaluate_persisted_run,
+)
+from core.services.metrics_engine import compare_conditions, compare_verdicts
 
 router = APIRouter(tags=["waf-config"])
 
@@ -558,8 +562,9 @@ async def rollback_waf_config(request: Request, db: Session = Depends(get_db)):
 async def compare_runs(id_a: str, id_b: str, db: Session = Depends(get_db)):
     """Comparaison avant/après tuning (D-46).
 
-    Retourne les deltas de métriques, les transitions de verdicts et la comparabilité.
-    ETag calculé sur : id des runs, hashes de complétude des observations, identifiants de snapshots.
+    Métriques calculées depuis les observations réelles (run_evaluation) au lieu des
+    tables MetricResult/EvaluationResult qui ne sont jamais alimentées.
+    ETag calculé sur : id des runs + identifiants de snapshots.
     """
     run_a = db.query(Run).filter(Run.id == id_a).first()
     run_b = db.query(Run).filter(Run.id == id_b).first()
@@ -574,45 +579,43 @@ async def compare_runs(id_a: str, id_b: str, db: Session = Depends(get_db)):
     if run_b.status not in ("COMPLETED", "FAILED", "CANCELLED", "INTERRUPTED"):
         return _problem(409, f"Run {id_b} n'est pas terminé (statut: {run_b.status})")
 
-    # Snapshots de config
     snap_a = db.query(RunSnapshot).filter(RunSnapshot.run_id == id_a).first()
     snap_b = db.query(RunSnapshot).filter(RunSnapshot.run_id == id_b).first()
 
     # ETag
-    etag_parts = [
-        id_a, id_b,
-        snap_a.id if snap_a else "none",
-        snap_b.id if snap_b else "none",
-    ]
+    etag_parts = [id_a, id_b, snap_a.id if snap_a else "none", snap_b.id if snap_b else "none"]
     etag = hashlib.sha256(":".join(etag_parts).encode()).hexdigest()[:32]
 
-    # Config diff
     config_diff = _compute_config_diff(snap_a, snap_b)
 
-    # Comparabilité
-    comparability, comparability_reasons = _assess_comparability(run_a, run_b, snap_a, snap_b)
+    # Evaluate each run from persisted observations
+    eval_a = _evaluate_persisted_run(db, id_a, execution_path=run_a.execution_path)
+    eval_b = _evaluate_persisted_run(db, id_b, execution_path=run_b.execution_path)
 
-    # Scénarios de chaque run
+    # Comparability via shared conditions
+    cond_comparison = compare_conditions(
+        _conditions(run_a), _conditions(run_b),
+        study_variables=_study_vars(run_a, run_b),
+    )
+    comparability = cond_comparison["comparability"]
+    comparability_reasons = cond_comparison["comparability_factors"]
+    study_variable_differences = cond_comparison["study_variable_differences"]
+
+    # Verdict comparison
+    verdict_result = compare_verdicts(eval_a["verdicts"], eval_b["verdicts"])
+
+    # Effective scope from ScenarioResults
     scenarios_a = db.query(ScenarioResult).filter(ScenarioResult.run_id == id_a).all()
     scenarios_b = db.query(ScenarioResult).filter(ScenarioResult.run_id == id_b).all()
-
     ids_a = {s.scenario_id for s in scenarios_a}
     ids_b = {s.scenario_id for s in scenarios_b}
-    common_ids = sorted(ids_a & ids_b)
 
-    # Métriques par run
-    metrics_a = _load_metrics(db, id_a)
-    metrics_b = _load_metrics(db, id_b)
+    # Data completeness
+    comp_a = _completeness(db, id_a)
+    comp_b = _completeness(db, id_b)
 
-    # Verdict transitions (périmètre commun)
-    verdict_transitions = _compute_verdict_transitions(scenarios_a, scenarios_b, common_ids)
-
-    # Métriques détection + prévention + latence
-    metrics = _build_metrics_response(metrics_a, metrics_b)
-
-    # EvaluationResult : complétude
-    eval_a = _first_eval(db, id_a)
-    eval_b = _first_eval(db, id_b)
+    # Runner-inferred summary (raw runner decisions, not from WAF native events)
+    runner_inferred = _runner_inferred(scenarios_a, scenarios_b)
 
     computed_at = _utcnow()
 
@@ -632,31 +635,33 @@ async def compare_runs(id_a: str, id_b: str, db: Session = Depends(get_db)):
         "configDiff": config_diff,
         "comparability": comparability,
         "comparabilityReasons": comparability_reasons,
+        "studyVariableDifferences": study_variable_differences,
         "effectiveScope": {
             "scenarioIdsA": sorted(ids_a),
             "scenarioIdsB": sorted(ids_b),
-            "commonScenarioIds": common_ids,
+            "commonScenarioIds": sorted(ids_a & ids_b),
             "corpusHashA": snap_a.scenario_corpus_hash if snap_a else None,
             "corpusHashB": snap_b.scenario_corpus_hash if snap_b else None,
             "isPartialA": False,
             "isPartialB": False,
-            "nonPairableExecutions": [],
+            "nonPairableExecutions": verdict_result["unmatched_a"] + verdict_result["unmatched_b"],
             "proofReferences": [],
         },
-        "metrics": metrics,
-        "verdictTransitions": verdict_transitions,
-        "fpCorrected": _extract_transitions(verdict_transitions, "FP", "not_FP"),
-        "fpIntroduced": _extract_transitions(verdict_transitions, "not_FP", "FP"),
-        "fnCorrected": _extract_transitions(verdict_transitions, "FN", "not_FN"),
-        "fnIntroduced": _extract_transitions(verdict_transitions, "not_FN", "FN"),
+        "metrics": _build_metrics_from_evaluation(eval_a, eval_b),
+        "verdictTransitions": verdict_result["transitions"],
+        "fpCorrected": verdict_result["fp_corrected"],
+        "fpIntroduced": verdict_result["fp_introduced"],
+        "fnCorrected": verdict_result["fn_corrected"],
+        "fnIntroduced": verdict_result["fn_introduced"],
         "dataCompleteness": {
-            "runA": "complete" if eval_a else "unknown",
-            "runB": "complete" if eval_b else "unknown",
-            "missingObservationsA": 0,
-            "missingObservationsB": 0,
+            "runA": comp_a["data_completeness"],
+            "runB": comp_b["data_completeness"],
+            "missingObservationsA": comp_a["dropped_count"],
+            "missingObservationsB": comp_b["dropped_count"],
             "impactSimulatedA": False,
             "impactSimulatedB": False,
         },
+        "runnerInferred": runner_inferred,
         "provenance": {
             "evaluationEngineVersion": "1.0",
             "computedAt": computed_at,
@@ -679,10 +684,8 @@ def _compute_config_diff(snap_a, snap_b) -> dict:
     """Calcule le diff de configuration entre 2 RunSnapshots."""
     config_a = json.loads(snap_a.config_data) if snap_a and snap_a.config_data else {}
     config_b = json.loads(snap_b.config_data) if snap_b and snap_b.config_data else {}
-
     excl_a = set(config_a.get("exclusions") or [])
     excl_b = set(config_b.get("exclusions") or [])
-
     return {
         "adapterId": {
             "a": snap_a.adapter_type if snap_a else None,
@@ -706,165 +709,106 @@ def _compute_config_diff(snap_a, snap_b) -> dict:
     }
 
 
-def _assess_comparability(run_a, run_b, snap_a, snap_b) -> tuple[str, list[str]]:
-    reasons = []
-    if run_a.adapter_type != run_b.adapter_type:
-        reasons.append("different_adapter_types")
-    if snap_a and snap_b:
-        if snap_a.crs_version != snap_b.crs_version:
-            reasons.append("different_crs_versions")
-    if not reasons:
-        return "comparable", []
-    return "comparable_with_reservations", reasons
-
-
-def _load_metrics(db: Session, run_id: str) -> dict[str, Any]:
-    """Charge les MetricResults d'un run, indexés par metric_name."""
-    eval_res = (
-        db.query(EvaluationResult)
-        .join(EvaluationResult.test_execution)
-        .filter_by(run_id=run_id)
-        .first()
+def _study_vars(run_a, run_b) -> tuple[str, ...]:
+    """Retourne les variables volontairement différentes entre les 2 runs."""
+    # Multi-WAF comparison: adapter types differ but corpus is the same → adapter_type is a study var.
+    # Note: adapter_type is not a compare_conditions key; returned for future extensibility.
+    snap_a = run_a.run_snapshot
+    snap_b = run_b.run_snapshot
+    same_corpus = (
+        snap_a is not None and snap_b is not None
+        and snap_a.scenario_corpus_hash == snap_b.scenario_corpus_hash
     )
-    if eval_res is None:
-        return {}
-    rows = db.query(MetricResult).filter(
-        MetricResult.evaluation_result_id == eval_res.id
-    ).all()
-    return {r.metric_name: r for r in rows}
+    if run_a.adapter_type != run_b.adapter_type and same_corpus:
+        return ("adapter_type",)
+    return ()
 
 
-def _first_eval(db: Session, run_id: str):
-    return (
-        db.query(EvaluationResult)
-        .join(EvaluationResult.test_execution)
-        .filter_by(run_id=run_id)
-        .first()
-    )
-
-
-def _metric_pair(metrics_a: dict, metrics_b: dict, name: str) -> dict:
-    """Construit une paire a/b pour une métrique, avec naReason si null."""
-    row_a = metrics_a.get(name)
-    row_b = metrics_b.get(name)
-    val_a = row_a.metric_value if row_a else None
-    val_b = row_b.metric_value if row_b else None
-    na_a = row_a.na_reason if row_a else ("no_evaluation_result" if not row_a else None)
-    na_b = row_b.na_reason if row_b else ("no_evaluation_result" if not row_b else None)
-    result = {"a": val_a, "b": val_b, "naReasonA": na_a, "naReasonB": na_b}
-    if val_a is not None and val_b is not None:
-        result["delta"] = round(val_b - val_a, 6)
+def _ratio_pair(eval_a: dict, eval_b: dict, domain: str, metric: str) -> dict:
+    ma = eval_a.get("metrics", {}).get(domain, {}).get(metric, {})
+    mb = eval_b.get("metrics", {}).get(domain, {}).get(metric, {})
+    va = ma.get("value")
+    vb = mb.get("value")
+    result: dict = {
+        "a": va, "b": vb,
+        "naReasonA": ma.get("na_reason"),
+        "naReasonB": mb.get("na_reason"),
+    }
+    if va is not None and vb is not None:
+        result["delta"] = round(vb - va, 6)
     return result
 
 
-def _count_pair(metrics_a: dict, metrics_b: dict, name: str) -> dict:
-    row_a = metrics_a.get(name)
-    row_b = metrics_b.get(name)
-    val_a = row_a.numerator if row_a else None
-    val_b = row_b.numerator if row_b else None
-    na_a = row_a.na_reason if row_a else "no_evaluation_result"
-    na_b = row_b.na_reason if row_b else "no_evaluation_result"
-    return {"a": val_a, "b": val_b, "naReasonA": na_a, "naReasonB": na_b}
+def _count_pair_from_eval(eval_a: dict, eval_b: dict, domain: str, metric: str) -> dict:
+    """Extract numerator (count) pair from a matrix ratio."""
+    ma = eval_a.get("metrics", {}).get(domain, {}).get(metric, {})
+    mb = eval_b.get("metrics", {}).get(domain, {}).get(metric, {})
+    return {
+        "a": ma.get("numerator"),
+        "b": mb.get("numerator"),
+        "naReasonA": ma.get("na_reason") or (None if ma.get("numerator") is not None else "no_data"),
+        "naReasonB": mb.get("na_reason") or (None if mb.get("numerator") is not None else "no_data"),
+    }
 
 
-def _build_metrics_response(metrics_a: dict, metrics_b: dict) -> dict:
+def _build_metrics_from_evaluation(eval_a: dict, eval_b: dict) -> dict:
+    """Build D-46 metrics structure from evaluate_run() outputs."""
     return {
         "detection": {
             "counts": {
-                "TP": _count_pair(metrics_a, metrics_b, "TP"),
-                "TN": _count_pair(metrics_a, metrics_b, "TN"),
-                "FP": _count_pair(metrics_a, metrics_b, "FP"),
-                "FN": _count_pair(metrics_a, metrics_b, "FN"),
-                "denominatorMalicious": _count_pair(metrics_a, metrics_b, "denominatorMalicious"),
-                "denominatorLegitimate": _count_pair(metrics_a, metrics_b, "denominatorLegitimate"),
+                "TP": _count_pair_from_eval(eval_a, eval_b, "detection", "recall"),
+                "FN": _count_pair_from_eval(eval_a, eval_b, "detection", "fnr"),
+                "FP": _count_pair_from_eval(eval_a, eval_b, "detection", "fpr"),
+                "TN": _count_pair_from_eval(eval_a, eval_b, "detection", "accuracy"),
             },
             "ratios": {
-                "recallDet": _metric_pair(metrics_a, metrics_b, "recallDet"),
-                "fprDet": _metric_pair(metrics_a, metrics_b, "fprDet"),
+                "recallDet": _ratio_pair(eval_a, eval_b, "detection", "recall"),
+                "fprDet": _ratio_pair(eval_a, eval_b, "detection", "fpr"),
             },
         },
         "prevention": {
             "counts": {
-                "TP": {"a": None, "b": None,
-                       "naReasonA": "detection_only_mode", "naReasonB": "detection_only_mode"},
-                "FP": {"a": None, "b": None,
-                       "naReasonA": "detection_only_mode", "naReasonB": "detection_only_mode"},
+                "TP": _count_pair_from_eval(eval_a, eval_b, "prevention", "recall"),
+                "FP": _count_pair_from_eval(eval_a, eval_b, "prevention", "fpr"),
             },
             "ratios": {
-                "recallPrev": {"a": None, "b": None,
-                               "naReasonA": "detection_only_mode", "naReasonB": "detection_only_mode"},
-                "fprPrev": {"a": None, "b": None,
-                            "naReasonA": "detection_only_mode", "naReasonB": "detection_only_mode"},
+                "recallPrev": _ratio_pair(eval_a, eval_b, "prevention", "recall"),
+                "fprPrev": _ratio_pair(eval_a, eval_b, "prevention", "fpr"),
             },
         },
         "latency": {
-            "blockedP50Ms": _metric_pair(metrics_a, metrics_b, "latency.blocked.p50"),
-            "blockedP95Ms": _metric_pair(metrics_a, metrics_b, "latency.blocked.p95"),
-            "blockedP99Ms": _metric_pair(metrics_a, metrics_b, "latency.blocked.p99"),
-            "passedP50Ms": _metric_pair(metrics_a, metrics_b, "latency.passed.p50"),
-            "passedP95Ms": _metric_pair(metrics_a, metrics_b, "latency.passed.p95"),
-            "passedP99Ms": _metric_pair(metrics_a, metrics_b, "latency.passed.p99"),
+            "blockedP50Ms": _ratio_pair(eval_a, eval_b, "performance", "latency_p50_ms_blocked"),
+            "blockedP95Ms": _ratio_pair(eval_a, eval_b, "performance", "latency_p95_ms_blocked"),
+            "blockedP99Ms": _ratio_pair(eval_a, eval_b, "performance", "latency_p99_ms_blocked"),
+            "passedP50Ms": _ratio_pair(eval_a, eval_b, "performance", "latency_p50_ms_passed"),
+            "passedP95Ms": _ratio_pair(eval_a, eval_b, "performance", "latency_p95_ms_passed"),
+            "passedP99Ms": _ratio_pair(eval_a, eval_b, "performance", "latency_p99_ms_passed"),
         },
     }
 
 
-def _compute_verdict_transitions(
-    scenarios_a: list, scenarios_b: list, common_ids: list[str]
-) -> list[dict]:
-    """Calcule les transitions de verdicts sur les scénarios communs."""
-    map_a = {s.scenario_id: s for s in scenarios_a}
-    map_b = {s.scenario_id: s for s in scenarios_b}
-
-    transitions = []
-    for sid in common_ids:
-        sa = map_a.get(sid)
-        sb = map_b.get(sid)
-        if sa is None or sb is None:
-            continue
-
-        det_a = sa.waf_decision_observed or "unknown"
-        det_b = sb.waf_decision_observed or "unknown"
-        ground_truth = sa.scenario_classification or sb.scenario_classification or "unknown"
-
-        verdict_det_a = _verdict(det_a, ground_truth)
-        verdict_det_b = _verdict(det_b, ground_truth)
-        change = "unchanged" if verdict_det_a == verdict_det_b else "changed"
-
-        transitions.append({
-            "scenarioId": sid,
-            "executionIndexA": sa.sequence_number,
-            "executionIndexB": sb.sequence_number,
-            "groundTruth": ground_truth,
-            "detectionA": det_a,
-            "detectionB": det_b,
-            "preventionA": "not_applicable",
-            "preventionB": "not_applicable",
-            "verdictDetA": verdict_det_a,
-            "verdictDetB": verdict_det_b,
-            "changeType": change,
-            "targetBehaviorA": sa.target_behavior_observed,
-            "targetBehaviorB": sb.target_behavior_observed,
-        })
-    return transitions
-
-
-def _verdict(decision: str, ground_truth: str) -> str:
-    """Calcule le verdict (TP/TN/FP/FN) depuis la décision WAF et la vérité terrain."""
-    malicious = ground_truth == "malicious"
-    blocked = decision in ("blocked", "detected")
-    if malicious and blocked:
-        return "TP"
-    if not malicious and not blocked:
-        return "TN"
-    if not malicious and blocked:
-        return "FP"
-    if malicious and not blocked:
-        return "FN"
-    return "unknown"
-
-
-def _extract_transitions(transitions: list[dict], from_verdict: str, to_verdict: str) -> list[dict]:
-    return [
-        t for t in transitions
-        if t.get("verdictDetA") == from_verdict and t.get("verdictDetB") == to_verdict
-    ]
+def _runner_inferred(scenarios_a: list, scenarios_b: list) -> dict:
+    """Summarise raw runner decisions (waf_decision_observed) for both runs."""
+    def _summarise(scenarios: list) -> dict:
+        from collections import Counter
+        by_decision: Counter = Counter()
+        by_classification: dict = {}
+        for s in scenarios:
+            d = s.waf_decision_observed
+            if d is None:
+                continue
+            by_decision[d] += 1
+            cls = s.scenario_classification or "unknown"
+            by_classification.setdefault(cls, {})
+            by_classification[cls][d] = by_classification[cls].get(d, 0) + 1
+        return {
+            "total": sum(by_decision.values()),
+            "by_decision": dict(by_decision),
+            "by_classification": by_classification,
+            "provenance": "runner_inferred",
+            "note": (
+                "Raw runner decisions (waf_decision_observed). "
+                "Not from WAF native events — treat as indicative only."
+            ),
+        }
+    return {"runA": _summarise(scenarios_a), "runB": _summarise(scenarios_b)}

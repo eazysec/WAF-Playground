@@ -155,3 +155,4 @@ class ExperimentDetailResponse(_Base):
 class ExperimentResultsResponse(_Base):
     experiment_id: str
     comparisons: dict
+    evaluated_results: list = []

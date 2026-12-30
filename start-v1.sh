@@ -170,6 +170,7 @@ COMPOSE_FILES=(
   -f docker-compose.lot-12.yml
   -f docker-compose.lot-13.yml
   -f docker-compose.lot-14.yml
+  -f docker-compose.f75-reporting.yml
 )
 
 # Ajout de l'override Coraza si sélectionné

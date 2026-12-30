@@ -56,10 +56,6 @@ async def run_campaign(campaign_id: str):
     return _not_implemented("Campaign run", "LOT-05")
 
 
-@router.get("/reports/{report_id}", status_code=501, response_model=ProblemDetail, responses=_NI_RESPONSES)
-async def get_report(report_id: str):
-    return _not_implemented("Reports", "LOT-07")
-
 
 @router.post("/exclusions", status_code=501, response_model=ProblemDetail, responses=_NI_RESPONSES)
 async def add_exclusion():
