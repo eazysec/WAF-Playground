@@ -2537,24 +2537,132 @@ Fichiers : `src/backend/api/routers/playground.py` (3 points), `tests/lot12/test
 
 **Date :** 30/12/2026
 **Agent :** Claude Sonnet 4.6
-**Statut :** Plan consolidé, en attente GO explicite
+**Statut :** CLÔTURÉ — commit 76870a8, déployé VM
 
 ### F63 — Audit et corrections fiches ateliers
 
 Audit exhaustif post-LOT-14 de tous les ateliers `learning/workshops/` (W-01 à W-12) + `learning/README.md`. Vérification : descriptions, prérequis, commandes, configurations, procédures, interfaces, résultats attendus, critères de réussite, alignement code actuel (VM_IP, .env, profils Compose, activation targets, F60, checkpoints, Watchdog, offline).
 
-**Résultat :** W-01, W-03, W-07, W-10 conformes. 9 corrections identifiées dans 5 fichiers :
+**Résultat :** W-01, W-03, W-07, W-10 conformes. 9 corrections appliquées dans 5 fichiers :
 
 | Fichier | Correction |
 |---------|-----------|
 | `README.md` | W-12 DRAFT → READY |
-| `W-02` | `required_capabilities: []` → `[detection, prevention]` (étapes 3a/3b exigent LOT-04, oubli confirmé) |
-| `W-08` ligne 143 | Supprimer référence `SecRuleUpdateTargetById` (non exposé V1 — UI accepte IDs numériques uniquement) |
-| `W-09` ligne 68 | Corriger endpoint `configDiff` : `GET /api/waf/config` → `GET /api/runs/{a}/compare/{b}` (D-46) |
-| `W-12` lignes 128-141 | `$r` → `$$r` dans exemple YAML (bug pédagogique : Compose interprète `$r` comme var vide → healthcheck toujours false si copié) |
-| `W-12` lignes 222-227, 240-245 | `CMD-SHELL + grep /proc/net/tcp6` → `CMD + /dev/tcp + $$r` (aligner avec prod et section pédagogique) |
-| `W-12` ligne 446 | `elif` → `if` (blocs indépendants, documenté lignes 279-291) |
-| `W-12` lignes 438-442 | `docker compose -f docker-compose.yml ...` → `bash start-v1.sh --action down` (`docker-compose.yml` inexistant) |
-| `W-12` lignes 460-473 | Dépannage : remplacer recommandation `grep` par `CMD + /dev/tcp` |
+| `W-02` | `required_capabilities: []` → `[detection, prevention]` |
+| `W-08` ligne 143 | Référence `SecRuleUpdateTargetById` supprimée (non exposé V1) |
+| `W-09` ligne 68 | Endpoint `configDiff` corrigé : `GET /api/waf/config` → `GET /api/runs/{a}/compare/{b}` |
+| `W-12` lignes 128-141 | `$r` → `$$r` dans exemple YAML |
+| `W-12` lignes 222-227, 240-245 | `CMD-SHELL + grep` → `CMD + /dev/tcp + $$r` |
+| `W-12` ligne 446 | `elif` → `if` |
+| `W-12` lignes 438-442 | `docker compose -f docker-compose.yml ...` → `bash start-v1.sh --action down` |
+| `W-12` lignes 460-473 | Dépannage : `grep` remplacé par `CMD + /dev/tcp` |
+
+Qualification VM : `required_capabilities: [detection, prevention]` retourné par API. W-12 READY confirmé. Commit 76870a8 — PROGRESS.md + handoff uniquement (ateliers déjà commités dans sessions précédentes).
 
 Non modifié : `docker-compose.target-webgoat.yml` (`$$r` correct — échappement Compose), code fonctionnel.
+
+---
+
+## Étape LOT-14 (suite) — F64 Reformulation LOT-xx fiches pédagogiques (30/12/2026)
+
+**Date :** 30/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** Plan validé — EN ATTENTE GO explicite
+
+### F64 — Suppression des références LOT-xx dans les fiches pédagogiques
+
+Contrainte permanente établie : les identifiants LOT-xx sont des jalons de développement internes, sans signification pour un apprenant. Ils n'ont pas vocation à figurer dans les fiches pédagogiques ni dans les messages utilisateur.
+
+**Périmètre du plan :** 15 fichiers, ~50 reformulations contextuelles, 5 corrections de contenu.
+
+#### Corrections de contenu (non stylistiques)
+
+| Fichier | Problème | Correction |
+|---------|----------|-----------|
+| `W-09` Configuration initiale étape 4 | `GET /api/runs/{a}/compare/{b}` requiert 2 runs terminés (HTTP 409 sinon) — impossible avant tout run | Remplacer par `GET /api/waf/config` pour lire la config initiale |
+| `W-02` étape 4 | Mention de blocage Investigation ("disponible dans une version ultérieure") | Investigation est déployée — reformuler avec prérequis W-07/W-10 |
+| `W-03` ligne 63 | CLI `waf target mode` décrit comme "prévu LOT-05+" | Non implémenté dans cette version — le dire explicitement |
+| `W-03` ligne 192 | "LOT-05 minimum requis" pour `WAF_TARGET_VULNERABLE_AUTHORIZED` | Délibérément désactivé par défaut — reformuler sans référence à un lot |
+| `W-12` prérequis | W-03 listé comme prérequis | W-03 (modes) non pertinent pour l'intégration d'une cible ; prérequis réels : W-01 + SSH + Docker Compose |
+
+#### Reformulations LOT-xx (fichiers learning/)
+
+- `learning/README.md` : colonne "Lot minimum" → "Fonctionnalités de base" + intitulés fonctionnels (7 ateliers) + paragraphe gouvernance
+- `learning/MODEL.md` : retirer `lot_minimum: LOT-XX` du template frontmatter
+- `W-02`, `W-03`, `W-08`, `W-09` : reformulations contextuelles (~40 occurrences)
+
+#### Nettoyage fichiers de déploiement/exploitation
+
+- `docker-compose.lot-09.yml` : retirer `WAF_CURRENT_LOT: "9"` (variable orpheline — aucun code Python ne la lit)
+- `start-v1.sh` : lignes 5, 42, 117 — commentaires et aide (`(F38 LOT-12, W-12)` → `(W-12)`)
+- `infra/scripts/debian/start.sh` : ligne 90 — message utilisateur `(port défini à partir de LOT-01)` → supprimer
+
+#### Formalisation de la contrainte
+
+- `AGENTS.md` (racine) : section "Gouvernance des lots" — les lots sont des unités de développement et de qualification, jamais des prérequis de déploiement ou d'exploitation
+- `learning/README.md` : paragraphe gouvernance pédagogique (LOT-xx = unités internes, ne pas exposer aux apprenants)
+
+---
+
+## Étape planification — F65 : Plan amélioration pédagogique rev.2
+
+**Date :** 2026-12-30
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** Plan produit — EN ATTENTE GO utilisateur
+
+### Ce qui a été fait
+
+Analyse complète du patrimoine pédagogique existant en mode plan-only (aucun fichier modifié hors plan) :
+
+- Lecture de `learning.py` backend (dynamic scan `*.md`, `_NATURE_VALUES`, `_ALLOWED_DESTINATION_PATHS`), `learning/README.md`, `MODEL.md`, W-01/W-02/W-03/W-07/W-08/W-09/W-10/W-12 intégralement.
+- Inventaire réel vérifié : 15 scénarios corpus V1 hardcodés dans `experiments.py` + `scenarios.py`. Les 15 YAML dans `docs/scenarios/` sont de la documentation uniquement (non lus à l'exécution).
+- 7 anomalies identifiées dans les fiches existantes : W-10 conflit catalogue/fichier, références "WAF-NORM-001 à WAF-NORM-015" fausses (3 NORM seulement), "WAF-NORM-005 SQLi" inexistant, `logging` dans `required_capabilities` W-07 non qualifié, notice "LOT-07 requis" périmée dans W-02.
+- Plan rev.2 complet rédigé : 9 priorités, inventaire exact, critères de réussite objectifs, fiches REF-* dans `learning/workshops/` (zero code), étude enrichissement corpus 3 options.
+
+### Plan — fichier
+
+`/home/merlin/.claude/plans/vast-pondering-horizon.md`
+
+### Ce qui reste à faire (dès GO)
+
+| Priorité | Action | Fichier(s) | Conflit F64 ? |
+|----------|--------|-----------|---------------|
+| P0 | Corriger conflit W-10 catalogue | `learning/README.md` | Non |
+| P7 partiel | REF-01 carte corpus | `learning/workshops/REF-01-corpus-v1.md` | Non |
+| P8 | Script contrôle catalogue | `infra/checks/check_learning_catalogue.sh` | Non |
+| P4/P5 | Corrections W-07/W-08/W-09 + W-02 étape 4 | W-07, W-08, W-09, W-02 | Après commit F64 |
+| P1/P2/P3/P6/P9 | Nouveaux ateliers (VM requise) | W-04, W-10b, W-06, W-05, W-11-01 | Non |
+
+---
+
+## Étape F64 — Supprimer les références LOT-xx des contenus pédagogiques
+
+**Date :** 2026-12-30
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Commit :** 2786fbc
+**Statut :** CLÔTURÉ
+
+### Ce qui a été fait
+
+11 fichiers modifiés — aucun code fonctionnel touché, uniquement documentation et configuration :
+
+- `learning/README.md` : colonne "Lot minimum" → "Fonctionnalités de base" + intitulés fonctionnels par atelier + parcours suggérés sans tranches de lots + gouvernance mise à jour.
+- `learning/MODEL.md` : `lot_minimum: LOT-XX` retiré du template frontmatter, remplacé par `required_capabilities: []` ; marqueur "Planifié — LOT-XX" → "[fonctionnalité requise]".
+- `W-02` : étape 4 reformulée (RequestJourney requis, sans LOT-07).
+- `W-03` : CLI waf-target-mode → "non disponible dans cette version" ; mode Vulnerable : retrait "LOT-05 minimum requis", conservation `WAF_TARGET_VULNERABLE_AUTHORIZED` + autorisation formateur explicite ; références "LOT-03" converties en descriptions fonctionnelles.
+- `W-08` : "saga LOT-08" → "cycle de tuning" ; prérequis fonctionnel sans numéro de lot.
+- `W-09` : Coraza/ModSecurity sans "(LOT-0x)" ; configDiff endpoint corrigé → `GET /api/waf/config` (D-46 nécessite 2 runs terminés, l'ancien endpoint était inutilisable au moment de la config initiale).
+- `W-12` : prérequis W-01 + SSH + Docker Compose (W-03 retiré — non pertinent pour l'intégration d'une cible) ; "Lot minimum LOT-14" → "Prérequis fonctionnel : Playground multi-targets".
+- `docker-compose.lot-09.yml` : suppression `WAF_CURRENT_LOT=9` et commentaires associés — 0 consommateur résiduel vérifié dans tout le code Python/TS/YAML.
+- `start-v1.sh` + `infra/scripts/debian/start.sh` : commentaires fonctionnels sans numéros de lots.
+- `AGENTS.md` : section "Gouvernance des lots" (LOT-xx = jalons internes, interdits dans learning/ et messages utilisateur) + section "Séparation développement/déploiement".
+
+### Qualification locale
+
+- YAML `docker-compose.lot-09.yml` valide, `WAF_CURRENT_LOT` absent : PASS.
+- `grep -rn WAF_CURRENT_LOT` sur tout le code : 0 résultat : PASS.
+- Tests frontend : 23 fail / 240 pass identiques avant et après commit (pré-existants, hors périmètre F64, non liés aux fichiers modifiés).
+
+### Note de coordination
+
+F65 est débloqué pour P4/P5 (W-07/W-08/W-09 + W-02 étape 4). La session F65 en cours peut désormais commiter sans risque de conflit sur ces fichiers.
