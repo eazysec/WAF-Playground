@@ -3,7 +3,7 @@ id: W-02
 version: "0.1"
 status: READY
 # lot_minimum: LOT-04 (remplacé par required_capabilities)
-required_capabilities: []
+required_capabilities: [detection, prevention]
 requires_checkpoint: false
 nature: practical
 niveau: 2/5
@@ -11,7 +11,7 @@ duree: 45-60 min (estimé)
 modalites: [guidée, semi-guidée]
 ---
 
-# W-02 — Comprendre le parcours HTTP
+# W-02 — Comprendre le parcours d'une requête HTTP
 
 > **Étapes 1, 2 et 3 réalisables.** L'étape 4 (visualisation dashboard) reste bloquée sur LOT-07 non encore démarré.
 

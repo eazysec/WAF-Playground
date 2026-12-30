@@ -65,7 +65,7 @@ Niveau 4/5 (avancé). Prérequis : W-07 et W-08 réalisés. Durée : 90 à 120 m
 1. Vérifier que le Watchdog est HEALTHY.
 2. Vérifier que ModSecurity et Coraza sont tous 2 déployés et accessibles.
 3. Restaurer le checkpoint factory.
-4. Lire `configDiff` pour les 2 moteurs avant de commencer (`GET /api/waf/config`).
+4. Lire `configDiff` pour les 2 moteurs avant de commencer (`GET /api/runs/{a}/compare/{b}`).
 
 ## Scénarios techniques réutilisés
 

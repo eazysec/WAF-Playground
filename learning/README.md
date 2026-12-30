@@ -25,7 +25,7 @@ La qualification d'un lot technique ne constitue pas automatiquement la qualific
 | ID | Titre | Statut | Lot minimum | Niveau |
 |----|-------|--------|-------------|--------|
 | W-01 | Découverte du laboratoire et de son isolation | READY | LOT-00 | 1/5 |
-| W-02 | Comprendre le parcours HTTP | DRAFT | LOT-04 | 2/5 |
+| W-02 | Comprendre le parcours d'une requête HTTP | DRAFT | LOT-04 | 2/5 |
 | W-03 | Découverte des modes applicatifs de la cible | READY | LOT-03 | 1/5 |
 | W-04 | Fonctionnement et décisions d'un WAF | PLANNED | LOT-04 | 2/5 |
 | W-05 | OWASP CRS et normalisation | PLANNED | LOT-05 | 3/5 |
@@ -38,7 +38,7 @@ La qualification d'un lot technique ne constitue pas automatiquement la qualific
 | W-11-01 | Fuzzer SQLi — Sniper | PLANNED | LOT-11 | 3/5 |
 | W-11-02 | Bypass par encodage | PLANNED | LOT-11 | 3/5 |
 | W-11-03 | Comparaison niveaux de paranoïa | PLANNED | LOT-11 | 2/5 |
-| W-12 | Intégration d'une nouvelle cible — WebGoat | DRAFT | LOT-14 | 3/5 |
+| W-12 | Intégration d'une nouvelle cible — WebGoat | READY | LOT-14 | 3/5 |
 | CTF-01 | Futurs challenges offensifs et défensifs | PLANNED | LOT-09+ V2 | 5/5 |
 
 Ce catalogue est une base évolutive. Les dépendances par lot sont indicatives ; un atelier peut être rédigé avant la qualification de son lot minimum si son statut est explicite.

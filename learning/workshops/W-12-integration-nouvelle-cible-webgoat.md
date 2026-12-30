@@ -131,7 +131,7 @@ healthcheck:
     - "CMD"
     - "bash"
     - "-c"
-    - "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /WebGoat/login HTTP/1.0\\r\\nHost: 127.0.0.1\\r\\n\\r\\n' >&3 && read -t 5 r <&3 && [[ $r == HTTP/* ]]"
+    - "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /WebGoat/login HTTP/1.0\\r\\nHost: 127.0.0.1\\r\\n\\r\\n' >&3 && read -t 5 r <&3 && [[ $$r == HTTP/* ]]"
   interval: 15s
   timeout: 10s
   start_period: 90s
@@ -220,9 +220,13 @@ services:
       - waf-lab-backend-webgoat
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "grep -q '1F90' /proc/net/tcp6"]
+      test:
+        - "CMD"
+        - "bash"
+        - "-c"
+        - "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /WebGoat/login HTTP/1.0\\r\\nHost: 127.0.0.1\\r\\n\\r\\n' >&3 && read -t 5 r <&3 && [[ $$r == HTTP/* ]]"
       interval: 15s
-      timeout: 5s
+      timeout: 10s
       start_period: 90s
       retries: 5
     labels:
@@ -238,9 +242,13 @@ services:
       - waf-lab-baseline-webgoat
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "grep -q '1F90' /proc/net/tcp6"]
+      test:
+        - "CMD"
+        - "bash"
+        - "-c"
+        - "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /WebGoat/login HTTP/1.0\\r\\nHost: 127.0.0.1\\r\\n\\r\\n' >&3 && read -t 5 r <&3 && [[ $$r == HTTP/* ]]"
       interval: 15s
-      timeout: 5s
+      timeout: 10s
       start_period: 90s
       retries: 5
     labels:
@@ -437,13 +445,12 @@ Pour supprimer la cible WebGoat de la stack :
 ```bash
 ssh waf-user@192.168.56.101 &&
 cd /home/waf-user &&
-docker compose -f docker-compose.yml -f docker-compose.target-webgoat.yml \
-  --profile webgoat down
+bash start-v1.sh --action down
 ```
 
 2. Supprimer le bloc `webgoat` dans `targets.yml`.
 
-3. Supprimer `docker-compose.target-webgoat.yml` et retirer le bloc `elif` correspondant dans `start-v1.sh`.
+3. Supprimer `docker-compose.target-webgoat.yml` et retirer le bloc `if` correspondant dans `start-v1.sh`.
 
 4. Régénérer les configs WAF (sans WebGoat) :
 
@@ -470,7 +477,7 @@ docker logs waf-webgoat-protected | tail -30
 Causes courantes :
 - Port 8080 déjà utilisé sur le réseau interne.
 - Mémoire insuffisante sur la VM (WebGoat nécessite au moins 512 Mo libres).
-- **Healthcheck qui utilise `curl` ou `wget`** : ces outils sont absents de l'image `webgoat/webgoat`. Vérifier le type du healthcheck avec `docker inspect waf-webgoat-protected --format '{{json .Config.Healthcheck}}'` et corriger en utilisant `grep -q '1F90' /proc/net/tcp6`.
+- **Healthcheck qui utilise `curl` ou `wget`** : ces outils sont absents de l'image `webgoat/webgoat`. Vérifier le type du healthcheck avec `docker inspect waf-webgoat-protected --format '{{json .Config.Healthcheck}}'` et corriger en utilisant `CMD bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && ...'` (voir section Préparation hors ligne).
 
 **Le WAF retourne 502 sur `Host: webgoat`**
 
