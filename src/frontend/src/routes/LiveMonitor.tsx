@@ -83,9 +83,9 @@ function wafLabel(adapterType?: string): string {
 }
 
 function pathLabel(path?: string | null): string {
-  if (path === 'A') return 'A · WAF actif'
-  if (path === 'B') return 'B · WAF transparent'
-  if (path === 'C') return 'C · Baseline directe'
+  if (path === 'A') return 'A · WAF-actif'
+  if (path === 'B') return 'B · WAF-passif'
+  if (path === 'C') return 'C · Baseline-directe'
   return path ?? '—'
 }
 

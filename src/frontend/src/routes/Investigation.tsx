@@ -15,6 +15,12 @@ import { MatchReplace, useMatchReplace, applyRules } from '@/components/app/Matc
 import { VerdictBadge } from '@/components/app/VerdictBadge'
 import { WafConfigPanel } from '@/components/app/WafConfigPanel'
 
+const TAG_COLORS: Record<string, string> = {
+  red: '#ef4444',
+  yellow: '#eab308',
+  green: '#22c55e',
+}
+
 // ─── Données fictives ─────────────────────────────────────────────────────────
 
 function makeData(state: RequestState): JourneyData {
@@ -1573,11 +1579,11 @@ function PlaygroundTab({ encoderPrefill, onEncoderPrefillConsumed, onLibraryPayl
                             }}
                             className="w-4 h-4 rounded-full border border-[var(--color-border)] shrink-0"
                             style={{
-                              backgroundColor: (() => {
-                                const ann = annotationsCache[shot.run_id]
-                                const tag = ann?.tag !== undefined ? ann.tag : shot.tag
-                                return tag === 'red' ? '#ef4444' : tag === 'yellow' ? '#eab308' : tag === 'green' ? '#22c55e' : 'transparent'
-                              })()
+                              backgroundColor: TAG_COLORS[
+                                (annotationsCache[shot.run_id]?.tag !== undefined
+                                  ? annotationsCache[shot.run_id].tag
+                                  : shot.tag) ?? ''
+                              ] ?? 'transparent',
                             }}
                             data-testid={`tag-btn-${shot.run_id}`}
                             aria-label={t('annotation.tag_title')}

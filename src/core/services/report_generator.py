@@ -16,6 +16,14 @@ _VERDICT_FIELDS = ("scenario_id", "scenario_classification", "detection_status",
                    "verdict_det", "verdict_prev", "detection_exclusion",
                    "prevention_eligibility", "impact_simulated", "provenance",
                    "action_provenance", "correlation_quality", "event_count", "data_completeness", "simulated")
+_REPORT_CSS = (
+    '<meta name="color-scheme" content="light">'
+    '<style>body{font:1rem system-ui;max-width:70rem;margin:2rem auto;padding:0 1rem;'
+    'background:#fff;color:#1a1a1a}'
+    'table{border-collapse:collapse;max-width:100%;margin-bottom:1rem}'
+    'td,th{padding:.35rem;border:1px solid #aaa;overflow-wrap:anywhere}'
+    'th{text-align:left}.notice{border-left:.25rem solid #946000;padding-left:.6rem}</style>'
+)
 
 
 @dataclass(frozen=True)
@@ -156,12 +164,8 @@ def render_experiment_html(report):
     runs = report.get("runs", [])
     comparisons = report.get("comparisons", [])
     sections = [
-        '<!doctype html><html lang="fr"><head><meta charset="utf-8">'
+        f'<!doctype html><html lang="fr"><head><meta charset="utf-8">{_REPORT_CSS}'
         f'<title>Rapport expérience {exp_id}</title>'
-        '<style>body{font:1rem system-ui;max-width:70rem;margin:2rem auto;padding:0 1rem}'
-        'table{border-collapse:collapse;max-width:100%;margin-bottom:1rem}'
-        'td,th{padding:.35rem;border:1px solid #ccc;overflow-wrap:anywhere}'
-        'th{text-align:left}.notice{border-left:.25rem solid #946000;padding-left:.6rem}</style>'
         f'</head><body><h1>Expérience {exp_id}</h1>'
         f'<p>Généré : {_safe(report.get("generated_at",""))}</p>',
     ]
@@ -272,12 +276,8 @@ def render_html(report):
                      for label, data in (("Témoins", coverage), ("Impacts simulés", coverage["simulated"]))]
     body_tag = '<body data-simulated="true">' if report["_simulated"] else '<body>'
     return (
-        '<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Rapport WAF</title>'
-        '<style>body{font:1rem system-ui;max-width:70rem;margin:2rem auto;padding:0 1rem}'
-        'table{border-collapse:collapse;max-width:100%;margin-bottom:1rem}'
-        'td,th{padding:.35rem;border:1px solid #ccc;overflow-wrap:anywhere}'
-        'th{text-align:left}.notice{border-left:.25rem solid #946000;padding-left:.6rem}</style>'
-        f'</head>{body_tag}'
+        f'<!doctype html><html lang="fr"><head><meta charset="utf-8">{_REPORT_CSS}'
+        f'<title>Rapport WAF</title></head>{body_tag}'
         f'<h1>Run {_safe(run["id"])}</h1><p>{_safe(report["simulated_data_note"])}</p>'
         f'<p>Complétude : {_safe(completeness)}</p><p>Comparabilité : {_safe(comparability)}</p>'
         + warning + (f"<ul>{factors}</ul>" if factors else "")

@@ -15,6 +15,15 @@ import { formatCompleteness } from '@/lib/formatCompleteness'
 import { PageHeader } from '@/components/app/PageHeader'
 import { Panel } from '@/components/app/Panel'
 
+// ── Helpers ────────────────────────────────────────────────────────────────────
+
+const PATH_LABELS: Record<string, string> = {
+  A: 'WAF-actif',
+  B: 'WAF-passif',
+  C: 'Baseline-directe',
+}
+const pathLabel = (path: string | null | undefined) => (path && PATH_LABELS[path]) ?? path ?? '—'
+
 // ── Types ──────────────────────────────────────────────────────────────────────
 
 interface ReportItem {
@@ -121,9 +130,9 @@ export default function Reports() {
                       </span>
                       {(report.campaignName || report.executionPath || report.adapterType) && (
                         <p className="text-xs text-[var(--color-text-secondary)]">
-                          {[report.campaignName, report.executionPath, report.adapterType]
+                          {[report.campaignName, pathLabel(report.executionPath), report.adapterType]
                             .filter(Boolean)
-                            .join(' · ')}
+                            .join('_')}
                         </p>
                       )}
                     </div>
