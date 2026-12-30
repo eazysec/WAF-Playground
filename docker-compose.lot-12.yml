@@ -30,7 +30,7 @@ services:
       # CWD du backend = /app ; targets.yml lu depuis /app/targets.yml (ou WAF_TARGETS_FILE).
       - ./targets.yml:/app/targets.yml:ro
       # LOT-12 F38 : routing multi-target dans le job runner (waf_vhost + baseline_url dans snapshot).
-      - ./backend-experiments.py:/app/backend/api/routers/experiments.py:ro
+      - ./src/backend/api/routers/experiments.py:/app/backend/api/routers/experiments.py:ro
 
   runner:
     volumes:
