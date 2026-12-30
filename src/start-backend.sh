@@ -8,7 +8,14 @@
 # L'apprenant n'a pas à les appliquer manuellement.
 set -e
 
+# GV-10 : permissions 600 sur les fichiers SQLite.
+# umask 0077 → tout nouveau fichier créé par alembic ou SQLAlchemy a au plus 600.
+umask 0077
+
 python -m alembic -c /app/alembic.ini upgrade head
+
+# Chmod explicite sur les fichiers .db déjà présents dans le volume (créés avant ce fix).
+find /app /data -name '*.db' -exec chmod 600 {} \; 2>/dev/null || true
 
 if [ -n "${BACKEND_TLS_CERT:-}" ] && [ -n "${BACKEND_TLS_KEY:-}" ]; then
     exec python -m uvicorn backend.main:app \

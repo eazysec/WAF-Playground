@@ -1,0 +1,5 @@
+# Artefacts dev locaux — exclus du contexte de build Docker
+# Les fichiers SQLite créés en développement ne doivent pas être embarqués dans l'image.
+*.db
+*.db-wal
+*.db-shm
