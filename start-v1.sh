@@ -86,13 +86,14 @@ fi
 # ── Mise à jour PLAYGROUND_ACTIVE_TARGETS dans .env ─────────────────────────
 # Docker Compose lit .env et injecte PLAYGROUND_ACTIVE_TARGETS dans le backend.
 # On synchronise la valeur avec TARGETS pour que le backend filtre correctement.
+# Note : .env est créé s'il n'existe pas — sans cela, PLAYGROUND_ACTIVE_TARGETS
+# n'est jamais injecté et le backend retourne uniquement "default", masquant le
+# sélecteur de cible dans le Playground même quand des targets sont démarrées.
 _env_file_w="${SCRIPT_DIR}/.env"
-if [[ -f "$_env_file_w" ]]; then
-  if grep -q '^PLAYGROUND_ACTIVE_TARGETS=' "$_env_file_w"; then
-    sed -i "s|^PLAYGROUND_ACTIVE_TARGETS=.*|PLAYGROUND_ACTIVE_TARGETS=${TARGETS}|" "$_env_file_w"
-  else
-    printf '\nPLAYGROUND_ACTIVE_TARGETS=%s\n' "$TARGETS" >> "$_env_file_w"
-  fi
+if grep -q '^PLAYGROUND_ACTIVE_TARGETS=' "$_env_file_w" 2>/dev/null; then
+  sed -i "s|^PLAYGROUND_ACTIVE_TARGETS=.*|PLAYGROUND_ACTIVE_TARGETS=${TARGETS}|" "$_env_file_w"
+else
+  printf '\nPLAYGROUND_ACTIVE_TARGETS=%s\n' "$TARGETS" >> "$_env_file_w"
 fi
 unset _env_file_w
 
