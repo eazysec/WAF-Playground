@@ -2969,6 +2969,24 @@ Implémentation intégrale du plan F69 V4 validé.
 4. Qualification F66/F67/F68 (en attente, bloquant W-04 requalification — F65)
 5. Après qualification F69 : commit + PR
 
+### Qualification VM F69 — 30/12/2026
+
+**PASSÉE — 11/11 PASS.** Preuve : `docs/preuves/T-F69-vm-qualification-20261230.md`.
+
+| Contrôle | Résultat |
+|----------|---------|
+| G : filtre `?status` backend avant pagination | ✅ PASS |
+| A : `GET /api/orchestrator/status` → `{"mode":"auto"}` | ✅ PASS |
+| B1 : `POST /api/campaigns/v2` type=pedagogical → HTTP 201 | ✅ PASS |
+| B1-neg : chemin A avec mauvais adapter → HTTP 422 | ✅ PASS |
+| C : sentinel "none" stocké en DB (chemin C) | ✅ PASS |
+| D : route compare D-46 → HTTP 200 | ✅ PASS |
+| D-neg : compare run non COMPLETED → HTTP 409 | ✅ PASS |
+| E : annulation expérience → HTTP 200 | ✅ PASS |
+| F1 : `GET /api/runs/{id}/snapshot` → HTTP 200, 12 champs | ✅ PASS |
+| F1-neg : snapshot run inexistant → HTTP 404 | ✅ PASS |
+| I : cross-nav Reports→Benchmark (tests frontend 260/263) | ✅ PASS |
+
 ### Leçons apprises
 
 - `useData` en mode non-simulé → `normalizeMetrics()` appelé sur format brut API (pas le format normalisé des fixtures) : les tests doivent mocker le format brut
