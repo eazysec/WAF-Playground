@@ -20,6 +20,7 @@ Lire AGENTS, sécurité, développement, décisions et progression avant tout lo
 - [docs/architecture/ARCHITECTURE-QUALIFICATION.md](architecture/ARCHITECTURE-QUALIFICATION.md) — QUA-01 à QUA-05
 - [docs/architecture/adr/ADR-001-architecture.md](architecture/adr/ADR-001-architecture.md) — ADR architecture cœur et hybride (PROPOSÉ)
 - [docs/architecture/FRONTEND-PACKAGING-STUDY.md](architecture/FRONTEND-PACKAGING-STUDY.md) — packaging dashboard, D-29, 3 modes (ÉTUDE)
+- [docs/architecture/COLLECTION-COMPLETENESS.md](architecture/COLLECTION-COMPLETENESS.md) — complétude collecte, sealed-cursor, source_done, limites actuelles (ÉTUDE F78)
 - [docs/assets/INDEX.md](assets/INDEX.md)
 - [docs/design/DESIGN-SYSTEM.md](design/DESIGN-SYSTEM.md)
 - [docs/design/UI-UX.md](design/UI-UX.md)
