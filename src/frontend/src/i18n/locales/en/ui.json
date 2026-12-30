@@ -184,12 +184,19 @@
   },
   "reports": {
     "title": "Reports",
+    "page_subtitle": "HTML reports generated after each campaign run.",
     "view_html": "View HTML report",
+    "hide_html": "Hide",
     "export_json": "Export JSON",
+    "view_benchmark": "View metrics",
     "completeness": "Completeness: {{value}}",
     "completeness_complete": "Complete",
     "completeness_partial": "Partial",
-    "partial_completeness_hint": "Some metrics may be missing or inaccurate."
+    "completeness_incomplete": "Incomplete",
+    "completeness_unknown": "Undetermined",
+    "partial_completeness_hint": "Partial data: some metrics may be underestimated.",
+    "incomplete_completeness_hint": "Insufficient data on this run.",
+    "unknown_completeness_hint": "Collection complete, no loss detected. Exhaustiveness cannot be guaranteed."
   },
   "learning": {
     "title": "Learning Center",
