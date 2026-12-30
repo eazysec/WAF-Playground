@@ -1,8 +1,7 @@
-# Preuve de qualification VM — F69 Espace Campagnes
+# T-F69 — Qualification VM Espace Campagnes — 2026-12-30
 
-**Date :** 30/12/2026
-**Agent :** Claude Sonnet 4.6
-**VM :** waf-user@192.168.56.101
+Qualification F69 "Espace Campagnes" (plan V4) sur VM `waf-user@192.168.56.101`.
+Branche : `lot-14`. Commit : `157bb87`.
 **Commit :** 157bb87 (feat(lot-14): F69 Espace Campagnes + correctifs post-qualification F66/F67/F68)
 **Branche :** lot-14
 

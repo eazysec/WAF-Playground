@@ -2926,7 +2926,7 @@ Anomalie de déploiement résolue :
 
 **Date :** 30/12/2026
 **Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
-**Statut :** CLÔTURÉ — 11/11 PASS. Preuve : `docs/preuves/T-F69-vm-qualification-20261230.md`. Commit 157bb87.
+**Statut :** CLÔTURÉ — 11/11 PASS. Preuve : `docs/preuves/T-F69-vm-qualification-20261230.md`. Commits 157bb87 + 18abb4b. PR #35 mergée main. Fix bind mount lot-12 : commit a0f958b, PR #36 mergée main.
 
 ### Ce qui a été fait
 
@@ -2968,6 +2968,24 @@ Implémentation intégrale du plan F69 V4 validé.
 3. Rédiger preuve `docs/preuves/T-F69-vm-qualification-20261230.md`
 4. Qualification F66/F67/F68 (en attente, bloquant W-04 requalification — F65)
 5. Après qualification F69 : commit + PR
+
+### Qualification VM F69 — 30/12/2026
+
+**PASSÉE — 11/11 PASS.** Preuve : `docs/preuves/T-F69-vm-qualification-20261230.md`.
+
+| Contrôle | Résultat |
+|----------|---------|
+| G : filtre `?status` backend avant pagination | ✅ PASS |
+| A : `GET /api/orchestrator/status` → `{"mode":"auto"}` | ✅ PASS |
+| B1 : `POST /api/campaigns/v2` type=pedagogical → HTTP 201 | ✅ PASS |
+| B1-neg : chemin A avec mauvais adapter → HTTP 422 | ✅ PASS |
+| C : sentinel "none" stocké en DB (chemin C) | ✅ PASS |
+| D : route compare D-46 → HTTP 200 | ✅ PASS |
+| D-neg : compare run non COMPLETED → HTTP 409 | ✅ PASS |
+| E : annulation expérience → HTTP 200 | ✅ PASS |
+| F1 : `GET /api/runs/{id}/snapshot` → HTTP 200, 12 champs | ✅ PASS |
+| F1-neg : snapshot run inexistant → HTTP 404 | ✅ PASS |
+| I : cross-nav Reports→Benchmark (tests frontend 260/263) | ✅ PASS |
 
 ### Leçons apprises
 
