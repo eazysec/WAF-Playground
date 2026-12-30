@@ -464,6 +464,69 @@ export const simulatedWorkshops = {
   ],
 } as const
 
+// ── Glossaire pédagogique ──────────────────────────────────────────────────────
+// 6 entrées représentatives, 1 par domaine, en français (lang=fr par défaut).
+
+export const simulatedGlossary = {
+  _simulated: _SIMULATED,
+  items: [
+    {
+      id: 'faux-positif',
+      level: 'fondamental',
+      domain: 'métriques',
+      term: 'Faux positif (FP)',
+      definition:
+        'Erreur du WAF : une requête bénigne a déclenché une réaction du WAF (alerte ou blocage selon le mode). En mode prévention, le trafic légitime est interrompu.',
+      aliases: ['FP', 'faux positif', 'false positive'],
+    },
+    {
+      id: 'waf',
+      level: 'fondamental',
+      domain: 'waf',
+      term: 'WAF (Web Application Firewall)',
+      definition:
+        'Pare-feu applicatif web placé devant une application pour inspecter le trafic HTTP/HTTPS et détecter ou bloquer les requêtes malveillantes.',
+      aliases: ['WAF', 'web application firewall', 'pare-feu applicatif'],
+    },
+    {
+      id: 'modsecurity',
+      level: 'fondamental',
+      domain: 'outils',
+      term: 'ModSecurity',
+      definition:
+        'Moteur WAF open-source intégré à Nginx dans le Playground. Compatible avec les règles OWASP CRS.',
+      aliases: ['ModSecurity', 'modsec'],
+    },
+    {
+      id: 'injection-sql',
+      level: 'fondamental',
+      domain: 'sécurité',
+      term: 'Injection SQL (SQLi)',
+      definition:
+        "Technique d'attaque qui insère des instructions SQL malveillantes dans un champ de saisie pour manipuler la base de données d'une application.",
+      aliases: ['SQLi', 'SQL injection'],
+    },
+    {
+      id: 'checkpoint-pedagogique',
+      level: 'fondamental',
+      domain: 'laboratoire',
+      term: 'Checkpoint pédagogique',
+      definition:
+        "Snapshot de l'état du laboratoire permettant de restaurer un état de référence avant de commencer un atelier.",
+      aliases: ['checkpoint', 'point de contrôle'],
+    },
+    {
+      id: 'proxy-inverse',
+      level: 'fondamental',
+      domain: 'réseau',
+      term: 'Proxy inverse (reverse proxy)',
+      definition:
+        "Composant réseau placé entre les clients et les serveurs d'application. Dans le Playground, Nginx joue ce rôle devant l'application cible.",
+      aliases: ['proxy inverse', 'reverse proxy'],
+    },
+  ],
+} as const
+
 // ── Rule Lab ───────────────────────────────────────────────────────────────────
 
 export const simulatedWafConfig = {

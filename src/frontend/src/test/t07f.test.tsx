@@ -46,10 +46,10 @@ const baseMetrics = {
 const baseReports = {
   items: [
     {
-      run_id: 'run-demo-01',
-      data_completeness: 'complete',
-      html_content: '<h1>Rapport de démonstration</h1><p>Résultats complets.</p>',
-      json_available: true,
+      runId: 'run-demo-01',
+      dataCompleteness: 'complete',
+      htmlUrl: '/api/runs/run-demo-01/reports/html',
+      jsonUrl: '/api/runs/run-demo-01/reports/json',
     },
   ],
 }
@@ -60,6 +60,21 @@ function mockFetch(data: unknown) {
     vi.fn().mockResolvedValue({
       ok: true,
       json: () => Promise.resolve(data),
+      text: () => Promise.resolve(typeof data === 'string' ? data : JSON.stringify(data)),
+    }),
+  )
+}
+
+function mockFetchWithHtmlReport(listData: unknown, htmlContent: string) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockImplementation((url: string) => {
+      const isHtml = typeof url === 'string' && url.includes('/reports/html')
+      return Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve(listData),
+        text: () => Promise.resolve(isHtml ? htmlContent : ''),
+      })
     }),
   )
 }
@@ -244,7 +259,7 @@ describe('T-07-F — notes épistémiques toujours présentes', () => {
 
 describe("T-07-F — rapport HTML consultable sans quitter l'UI", () => {
   it("affiche un iframe après clic sur le bouton 'Consulter le rapport HTML'", async () => {
-    mockFetch(baseReports)
+    mockFetchWithHtmlReport(baseReports, '<h1>Rapport de démonstration</h1><p>Résultats complets.</p>')
     renderReports()
     const user = userEvent.setup()
 
@@ -257,14 +272,14 @@ describe("T-07-F — rapport HTML consultable sans quitter l'UI", () => {
     await user.click(screen.getByTestId('view-html-btn-run-demo-01'))
 
     // L'iframe apparaît dans la page
-    const iframe = screen.getByTestId('html-viewer-run-demo-01')
+    const iframe = await waitFor(() => screen.getByTestId('html-viewer-run-demo-01'))
     expect(iframe.tagName.toLowerCase()).toBe('iframe')
     expect(iframe.getAttribute('srcdoc')).toContain('Rapport de démonstration')
     expect(iframe.getAttribute('sandbox')).toBeTruthy()
   })
 
   it('masque le viewer après un second clic (toggle)', async () => {
-    mockFetch(baseReports)
+    mockFetchWithHtmlReport(baseReports, '<h1>Rapport de démonstration</h1>')
     renderReports()
     const user = userEvent.setup()
 
@@ -272,6 +287,7 @@ describe("T-07-F — rapport HTML consultable sans quitter l'UI", () => {
 
     const btn = screen.getByTestId('view-html-btn-run-demo-01')
     await user.click(btn)
+    await waitFor(() => screen.getByTestId('html-viewer-run-demo-01'))
     expect(screen.getByTestId('html-viewer-run-demo-01')).toBeTruthy()
 
     await user.click(btn)
@@ -286,10 +302,16 @@ describe('T-07-F — rapport partiel : mention visible dans la liste', () => {
     mockFetch({
       items: [
         {
-          run_id: 'run-partial-01',
-          data_completeness: 'partial',
-          html_content: '<p>Partiel</p>',
-          json_available: true,
+          runId: 'run-partial-01',
+          dataCompleteness: 'partial',
+          htmlUrl: '/api/runs/run-partial-01/reports/html',
+          jsonUrl: '/api/runs/run-partial-01/reports/json',
+        },
+        {
+          runId: 'run-demo-01',
+          dataCompleteness: 'complete',
+          htmlUrl: '/api/runs/run-demo-01/reports/html',
+          jsonUrl: '/api/runs/run-demo-01/reports/json',
         },
       ],
     })

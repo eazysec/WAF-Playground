@@ -105,7 +105,24 @@
     "watchdog_unknown": "Watchdog inconnu"
   },
   "adapters": {
-    "page_subtitle": "Adaptateur WAF actif et catalogue des scénarios disponibles."
+    "page_subtitle": "Moteur WAF actif, sélection et catalogue des scénarios.",
+    "page_title": "Moteur WAF",
+    "active_engine": "Moteur actif",
+    "other_engines": "Autres moteurs disponibles",
+    "status_active": "ACTIF",
+    "status_engaging": "EN TRANSITION",
+    "status_unknown": "INCONNU",
+    "status_failed": "ÉCHEC",
+    "status_requested": "BASCULE EN ATTENTE",
+    "switch_pending_desc": "Bascule programmée. Elle s'exécutera dès qu'aucun test n'est actif.",
+    "engaging_desc": "Redémarrage du moteur en cours. Nouveaux tests suspendus.",
+    "failed_desc": "État du moteur inconnu. Vérifiez la console ou relancez le diagnostic.",
+    "activate_btn": "Activer",
+    "activate_tooltip_engaging": "Une transition est déjà en cours",
+    "activate_tooltip_run": "Un test est en cours, réessayez après sa fin",
+    "activate_tooltip_failed": "Moteur en état inconnu",
+    "activate_tooltip_watchdog": "Surveillance système indisponible",
+    "switch_error": "La demande a échoué ({{status}}). Réessayez."
   },
   "campaigns": {
     "title": "Campagnes",
@@ -167,12 +184,19 @@
   },
   "reports": {
     "title": "Rapports",
+    "page_subtitle": "Rapports HTML générés après chaque run de campagne.",
     "view_html": "Consulter le rapport HTML",
+    "hide_html": "Masquer",
     "export_json": "Exporter JSON",
+    "view_benchmark": "Voir métriques",
     "completeness": "Complétude : {{value}}",
     "completeness_complete": "Complète",
     "completeness_partial": "Partielle",
-    "partial_completeness_hint": "Certaines métriques peuvent être absentes ou inexactes."
+    "completeness_incomplete": "Incomplète",
+    "completeness_unknown": "Indéterminée",
+    "partial_completeness_hint": "Données partielles : certaines métriques peuvent être sous-estimées.",
+    "incomplete_completeness_hint": "Données insuffisantes sur ce run.",
+    "unknown_completeness_hint": "Collecte terminée, aucune perte constatée. L'exhaustivité ne peut être garantie."
   },
   "learning": {
     "title": "Centre d'apprentissage",
@@ -203,7 +227,23 @@
     "cta_verify": "Vérifier la configuration",
     "cta_instructions_new_tab": "Ouvrir les instructions dans un nouvel onglet",
     "cta_check_success_cli": "Vérification réussie. Lisez les instructions ci-dessous.",
-    "metadata_warning_title": "Attention : métadonnées"
+    "metadata_warning_title": "Attention : métadonnées",
+    "tab_terms": "Termes",
+    "glossary_search_placeholder": "Rechercher un terme, un acronyme…",
+    "glossary_filter_level": "Niveau",
+    "glossary_filter_domain": "Domaine",
+    "glossary_empty_search": "Aucun terme ne correspond. Réinitialisez les filtres.",
+    "glossary_empty_all": "Aucun terme disponible.",
+    "glossary_reset": "Réinitialiser",
+    "glossary_level_fondamental": "Fondamental",
+    "glossary_level_intermédiaire": "Intermédiaire",
+    "glossary_level_avancé": "Avancé",
+    "glossary_domain_réseau": "Réseau",
+    "glossary_domain_sécurité": "Sécurité",
+    "glossary_domain_waf": "WAF",
+    "glossary_domain_outils": "Outils",
+    "glossary_domain_métriques": "Métriques",
+    "glossary_domain_laboratoire": "Laboratoire"
   },
   "checkpoints": {
     "title": "Points de contrôle",

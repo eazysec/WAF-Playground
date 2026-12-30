@@ -312,6 +312,14 @@ def _fetch_last_observation(
 )
 async def create_shot(payload: ShotCreate, request: Request, db: Session = Depends(get_db)):
     """Crée un shot Playground : 1 ScenarioVersion + 1 Run sur __playground__."""
+    # Blocage F76 : bascule en cours ou moteur en état inconnu
+    from backend.infrastructure.repositories.adapter_repository import AdapterRepository
+    _ar = AdapterRepository(db)
+    if _ar.any_switch_engaging():
+        return _problem(409, "Bascule de moteur en cours, shot non autorisé", "switch-engaging")
+    if _ar.any_switch_failed():
+        return _problem(409, "Moteur WAF en état inconnu, vérifiez la console", "switch-failed")
+
     # Validation taille corps
     if payload.body is not None and len(payload.body.encode("utf-8")) > _MAX_BODY_BYTES:
         return _problem(413, "Corps trop volumineux (limite 64 Ko)", "payload-too-large")

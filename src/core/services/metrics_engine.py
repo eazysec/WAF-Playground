@@ -178,7 +178,7 @@ def verdict(row: Observation) -> dict:
         else:
             detected = row.detection_status == "detected"
             detection = ("TP" if detected else "FN") if positive else ("FP" if detected else "TN")
-        if row.waf_mode == "detection":
+        if row.waf_mode in ("detection", "not_applicable"):
             prev_reason = "not_applicable"
         elif row.waf_mode != "prevention":
             prev_reason = "unknown"
@@ -277,21 +277,110 @@ def evaluate_run(observations: Iterable[Observation] | CorrelatedRun) -> dict:
     return result
 
 
-def compare_conditions(reference, candidate):
-    """Compare declared run conditions without inferring missing evidence."""
+def compare_conditions(reference, candidate, study_variables: tuple[str, ...] = ()):
+    """Compare declared run conditions without inferring missing evidence.
+
+    study_variables: keys that are intentionally different (e.g. adapter_type for A/B WAF
+    comparisons). Differences on study keys go into study_variable_differences and do NOT
+    degrade comparability_factors or comparability status.
+    Required-key differences are always not_comparable, even when listed as study variables.
+    """
     required = ("snapshot", "corpus", "vm_profile", "runtime")
     contextual = ("tls", "load", "instrumentation", "cache", "repetitions")
     missing = [key for key in (*required, *contextual)
                if reference.get(key) in (None, "", "unknown") or candidate.get(key) in (None, "", "unknown")]
     differences = [key for key in (*required, *contextual)
                    if key not in missing and reference[key] != candidate[key]]
+    # Split differences into study (intentional) and non-study (limiting)
+    study_diffs = [k for k in differences if k in study_variables]
+    non_study_diffs = [k for k in differences if k not in study_variables]
     if any(key in missing or key in differences for key in required):
         status = "not_comparable"
-    elif missing or differences:
+    elif missing or non_study_diffs:
         status = "comparable_with_reservations"
     else:
         status = "comparable"
-    return dict(comparability=status, comparability_factors=sorted(set(missing + differences)))
+    return dict(
+        comparability=status,
+        comparability_factors=sorted(set(missing + non_study_diffs)),
+        study_variable_differences=sorted(set(study_diffs)),
+    )
+
+
+def compare_verdicts(verdicts_a: list[dict], verdicts_b: list[dict], *,
+                     by: str = "scenario_id") -> dict:
+    """Compare two verdict lists by scenario_id.
+
+    Returns transitions (all paired), fp/fn corrections and introductions,
+    unmatched scenarios and unknown count (both verdicts null in both runs).
+    Non-unique scenario_ids in either list: all items are unmatched.
+    """
+    def _index(verdicts):
+        idx: dict[str, list] = {}
+        for v in verdicts:
+            idx.setdefault(v[by], []).append(v)
+        return idx
+
+    map_a = _index(verdicts_a)
+    map_b = _index(verdicts_b)
+    all_ids = sorted(set(map_a) | set(map_b))
+
+    transitions = []
+    fp_corrected: list[dict] = []
+    fp_introduced: list[dict] = []
+    fn_corrected: list[dict] = []
+    fn_introduced: list[dict] = []
+    unmatched_a: list[dict] = []
+    unmatched_b: list[dict] = []
+    unknown_count = 0
+
+    for sid in all_ids:
+        va_list = map_a.get(sid, [])
+        vb_list = map_b.get(sid, [])
+        if not va_list:
+            unmatched_b.extend(vb_list)
+            continue
+        if not vb_list:
+            unmatched_a.extend(va_list)
+            continue
+        # Non-unique scenario_ids: flag all as unmatched
+        if len(va_list) > 1 or len(vb_list) > 1:
+            unmatched_a.extend(va_list)
+            unmatched_b.extend(vb_list)
+            continue
+        va, vb = va_list[0], vb_list[0]
+        det_a = va.get("verdict_det")
+        det_b = vb.get("verdict_det")
+        prev_a = va.get("verdict_prev")
+        prev_b = vb.get("verdict_prev")
+        transitions.append({
+            "scenario_id": sid,
+            "verdict_det_a": det_a,
+            "verdict_det_b": det_b,
+            "verdict_prev_a": prev_a,
+            "verdict_prev_b": prev_b,
+        })
+        if det_a is None and det_b is None and prev_a is None and prev_b is None:
+            unknown_count += 1
+        if det_a == "FP" and det_b != "FP":
+            fp_corrected.append({"scenario_id": sid, "from": det_a, "to": det_b})
+        if det_a != "FP" and det_b == "FP":
+            fp_introduced.append({"scenario_id": sid, "from": det_a, "to": det_b})
+        if det_a == "FN" and det_b != "FN":
+            fn_corrected.append({"scenario_id": sid, "from": det_a, "to": det_b})
+        if det_a != "FN" and det_b == "FN":
+            fn_introduced.append({"scenario_id": sid, "from": det_a, "to": det_b})
+
+    return dict(
+        transitions=transitions,
+        fp_corrected=fp_corrected,
+        fp_introduced=fp_introduced,
+        fn_corrected=fn_corrected,
+        fn_introduced=fn_introduced,
+        unmatched_a=unmatched_a,
+        unmatched_b=unmatched_b,
+        unknown_count=unknown_count,
+    )
 
 
 def relative_overhead(reference, candidate, *, comparability):

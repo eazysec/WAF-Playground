@@ -32,6 +32,10 @@ class Adapter:
     version: Optional[str] = None
     contract_version: str = ""
     is_active: bool = False
+    switch_requested: bool = False
+    switch_engaged: bool = False
+    switch_requested_at: Optional[str] = None
+    switch_failed: bool = False
     created_at: str = field(default_factory=_utcnow)
     updated_at: str = field(default_factory=_utcnow)
 

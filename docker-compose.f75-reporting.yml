@@ -1,0 +1,13 @@
+# docker-compose.f75-reporting.yml — Bind mounts F75 Reporting (non inclus dans l'image de base)
+# Ajouté temporairement pour les tests de qualification VM.
+# À fusionner dans docker-compose.lot-15.yml ou équivalent après accord.
+services:
+  backend:
+    volumes:
+      - ./src/backend/services:/app/backend/services:ro
+      - ./src/backend/api/routers/observability.py:/app/backend/api/routers/observability.py:ro
+      - ./src/backend/api/routers/experiments.py:/app/backend/api/routers/experiments.py:ro
+      - ./src/backend/api/schemas/experiments.py:/app/backend/api/schemas/experiments.py:ro
+      - ./src/backend/api/routers/stubs.py:/app/backend/api/routers/stubs.py:ro
+      - ./src/core/services/metrics_engine.py:/app/core/services/metrics_engine.py:ro
+      - ./src/core/services/report_generator.py:/app/core/services/report_generator.py:ro

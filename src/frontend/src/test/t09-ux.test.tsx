@@ -266,10 +266,17 @@ describe('Reports — complétude traduite', () => {
     i18n.changeLanguage('fr')
     mockFetch({
       items: [{
-        run_id: 'run-p1',
-        data_completeness: 'partial',
-        html_content: '<p>Test</p>',
-        json_available: false,
+        runId: 'run-p1',
+        campaignId: 'c1',
+        campaignName: null,
+        experimentId: null,
+        executionPath: null,
+        adapterType: 'modsecurity',
+        targetMode: null,
+        completedAt: null,
+        dataCompleteness: 'partial',
+        htmlUrl: '/api/runs/run-p1/reports/html',
+        jsonUrl: '/api/runs/run-p1/reports/json',
       }],
     })
     render(
@@ -285,10 +292,17 @@ describe('Reports — complétude traduite', () => {
     i18n.changeLanguage('en')
     mockFetch({
       items: [{
-        run_id: 'run-p2',
-        data_completeness: 'partial',
-        html_content: '<p>Test</p>',
-        json_available: false,
+        runId: 'run-p2',
+        campaignId: 'c1',
+        campaignName: null,
+        experimentId: null,
+        executionPath: null,
+        adapterType: 'modsecurity',
+        targetMode: null,
+        completedAt: null,
+        dataCompleteness: 'partial',
+        htmlUrl: '/api/runs/run-p2/reports/html',
+        jsonUrl: '/api/runs/run-p2/reports/json',
       }],
     })
     render(

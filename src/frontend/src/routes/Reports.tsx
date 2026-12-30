@@ -1,7 +1,7 @@
 // src/frontend/src/routes/Reports.tsx — Rapports (T-07-F)
 // UC couverts : UC-DATA-005
 //
-// Liste des rapports par run. Consultation HTML inline (iframe sandbox).
+// Liste des rapports par run. Consultation HTML inline (iframe sandbox, chargement lazy).
 // Export JSON. data_completeness explicite. Partiel → mention distincte.
 // Pas de dangerouslySetInnerHTML — les rapports HTML sont affichés dans
 // un iframe avec sandbox pour prévenir tout script embarqué.
@@ -11,18 +11,33 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { BarChart2, Download, Eye, EyeOff } from 'lucide-react'
 import { useData } from '@/hooks/useData'
-import { simulatedReports } from '@/fixtures/index'
 import { formatCompleteness } from '@/lib/formatCompleteness'
 import { PageHeader } from '@/components/app/PageHeader'
 import { Panel } from '@/components/app/Panel'
 
+// ── Helpers ────────────────────────────────────────────────────────────────────
+
+const PATH_LABELS: Record<string, string> = {
+  A: 'WAF-actif',
+  B: 'WAF-passif',
+  C: 'Baseline-directe',
+}
+const pathLabel = (path: string | null | undefined) => (path && PATH_LABELS[path]) ?? path ?? '—'
+
 // ── Types ──────────────────────────────────────────────────────────────────────
 
 interface ReportItem {
-  run_id: string
-  data_completeness: string
-  html_content: string
-  json_available: boolean
+  runId: string
+  campaignId: string
+  campaignName: string | null
+  experimentId: string | null
+  executionPath: string | null
+  adapterType: string
+  targetMode: string | null
+  completedAt: string | null
+  dataCompleteness: string
+  htmlUrl: string
+  jsonUrl: string
 }
 
 interface ReportsData {
@@ -34,11 +49,32 @@ interface ReportsData {
 export default function Reports() {
   const { t } = useTranslation(['ui', 'domains'])
   const [viewingHtml, setViewingHtml] = useState<string | null>(null)
+  const [htmlContents, setHtmlContents] = useState<Record<string, string>>({})
+  const [htmlLoading, setHtmlLoading] = useState<Record<string, boolean>>({})
+  const [htmlError, setHtmlError] = useState<Record<string, string>>({})
 
-  const reportsState = useData<ReportsData>(
-    '/api/reports',
-    simulatedReports as unknown as ReportsData,
-  )
+  const reportsState = useData<ReportsData>('/api/reports', null)
+
+  const toggleHtml = async (report: ReportItem) => {
+    const { runId, htmlUrl } = report
+    if (viewingHtml === runId) {
+      setViewingHtml(null)
+      return
+    }
+    setViewingHtml(runId)
+    if (htmlContents[runId] !== undefined) return
+    setHtmlLoading((prev) => ({ ...prev, [runId]: true }))
+    try {
+      const res = await fetch(htmlUrl)
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const text = await res.text()
+      setHtmlContents((prev) => ({ ...prev, [runId]: text }))
+    } catch (err) {
+      setHtmlError((prev) => ({ ...prev, [runId]: err instanceof Error ? err.message : String(err) }))
+    } finally {
+      setHtmlLoading((prev) => ({ ...prev, [runId]: false }))
+    }
+  }
 
   return (
     <main className="flex-1 flex flex-col min-h-0">
@@ -80,37 +116,68 @@ export default function Reports() {
           <ul className="space-y-3" data-testid="report-list">
             {reportsState.data.items.map((report) => (
               <li
-                key={report.run_id}
+                key={report.runId}
                 className="min-w-0 rounded-lg border border-[var(--color-border)] overflow-hidden"
                 style={{ background: 'linear-gradient(145deg, var(--color-bg-surface), var(--color-bg-primary) 90%)' }}
-                data-testid={`report-${report.run_id}`}
+                data-testid={`report-${report.runId}`}
               >
                 <div className="p-4 space-y-3">
-                  {/* En-tête : run_id + complétude */}
+                  {/* En-tête : identité du run + complétude */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono text-xs text-[var(--color-text-primary)]">
-                      {report.run_id}
-                    </span>
+                    <div className="space-y-0.5">
+                      <span className="font-mono text-xs text-[var(--color-text-primary)]">
+                        {report.runId}
+                      </span>
+                      {(report.campaignName || report.executionPath || report.adapterType) && (
+                        <p className="text-xs text-[var(--color-text-secondary)]">
+                          {[report.campaignName, pathLabel(report.executionPath), report.adapterType]
+                            .filter(Boolean)
+                            .join('_')}
+                        </p>
+                      )}
+                    </div>
                     <span
-                      className={`text-xs ${report.data_completeness === 'partial' ? 'text-yellow-400' : 'text-[var(--color-text-secondary)]'}`}
-                      data-testid={`data-completeness-${report.run_id}`}
+                      className={`text-xs ${report.dataCompleteness === 'partial' ? 'text-yellow-400' : 'text-[var(--color-text-secondary)]'}`}
+                      data-testid={`data-completeness-${report.runId}`}
                     >
                       {t('reports.completeness', {
                         ns: 'ui',
-                        value: formatCompleteness(report.data_completeness, t),
+                        value: formatCompleteness(report.dataCompleteness, t),
                       })}
                     </span>
                   </div>
 
-                  {/* Mention complétude partielle */}
-                  {report.data_completeness === 'partial' && (
+                  {/* Notice par état de complétude */}
+                  {report.dataCompleteness === 'partial' && (
                     <p
                       className="text-xs text-yellow-400"
-                      data-testid={`partial-completeness-${report.run_id}`}
+                      data-testid={`partial-completeness-${report.runId}`}
                     >
                       {t('reports.partial_completeness_hint', {
                         ns: 'ui',
-                        defaultValue: 'Certaines métriques peuvent être absentes ou inexactes.',
+                        defaultValue: 'Données partielles : certaines métriques peuvent être sous-estimées.',
+                      })}
+                    </p>
+                  )}
+                  {report.dataCompleteness === 'incomplete' && (
+                    <p
+                      className="text-xs text-[var(--color-text-secondary)]"
+                      data-testid={`incomplete-completeness-${report.runId}`}
+                    >
+                      {t('reports.incomplete_completeness_hint', {
+                        ns: 'ui',
+                        defaultValue: 'Données insuffisantes sur ce run.',
+                      })}
+                    </p>
+                  )}
+                  {report.dataCompleteness === 'unknown' && (
+                    <p
+                      className="text-xs text-[var(--color-text-secondary)]"
+                      data-testid={`unknown-completeness-${report.runId}`}
+                    >
+                      {t('reports.unknown_completeness_hint', {
+                        ns: 'ui',
+                        defaultValue: "Collecte terminée, aucune perte constatée. L'exhaustivité ne peut être garantie.",
                       })}
                     </p>
                   )}
@@ -118,46 +185,51 @@ export default function Reports() {
                   {/* Actions */}
                   <div className="flex flex-wrap gap-2">
                     <Link
-                      to={`/benchmark?run=${report.run_id}`}
+                      to={`/benchmark?run=${report.runId}`}
                       className="flex items-center gap-1.5 rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs text-[var(--color-text-primary)] hover:bg-[var(--color-bg-elevated)] transition-colors"
-                      data-testid={`benchmark-link-${report.run_id}`}
+                      data-testid={`benchmark-link-${report.runId}`}
                     >
                       <BarChart2 size={12} aria-hidden="true" />
                       {t('reports.view_benchmark', { ns: 'ui', defaultValue: 'Voir métriques' })}
                     </Link>
                     <button
                       className="flex items-center gap-1.5 rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs text-[var(--color-text-primary)] hover:bg-[var(--color-bg-elevated)] transition-colors"
-                      onClick={() =>
-                        setViewingHtml(viewingHtml === report.run_id ? null : report.run_id)
-                      }
-                      data-testid={`view-html-btn-${report.run_id}`}
+                      onClick={() => toggleHtml(report)}
+                      data-testid={`view-html-btn-${report.runId}`}
                     >
-                      {viewingHtml === report.run_id
+                      {viewingHtml === report.runId
                         ? <><EyeOff size={12} aria-hidden="true" /> {t('reports.hide_html', { ns: 'ui', defaultValue: 'Masquer' })}</>
                         : <><Eye size={12} aria-hidden="true" /> {t('reports.view_html', { ns: 'ui' })}</>
                       }
                     </button>
-                    {report.json_available && (
-                      <button
-                        className="flex items-center gap-1.5 rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-elevated)] transition-colors"
-                        onClick={() => downloadJson(report)}
-                        data-testid={`export-json-btn-${report.run_id}`}
-                      >
-                        <Download size={12} aria-hidden="true" />
-                        {t('reports.export_json', { ns: 'ui' })}
-                      </button>
-                    )}
+                    <a
+                      href={report.jsonUrl}
+                      download={`report-${report.runId}.json`}
+                      className="flex items-center gap-1.5 rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-elevated)] transition-colors"
+                      data-testid={`export-json-btn-${report.runId}`}
+                    >
+                      <Download size={12} aria-hidden="true" />
+                      {t('reports.export_json', { ns: 'ui' })}
+                    </a>
                   </div>
 
                   {/* Visionneuse HTML inline — iframe sandboxée, jamais dangerouslySetInnerHTML */}
-                  {viewingHtml === report.run_id && (
-                    <iframe
-                      srcDoc={report.html_content}
-                      sandbox="allow-same-origin"
-                      title={`Rapport ${report.run_id}`}
-                      className="h-64 w-full rounded-md border border-[var(--color-border)]"
-                      data-testid={`html-viewer-${report.run_id}`}
-                    />
+                  {viewingHtml === report.runId && (
+                    htmlLoading[report.runId]
+                      ? <div className="h-16 animate-pulse rounded-md bg-[var(--color-bg-elevated)]"
+                             data-testid={`html-loading-${report.runId}`} />
+                      : htmlError[report.runId]
+                        ? <p className="text-xs text-[var(--color-sev-critical)]"
+                             data-testid={`html-error-${report.runId}`}>
+                            {htmlError[report.runId]}
+                          </p>
+                        : <iframe
+                            srcDoc={htmlContents[report.runId]}
+                            sandbox="allow-same-origin"
+                            title={`Rapport ${report.runId}`}
+                            className="h-64 w-full rounded-md border border-[var(--color-border)]"
+                            data-testid={`html-viewer-${report.runId}`}
+                          />
                   )}
                 </div>
               </li>
@@ -167,21 +239,4 @@ export default function Reports() {
       </div>
     </main>
   )
-}
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-function downloadJson(report: ReportItem) {
-  const payload = JSON.stringify(
-    { run_id: report.run_id, data_completeness: report.data_completeness },
-    null,
-    2,
-  )
-  const blob = new Blob([payload], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = `report-${report.run_id}.json`
-  anchor.click()
-  URL.revokeObjectURL(url)
 }

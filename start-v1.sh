@@ -75,7 +75,7 @@ if [[ -z "$TARGETS" ]]; then
   else
     _env_file="${SCRIPT_DIR}/.env"
     if [[ -f "$_env_file" ]]; then
-      _pt=$(grep -E '^PLAYGROUND_TARGETS=' "$_env_file" | head -1 | cut -d= -f2- | tr -d '"'"'")
+      _pt=$(grep -E '^PLAYGROUND_TARGETS=' "$_env_file" | head -1 | cut -d= -f2- | tr -d '"'"'" || true)
       [[ -n "$_pt" ]] && TARGETS="$_pt"
       unset _pt
     fi
@@ -170,6 +170,7 @@ COMPOSE_FILES=(
   -f docker-compose.lot-12.yml
   -f docker-compose.lot-13.yml
   -f docker-compose.lot-14.yml
+  -f docker-compose.f75-reporting.yml
 )
 
 # Ajout de l'override Coraza si sélectionné

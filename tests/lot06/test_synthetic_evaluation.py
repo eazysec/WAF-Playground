@@ -56,7 +56,7 @@ def test_reports_escape_and_share_results():
     assert parsed["run"]["snapshot"] == {}
     assert parsed["_simulated"] is True
     assert label not in text and "&lt;script&gt;" in text
-    assert "partial" in text and "not_comparable" in text and 'data-simulated="true"' in text
+    assert "Partielle" in text and "not_comparable" in text and 'data-simulated="true"' in text
 
 
 def test_comparison_requires_matching_snapshot_and_outcome():
@@ -210,5 +210,5 @@ def test_repository_report_exports_normalized_data_only_and_marks_restrictions()
     assert set(distribution).isdisjoint({"numerator", "denominator"})
     assert distribution["sample_size"] == 1 and distribution["low_sample"] is True
     assert 'data-simulated="true"' in as_html and "https://" not in as_html
-    assert "Données incomplètes" in as_html and "Comparaison non fiable" in as_html
+    assert "Données insuffisantes sur ce run" in as_html and "Comparaison non fiable" in as_html
     assert "&lt;fixture&gt;" in as_html

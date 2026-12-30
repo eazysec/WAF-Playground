@@ -815,6 +815,8 @@ async def get_experiment(experiment_id: str, db: Session = Depends(get_db)):
 @router.get("/experiments/{experiment_id}/results", response_model=ExperimentResultsResponse)
 async def get_experiment_results(experiment_id: str, db: Session = Depends(get_db)):
     """Résultats comparatifs entre runs de l'expérience."""
+    from backend.services.run_evaluation import _completeness, _evaluate_persisted_run
+
     exp_repo = ExperimentRepository(db)
     run_repo = RunRepository(db)
 
@@ -852,9 +854,24 @@ async def get_experiment_results(experiment_id: str, db: Session = Depends(get_d
                 "right_count": len(results_by_path[paths[j]]),
             }
 
+    # Métriques évaluées par run (champ additionnel, non-breaking)
+    evaluated_results = []
+    for run in runs:
+        eval_result = _evaluate_persisted_run(db, run.id, execution_path=run.execution_path)
+        data_completeness = _completeness(db, run.id)["data_completeness"]
+        metrics = {k: v for k, v in eval_result.items() if k != "verdicts"}
+        evaluated_results.append({
+            "run_id": run.id,
+            "execution_path": run.execution_path,
+            "adapter_type": run.adapter_type,
+            "metrics": metrics,
+            "data_completeness": data_completeness,
+        })
+
     return ExperimentResultsResponse(
         experiment_id=experiment_id,
         comparisons=comparisons,
+        evaluated_results=evaluated_results,
     )
 
 

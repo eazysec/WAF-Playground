@@ -105,7 +105,24 @@
     "watchdog_unknown": "Watchdog unknown"
   },
   "adapters": {
-    "page_subtitle": "Active WAF adapter and available scenario catalogue."
+    "page_subtitle": "Active WAF engine, selection, and scenario catalogue.",
+    "page_title": "WAF Engine",
+    "active_engine": "Active engine",
+    "other_engines": "Other available engines",
+    "status_active": "ACTIVE",
+    "status_engaging": "SWITCHING",
+    "status_unknown": "UNKNOWN",
+    "status_failed": "FAILED",
+    "status_requested": "SWITCH PENDING",
+    "switch_pending_desc": "Switch scheduled. It will run as soon as no test is active.",
+    "engaging_desc": "Engine restarting. New tests are suspended.",
+    "failed_desc": "Engine state unknown. Check the console or restart the diagnostic.",
+    "activate_btn": "Activate",
+    "activate_tooltip_engaging": "A transition is already in progress",
+    "activate_tooltip_run": "A test is running, try again after it finishes",
+    "activate_tooltip_failed": "Engine in unknown state",
+    "activate_tooltip_watchdog": "System monitoring unavailable",
+    "switch_error": "Request failed ({{status}}). Please try again."
   },
   "campaigns": {
     "title": "Campaigns",
@@ -167,12 +184,19 @@
   },
   "reports": {
     "title": "Reports",
+    "page_subtitle": "HTML reports generated after each campaign run.",
     "view_html": "View HTML report",
+    "hide_html": "Hide",
     "export_json": "Export JSON",
+    "view_benchmark": "View metrics",
     "completeness": "Completeness: {{value}}",
     "completeness_complete": "Complete",
     "completeness_partial": "Partial",
-    "partial_completeness_hint": "Some metrics may be missing or inaccurate."
+    "completeness_incomplete": "Incomplete",
+    "completeness_unknown": "Undetermined",
+    "partial_completeness_hint": "Partial data: some metrics may be underestimated.",
+    "incomplete_completeness_hint": "Insufficient data on this run.",
+    "unknown_completeness_hint": "Collection complete, no loss detected. Exhaustiveness cannot be guaranteed."
   },
   "learning": {
     "title": "Learning Center",
@@ -203,7 +227,23 @@
     "cta_verify": "Verify configuration",
     "cta_instructions_new_tab": "Open instructions in a new tab",
     "cta_check_success_cli": "Verification successful. Read the instructions below.",
-    "metadata_warning_title": "Warning: metadata"
+    "metadata_warning_title": "Warning: metadata",
+    "tab_terms": "Terms",
+    "glossary_search_placeholder": "Search a term, an acronym…",
+    "glossary_filter_level": "Level",
+    "glossary_filter_domain": "Domain",
+    "glossary_empty_search": "No terms match. Reset the filters.",
+    "glossary_empty_all": "No terms available.",
+    "glossary_reset": "Reset",
+    "glossary_level_fondamental": "Fundamental",
+    "glossary_level_intermédiaire": "Intermediate",
+    "glossary_level_avancé": "Advanced",
+    "glossary_domain_réseau": "Network",
+    "glossary_domain_sécurité": "Security",
+    "glossary_domain_waf": "WAF",
+    "glossary_domain_outils": "Tools",
+    "glossary_domain_métriques": "Metrics",
+    "glossary_domain_laboratoire": "Lab"
   },
   "checkpoints": {
     "title": "Checkpoints",
