@@ -1,4 +1,4 @@
-"""Router LOT-07/LOT-09 : Learning workshops catalogue (A-07-2).
+"""Router LOT-07/LOT-09/Glossaire : Learning workshops catalogue (A-07-2) + glossaire bilingue.
 
 GET /api/learning/workshops
   — Sert les métadonnées des ateliers depuis learning/workshops/*.md (lecture seule).
@@ -25,11 +25,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
+
+import yaml
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
@@ -46,6 +49,7 @@ from backend.infrastructure.repositories.checkpoint_repository import Checkpoint
 from backend.domain.lab_reset_service import LabResetService, LabResetError
 
 router = APIRouter(tags=["learning"])
+_log = logging.getLogger(__name__)
 
 # ── Constantes ─────────────────────────────────────────────────────────────────
 
@@ -83,6 +87,14 @@ _ALLOWED_DESTINATION_TABS: dict[str, frozenset[str]] = {
 }
 
 
+# ── Constantes glossaire ────────────────────────────────────────────────────────
+
+_GLOSSARY_VALID_LEVELS: frozenset[str] = frozenset({"fondamental", "intermédiaire", "avancé"})
+_GLOSSARY_VALID_DOMAINS: frozenset[str] = frozenset(
+    {"réseau", "sécurité", "waf", "outils", "métriques", "laboratoire"}
+)
+_GLOSSARY_VALID_LANGS: frozenset[str] = frozenset({"fr", "en"})
+
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
 def _workshops_root() -> Path:
@@ -97,6 +109,18 @@ def _workshops_root() -> Path:
     # Fallback dev local : learning.py est dans src/backend/api/routers/
     # 5 niveaux de .parent → racine du dépôt
     return Path(__file__).parent.parent.parent.parent.parent / "learning" / "workshops"
+
+
+def _glossary_path() -> Path:
+    """Résout le chemin de learning/glossary.yaml depuis la config ou depuis __file__.
+
+    En production (conteneur), WAF_LEARNING_ROOT doit être positionné
+    (ex. /data/learning via bind mount). Le fallback __file__ sert uniquement
+    au développement local.
+    """
+    if settings.learning_root is not None:
+        return settings.learning_root / "glossary.yaml"
+    return Path(__file__).parent.parent.parent.parent.parent / "learning" / "glossary.yaml"
 
 
 def _parse_frontmatter(text: str) -> tuple[dict, int]:
@@ -288,6 +312,108 @@ async def get_workshop(workshop_id: str) -> dict:
     workshop, workshop_path = result
     content_md = _extract_body(workshop_path)
     return {**workshop, "content_md": content_md}
+
+
+@router.get("/learning/glossary")
+async def get_glossary(
+    request: Request,
+    response: Response,
+    lang: str = Query("fr"),
+) -> dict:
+    """Retourne le glossaire bilingue trié alphabétiquement.
+
+    - Glossaire absent → 200 + liste vide (warning loggué)
+    - YAML non parseable → 200 + liste vide (erreur loggée)
+    - Entrées invalides → exclues individuellement (anomalie loggée)
+    - Entrées valides toujours retournées même si d'autres sont invalides
+    """
+    if lang not in _GLOSSARY_VALID_LANGS:
+        lang = "fr"
+
+    gpath = _glossary_path()
+
+    if not gpath.exists():
+        _log.warning("Glossaire absent : %s", gpath)
+        return {"items": []}
+
+    try:
+        raw = gpath.read_text(encoding="utf-8")
+    except OSError as exc:
+        _log.error("Glossaire illisible : %s", exc)
+        return {"items": []}
+
+    try:
+        entries = yaml.safe_load(raw)
+        if not isinstance(entries, list):
+            raise ValueError("Le glossaire doit être une liste YAML de niveau racine")
+    except Exception as exc:  # noqa: BLE001
+        _log.error("Glossaire invalide (YAML non parseable) : %s", exc)
+        return {"items": []}
+
+    seen_ids: set[str] = set()
+    items: list[dict] = []
+
+    for idx, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            _log.warning("Entrée [%d] ignorée : pas un dict", idx)
+            continue
+
+        entry_id = entry.get("id", "")
+        if not entry_id or not isinstance(entry_id, str):
+            _log.warning("Entrée [%d] ignorée : id manquant ou invalide", idx)
+            continue
+
+        if entry_id in seen_ids:
+            _log.warning("Entrée '%s' ignorée : id dupliqué", entry_id)
+            continue
+        seen_ids.add(entry_id)
+
+        level = str(entry.get("level", "")).strip()
+        if level not in _GLOSSARY_VALID_LEVELS:
+            _log.warning("Entrée '%s' ignorée : level invalide (%r)", entry_id, level)
+            continue
+
+        domain = str(entry.get("domain", "")).strip()
+        if domain not in _GLOSSARY_VALID_DOMAINS:
+            _log.warning("Entrée '%s' ignorée : domain invalide (%r)", entry_id, domain)
+            continue
+
+        # Contenu dans la langue demandée, avec repli sur fr
+        lang_data = entry.get(lang) or entry.get("fr") or {}
+        if not isinstance(lang_data, dict):
+            _log.warning("Entrée '%s' ignorée : bloc langue invalide", entry_id)
+            continue
+
+        term = str(lang_data.get("term", "")).strip()
+        definition = str(lang_data.get("definition", "")).strip()
+        aliases_raw = lang_data.get("aliases") or []
+        aliases = [a for a in aliases_raw if isinstance(a, str)]
+
+        if not term or not definition:
+            _log.warning("Entrée '%s' ignorée : term ou definition manquant", entry_id)
+            continue
+
+        items.append({
+            "id": entry_id,
+            "level": level,
+            "domain": domain,
+            "term": term,
+            "definition": definition,
+            "aliases": aliases,
+        })
+
+    items.sort(key=lambda x: x["term"].lower())
+
+    body = {"items": items}
+    body_bytes = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode()
+    etag = f'"{hashlib.md5(body_bytes).hexdigest()}"'
+    response.headers["ETag"] = etag
+
+    if_none_match = request.headers.get("if-none-match", "")
+    if if_none_match == etag:
+        return Response(status_code=304)  # type: ignore[return-value]
+
+    return body
 
 
 # ── Helpers POST start ─────────────────────────────────────────────────────────

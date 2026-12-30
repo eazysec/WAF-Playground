@@ -17,15 +17,16 @@ import { PageHeader } from '@/components/app/PageHeader'
 import { Panel } from '@/components/app/Panel'
 import { GridLayout } from '@/components/app/GridLayout'
 import { WorkshopDialog } from '@/components/app/WorkshopDialog'
+import { GlossaryView } from '@/components/app/GlossaryView'
 import { cn } from '@/lib/utils'
 
 const TAB_STORAGE_KEY = 'waf-learning-tab'
-type LearningTab = 'experimentation' | 'administration'
+type LearningTab = 'experimentation' | 'administration' | 'terms'
 
 function readTab(): LearningTab {
   try {
     const v = localStorage.getItem(TAB_STORAGE_KEY)
-    if (v === 'experimentation' || v === 'administration') return v
+    if (v === 'experimentation' || v === 'administration' || v === 'terms') return v
   } catch { /* localStorage indisponible */ }
   return 'experimentation'
 }
@@ -235,9 +236,9 @@ export default function Learning() {
         }
       />
 
-      {/* ── Onglets Expérimentation / Administration ───────────────────── */}
+      {/* ── Onglets Expérimentation / Administration / Termes ──────────── */}
       <div className="px-6 pt-4 pb-0 border-b border-[var(--color-border)] flex gap-1">
-        {(['experimentation', 'administration'] as const).map((t_) => (
+        {(['experimentation', 'administration', 'terms'] as const).map((t_) => (
           <button
             key={t_}
             onClick={() => switchTab(t_)}
@@ -252,7 +253,9 @@ export default function Learning() {
           >
             {t_ === 'experimentation'
               ? t('learning.tab_experimentation', { ns: 'ui', defaultValue: 'Expérimentation' })
-              : t('learning.tab_administration', { ns: 'ui', defaultValue: 'Administration' })}
+              : t_ === 'administration'
+              ? t('learning.tab_administration', { ns: 'ui', defaultValue: 'Administration' })
+              : t('learning.tab_terms', { ns: 'ui', defaultValue: 'Termes' })}
           </button>
         ))}
       </div>
@@ -324,6 +327,13 @@ export default function Learning() {
               </dl>
             </Panel>
           </GridLayout>
+        )}
+
+        {/* ── Onglet Termes ───────────────────────────────────────────────── */}
+        {tab === 'terms' && (
+          <div data-testid="glossary-section">
+            <GlossaryView />
+          </div>
         )}
 
         {/* ── Onglet Administration ───────────────────────────────────────── */}

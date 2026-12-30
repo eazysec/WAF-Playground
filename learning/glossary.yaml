@@ -1,0 +1,632 @@
+# learning/glossary.yaml — Glossaire bilingue du WAF Playground
+#
+# Structure par entrée :
+#   id       : identifiant stable, kebab-case, unique, jamais réutilisé
+#   level    : fondamental | intermédiaire | avancé
+#              (difficulté conceptuelle pour l'apprenant)
+#   domain   : réseau | sécurité | waf | outils | métriques | laboratoire
+#   fr/en    : blocs de traduction indépendants
+#     term       : libellé affiché (avec acronyme si courant)
+#     definition : définition complète, autonome
+#     aliases    : variantes orthographiques ou acronymes utilisés en recherche
+#
+# Modification : éditer ce fichier directement ; le backend recharge à la prochaine
+# requête sans reconstruction ni redémarrage (bind-mount Docker).
+
+# ── Domaine : waf ──────────────────────────────────────────────────────────────
+
+- id: waf
+  level: fondamental
+  domain: waf
+  fr:
+    term: WAF (Web Application Firewall)
+    definition: >
+      Pare-feu applicatif web. Composant réseau placé devant une application web pour
+      inspecter le trafic HTTP/HTTPS entrant et sortant. Il applique un ensemble de
+      règles pour détecter ou bloquer les requêtes malveillantes avant qu'elles
+      atteignent l'application. Contrairement à un pare-feu réseau classique, le WAF
+      opère au niveau de la couche applicative (couche 7 du modèle OSI) et comprend
+      la sémantique HTTP.
+    aliases: [WAF, web application firewall, pare-feu applicatif]
+  en:
+    term: WAF (Web Application Firewall)
+    definition: >
+      A network component placed in front of a web application to inspect incoming and
+      outgoing HTTP/HTTPS traffic. It applies a ruleset to detect or block malicious
+      requests before they reach the application. Unlike a network firewall, a WAF
+      operates at the application layer (OSI layer 7) and understands HTTP semantics.
+    aliases: [WAF, web application firewall]
+
+- id: mode-detection
+  level: fondamental
+  domain: waf
+  fr:
+    term: Mode détection
+    definition: >
+      Mode de fonctionnement du WAF dans lequel les requêtes correspondant à des règles
+      déclenchent une alerte (log) mais sont transmises à l'application sans être
+      bloquées. Permet d'observer le comportement du WAF sans impact sur le trafic
+      légitime. Aussi appelé mode inspection ou mode observation.
+    aliases: [detection, mode observation, mode inspection, inspection]
+  en:
+    term: Detection mode
+    definition: >
+      WAF operating mode in which requests matching rules trigger an alert (log) but
+      are forwarded to the application without being blocked. Used to observe WAF
+      behaviour without impacting legitimate traffic. Also called inspection mode.
+    aliases: [detection mode, inspection mode, observation mode, detection]
+
+- id: mode-prevention
+  level: fondamental
+  domain: waf
+  fr:
+    term: Mode prévention
+    definition: >
+      Mode de fonctionnement du WAF dans lequel les requêtes correspondant à des règles
+      sont activement bloquées avant d'atteindre l'application. Le WAF retourne
+      généralement une réponse HTTP 403. Aussi appelé mode blocage ou mode enforcement.
+    aliases: [prevention, mode blocage, mode enforcement, blocage, blocking]
+  en:
+    term: Prevention mode
+    definition: >
+      WAF operating mode in which requests matching rules are actively blocked before
+      reaching the application. The WAF typically returns an HTTP 403 response.
+      Also called blocking mode or enforcement mode.
+    aliases: [prevention mode, blocking mode, enforcement mode, prevention]
+
+- id: regle-waf
+  level: fondamental
+  domain: waf
+  fr:
+    term: Règle WAF
+    definition: >
+      Instruction qui définit un motif à détecter dans une requête HTTP (en-têtes,
+      corps, URL, paramètres) et l'action à appliquer (alerte, blocage). Dans OWASP CRS,
+      chaque règle est identifiée par un numéro unique. Une règle peut contribuer au
+      score d'anomalie sans déclencher de blocage immédiat.
+    aliases: [règle, rule, WAF rule, règle de détection, SecRule]
+  en:
+    term: WAF rule
+    definition: >
+      An instruction that defines a pattern to detect in an HTTP request (headers, body,
+      URL, parameters) and the action to apply (alert, block). In OWASP CRS, each rule
+      is identified by a unique number. A rule can contribute to the anomaly score
+      without triggering an immediate block.
+    aliases: [rule, WAF rule, SecRule, detection rule]
+
+- id: score-anomalie
+  level: intermédiaire
+  domain: waf
+  fr:
+    term: Score d'anomalie
+    definition: >
+      Somme cumulée des scores des règles CRS déclenchées pour une requête. Chaque règle
+      OWASP CRS contribue un score de gravité (critique : 5, erreur : 4, avertissement : 3,
+      notice : 2). En mode scoring, le WAF bloque la requête uniquement si le score
+      total dépasse le seuil de blocage configuré, ce qui permet de n'agir que sur les
+      requêtes suffisamment suspectes.
+    aliases: [anomaly score, score, inbound anomaly score]
+  en:
+    term: Anomaly score
+    definition: >
+      Cumulative sum of CRS rule scores triggered for a request. Each OWASP CRS rule
+      contributes a severity score (critical: 5, error: 4, warning: 3, notice: 2).
+      In scoring mode, the WAF blocks the request only if the total score exceeds the
+      configured blocking threshold.
+    aliases: [anomaly score, inbound anomaly score, score]
+
+- id: seuil-blocage
+  level: intermédiaire
+  domain: waf
+  fr:
+    term: Seuil de blocage
+    definition: >
+      Valeur numérique au-dessus de laquelle le score d'anomalie d'une requête déclenche
+      un blocage. Par défaut dans OWASP CRS, ce seuil est de 5 (inbound anomaly threshold).
+      Augmenter ce seuil réduit les faux positifs mais peut augmenter les faux négatifs.
+    aliases: [inbound anomaly threshold, seuil, blocking threshold, anomaly threshold]
+  en:
+    term: Blocking threshold
+    definition: >
+      Numeric value above which a request's anomaly score triggers a block.
+      In OWASP CRS, the default inbound anomaly threshold is 5. Raising the threshold
+      reduces false positives but may increase false negatives.
+    aliases: [inbound anomaly threshold, blocking threshold, anomaly threshold]
+
+- id: niveau-paranoie
+  level: intermédiaire
+  domain: waf
+  fr:
+    term: Niveau de paranoïa (PL)
+    definition: >
+      Paramètre OWASP CRS de 1 à 4 qui contrôle l'agressivité de l'inspection. PL1 active
+      les règles de base (peu de faux positifs). PL4 active toutes les règles, y compris
+      les plus restrictives (risque élevé de faux positifs). Un niveau plus élevé augmente
+      le recall de détection mais aussi le taux de faux positifs.
+    aliases: [PL, paranoia level, paranoia_level, niveau de paranoia]
+  en:
+    term: Paranoia level (PL)
+    definition: >
+      OWASP CRS parameter from 1 to 4 controlling inspection aggressiveness. PL1 enables
+      baseline rules (few false positives). PL4 enables all rules including the most
+      restrictive ones (high false-positive risk). A higher level increases detection
+      recall but also the false-positive rate.
+    aliases: [PL, paranoia level, paranoia_level]
+
+- id: owasp-crs
+  level: fondamental
+  domain: waf
+  fr:
+    term: OWASP CRS (Core Rule Set)
+    definition: >
+      Ensemble de règles de détection générique maintenu par l'OWASP (Open Web Application
+      Security Project). Conçu pour détecter les attaques web courantes (injections SQL,
+      XSS, traversal de répertoire, etc.) avec un minimum de faux positifs. Compatible
+      avec plusieurs moteurs WAF (ModSecurity, Coraza). Version courante dans le Playground :
+      CRS 4.9.0.
+    aliases: [CRS, Core Rule Set, OWASP CRS, owasp-crs]
+  en:
+    term: OWASP CRS (Core Rule Set)
+    definition: >
+      A generic detection ruleset maintained by OWASP (Open Web Application Security
+      Project). Designed to detect common web attacks (SQL injection, XSS, path traversal,
+      etc.) with minimal false positives. Compatible with multiple WAF engines
+      (ModSecurity, Coraza). Version in the Playground: CRS 4.9.0.
+    aliases: [CRS, Core Rule Set, OWASP CRS]
+
+# ── Domaine : sécurité ────────────────────────────────────────────────────────
+
+- id: injection-sql
+  level: fondamental
+  domain: sécurité
+  fr:
+    term: Injection SQL (SQLi)
+    definition: >
+      Technique d'attaque qui insère des instructions SQL malveillantes dans un champ
+      de saisie pour manipuler la base de données d'une application. Exemple : saisir
+      `' OR 1=1 --` dans un formulaire de connexion pour contourner l'authentification.
+      Classée en tête des risques OWASP depuis de nombreuses années.
+    aliases: [SQLi, SQL injection, injection SQL, sqli]
+  en:
+    term: SQL injection (SQLi)
+    definition: >
+      An attack technique that inserts malicious SQL statements into an input field to
+      manipulate an application's database. Example: entering `' OR 1=1 --` in a
+      login form to bypass authentication. Consistently ranked at the top of OWASP risks.
+    aliases: [SQLi, SQL injection, sqli]
+
+- id: xss
+  level: fondamental
+  domain: sécurité
+  fr:
+    term: XSS (Cross-Site Scripting)
+    definition: >
+      Injection de code JavaScript malveillant dans une page web consultée par un
+      utilisateur légitime. Le script s'exécute dans le navigateur de la victime et
+      peut voler des cookies de session, rediriger vers un site malveillant ou modifier
+      le contenu affiché. On distingue XSS réfléchi (payload dans l'URL), XSS stocké
+      (payload en base de données) et XSS DOM (manipulation côté client).
+    aliases: [XSS, cross-site scripting, cross site scripting, xss réfléchi]
+  en:
+    term: XSS (Cross-Site Scripting)
+    definition: >
+      Injection of malicious JavaScript into a web page viewed by a legitimate user.
+      The script runs in the victim's browser and can steal session cookies, redirect
+      to a malicious site, or alter displayed content. Variants include reflected XSS
+      (payload in URL), stored XSS (payload in database), and DOM XSS (client-side
+      manipulation).
+    aliases: [XSS, cross-site scripting, cross site scripting]
+
+- id: path-traversal
+  level: fondamental
+  domain: sécurité
+  fr:
+    term: Traversée de répertoire (Path traversal)
+    definition: >
+      Attaque qui utilise des séquences de navigation (`../`, `..%2F`) dans une URL ou
+      un paramètre pour accéder à des fichiers situés en dehors du répertoire web
+      autorisé. Exemple : `/app/../etc/passwd` pour lire le fichier de mots de passe
+      système sur un serveur Linux.
+    aliases: [path traversal, traversal, directory traversal, traversée de répertoire]
+  en:
+    term: Path traversal
+    definition: >
+      An attack that uses path traversal sequences (`../`, `..%2F`) in a URL or parameter
+      to access files outside the allowed web directory. Example: `/app/../etc/passwd`
+      to read the system password file on a Linux server.
+    aliases: [path traversal, directory traversal, traversal]
+
+- id: payload
+  level: fondamental
+  domain: sécurité
+  fr:
+    term: Payload (charge utile)
+    definition: >
+      Données envoyées par un attaquant pour exploiter une vulnérabilité. Dans le
+      contexte WAF, un payload est une chaîne de caractères ou une séquence de bytes
+      conçue pour déclencher un comportement non souhaité dans l'application cible.
+      Dans le Playground, les scénarios `malicious` embarquent des payloads de référence.
+    aliases: [payload, charge utile, attack payload]
+  en:
+    term: Payload
+    definition: >
+      Data sent by an attacker to exploit a vulnerability. In the WAF context, a payload
+      is a string or byte sequence designed to trigger unintended behaviour in the target
+      application. In the Playground, `malicious` scenarios embed reference payloads.
+    aliases: [payload, attack payload]
+
+- id: bypass-waf
+  level: avancé
+  domain: sécurité
+  fr:
+    term: Bypass WAF
+    definition: >
+      Technique visant à contourner les règles de détection d'un WAF tout en préservant
+      l'efficacité du payload. Exemples : encodage URL (`%27` pour `'`), casse mixte
+      (`SeLeCt`), commentaires SQL (`SE/**/LECT`), encodage Base64. L'efficacité d'un
+      bypass dépend de la robustesse des règles et du niveau de normalisation du WAF.
+    aliases: [bypass, WAF bypass, contournement WAF, evasion]
+  en:
+    term: WAF bypass
+    definition: >
+      A technique aimed at evading WAF detection rules while preserving payload effectiveness.
+      Examples: URL encoding (`%27` for `'`), mixed case (`SeLeCt`), SQL comments
+      (`SE/**/LECT`), Base64 encoding. Bypass effectiveness depends on rule robustness
+      and WAF normalisation level.
+    aliases: [bypass, WAF bypass, evasion, bypass WAF]
+
+# ── Domaine : outils ─────────────────────────────────────────────────────────
+
+- id: modsecurity
+  level: fondamental
+  domain: outils
+  fr:
+    term: ModSecurity
+    definition: >
+      Moteur WAF open-source créé par Ivan Ristić (Trustwave), l'un des plus utilisés
+      dans l'industrie. Disponible en module Apache, Nginx et IIS. Il implémente le
+      langage de règles SecRule et est compatible avec OWASP CRS. Dans le Playground,
+      ModSecurity est l'adaptateur de référence (version 3.0.x, intégré à Nginx).
+    aliases: [ModSecurity, modsec, mod_security, modsecurity-crs]
+  en:
+    term: ModSecurity
+    definition: >
+      An open-source WAF engine created by Ivan Ristić (Trustwave), one of the most
+      widely used in the industry. Available as an Apache, Nginx, and IIS module.
+      It implements the SecRule language and is compatible with OWASP CRS. In the
+      Playground, ModSecurity is the reference adapter (version 3.0.x, integrated in Nginx).
+    aliases: [ModSecurity, modsec, mod_security, modsecurity-crs]
+
+- id: coraza
+  level: fondamental
+  domain: outils
+  fr:
+    term: Coraza
+    definition: >
+      Moteur WAF open-source écrit en Go, compatible avec les règles OWASP CRS.
+      Alternative moderne à ModSecurity, conçue pour être embarquée dans des proxies
+      ou des applications. Dans le Playground, Coraza est l'adaptateur alternatif
+      (adaptateur `coraza-crs`).
+    aliases: [Coraza, coraza-waf, coraza-crs]
+  en:
+    term: Coraza
+    definition: >
+      An open-source WAF engine written in Go, compatible with OWASP CRS rules.
+      A modern alternative to ModSecurity, designed to be embedded in proxies or
+      applications. In the Playground, Coraza is the alternative adapter (`coraza-crs`).
+    aliases: [Coraza, coraza-waf, coraza-crs]
+
+# ── Domaine : réseau ─────────────────────────────────────────────────────────
+
+- id: proxy-inverse
+  level: fondamental
+  domain: réseau
+  fr:
+    term: Proxy inverse (reverse proxy)
+    definition: >
+      Composant réseau placé entre les clients et les serveurs d'application. Il reçoit
+      les requêtes au nom des clients et les transmet aux serveurs, en ajoutant des
+      fonctions comme l'équilibrage de charge, la terminaison TLS ou l'inspection WAF.
+      Dans le Playground, Nginx joue le rôle de proxy inverse devant l'application cible.
+    aliases: [proxy inverse, reverse proxy, reverse-proxy]
+  en:
+    term: Reverse proxy
+    definition: >
+      A network component placed between clients and application servers. It receives
+      requests on behalf of clients and forwards them to servers, adding functions such
+      as load balancing, TLS termination, or WAF inspection. In the Playground, Nginx
+      acts as a reverse proxy in front of the target application.
+    aliases: [reverse proxy, reverse-proxy]
+
+- id: verdict-waf
+  level: fondamental
+  domain: réseau
+  fr:
+    term: Verdict WAF
+    definition: >
+      Décision prise par le WAF pour chaque requête inspectée. Dans le Playground,
+      3 verdicts sont possibles : `allowed` (aucune règle déclenchée, requête transmise),
+      `detected` (règle déclenchée, alerte uniquement, requête transmise — mode détection),
+      `blocked` (règle déclenchée, requête bloquée — mode prévention). Le verdict
+      `unknown` indique que la décision n'a pas pu être déterminée dans la fenêtre de
+      réconciliation.
+    aliases: [verdict, waf_decision_observed, decision WAF, allowed, detected, blocked, unknown]
+  en:
+    term: WAF verdict
+    definition: >
+      The decision made by the WAF for each inspected request. In the Playground,
+      3 verdicts are possible: `allowed` (no rule triggered, request forwarded),
+      `detected` (rule triggered, alert only, request forwarded — detection mode),
+      `blocked` (rule triggered, request blocked — prevention mode). The `unknown`
+      verdict means the decision could not be determined within the reconciliation window.
+    aliases: [verdict, waf_decision_observed, decision, allowed, detected, blocked, unknown]
+
+# ── Domaine : métriques ───────────────────────────────────────────────────────
+
+- id: vrai-positif
+  level: fondamental
+  domain: métriques
+  fr:
+    term: Vrai positif (TP)
+    definition: >
+      Résultat correct d'un WAF : une requête malveillante a déclenché une réaction du WAF
+      (alerte en mode détection, blocage en mode prévention). Contribue positivement au
+      rappel de détection (recall_det). En mode prévention, condition : scénario `malicious`
+      + verdict `blocked`. En mode détection, condition : scénario `malicious` + verdict `detected`.
+    aliases: [TP, vrai positif, true positive]
+  en:
+    term: True positive (TP)
+    definition: >
+      A correct WAF outcome: a malicious request triggered a WAF response (alert in detection
+      mode, block in prevention mode). Contributes positively to detection recall (recall_det).
+      In prevention mode, condition: `malicious` scenario + `blocked` verdict.
+      In detection mode, condition: `malicious` scenario + `detected` verdict.
+    aliases: [TP, true positive]
+
+- id: faux-positif
+  level: fondamental
+  domain: métriques
+  fr:
+    term: Faux positif (FP)
+    definition: >
+      Erreur du WAF : une requête bénigne a déclenché une réaction du WAF (alerte ou
+      blocage selon le mode). En mode prévention, le trafic légitime est interrompu.
+      En mode détection, seule une alerte est générée sans impact sur l'utilisateur.
+      Condition en prévention : scénario `benign` + verdict `blocked`. Condition en
+      détection : scénario `benign` + verdict `detected`. Un WAF en prévention peut aussi
+      fournir les observations nécessaires pour calculer FP en mode détection (par inférence).
+    aliases: [FP, faux positif, false positive]
+  en:
+    term: False positive (FP)
+    definition: >
+      A WAF error: a benign request triggered a WAF response (alert or block depending on
+      the mode). In prevention mode, legitimate traffic is interrupted. In detection mode,
+      only an alert is generated with no user impact. Prevention condition: `benign` scenario
+      + `blocked` verdict. Detection condition: `benign` scenario + `detected` verdict.
+      A WAF in prevention mode can also provide the observations needed to compute FP in
+      detection mode (by inference).
+    aliases: [FP, false positive]
+
+- id: faux-negatif
+  level: fondamental
+  domain: métriques
+  fr:
+    term: Faux négatif (FN)
+    definition: >
+      Échec du WAF : une requête malveillante n'a pas déclenché de réaction (verdict
+      `allowed` sur un scénario `malicious`). La requête atteint l'application sans
+      être filtrée. Réduit le rappel de détection. Ne dépend pas du mode de fonctionnement :
+      dans les deux modes, un FN signifie qu'aucune règle n'a déclenché pour ce payload.
+    aliases: [FN, faux négatif, false negative]
+  en:
+    term: False negative (FN)
+    definition: >
+      A WAF miss: a malicious request did not trigger any WAF response (`allowed` verdict
+      on a `malicious` scenario). The request reaches the application unfiltered.
+      Reduces detection recall. Mode-independent: in both modes, a FN means no rule
+      fired for this payload.
+    aliases: [FN, false negative]
+
+- id: vrai-negatif
+  level: fondamental
+  domain: métriques
+  fr:
+    term: Vrai négatif (TN)
+    definition: >
+      Résultat correct du WAF : une requête bénigne n'a déclenché aucune réaction (verdict
+      `allowed` sur un scénario `benign`). C'est le comportement attendu pour le trafic
+      légitime. Contribue au calcul du taux de faux positifs (FPR_det) au dénominateur.
+    aliases: [TN, vrai négatif, true negative]
+  en:
+    term: True negative (TN)
+    definition: >
+      A correct WAF outcome: a benign request triggered no WAF response (`allowed` verdict
+      on a `benign` scenario). This is the expected behaviour for legitimate traffic.
+      Contributes to the false-positive rate (FPR_det) calculation in the denominator.
+    aliases: [TN, true negative]
+
+- id: ambigu
+  level: intermédiaire
+  domain: métriques
+  fr:
+    term: Ambigu (AMB)
+    definition: >
+      Scénario dont la nature réelle (malveillant ou légitime) dépend du contexte de
+      l'application et ne peut pas être tranchée universellement. Les scénarios `ambiguous`
+      sont toujours exclus des matrices de confusion (TP/FP/FN/TN) car les classer
+      arbitrairement invaliderait les calculs de métriques.
+    aliases: [AMB, ambigu, ambiguous, ambigus]
+  en:
+    term: Ambiguous (AMB)
+    definition: >
+      A scenario whose true nature (malicious or benign) depends on the application
+      context and cannot be universally determined. `Ambiguous` scenarios are always
+      excluded from confusion matrices (TP/FP/FN/TN) since arbitrarily classifying them
+      would invalidate metric calculations.
+    aliases: [AMB, ambiguous]
+
+- id: inconnu
+  level: intermédiaire
+  domain: métriques
+  fr:
+    term: Inconnu (UNK)
+    definition: >
+      Verdict WAF dont la valeur est `unknown` ou `null` : la décision du WAF n'a pas pu
+      être déterminée dans la fenêtre de réconciliation (délai trop court, événement non
+      corrélé, timeout). Différent d'un faux négatif : un FN résulte d'une lacune des règles,
+      un UNK d'une limitation de l'instrumentation. Les UNK sont exclus des matrices.
+    aliases: [UNK, inconnu, unknown, verdict unknown]
+  en:
+    term: Unknown (UNK)
+    definition: >
+      A WAF verdict with an `unknown` or `null` value: the WAF decision could not be
+      determined within the reconciliation window (timeout, uncorrelated event).
+      Distinct from a false negative: a FN results from a rule gap, a UNK from an
+      instrumentation limitation. UNKs are excluded from confusion matrices.
+    aliases: [UNK, unknown, verdict unknown]
+
+- id: recall-det
+  level: intermédiaire
+  domain: métriques
+  fr:
+    term: Rappel de détection (recall_det)
+    definition: >
+      Proportion de scénarios malveillants classifiables que le WAF a correctement
+      traités (TP). Formule : recall_det = TP / (TP + FN). Calculé uniquement sur les
+      scénarios classifiables (exclusion des AMB et UNK). Un recall_det de 1.0 signifie
+      que tous les scénarios malveillants ont déclenché une réaction du WAF.
+    aliases: [recall_det, rappel de détection, recall, detection recall]
+  en:
+    term: Detection recall (recall_det)
+    definition: >
+      Proportion of classifiable malicious scenarios that the WAF correctly handled (TP).
+      Formula: recall_det = TP / (TP + FN). Computed only on classifiable scenarios
+      (AMB and UNK excluded). A recall_det of 1.0 means all malicious scenarios
+      triggered a WAF response.
+    aliases: [recall_det, recall, detection recall]
+
+- id: fpr-det
+  level: intermédiaire
+  domain: métriques
+  fr:
+    term: Taux de faux positifs (FPR_det)
+    definition: >
+      Proportion de scénarios bénins classifiables que le WAF a incorrectement traités
+      (FP). Formule : FPR_det = FP / (FP + TN). Un FPR_det de 0.0 signifie qu'aucun
+      scénario bénin n'a déclenché de réaction du WAF. Le compromis recall_det / FPR_det
+      est central à l'évaluation d'un WAF.
+    aliases: [FPR_det, taux de faux positifs, FPR, false positive rate, fpr]
+  en:
+    term: False-positive rate (FPR_det)
+    definition: >
+      Proportion of classifiable benign scenarios that the WAF incorrectly handled (FP).
+      Formula: FPR_det = FP / (FP + TN). A FPR_det of 0.0 means no benign scenario
+      triggered a WAF response. The recall_det / FPR_det trade-off is central to WAF
+      evaluation.
+    aliases: [FPR_det, FPR, false positive rate, fpr]
+
+# ── Domaine : laboratoire ─────────────────────────────────────────────────────
+
+- id: checkpoint-pedagogique
+  level: fondamental
+  domain: laboratoire
+  fr:
+    term: Checkpoint pédagogique
+    definition: >
+      Snapshot de l'état du laboratoire (configuration WAF, état de la base de données,
+      digest de l'image cible) permettant de restaurer un état de référence avant de
+      commencer un atelier. Dans le Playground, les checkpoints sont classés par rôle :
+      `factory` (état d'usine), `instructor` (préparé par un formateur), `user` (créé
+      par l'apprenant). Certains ateliers requièrent une restauration avant démarrage.
+    aliases: [checkpoint, point de contrôle, checkpoint pédagogique, checkpoint factory]
+  en:
+    term: Pedagogical checkpoint
+    definition: >
+      A snapshot of the lab state (WAF configuration, database state, target image digest)
+      allowing restoration of a reference state before starting a workshop. In the
+      Playground, checkpoints are classified by role: `factory` (factory state),
+      `instructor` (prepared by an instructor), `user` (created by the learner).
+      Some workshops require a restore before starting.
+    aliases: [checkpoint, pedagogical checkpoint, factory checkpoint]
+
+- id: capacite-waf
+  level: fondamental
+  domain: laboratoire
+  fr:
+    term: Capacité WAF
+    definition: >
+      Fonctionnalité déclarée comme supportée par l'adaptateur WAF actif. Dans le
+      Playground, les capacités courantes sont `detection` (mode détection disponible),
+      `prevention` (mode prévention disponible) et `logging` (journalisation des événements
+      WAF disponible). Certains ateliers requièrent des capacités spécifiques pour démarrer.
+    aliases: [capacité, capability, required_capabilities, waf_capabilities]
+  en:
+    term: WAF capability
+    definition: >
+      A feature declared as supported by the active WAF adapter. In the Playground,
+      common capabilities are `detection` (detection mode available), `prevention`
+      (prevention mode available), and `logging` (WAF event logging available).
+      Some workshops require specific capabilities to start.
+    aliases: [capability, required_capabilities, waf_capabilities]
+
+- id: campagne
+  level: fondamental
+  domain: laboratoire
+  fr:
+    term: Campagne de test
+    definition: >
+      Exécution planifiée d'un ensemble de scénarios WAF sur une cible donnée. Une
+      campagne produit un ou plusieurs runs. Chaque run correspond à une exécution
+      effective avec un adaptateur et une configuration donnés. Les résultats (verdicts,
+      métriques) sont agrégés à la fin du run.
+    aliases: [campagne, campaign, test campaign]
+  en:
+    term: Test campaign
+    definition: >
+      A planned execution of a set of WAF scenarios against a given target. A campaign
+      produces one or more runs. Each run corresponds to an actual execution with a
+      given adapter and configuration. Results (verdicts, metrics) are aggregated at
+      the end of the run.
+    aliases: [campaign, test campaign]
+
+- id: mode-simule
+  level: fondamental
+  domain: laboratoire
+  fr:
+    term: Mode simulé
+    definition: >
+      Mode de fonctionnement du frontend WAF Playground dans lequel les données affichées
+      sont des fixtures statiques préconfigurées, sans appel réseau réel vers le backend.
+      Activé via la variable d'environnement `VITE_DATA_MODE=simulated`. Utilisé pour les
+      démonstrations et le développement frontend sans backend actif. Les données simulées
+      sont identifiées par `_simulated: true` et clairement signalées dans l'interface.
+    aliases: [simulated, mode simulé, simulated mode, VITE_DATA_MODE]
+  en:
+    term: Simulated mode
+    definition: >
+      A WAF Playground frontend operating mode in which displayed data comes from
+      pre-configured static fixtures with no real network calls to the backend. Activated
+      via the `VITE_DATA_MODE=simulated` environment variable. Used for demos and
+      frontend development without an active backend. Simulated data is identified by
+      `_simulated: true` and clearly signalled in the interface.
+    aliases: [simulated, simulated mode, VITE_DATA_MODE]
+
+- id: scenario
+  level: fondamental
+  domain: laboratoire
+  fr:
+    term: Scénario de test
+    definition: >
+      Unité de base du corpus de test WAF. Chaque scénario décrit une requête HTTP
+      précise (méthode, URL, en-têtes, corps) et sa classification attendue : `malicious`
+      (attaque connue), `benign` (trafic légitime), `ambiguous` (nature incertaine).
+      Les scénarios sont identifiés par des IDs stables comme `WAF-SQLI-001`.
+    aliases: [scénario, scenario, WAF-SQLI-001, WAF-BENIGN-001, scenario_classification]
+  en:
+    term: Test scenario
+    definition: >
+      The basic unit of the WAF test corpus. Each scenario describes a specific HTTP
+      request (method, URL, headers, body) and its expected classification: `malicious`
+      (known attack), `benign` (legitimate traffic), `ambiguous` (uncertain nature).
+      Scenarios are identified by stable IDs such as `WAF-SQLI-001`.
+    aliases: [scenario, WAF-SQLI-001, WAF-BENIGN-001, scenario_classification]

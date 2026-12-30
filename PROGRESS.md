@@ -3103,27 +3103,155 @@ Qualification : exécuter chaque atelier sur VM réelle, capturer preuves, dépo
 ## Étape F72 — Isolation watchdog : DEGRADED non-bloquant (2026-12-31)
 
 **Date :** 2026-12-31
-**Statut :** Fix local — 18/18 tests PASS, à commiter
+**Statut :** CLÔTURÉ — PR #41 mergée sur main (2026-12-30)
 
-### Cause racine
+### Cause racine (3 CR)
 
-Le commit 2b4e8b2 (fix f72 initial) n'avait corrigé que `WafEngines.tsx`. 2 autres fichiers restaient oubliés :
-
-1. **`Dashboard.tsx`** (`mapIsolationState`) : DEGRADED tombait en `'indeterminate'` → banner "Isolation not HEALTHY — launch blocked" bloquait le dashboard.
-2. **`WatchdogStatus.tsx`** (`computeWatchdogState`, type `WatchdogState`, `config`) : DEGRADED absent → retombait sur `'UNKNOWN'` → "Watchdog status: UNKNOWN".
+1. **Bind mount fichier cassé** : `state.json` monté en tant que fichier individuel. Le watchdog écrit via `os.replace()` (rename atomique) → Docker conserve l'ancien inode → backend lit toujours l'état figé → UNKNOWN.
+2. **Backend recomputait isolation** depuis les contrôles bruts (`any_fail=True` si GV-10) au lieu du `state` watchdog. GV-10 non-critique → DEGRADED, pas FAILED.
+3. **DEGRADED bloquait le launch** : `WafEngines.tsx::mapIsolationState` mappait DEGRADED → `indeterminate` → `isBlocking=true`.
 
 ### Ce qui a été fait
 
-- `src/frontend/src/routes/Dashboard.tsx` : `status === 'HEALTHY' || status === 'DEGRADED'` → `'pass'`
-- `src/frontend/src/components/app/WatchdogStatus.tsx` : `'DEGRADED'` ajouté au type, à `computeWatchdogState`, au `config` (non-bloquant, jaune), `isBlocking = state !== 'HEALTHY' && state !== 'DEGRADED'`
-- `src/frontend/src/i18n/locales/fr/ui.json` + `en/ui.json` : clé `watchdog_degraded`
-- `src/frontend/src/test/t07b.test.tsx` : test `computeWatchdogState('DEGRADED')` + `role=status` pour DEGRADED
+- `docker-compose.lot-14.yml` : bind mount `/var/run/waf-watchdog-guest/` (répertoire, pas le fichier) + `WATCHDOG_STATE_FILE` env var
+- `src/backend/api/routers/health.py` : `iso_status = wstate` (utilise l'état watchdog directement)
+- `src/frontend/src/routes/WafEngines.tsx` : DEGRADED mappé comme `'pass'` (non-bloquant)
+- `src/frontend/src/routes/Dashboard.tsx` : même fix `mapIsolationState`
+- `src/frontend/src/components/app/WatchdogStatus.tsx` : DEGRADED ajouté au type, config jaune non-bloquant, i18n fr+en
 
 ### Vérifications
 
-- `vitest run src/test/t07b.test.tsx` : 18/18 PASS (dont 2 nouveaux tests DEGRADED)
-- Régressions pré-existantes confirmées (t07g × 1, t08 × 2, e2e × 4) : inchangées avant/après
+- `vitest run src/test/t07b.test.tsx src/test/t09-ux.test.tsx` : 36/36 PASS
+- VM : watchdog DEGRADED → non-bloquant, heartbeat mis à jour en temps réel
+
+### Leçons capitalisées
+
+- Docker bind mount fichier vs répertoire avec `os.replace()` → `feedback_docker_bind_mount_atomic_rename.md`
+- Synchronisation 4 endroits frontend quand état watchdog évolue → `feedback_waf_instability_lot14.md`
+
+---
+
+## Étape F70 — Filtrage targets Playground : DVWA/Juice-Shop visibles sans démarrage (2026-12-30)
+
+**Date :** 2026-12-30
+**Statut :** CLÔTURÉ — PR #41 mergée sur main (2026-12-30)
+
+### Cause racine (3 CR)
+
+1. `_get_active_target_ids()` retournait `None` quand `PLAYGROUND_ACTIVE_TARGETS` vide/absent → interprété comme "pas de filtre" → toutes les targets `enabled=true` retournées.
+2. Test lot-12 `test_returns_all_enabled_without_env_var` documentait et validait le mauvais comportement.
+3. TDD lot-14 testait la fonction isolée avec le bon contrat, mais l'implémentation ne correspondait pas — contradiction non détectée (couches différentes).
+
+### Ce qui a été fait
+
+- `src/backend/api/routers/playground.py` : `_get_active_target_ids()` retourne `set[str]` (minimum `{"default"}`), branche `active_ids is None` supprimée, `activated=t.id in active_ids`
+- `tests/lot12/test_playground_target.py` : test renommé, assertions inversées
+
+### Vérifications
+
+- `pytest tests/lot12/test_playground_target.py tests/lot14/test_tdd_lot14_f60.py` : 35/35 PASS
 
 ### Leçon capitalisée
 
-Quand un nouvel état watchdog est ajouté côté backend, 4 endroits frontend doivent être synchronisés : `Dashboard.tsx::mapIsolationState`, `WafEngines.tsx::mapIsolationState`, `WatchdogStatus.tsx` (type + fonction + config + isBlocking), fichiers i18n. Enregistré dans `memory/feedback_waf_instability_lot14.md`.
+Tests contradictoires entre lots sans détection CI → `feedback_tests_contradictoires_entre_lots.md`
+
+---
+
+## Étape F73 — GV-10 SQLite permissions 600 : watchdog HEALTHY (2026-12-30)
+
+**Date :** 2026-12-30
+**Statut :** CLÔTURÉ — PR #41 mergée sur main (2026-12-30)
+
+### Cause racine (3 CR)
+
+1. `src/backend/waf_playground.db` (artefact dev local, 0 octets, root) copié dans l'image Docker faute de `.dockerignore` dans `src/`.
+2. `start-backend.sh` bypassé par `command:` override de `docker-compose.lot-05.yml` → umask/chmod ne s'exécutaient jamais.
+3. Pattern `*.db` dans `.dockerignore` non récursif (ne matche qu'à la racine du contexte de build).
+
+### Ce qui a été fait
+
+- `src/.dockerignore` (nouveau) : `**/*.db`, `**/*.db-wal`, `**/*.db-shm`
+- `src/start-backend.sh` : `umask 0077` + `find /app /data -name '*.db' -exec chmod 600 {} \;` (conservé pour cohérence même si bypassé)
+- `src/backend/main.py` : chmod 600 dans le lifespan FastAPI (s'exécute quel que soit le CMD du container)
+
+### Vérifications
+
+- `docker exec waf-backend find /app /data -name '*.db' -exec ls -la {} \;` → `-rw-------` sur tous les fichiers, `/app/backend/waf_playground.db` absent de l'image
+- Cycle watchdog suivant : GV-10 PASS, watchdog HEALTHY, isolation HEALTHY
+
+---
+
+## Étape Glossaire — Glossaire bilingue Learning Center (2026-12-30)
+
+**Date :** 2026-12-30
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** READY_FOR_HUMAN_ACCEPTANCE — en attente de validation et qualification VM
+
+### Ce qui a été fait
+
+**Contenu pédagogique**
+
+- `learning/glossary.yaml` : 25 entrées bilingues (FR/EN), structure `id` / `level` / `domain` / `fr` / `en`
+- Niveaux : `fondamental` / `intermédiaire` / `avancé`
+- Domaines : `réseau` / `sécurité` / `waf` / `outils` / `métriques` / `laboratoire`
+- Termes couverts : WAF, ModSecurity, Coraza, OWASP CRS, modes détection/prévention, règle, score d'anomalie, seuil de blocage, niveau de paranoïa, verdict WAF, proxy inverse, SQLi, XSS, path traversal, payload, bypass WAF, TP, FP, FN, TN, AMB, UNK, recall_det, FPR_det, checkpoint pédagogique, capacité WAF, campagne, mode simulé, scénario
+- Définitions TP/FP/FN/TN : génériques avec contextualisation prévention/détection, cohérentes avec W-06 (W-06 définit en mode prévention uniquement ; le glossaire étend à la détection par inférence, en accord avec le contenu de l'étape 2 de W-06)
+
+**Backend**
+
+- `src/backend/api/routers/learning.py` : ajout `import yaml`, `import logging`, `_log`, `_GLOSSARY_VALID_LEVELS/DOMAINS/LANGS`, `_glossary_path()`, `GET /api/learning/glossary?lang=fr`
+- Validation souple : entrées invalides exclues individuellement, anomalies loggées, entrées valides toujours retournées
+- Glossaire absent → 200 + liste vide (warning)
+- YAML non parseable → 200 + liste vide (erreur)
+- ETag MD5 + 304 sur If-None-Match (même pattern que /workshops)
+- Rechargement dynamique : glossary.yaml lu à chaque requête, bind-mount `/data/learning` déjà en place (lot-07/08)
+
+**Frontend**
+
+- `src/frontend/src/components/app/GlossaryView.tsx` : composant nouveau, recherche NFD + suppression diacritiques sans lib externe, filtres niveau/domaine combinables (AND), `<dl>` sémantique, gestion loading/error/empty
+- `src/frontend/src/routes/Learning.tsx` : 3e onglet "Termes" (après Expérimentation et Administration), visible depuis tous les profils
+- `src/frontend/src/fixtures/index.ts` : `simulatedGlossary` — 6 entrées représentatives (1 par domaine), mode simulé explicite
+- `src/frontend/src/i18n/locales/fr/ui.json` + `en/ui.json` : 16 clés UI glossaire ajoutées (tab, search, filtres, labels, états vides)
+
+**Tests**
+
+- `tests/glossary/test_glossary_backend.py` : 22 tests (7 classes) — 22/22 PASS
+  - T-GLOSS-01 : réponse 200, tri alphabétique, champs attendus
+  - T-GLOSS-02 : ETag + 304
+  - T-GLOSS-03 : lang=en, lang=fr, lang inconnu → repli fr
+  - T-GLOSS-04 : validation souple (level invalide, domain invalide, term manquant, id manquant, id dupliqué)
+  - T-GLOSS-05 : glossaire absent, YAML non-liste, YAML invalide, liste vide
+  - T-GLOSS-06 : fichier réel (≥10 entrées, champs obligatoires, IDs uniques, TP/FP/FN/TN présents)
+  - T-GLOSS-07 : non-régression /workshops
+- Non-régression : tests lot14 (57 PASS), t07g pré-existant (1 failure non imputable aux changements glossaire)
+- TypeScript : `npx tsc --noEmit` → 0 erreur
+
+**Qualification VM**
+
+- Script : `tests/f-glossary-qualification.py` (10 critères C-GLOSS-01 à C-GLOSS-10)
+- Critères API : statut 200, ETag + 304, lang=en, tri, entrées TP/FP/FN/TN, non-régression /workshops
+- Critères Playwright : onglet Termes, liste visible, recherche, filtres, réinitialisation
+- Critères fonctionnels : rechargement dynamique, offline
+- Statut : NON_EXÉCUTÉ sur VM réelle — déploiement requis
+
+### Verifications locales effectuées
+
+- `python3 -m pytest tests/glossary/test_glossary_backend.py` : 22/22 PASS
+- `python3 -m pytest tests/glossary/ tests/lot14/test_tdd_lot14_f62.py tests/lot14/test_tdd_lot14_f60.py` : 57/57 PASS
+- `npx tsc --noEmit` : 0 erreur TypeScript
+- `npx vitest run` : 263/266 PASS (3 failures pré-existantes non liées au glossaire)
+
+### Fichiers modifiés
+
+| Fichier | Action |
+|---------|--------|
+| `learning/glossary.yaml` | Créé (25 entrées bilingues) |
+| `src/backend/api/routers/learning.py` | Route GET /api/learning/glossary ajoutée |
+| `src/frontend/src/routes/Learning.tsx` | Onglet "Termes" + import GlossaryView |
+| `src/frontend/src/components/app/GlossaryView.tsx` | Créé |
+| `src/frontend/src/fixtures/index.ts` | simulatedGlossary ajouté |
+| `src/frontend/src/i18n/locales/fr/ui.json` | 16 clés UI ajoutées |
+| `src/frontend/src/i18n/locales/en/ui.json` | 16 clés UI ajoutées |
+| `tests/glossary/__init__.py` | Créé |
+| `tests/glossary/test_glossary_backend.py` | Créé (22 tests) |
+| `tests/f-glossary-qualification.py` | Créé (script qualification VM) |
