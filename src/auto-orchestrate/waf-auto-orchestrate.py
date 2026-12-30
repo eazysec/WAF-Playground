@@ -19,6 +19,7 @@ Désactivation : systemctl disable --now waf-auto-orchestrate.timer
 """
 
 import os
+import ssl
 import sys
 import json
 import subprocess
@@ -33,6 +34,10 @@ CLI_PATH = os.path.join(PROJECT_DIR, "src", "cli", "main.py")
 PYTHON = sys.executable
 SWITCH_REQUEST_TTL_S = int(os.environ.get("SWITCH_REQUEST_TTL_S", "600"))
 
+# Certificat CA optionnel pour les backends avec certificat auto-signé (VM qualification).
+_CA_FILE = os.environ.get("WAF_CA_FILE")
+_SSL_CTX = ssl.create_default_context(cafile=_CA_FILE) if _CA_FILE else None
+
 
 def _headers() -> dict:
     return {"Authorization": f"Bearer {TOKEN}", "Accept": "application/json"}
@@ -42,7 +47,7 @@ def _get(path: str) -> dict | None:
     url = f"{BACKEND_URL}{path}"
     req = urllib.request.Request(url, headers=_headers())
     try:
-        with urllib.request.urlopen(req, timeout=10) as r:
+        with urllib.request.urlopen(req, timeout=10, context=_SSL_CTX) as r:
             return json.loads(r.read())
     except (urllib.error.URLError, OSError, json.JSONDecodeError) as exc:
         print(f"[auto-orchestrate] GET {path} échoué : {exc}", file=sys.stderr)
@@ -56,7 +61,7 @@ def _post(path: str, payload: dict) -> bool:
         url, data=data, headers={**_headers(), "Content-Type": "application/json"}, method="POST"
     )
     try:
-        with urllib.request.urlopen(req, timeout=10) as r:
+        with urllib.request.urlopen(req, timeout=10, context=_SSL_CTX) as r:
             return r.status < 300
     except (urllib.error.URLError, OSError) as exc:
         print(f"[auto-orchestrate] POST {path} échoué : {exc}", file=sys.stderr)

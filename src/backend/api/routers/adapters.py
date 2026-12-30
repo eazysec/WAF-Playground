@@ -133,10 +133,7 @@ async def activate_adapter(request: Request, payload: AdapterActivate, db: Sessi
             "switch-unexpected-type",
         )
 
-    if engaging_type == payload.adapter_type:
-        found = repo.activate_and_clear_switch(payload.adapter_type)
-    else:
-        found = repo.activate_by_type(payload.adapter_type)
+    found = repo.activate_and_clear_switch(payload.adapter_type)
 
     if not found:
         return JSONResponse(
