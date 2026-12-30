@@ -2524,3 +2524,37 @@ Nouveaux fichiers :
 26 fichiers mis à jour : checks (lot03-06, measure, host.ps1), TLS (gen-ca-and-certs.sh), Compose (lot-03.yml, lot-04.yml), entrypoint.sh, deploy-frontend.sh, vm-start.sh, prepare-lot06.sh, qualify-lot07/08/09-vm.mjs, t09k/t10e qualify.mjs, playwright.config.ts, 3 fichiers Python. Validation inline Python/TypeScript/PowerShell.
 
 Correctif : `export VM_IP` ajouté à `config.env` (commit 92d113e) pour propagation Node.js. Qualification VM : `qualify-lot09-vm.mjs` → 32 PASS / 0 FAIL / 19 INDET via `getVmIp()`.
+
+### F62 — Bug sélecteur cible Playground (commits 2673c65 + 4d4d7e1, 30/12/2026)
+
+`PLAYGROUND_ACTIVE_TARGETS` vide → `_get_active_target_ids()` retournait `{"default"}` → le frontend masquait le sélecteur (`availableTargets.length <= 1`). Fix : valeur vide retourne `None` (pas de filtre) → toutes les targets `enabled=true` sont retournées, `activated=True` pour toutes.
+
+Fichiers : `src/backend/api/routers/playground.py` (3 points), `tests/lot12/test_playground_target.py` (test mis à jour). 11/11 PASS. Déployé VM. Correctif annexe : `VM_IP=${VM_IP}` passé explicitement dans l'appel SSH de `vm-deploy-backend.sh` (Docker Compose requiert `VM_IP` mais `start-v1.sh` ne source pas `config.env`).
+
+---
+
+## Étape LOT-14 (suite) — F63 Audit ateliers (30/12/2026)
+
+**Date :** 30/12/2026
+**Agent :** Claude Sonnet 4.6
+**Statut :** Plan consolidé, en attente GO explicite
+
+### F63 — Audit et corrections fiches ateliers
+
+Audit exhaustif post-LOT-14 de tous les ateliers `learning/workshops/` (W-01 à W-12) + `learning/README.md`. Vérification : descriptions, prérequis, commandes, configurations, procédures, interfaces, résultats attendus, critères de réussite, alignement code actuel (VM_IP, .env, profils Compose, activation targets, F60, checkpoints, Watchdog, offline).
+
+**Résultat :** W-01, W-03, W-07, W-10 conformes. 9 corrections identifiées dans 5 fichiers :
+
+| Fichier | Correction |
+|---------|-----------|
+| `README.md` | W-12 DRAFT → READY |
+| `W-02` | `required_capabilities: []` → `[detection, prevention]` (étapes 3a/3b exigent LOT-04, oubli confirmé) |
+| `W-08` ligne 143 | Supprimer référence `SecRuleUpdateTargetById` (non exposé V1 — UI accepte IDs numériques uniquement) |
+| `W-09` ligne 68 | Corriger endpoint `configDiff` : `GET /api/waf/config` → `GET /api/runs/{a}/compare/{b}` (D-46) |
+| `W-12` lignes 128-141 | `$r` → `$$r` dans exemple YAML (bug pédagogique : Compose interprète `$r` comme var vide → healthcheck toujours false si copié) |
+| `W-12` lignes 222-227, 240-245 | `CMD-SHELL + grep /proc/net/tcp6` → `CMD + /dev/tcp + $$r` (aligner avec prod et section pédagogique) |
+| `W-12` ligne 446 | `elif` → `if` (blocs indépendants, documenté lignes 279-291) |
+| `W-12` lignes 438-442 | `docker compose -f docker-compose.yml ...` → `bash start-v1.sh --action down` (`docker-compose.yml` inexistant) |
+| `W-12` lignes 460-473 | Dépannage : remplacer recommandation `grep` par `CMD + /dev/tcp` |
+
+Non modifié : `docker-compose.target-webgoat.yml` (`$$r` correct — échappement Compose), code fonctionnel.
