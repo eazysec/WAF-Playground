@@ -46,15 +46,18 @@ class CampaignRepository:
             updated_at=obj.updated_at,
         )
 
-    def list(self, limit: int = 20, offset: int = 0) -> tuple[list[Campaign], int]:
+    def list(self, limit: int = 20, offset: int = 0, status: Optional[str] = None) -> tuple[list[Campaign], int]:
+        base_filter = CampaignModel.type != "playground"
+        status_filter = CampaignModel.status == status if status else None
+        filters = [base_filter] + ([status_filter] if status_filter is not None else [])
         total = (
             self.db.query(func.count(CampaignModel.id))
-            .filter(CampaignModel.type != "playground")
+            .filter(*filters)
             .scalar()
         )
         rows = (
             self.db.query(CampaignModel)
-            .filter(CampaignModel.type != "playground")
+            .filter(*filters)
             .order_by(CampaignModel.created_at.desc())
             .offset(offset)
             .limit(limit)

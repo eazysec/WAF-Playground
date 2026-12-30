@@ -1,0 +1,20 @@
+[Unit]
+Description=Orchestrateur automatique WAF Playground — Service oneshot
+Documentation=https://waf-playground.local
+After=network.target
+
+[Service]
+# Type=oneshot : systemd garantit 1 seule instance à la fois (exclusion mutuelle niveau process)
+# Le flock dans la CLI assure l'exclusion mutuelle au niveau applicatif.
+Type=oneshot
+User=waf-user
+Group=waf-user
+ExecStart=/usr/local/bin/waf-auto-orchestrate
+# Environnement : variables définies au provisioning dans /etc/waf-playground/env ou profile waf-user
+EnvironmentFile=-/etc/waf-playground/env
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=waf-auto-orchestrate
+
+[Install]
+WantedBy=multi-user.target

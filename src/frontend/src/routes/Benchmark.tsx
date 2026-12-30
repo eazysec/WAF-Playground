@@ -10,12 +10,40 @@ import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { useData } from '@/hooks/useData'
 import { IS_SIMULATED } from '@/lib/dataProvider'
-import { simulatedMetrics } from '@/fixtures/index'
+import { simulatedMetrics, simulatedExperiment, simulatedCompare } from '@/fixtures/index'
 import { PageHeader } from '@/components/app/PageHeader'
 import { Panel } from '@/components/app/Panel'
 import { GridLayout } from '@/components/app/GridLayout'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
+
+interface RunSummary {
+  id: string
+  status: string
+  adapterType: string
+  executionPath: string | null
+  targetMode: string | null
+  experimentId: string | null
+  experimentOrder: number
+}
+
+interface ExperimentData {
+  id: string
+  name: string
+  runs: RunSummary[]
+}
+
+interface CompareResult {
+  comparability: { status: string; reasons: string[] }
+  metrics_a: {
+    detection: { recall: MetricValue; fpr: MetricValue }
+    prevention: { recall: MetricValue; fpr: MetricValue }
+  }
+  metrics_b: {
+    detection: { recall: MetricValue; fpr: MetricValue }
+    prevention: { recall: MetricValue; fpr: MetricValue }
+  }
+}
 
 interface MetricValue {
   value: number | null
@@ -109,8 +137,75 @@ function normalizeMetrics(raw: unknown): MetricsData {
       total: (coverage.eligible as number) ?? 0,
     },
     data_completeness: (coverage.data_completeness as string) ?? 'unknown',
+    comparability: r.comparability as MetricsData['comparability'],
     runner_inferred: r.runner_inferred as RunnerInferred | undefined,
   }
+}
+
+// ── Normalisation réponse compare (D-46) ──────────────────────────────────────
+//
+// L'API retourne du camelCase avec metrics.detection.ratios.recallDet.{a, b}
+// On normalise vers CompareResult (même forme que le fixture simulatedCompare).
+
+function normalizeCompare(raw: unknown): CompareResult {
+  const r = raw as Record<string, unknown>
+  const metrics = (r.metrics ?? {}) as Record<string, unknown>
+  const det = (metrics.detection ?? {}) as Record<string, unknown>
+  const detRatios = (det.ratios ?? {}) as Record<string, unknown>
+  const prev = (metrics.prevention ?? {}) as Record<string, unknown>
+  const prevRatios = (prev.ratios ?? {}) as Record<string, unknown>
+
+  function side(ratioObj: unknown, side: 'a' | 'b', naKey: 'naReasonA' | 'naReasonB'): MetricValue {
+    const p = (ratioObj ?? {}) as Record<string, unknown>
+    return {
+      value: (p[side] as number | null) ?? null,
+      numerator: 0,
+      denominator: 0,
+      na_reason: (p[naKey] as string | null) ?? null,
+    }
+  }
+
+  return {
+    comparability: {
+      status: (r.comparability as string) ?? 'not_comparable',
+      reasons: (r.comparabilityReasons as string[]) ?? [],
+    },
+    metrics_a: {
+      detection: {
+        recall: side(detRatios.recallDet, 'a', 'naReasonA'),
+        fpr: side(detRatios.fprDet, 'a', 'naReasonA'),
+      },
+      prevention: {
+        recall: side(prevRatios.recallPrev, 'a', 'naReasonA'),
+        fpr: side(prevRatios.fprPrev, 'a', 'naReasonA'),
+      },
+    },
+    metrics_b: {
+      detection: {
+        recall: side(detRatios.recallDet, 'b', 'naReasonB'),
+        fpr: side(detRatios.fprDet, 'b', 'naReasonB'),
+      },
+      prevention: {
+        recall: side(prevRatios.recallPrev, 'b', 'naReasonB'),
+        fpr: side(prevRatios.fprPrev, 'b', 'naReasonB'),
+      },
+    },
+  }
+}
+
+// ── Helper adaptateur ─────────────────────────────────────────────────────────
+
+const WAF_LABELS: Record<string, string> = {
+  'modsecurity-crs': 'ModSecurity CRS',
+  'coraza-crs': 'Coraza CRS',
+  'no-waf': 'Sans WAF',
+  'generic-http': 'HTTP générique',
+  'none': 'Baseline directe',
+}
+
+function wafLabel(adapterType: string | null | undefined): string {
+  if (!adapterType) return '—'
+  return WAF_LABELS[adapterType] ?? adapterType
 }
 
 // ── Composant principal ────────────────────────────────────────────────────────
@@ -119,25 +214,54 @@ export default function Benchmark() {
   const { t } = useTranslation(['ui', 'domains'])
   const [searchParams] = useSearchParams()
   const runId = searchParams.get('run')
+  const experimentId = searchParams.get('experiment')
 
+  // Mode run unique (skip quand expérience active)
   const metricsState = useData<unknown>(
     `/api/runs/${runId ?? '_'}/metrics`,
     simulatedMetrics,
-    { skip: !runId },
+    { skip: !runId || !!experimentId },
+  )
+
+  // Mode expérience comparative (skip quand run unique actif)
+  const experimentState = useData<unknown>(
+    `/api/experiments/${experimentId ?? '_'}`,
+    simulatedExperiment,
+    { skip: !experimentId },
   )
 
   return (
     <main className="flex-1 flex flex-col min-h-0 overflow-x-hidden">
       <PageHeader
         title={t('metrics.title', { ns: 'ui' })}
-        subtitle={t('metrics.page_subtitle', {
-          ns: 'ui',
-          defaultValue: 'Matrices de détection/prévention et latences pour le run sélectionné.',
-        })}
+        subtitle={
+          experimentId
+            ? t('metrics.experiment_subtitle', { ns: 'ui', defaultValue: 'Comparaison des runs de l\'expérience sélectionnée.' })
+            : t('metrics.page_subtitle', { ns: 'ui', defaultValue: 'Matrices de détection/prévention et latences pour le run sélectionné.' })
+        }
       />
 
       <div className="p-6 space-y-5 max-w-5xl">
-        {!runId && (
+
+        {/* ── Mode expérience ── */}
+        {experimentId && experimentState.status === 'loading' && (
+          <div className="h-32 animate-pulse rounded-lg bg-[var(--color-bg-elevated)]" data-testid="experiment-loading" />
+        )}
+
+        {experimentId && experimentState.status === 'error' && (
+          <div role="alert" className="rounded-md border border-red-700/60 bg-red-950/40 px-4 py-3 text-sm text-[var(--color-sev-critical)]" data-testid="experiment-error">
+            {(experimentState as { status: 'error'; message: string }).message}
+          </div>
+        )}
+
+        {experimentId && experimentState.status === 'ok' && (
+          <ExperimentBenchmark
+            experiment={experimentState.data as ExperimentData}
+          />
+        )}
+
+        {/* ── Mode run unique ── */}
+        {!experimentId && !runId && (
           <div
             className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-6 py-8 text-center"
             data-testid="metrics-no-run"
@@ -151,24 +275,24 @@ export default function Benchmark() {
           </div>
         )}
 
-        {runId && metricsState.status === 'loading' && (
+        {!experimentId && runId && metricsState.status === 'loading' && (
           <div
             className="h-32 animate-pulse rounded-lg bg-[var(--color-bg-elevated)]"
             data-testid="metrics-loading"
           />
         )}
 
-        {runId && metricsState.status === 'error' && (
+        {!experimentId && runId && metricsState.status === 'error' && (
           <div
             role="alert"
             className="rounded-md border border-red-700/60 bg-red-950/40 px-4 py-3 text-sm text-[var(--color-sev-critical)]"
             data-testid="metrics-error"
           >
-            {metricsState.message}
+            {(metricsState as { status: 'error'; message: string }).message}
           </div>
         )}
 
-        {runId && metricsState.status === 'ok' && (
+        {!experimentId && runId && metricsState.status === 'ok' && (
           <BenchmarkContent
             metrics={
               IS_SIMULATED
@@ -530,5 +654,243 @@ function LatencyColumn({
         {t('metrics.sample_size', { ns: 'ui' })}: {data.sample_size}
       </p>
     </div>
+  )
+}
+
+// ── Mode expérience comparative ───────────────────────────────────────────────
+
+function ExperimentBenchmark({ experiment }: { experiment: ExperimentData }) {
+  const completedRuns = (experiment.runs ?? [])
+    .filter((r) => r.status === 'COMPLETED')
+    .sort((a, b) => (a.experimentOrder ?? 0) - (b.experimentOrder ?? 0))
+
+  if (completedRuns.length === 0) {
+    return (
+      <div
+        className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-6 py-8 text-center"
+        data-testid="experiment-no-completed"
+      >
+        <p className="text-sm text-[var(--color-text-primary)] font-medium mb-1">
+          Aucun run terminé dans cette expérience
+        </p>
+        <p className="text-xs text-[var(--color-text-secondary)]">
+          Les métriques de comparaison seront disponibles une fois au moins 2 runs terminés.
+        </p>
+      </div>
+    )
+  }
+
+  if (completedRuns.length === 1) {
+    return (
+      <div data-testid="experiment-single-run" className="space-y-4">
+        <div className="rounded-md border border-yellow-700/60 bg-yellow-950/40 px-4 py-2 text-xs text-yellow-400">
+          1 run terminé sur {experiment.runs.length} — comparaison disponible à partir de 2 runs terminés.
+        </div>
+        <ExperimentSingleRunMetrics runId={completedRuns[0].id} adapterType={completedRuns[0].adapterType} />
+      </div>
+    )
+  }
+
+  // 2+ runs terminés : afficher toutes les paires consécutives
+  const pairs: [RunSummary, RunSummary][] = []
+  for (let i = 0; i < completedRuns.length - 1; i++) {
+    pairs.push([completedRuns[i], completedRuns[i + 1]])
+  }
+
+  return (
+    <div data-testid="experiment-compare" className="space-y-6">
+      <div className="text-xs text-[var(--color-text-secondary)]">
+        {completedRuns.length} runs terminés sur {experiment.runs.length} — {pairs.length} comparaison{pairs.length > 1 ? 's' : ''} disponible{pairs.length > 1 ? 's' : ''}.
+      </div>
+      {pairs.map(([runA, runB]) => (
+        <ExperimentRunPair key={`${runA.id}-${runB.id}`} runA={runA} runB={runB} />
+      ))}
+    </div>
+  )
+}
+
+// ── Run unique dans le contexte expérience ────────────────────────────────────
+
+function ExperimentSingleRunMetrics({ runId, adapterType }: { runId: string; adapterType: string }) {
+  const metricsState = useData<unknown>(
+    `/api/runs/${runId}/metrics`,
+    simulatedMetrics,
+  )
+
+  return (
+    <Panel title={`Run — ${wafLabel(adapterType)}`}>
+      {metricsState.status === 'loading' && (
+        <div className="h-16 animate-pulse rounded bg-[var(--color-bg-elevated)]" />
+      )}
+      {metricsState.status === 'error' && (
+        <p className="text-xs text-[var(--color-sev-critical)]">
+          {(metricsState as { status: 'error'; message: string }).message}
+        </p>
+      )}
+      {metricsState.status === 'ok' && (
+        <BenchmarkContent
+          metrics={IS_SIMULATED ? (metricsState.data as MetricsData) : normalizeMetrics(metricsState.data)}
+        />
+      )}
+    </Panel>
+  )
+}
+
+// ── Paire de runs comparés ────────────────────────────────────────────────────
+
+function ExperimentRunPair({ runA, runB }: { runA: RunSummary; runB: RunSummary }) {
+  const compareState = useData<unknown>(
+    `/api/runs/${runA.id}/compare/${runB.id}`,
+    simulatedCompare,
+  )
+
+  return (
+    <div data-testid={`compare-pair-${runA.id}-${runB.id}`} className="space-y-3">
+      {compareState.status === 'loading' && (
+        <div className="h-32 animate-pulse rounded-lg bg-[var(--color-bg-elevated)]" />
+      )}
+      {compareState.status === 'error' && (
+        <div role="alert" className="rounded-md border border-red-700/60 bg-red-950/40 px-4 py-3 text-sm text-[var(--color-sev-critical)]">
+          {(compareState as { status: 'error'; message: string }).message}
+        </div>
+      )}
+      {compareState.status === 'ok' && (
+        <CompareTable
+          compare={IS_SIMULATED ? (compareState.data as CompareResult) : normalizeCompare(compareState.data)}
+          labelA={wafLabel(runA.adapterType)}
+          labelB={wafLabel(runB.adapterType)}
+        />
+      )}
+    </div>
+  )
+}
+
+// ── Tableau comparatif ────────────────────────────────────────────────────────
+
+const COMPARABILITY_BADGE: Record<string, { label: string; cls: string }> = {
+  comparable: {
+    label: 'Comparable',
+    cls: 'border-green-700/60 bg-green-950/40 text-green-400',
+  },
+  comparable_with_reservations: {
+    label: 'Comparable avec réserves',
+    cls: 'border-yellow-700/60 bg-yellow-950/40 text-yellow-400',
+  },
+  not_comparable: {
+    label: 'Non comparable',
+    cls: 'border-red-700/60 bg-red-950/40 text-[var(--color-sev-critical)]',
+  },
+}
+
+function CompareTable({
+  compare,
+  labelA,
+  labelB,
+}: {
+  compare: CompareResult
+  labelA: string
+  labelB: string
+}) {
+  const badge = COMPARABILITY_BADGE[compare.comparability.status] ?? COMPARABILITY_BADGE.not_comparable
+  const hasReservations = compare.comparability.reasons.length > 0
+
+  const rows: { label: string; a: MetricValue; b: MetricValue; testId: string }[] = [
+    {
+      label: 'Rappel détection',
+      a: compare.metrics_a.detection.recall,
+      b: compare.metrics_b.detection.recall,
+      testId: 'cmp-recall-det',
+    },
+    {
+      label: 'FPR détection',
+      a: compare.metrics_a.detection.fpr,
+      b: compare.metrics_b.detection.fpr,
+      testId: 'cmp-fpr-det',
+    },
+    {
+      label: 'Rappel prévention',
+      a: compare.metrics_a.prevention.recall,
+      b: compare.metrics_b.prevention.recall,
+      testId: 'cmp-recall-prev',
+    },
+    {
+      label: 'FPR prévention',
+      a: compare.metrics_a.prevention.fpr,
+      b: compare.metrics_b.prevention.fpr,
+      testId: 'cmp-fpr-prev',
+    },
+  ]
+
+  return (
+    <Panel title="Comparaison">
+      <div className="space-y-3" data-testid="compare-table">
+        {/* Badge comparabilité */}
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={`inline-flex items-center rounded border px-2 py-0.5 text-xs font-medium ${badge.cls}`}
+            data-testid="compare-comparability-badge"
+          >
+            {badge.label}
+          </span>
+          {hasReservations && (
+            <span className="text-xs text-[var(--color-text-secondary)]">
+              {compare.comparability.reasons.join(', ')}
+            </span>
+          )}
+        </div>
+
+        {/* Tableau côte à côte */}
+        <div className="overflow-x-auto">
+          <table className="min-w-full text-xs" data-testid="compare-metrics-table">
+            <thead>
+              <tr className="border-b border-[var(--color-border)]">
+                <th className="py-2 pr-4 text-left font-medium text-[var(--color-text-secondary)]">Métrique</th>
+                <th className="py-2 px-3 text-right font-medium text-[var(--color-text-primary)]">{labelA}</th>
+                <th className="py-2 px-3 text-right font-medium text-[var(--color-text-primary)]">{labelB}</th>
+                <th className="py-2 pl-3 text-right font-medium text-[var(--color-text-secondary)]">Δ</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => {
+                const valA = row.a?.value
+                const valB = row.b?.value
+                const delta = valA !== null && valA !== undefined && valB !== null && valB !== undefined
+                  ? valB - valA
+                  : null
+                const deltaStr = delta !== null
+                  ? `${delta >= 0 ? '+' : ''}${(delta * 100).toFixed(1)} pp`
+                  : '—'
+                const deltaColor = delta === null
+                  ? 'text-[var(--color-text-secondary)]'
+                  : delta > 0
+                  ? 'text-green-400'
+                  : delta < 0
+                  ? 'text-[var(--color-sev-critical)]'
+                  : 'text-[var(--color-text-secondary)]'
+
+                return (
+                  <tr key={row.testId} className="border-b border-[var(--color-border)]/40" data-testid={row.testId}>
+                    <td className="py-1.5 pr-4 text-[var(--color-text-secondary)]">{row.label}</td>
+                    <td className="py-1.5 px-3 text-right tabular-nums text-[var(--color-text-primary)]">
+                      {valA !== null && valA !== undefined ? `${(valA * 100).toFixed(1)} %` : '—'}
+                    </td>
+                    <td className="py-1.5 px-3 text-right tabular-nums text-[var(--color-text-primary)]">
+                      {valB !== null && valB !== undefined ? `${(valB * 100).toFixed(1)} %` : '—'}
+                    </td>
+                    <td className={`py-1.5 pl-3 text-right tabular-nums ${deltaColor}`}>
+                      {deltaStr}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        <p className="text-xs text-[var(--color-text-secondary)]">
+          Δ = valeur B − valeur A. pp = point de pourcentage. HTTP 403 ≠ blocage WAF prouvé.
+        </p>
+      </div>
+    </Panel>
   )
 }

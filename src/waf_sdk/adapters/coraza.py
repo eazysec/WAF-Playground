@@ -314,12 +314,7 @@ class CorazaAdapter(WafAdapterBase):
                 except (json.JSONDecodeError, OSError):
                     ack = None
 
-                if ack is not None:
-                    if ack.get("op_id") != op_id:
-                        raise RuntimeError(
-                            f"config_verify: op_id mismatch "
-                            f"(ack={ack.get('op_id')!r}, expected={op_id!r})"
-                        )
+                if ack is not None and ack.get("op_id") == op_id:
                     if ack.get("config_hash") != config_hash:
                         raise RuntimeError(
                             f"config_verify: config_hash mismatch "
@@ -343,10 +338,11 @@ class CorazaAdapter(WafAdapterBase):
                             f"config_verify: success=false in ack (op_id={op_id!r})"
                         )
                     return True
+                # op_id différent (ancien ack) ou ack illisible : continuer à poller
 
             if time.monotonic() >= deadline:
                 raise RuntimeError(
-                    f"config_verify: timeout — ack absent ou invalide après {timeout}s "
+                    f"config_verify: timeout — ack absent ou op_id introuvable après {timeout}s "
                     f"(op_id={op_id!r})"
                 )
             time.sleep(min(poll_interval, deadline - time.monotonic()))

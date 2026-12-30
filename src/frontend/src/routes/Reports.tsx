@@ -8,7 +8,8 @@
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Download, Eye, EyeOff } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { BarChart2, Download, Eye, EyeOff } from 'lucide-react'
 import { useData } from '@/hooks/useData'
 import { simulatedReports } from '@/fixtures/index'
 import { formatCompleteness } from '@/lib/formatCompleteness'
@@ -116,6 +117,14 @@ export default function Reports() {
 
                   {/* Actions */}
                   <div className="flex flex-wrap gap-2">
+                    <Link
+                      to={`/benchmark?run=${report.run_id}`}
+                      className="flex items-center gap-1.5 rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs text-[var(--color-text-primary)] hover:bg-[var(--color-bg-elevated)] transition-colors"
+                      data-testid={`benchmark-link-${report.run_id}`}
+                    >
+                      <BarChart2 size={12} aria-hidden="true" />
+                      {t('reports.view_benchmark', { ns: 'ui', defaultValue: 'Voir métriques' })}
+                    </Link>
                     <button
                       className="flex items-center gap-1.5 rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs text-[var(--color-text-primary)] hover:bg-[var(--color-bg-elevated)] transition-colors"
                       onClick={() =>

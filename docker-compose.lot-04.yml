@@ -148,6 +148,7 @@ services:
     volumes:
       - waf-backend-data-lot04:/data/backend
       - waf-observations-lot04:/data/observations:ro   # Lecture observations collecteur (G7-4/G7-5)
+      - /etc/waf-playground/orchestrator-auto:/run/waf-orchestrator-auto:ro   # Tâche A : flag auto-orchestrateur
     environment:
       WAF_ENV: production
       WAF_DATABASE_URL: sqlite:////data/backend/waf_playground.db

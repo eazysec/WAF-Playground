@@ -30,9 +30,9 @@ _CONFLICT_RESPONSE = {
 
 
 @router.get("/campaigns", response_model=CampaignListResponse)
-async def list_campaigns(limit: int = 20, offset: int = 0, db: Session = Depends(get_db)):
+async def list_campaigns(limit: int = 20, offset: int = 0, status: Optional[str] = None, db: Session = Depends(get_db)):
     repo = CampaignRepository(db)
-    items, total = repo.list(limit=limit, offset=offset)
+    items, total = repo.list(limit=limit, offset=offset, status=status)
     return CampaignListResponse(
         items=[CampaignResponse(**vars(c)) for c in items],
         total=total,

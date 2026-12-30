@@ -224,7 +224,7 @@ async def create_campaign_v2(payload: CampaignCreateV2, db: Session = Depends(ge
     corpus_json = _json.dumps(scenario_ids)
     repo = CampaignRepository(db)
     try:
-        c = repo.create(name=payload.name, description=payload.description, corpus_scenario_ids=corpus_json)
+        c = repo.create(name=payload.name, description=payload.description, type=payload.type, corpus_scenario_ids=corpus_json)
         # LOT-05 : status initial PENDING
         c = repo.update_status(c.id, "PENDING")
         db.commit()
@@ -347,10 +347,10 @@ async def run_adapter_ready(run_id: str, db: Session = Depends(get_db)):
                     ),
                 },
             )
-        _missing = [k for k in (
-            "WAF_IMAGE_DIGEST", "TARGET_IMAGE_DIGEST", "SCENARIO_CORPUS_HASH",
-            "WAF_ADAPTER_VERSION", "WAF_CRS_VERSION", "RUNTIME_PROFILE",
-        ) if not _os.environ.get(k)]
+        _waf_meta = ["WAF_IMAGE_DIGEST", "WAF_ADAPTER_VERSION", "WAF_CRS_VERSION"]
+        _common_meta = ["TARGET_IMAGE_DIGEST", "SCENARIO_CORPUS_HASH", "RUNTIME_PROFILE"]
+        _required_meta = (_common_meta if current.adapter_type == "none" else _waf_meta + _common_meta)
+        _missing = [k for k in _required_meta if not _os.environ.get(k)]
         if _missing:
             return JSONResponse(
                 status_code=422,
@@ -610,9 +610,11 @@ async def create_experiment(payload: ExperimentCreate, db: Session = Depends(get
     exp = exp_repo.create(name=payload.name, description=payload.description)
 
     for order, run_spec in enumerate(payload.runs):
+        # Chemin C : adapter_type=None → sentinel "none" (DB NOT NULL, pas de migration)
+        effective_adapter = run_spec.adapter_type if run_spec.adapter_type is not None else "none"
         create_kwargs: dict = dict(
             campaign_id=payload.campaign_id,
-            adapter_type=run_spec.adapter_type,
+            adapter_type=effective_adapter,
             execution_path=run_spec.execution_path,
             experiment_id=exp.id,
             experiment_order=order,
@@ -706,6 +708,51 @@ async def start_experiment(experiment_id: str, db: Session = Depends(get_db)):
         updated_at=exp.updated_at,
         runs=run_responses,
     )
+
+
+@router.get("/runs/{run_id}/snapshot", response_model=RunSnapshotResponse)
+async def get_run_snapshot(run_id: str, db: Session = Depends(get_db)):
+    """Retourne le snapshot immuable d'un run ADAPTER_READY ou terminal (F-tâche F)."""
+    from backend.infrastructure.db.models import Run as RunModel, RunSnapshot as RunSnapshotModel
+    run = db.get(RunModel, run_id)
+    if run is None:
+        return _not_found_response("Run", run_id, f"/api/runs/{run_id}/snapshot")
+    if run.run_snapshot_id is None:
+        return JSONResponse(
+            status_code=404,
+            content={
+                "type": "https://waf-playground.local/errors/not-found",
+                "title": "Not Found",
+                "status": 404,
+                "detail": f"Run {run_id} n'a pas encore de snapshot (état : {run.status})",
+                "instance": f"/api/runs/{run_id}/snapshot",
+            },
+        )
+    snapshot = db.get(RunSnapshotModel, run.run_snapshot_id)
+    if snapshot is None:
+        return _not_found_response("RunSnapshot", run.run_snapshot_id, f"/api/runs/{run_id}/snapshot")
+    return RunSnapshotResponse(
+        id=snapshot.id,
+        run_id=snapshot.run_id,
+        adapter_type=snapshot.adapter_type,
+        adapter_version=snapshot.adapter_version,
+        crs_version=snapshot.crs_version,
+        waf_image_digest=snapshot.waf_image_digest,
+        target_image_digest=snapshot.target_image_digest,
+        scenario_corpus_hash=snapshot.scenario_corpus_hash,
+        runtime_profile=snapshot.runtime_profile,
+        config_data=snapshot.config_data,
+        target_mode=snapshot.target_mode,
+        created_at=snapshot.created_at,
+    )
+
+
+@router.get("/orchestrator/status")
+async def get_orchestrator_status():
+    """Mode de l'orchestrateur : auto (flag présent) ou manual (tâche A)."""
+    import os as _os
+    mode = "auto" if _os.path.exists("/run/waf-orchestrator-auto") else "manual"
+    return {"mode": mode}
 
 
 @router.post("/experiments/{experiment_id}/cancel", response_model=ExperimentResponse)

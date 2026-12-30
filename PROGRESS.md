@@ -2859,3 +2859,118 @@ Après corrections F66+F67+F68 : requalifier étapes 1b (detected via Playground
 - SQLite n'enforce pas les FK : tests peuvent créer NormalizedEvent avec fake test_execution_id
 - `collector_tick` : inner join Campaign excluait les runs de test → corrigé en outerjoin
 - `write_ack` dans watcher : toutes les commandes avec `|| return 0` / `|| true` pour éviter propagation de set -e
+
+---
+
+## Étape LOT-14 — F69 Espace Campagnes — Planification (30/12/2026)
+
+**Date :** 30/12/2026
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** PLAN VALIDÉ — GO explicite requis avant implémentation (0 commit, 0 code modifié)
+
+### Ce qui a été fait
+
+Audit fonctionnel complet de l'espace Campagnes : confrontation architecture, specs, backend
+(22+ routes, D-46 implémenté dans waf_config.py lignes 413-529, snapshot immuable), UI existante
+(Campaigns.tsx 808 lignes), CLI orchestrateur (cli/main.py).
+
+Résolution de 2 contradictions architecturales majeures :
+
+**1. Accès backend depuis l'hôte VM**
+- La CLI `waf experiment start` fait `subprocess.run(["docker", "compose", "up", ...])` (ligne 257) → socket Docker requis → hôte uniquement
+- Backend non accessible depuis l'hôte (D-29-A, confirmé docker-compose.lot-04.yml ligne 131 + start-v1.sh lignes 290-292)
+- `docker exec waf-backend python -m cli.main experiment start <id>` : infaisable (conteneur sans socket Docker)
+- **Solution retenue :** passerelle nginx HTTPS (`WAF_BACKEND_URL=https://${VM_IP}`, certificat SAN IP:${VM_IP}, CA dans trust store Debian, D-29-A inchangé)
+
+**2. Exclusion mutuelle**
+- `fcntl.flock(LOCK_EX)` sur `/var/lock/waf-orchestrate.lock` dans `experiment_start()` de cli/main.py
+- Lock sur toute la boucle expérimentale (écriture .waf-adapter.env → docker compose up → healthcheck → adapter-ready → poll)
+- Bloquant non-timeout, `try/finally`, `/var/lock/` tmpfs → aucun lock orphelin après redémarrage
+
+**Plan F69 — Tâches :**
+- P0 : A (auto-orchestrateur systemd timer+oneshot 30s, flock CLI, indicateur 3 états, UX), B (validation Pydantic cross-field), C (multi-runs, type pedagogical/technical), D (comparaison D-46), G (filtre ?status backend avant pagination)
+- P1 : E (annulation), F (RunSnapshot consultable), H (persistance contexte)
+- P2 : I (cross-navigation)
+
+**11 réserves d'implémentation acceptées** (voir handoffs/2026-12-30-2300-handoff.md).
+
+**Amendement requis :** D-36 uniquement (auto-orchestrateur hôte, D-29-A inchangé).
+
+### Qualification VM F66/F67/F68 — 30/12/2026
+
+**PASSÉE.** Preuve : `docs/preuves/T-W-04-requalification-20261230.md`.
+
+Anomalie découverte et corrigée pendant la qualification :
+- `config_verify()` levait `RuntimeError` immédiatement sur op_id mismatch (ancien ack).
+  Fix : continuer à poller jusqu'au timeout si l'ack a un op_id différent.
+  Fichiers : `src/waf_sdk/adapters/modsecurity.py` + `coraza.py`. 24/24 tests PASS.
+
+Anomalie de déploiement résolue :
+- `jq` absent de l'image modsecurity (BusyBox Alpine). Watchers réécrits avec `perl -ne` et `grep -q`.
+- `modsec_audit_reader.py` absent de l'image base (`lot-04`). Ajout bind-mount dans `docker-compose.lot-14.yml`.
+
+### Ce qui reste à faire
+
+1. GO explicite utilisateur pour F69
+2. Implémentation F69 dans l'ordre : G → A → B → C → D → E → F → H → I
+
+### Leçons architecturales
+
+- La CLI a 2 dépendances incompatibles (backend HTTP interne + socket Docker hôte) → inopérable ni depuis le conteneur ni depuis l'hôte sans la passerelle nginx
+- Le timer systemd Type=oneshot garantit l'exclusion mutuelle timer-vs-timer ; le flock couvre timer-vs-CLI-manuelle
+- L'indicateur "auto-orchestrateur disponible" nécessite 3 états distincts : configuré (flag file), opérationnel (observable), en cours d'exécution (état backend)
+
+---
+
+## Étape LOT-14 — F69 Espace Campagnes — Implémentation (30/12/2026)
+
+**Date :** 30/12/2026
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** EN COURS — implémentation complète (backend + CLI + frontend), qualification VM requise
+
+### Ce qui a été fait
+
+Implémentation intégrale du plan F69 V4 validé.
+
+**Backend :**
+- `campaign_repository.py` : filtre `status` optionnel avant pagination (G)
+- `campaigns.py` router : paramètre `status` passé au repo (G)
+- `experiments.py` schemas : `RunSpec` Pydantic avec `model_validator` cross-field (chemin A/B/C × adaptateur), `CampaignCreateV2.type` (B1)
+- `experiments.py` router : `create_campaign_v2` passe `type`, `create_experiment` convertit `adapter_type=None` → sentinel `"none"` pour chemin C (NOT NULL DB), `run_adapter_ready` gère `"none"`, route `GET /api/runs/{id}/snapshot` (F1), route `GET /api/orchestrator/status` (A)
+- `docker-compose.lot-04.yml` : bind mount `orchestrator-auto` flag file (A)
+- `DECISIONS.md` : D-36 amendé (auto-orchestrateur hôte, service Type=oneshot)
+
+**CLI (`src/cli/main.py`) :**
+- `fcntl.flock(LOCK_EX)` sur `/var/lock/waf-orchestrate.lock` pour toute la boucle multi-run
+- Chemin C : skip des étapes a-d (env, compose, healthcheck, capabilities) si `adapter_type == "none"`
+
+**Auto-orchestrateur :**
+- `src/auto-orchestrate/waf-auto-orchestrate.py` : script systemd (pré-vérification, fetch campagnes RUNNING, appel CLI)
+- `src/auto-orchestrate/systemd/waf-auto-orchestrate.timer` : OnBootSec=60, OnUnitActiveSec=30
+- `src/auto-orchestrate/systemd/waf-auto-orchestrate.service` : Type=oneshot, waf-user, EnvironmentFile
+- `exploitation/vm-deploy-backend.sh` : step 7 optionnel (INSTALL_ORCHESTRATOR=1) pour déployer et activer le timer
+
+**Frontend :**
+- `src/frontend/src/fixtures/index.ts` : `simulatedOrchestratorStatus`, `simulatedExperiment`, `simulatedCompare`
+- `src/frontend/src/routes/Campaigns.tsx` : réécriture complète (700+ lignes) — multi-runs form, type pedagogical/technical, RunSpec avec sélection chemin/adaptateur, `OrchestratorIndicator`, filtre status + pagination, groupByExperiment, annulation, RunSnapshot toggle, CLI command display, `normalizeRun()`, lecture runs embarqués depuis API, liste sur `allCampaigns` (toutes campagnes, pas seulement session)
+- `src/frontend/src/routes/Benchmark.tsx` : mode `?experiment={id}` (D1/D2), `normalizeCompare()`, `wafLabel()`, `ExperimentBenchmark`, `ExperimentRunPair`, `CompareTable` avec badge comparabilité et déltas, `comparability` ajouté dans `normalizeMetrics`
+- `src/frontend/src/routes/Reports.tsx` : lien "Voir métriques" → `/benchmark?run=` (I)
+
+**Tests :**
+- `t07f.test.tsx` : corrigé 14 échecs pré-existants (`baseMetrics` au format brut API, overrides ajustés) → 20/20 PASS
+- `t07d.test.tsx` : corrigé 6 échecs pré-existants (vérification TABLE, regex ADAPTER_READY) → 18/18 PASS
+- Score global : 260/263 PASS (+26 net vs début de session), 3 restants pré-existants (t07g x1, t08 x2)
+
+### Ce qui reste à faire
+
+1. Déploiement VM : `bash exploitation/vm-deploy-backend.sh`
+2. Qualification fonctionnelle F69 sur VM réelle (table de qualification dans plan V4)
+3. Rédiger preuve `docs/preuves/T-F69-vm-qualification-20261230.md`
+4. Qualification F66/F67/F68 (en attente, bloquant W-04 requalification — F65)
+5. Après qualification F69 : commit + PR
+
+### Leçons apprises
+
+- `useData` en mode non-simulé → `normalizeMetrics()` appelé sur format brut API (pas le format normalisé des fixtures) : les tests doivent mocker le format brut
+- `filteredCampaigns` sur `sessionCampaigns` filtrait tout en test → utiliser `allCampaigns` pour l'affichage
+- Les runs embarqués dans la réponse liste doivent être normalisés snake_case/camelCase → `normalizeRun()`

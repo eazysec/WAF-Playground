@@ -27,6 +27,7 @@ services:
       - ./src/waf_sdk/adapters/__init__.py:/app/waf_sdk/adapters/__init__.py:ro
       - ./src/waf_sdk/adapters/modsecurity.py:/app/waf_sdk/adapters/modsecurity.py:ro
       - ./src/waf_sdk/adapters/coraza.py:/app/waf_sdk/adapters/coraza.py:ro
+      - ./src/waf_sdk/modsec_audit_reader.py:/app/waf_sdk/modsec_audit_reader.py:ro
       - waf-ack-rw:/var/waf-ack:ro
     environment:
       WAF_WAF_ACK_VOLUME_PATH: /var/waf-ack

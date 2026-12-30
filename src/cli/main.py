@@ -1,4 +1,5 @@
 """WAF Playground CLI — LOT-02 + LOT-05."""
+import fcntl
 import subprocess
 import typer
 import sys
@@ -6,6 +7,8 @@ import os
 import time
 import httpx
 from typing import Optional
+
+ORCHESTRATE_LOCK = "/var/lock/waf-orchestrate.lock"
 
 app = typer.Typer(name="waf", help="WAF Playground CLI")
 
@@ -237,134 +240,147 @@ def experiment_start(
     runs = [r for r in data.get("runs", []) if r.get("status") == "PENDING"]
     _log("experiment.runs_pending", verdict=f"count={len(runs)}")
 
-    for run in runs:
-        run_id = run["id"]
-        adapter_type = run.get("adapter_type", "")
+    # Exclusion mutuelle : toute la boucle multi-runs sous flock exclusif (réserve 3)
+    lock_fd = open(ORCHESTRATE_LOCK, 'w')
+    try:
+        fcntl.flock(lock_fd, fcntl.LOCK_EX)
 
-        # a. Écrire .waf-adapter.env
-        _log("adapter.switch", before=adapter_type, after=adapter_type)
-        if dry_run:
-            typer.echo(f"[dry-run] écriture {_adapter_env_path()} WAF_ADAPTER_TYPE={adapter_type}")
-        else:
-            _write_adapter_env(adapter_type)
+        for run in runs:
+            run_id = run["id"]
+            adapter_type = run.get("adapter_type", "")
+            is_path_c = (adapter_type == "none")
 
-        # b. docker compose up -d
-        _log("docker.compose.up", before="stopped", after="running")
-        if dry_run:
-            typer.echo("[dry-run] docker compose up -d --pull never --no-build waf")
-        else:
-            import subprocess
-            result = subprocess.run(
-                ["docker", "compose", "up", "-d", "--pull", "never", "--no-build", "waf"],
-                cwd=_project_dir(),
-                capture_output=True,
-                text=True,
-            )
-            if result.returncode != 0:
-                typer.echo(f"Erreur docker compose up : {result.stderr}", err=True)
-                raise typer.Exit(code=1)
+            if is_path_c:
+                # Chemin C (baseline directe) : pas de WAF à démarrer
+                _log("path.c.skip_waf", verdict=f"run={run_id} adapter=none")
+            else:
+                # a. Écrire .waf-adapter.env
+                _log("adapter.switch", before=adapter_type, after=adapter_type)
+                if dry_run:
+                    typer.echo(f"[dry-run] écriture {_adapter_env_path()} WAF_ADAPTER_TYPE={adapter_type}")
+                else:
+                    _write_adapter_env(adapter_type)
 
-        # c. Attendre healthcheck WAF
-        _log("waf.healthcheck", before="unknown", after="?")
-        if dry_run:
-            typer.echo(f"[dry-run] attente healthcheck WAF (timeout={waf_healthcheck_timeout}s)")
-        else:
-            ok = _wait_for_waf_healthcheck(timeout_s=waf_healthcheck_timeout)
-            if not ok:
-                typer.echo("Healthcheck WAF timeout. Arrêt.", err=True)
-                raise typer.Exit(code=1)
-            _log("waf.healthcheck", before="unknown", after="healthy", verdict="OK")
+                # b. docker compose up -d
+                _log("docker.compose.up", before="stopped", after="running")
+                if dry_run:
+                    typer.echo("[dry-run] docker compose up -d --pull never --no-build waf")
+                else:
+                    result = subprocess.run(
+                        ["docker", "compose", "up", "-d", "--pull", "never", "--no-build", "waf"],
+                        cwd=_project_dir(),
+                        capture_output=True,
+                        text=True,
+                    )
+                    if result.returncode != 0:
+                        typer.echo(f"Erreur docker compose up : {result.stderr}", err=True)
+                        raise typer.Exit(code=1)
 
-        # d. Vérifier capacités adaptateur
-        _log("adapter.capabilities.check", verdict=f"adapter={adapter_type}")
-        if dry_run:
-            typer.echo(f"[dry-run] GET {url}/api/adapters → vérification capacités")
-        else:
-            try:
-                adp_resp = httpx.get(
-                    f"{url}/api/adapters",
-                    headers=_auth_headers(),
-                    timeout=10.0,
-                )
-            except httpx.ConnectError:
-                typer.echo("Backend inaccessible pour vérification capacités.", err=True)
-                raise typer.Exit(code=1)
+                # c. Attendre healthcheck WAF
+                _log("waf.healthcheck", before="unknown", after="?")
+                if dry_run:
+                    typer.echo(f"[dry-run] attente healthcheck WAF (timeout={waf_healthcheck_timeout}s)")
+                else:
+                    ok = _wait_for_waf_healthcheck(timeout_s=waf_healthcheck_timeout)
+                    if not ok:
+                        typer.echo("Healthcheck WAF timeout. Arrêt.", err=True)
+                        raise typer.Exit(code=1)
+                    _log("waf.healthcheck", before="unknown", after="healthy", verdict="OK")
 
-            if not adp_resp.is_success:
-                typer.echo(
-                    f"Impossible de vérifier les capacités adaptateur : HTTP {adp_resp.status_code}. "
-                    "Ne pas appeler adapter-ready.",
-                    err=True,
-                )
-                raise typer.Exit(code=1)
+                # d. Vérifier capacités adaptateur
+                _log("adapter.capabilities.check", verdict=f"adapter={adapter_type}")
+                if dry_run:
+                    typer.echo(f"[dry-run] GET {url}/api/adapters → vérification capacités")
+                else:
+                    try:
+                        adp_resp = httpx.get(
+                            f"{url}/api/adapters",
+                            headers=_auth_headers(),
+                            timeout=10.0,
+                        )
+                    except httpx.ConnectError:
+                        typer.echo("Backend inaccessible pour vérification capacités.", err=True)
+                        raise typer.Exit(code=1)
 
-            try:
-                catalog = adp_resp.json()
-            except ValueError:
-                catalog = None
-            items = catalog.get("items") if isinstance(catalog, dict) else None
-            candidates = [entry for entry in items if isinstance(entry, dict)
-                          and entry.get("adapterType") == adapter_type
-                          and entry.get("isActive") is True] if isinstance(items, list) else []
-            required = run.get("capabilitiesRequired")
-            available = candidates[0].get("capabilities") if len(candidates) == 1 else None
-            if (not isinstance(required, list) or not isinstance(available, list)
-                    or not all(isinstance(name, str) and name for name in required + available)
-                    or not set(required).issubset(available)):
-                typer.echo("Capacités requises non vérifiées. adapter-ready bloqué.", err=True)
-                raise typer.Exit(code=1)
+                    if not adp_resp.is_success:
+                        typer.echo(
+                            f"Impossible de vérifier les capacités adaptateur : HTTP {adp_resp.status_code}. "
+                            "Ne pas appeler adapter-ready.",
+                            err=True,
+                        )
+                        raise typer.Exit(code=1)
 
-        # e. POST adapter-ready
-        _log("run.adapter_ready", before="PENDING", after="ADAPTER_READY", verdict=f"run_id={run_id}")
-        if dry_run:
-            typer.echo(f"[dry-run] POST {url}/api/runs/{run_id}/adapter-ready")
-        else:
-            try:
-                ar_resp = httpx.post(
-                    f"{url}/api/runs/{run_id}/adapter-ready",
-                    headers=_auth_headers(),
-                    timeout=10.0,
-                )
-            except httpx.ConnectError:
-                typer.echo("Backend inaccessible pour adapter-ready.", err=True)
-                raise typer.Exit(code=1)
+                    try:
+                        catalog = adp_resp.json()
+                    except ValueError:
+                        catalog = None
+                    items = catalog.get("items") if isinstance(catalog, dict) else None
+                    candidates = [entry for entry in items if isinstance(entry, dict)
+                                  and entry.get("adapterType") == adapter_type
+                                  and entry.get("isActive") is True] if isinstance(items, list) else []
+                    required = run.get("capabilitiesRequired")
+                    available = candidates[0].get("capabilities") if len(candidates) == 1 else None
+                    if (not isinstance(required, list) or not isinstance(available, list)
+                            or not all(isinstance(name, str) and name for name in required + available)
+                            or not set(required).issubset(available)):
+                        typer.echo("Capacités requises non vérifiées. adapter-ready bloqué.", err=True)
+                        raise typer.Exit(code=1)
 
-            if not ar_resp.is_success:
-                typer.echo(
-                    f"adapter-ready refusé : HTTP {ar_resp.status_code}", err=True
-                )
-                raise typer.Exit(code=1)
+            # e. POST adapter-ready
+            _log("run.adapter_ready", before="PENDING", after="ADAPTER_READY", verdict=f"run_id={run_id}")
+            if dry_run:
+                typer.echo(f"[dry-run] POST {url}/api/runs/{run_id}/adapter-ready")
+            else:
+                try:
+                    ar_resp = httpx.post(
+                        f"{url}/api/runs/{run_id}/adapter-ready",
+                        headers=_auth_headers(),
+                        timeout=10.0,
+                    )
+                except httpx.ConnectError:
+                    typer.echo("Backend inaccessible pour adapter-ready.", err=True)
+                    raise typer.Exit(code=1)
 
-        # f. Poll jusqu'à COMPLETED/FAILED/CANCELLED/INTERRUPTED
-        _log("run.poll", before="ADAPTER_READY", after="?", verdict=f"run_id={run_id}")
-        if dry_run:
-            typer.echo(f"[dry-run] poll GET {url}/api/experiments/{experiment_id} jusqu'à fin run {run_id}")
-            continue
+                if not ar_resp.is_success:
+                    typer.echo(
+                        f"adapter-ready refusé : HTTP {ar_resp.status_code}", err=True
+                    )
+                    raise typer.Exit(code=1)
 
-        terminal_states = {"COMPLETED", "FAILED", "CANCELLED", "INTERRUPTED"}
-        while True:
-            time.sleep(5)
-            try:
-                poll_resp = httpx.get(
-                    f"{url}/api/experiments/{experiment_id}",
-                    headers=_auth_headers(),
-                    timeout=10.0,
-                )
-            except httpx.ConnectError:
-                typer.echo("Backend inaccessible pendant poll run.", err=True)
-                raise typer.Exit(code=1)
+            # f. Poll jusqu'à COMPLETED/FAILED/CANCELLED/INTERRUPTED
+            _log("run.poll", before="ADAPTER_READY", after="?", verdict=f"run_id={run_id}")
+            if dry_run:
+                typer.echo(f"[dry-run] poll GET {url}/api/experiments/{experiment_id} jusqu'à fin run {run_id}")
+                continue
 
-            if not poll_resp.is_success:
-                typer.echo(f"Poll échoué HTTP {poll_resp.status_code}", err=True)
-                raise typer.Exit(code=1)
+            terminal_states = {"COMPLETED", "FAILED", "CANCELLED", "INTERRUPTED"}
+            while True:
+                time.sleep(5)
+                try:
+                    poll_resp = httpx.get(
+                        f"{url}/api/experiments/{experiment_id}",
+                        headers=_auth_headers(),
+                        timeout=10.0,
+                    )
+                except httpx.ConnectError:
+                    typer.echo("Backend inaccessible pendant poll run.", err=True)
+                    raise typer.Exit(code=1)
 
-            poll_data = poll_resp.json()
-            current_runs = {r["id"]: r for r in poll_data.get("runs", [])}
-            current_run = current_runs.get(run_id, {})
-            current_status = current_run.get("status", "UNKNOWN")
-            if current_status in terminal_states:
-                _log("run.done", before="RUNNING", after=current_status, verdict=f"run_id={run_id}")
-                break
+                if not poll_resp.is_success:
+                    typer.echo(f"Poll échoué HTTP {poll_resp.status_code}", err=True)
+                    raise typer.Exit(code=1)
+
+                poll_data = poll_resp.json()
+                current_runs = {r["id"]: r for r in poll_data.get("runs", [])}
+                current_run = current_runs.get(run_id, {})
+                current_status = current_run.get("status", "UNKNOWN")
+                if current_status in terminal_states:
+                    _log("run.done", before="RUNNING", after=current_status, verdict=f"run_id={run_id}")
+                    break
+
+    finally:
+        fcntl.flock(lock_fd, fcntl.LOCK_UN)
+        lock_fd.close()
 
     _log("experiment.done", verdict=f"id={experiment_id}")
 

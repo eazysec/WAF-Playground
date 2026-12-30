@@ -1,6 +1,6 @@
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
-from typing import Optional
+from typing import Optional, Literal
 
 
 class _Base(BaseModel):
@@ -48,6 +48,7 @@ class CampaignCreateV2(_Base):
     name: str = Field(..., min_length=1, max_length=255)
     description: Optional[str] = None
     scenario_ids: list[str] = Field(default_factory=list)
+    type: Literal["technical", "pedagogical"] = "technical"
 
 
 class CampaignRunsResponse(_Base):
@@ -96,9 +97,32 @@ class ScenarioResultsPage(_Base):
 
 class RunSpec(_Base):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=False, extra="forbid")
-    adapter_type: str
-    execution_path: Optional[str] = None
-    target_mode: Optional[str] = None
+    adapter_type: Optional[Literal["modsecurity-crs", "coraza-crs", "no-waf", "generic-http"]] = None
+    execution_path: Optional[Literal["A", "B", "C"]] = None
+    target_mode: Optional[Literal["simulate", "observe", "secure"]] = None
+
+    @model_validator(mode='after')
+    def validate_adapter_path_combination(self) -> 'RunSpec':
+        path = self.execution_path
+        adapter = self.adapter_type
+        if path == "A":
+            if adapter not in {"modsecurity-crs", "coraza-crs"}:
+                raise ValueError(
+                    f"Chemin A requiert modsecurity-crs ou coraza-crs, reçu : {adapter!r}"
+                )
+        elif path == "B":
+            if adapter not in {"no-waf", "generic-http"}:
+                raise ValueError(
+                    f"Chemin B requiert no-waf ou generic-http, reçu : {adapter!r}"
+                )
+        elif path == "C":
+            if adapter is not None:
+                raise ValueError(
+                    f"Chemin C (baseline directe) ne doit pas avoir d'adaptateur, reçu : {adapter!r}"
+                )
+        elif path is None and adapter is None:
+            raise ValueError("adapter_type est requis quand execution_path n'est pas spécifié")
+        return self
 
 
 class ExperimentCreate(_Base):

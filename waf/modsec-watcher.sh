@@ -90,17 +90,17 @@ validate_threshold() {
 }
 
 apply_config() {
-    op_id=$(jq -r '.op_id // empty' "$REQUEST_FILE" 2>/dev/null)
+    op_id=$(perl -ne 'print $1 if /"op_id"\s*:\s*"([^"]+)"/' "$REQUEST_FILE" 2>/dev/null)
 
     if [ -z "$op_id" ]; then
         log "REFUSE: op_id absent"
         return 1
     fi
 
-    pl=$(jq -r '.paranoia_level // empty' "$REQUEST_FILE" 2>/dev/null)
-    rule_engine=$(jq -r '.rule_engine // empty' "$REQUEST_FILE" 2>/dev/null)
-    threshold=$(jq -r '.inbound_anomaly_threshold // empty' "$REQUEST_FILE" 2>/dev/null)
-    exclusion_ids=$(jq -r '.exclusions[]? // empty' "$REQUEST_FILE" 2>/dev/null)
+    pl=$(perl -ne 'print $1 if /"paranoia_level"\s*:\s*(\d+)/' "$REQUEST_FILE" 2>/dev/null)
+    rule_engine=$(perl -ne 'print $1 if /"rule_engine"\s*:\s*"([^"]+)"/' "$REQUEST_FILE" 2>/dev/null)
+    threshold=$(perl -ne 'print $1 if /"inbound_anomaly_threshold"\s*:\s*(\d+)/' "$REQUEST_FILE" 2>/dev/null)
+    exclusion_ids=$(perl -ne 'if (/"exclusions"\s*:\s*\[([^\]]*)\]/) { my $e=$1; $e=~s/"//g; $e=~s/,/ /g; print "$e" }' "$REQUEST_FILE" 2>/dev/null)
 
     # Au moins un paramètre connu doit être présent
     if [ -z "$pl" ] && [ -z "$rule_engine" ] && [ -z "$threshold" ] && [ -z "$exclusion_ids" ]; then
@@ -154,7 +154,7 @@ apply_config() {
     fi
 
     # ── exclusions → z-98 ────────────────────────────────────────────────────
-    if [ -n "$exclusion_ids" ] || jq -e '.exclusions' "$REQUEST_FILE" >/dev/null 2>&1; then
+    if [ -n "$exclusion_ids" ] || grep -q '"exclusions"' "$REQUEST_FILE" 2>/dev/null; then
         > "${EXCLUSIONS_OVERRIDE}.tmp"
         for rule_id in $exclusion_ids; do
             if validate_rule_id "$rule_id"; then
