@@ -3,7 +3,7 @@ id: W-02
 version: "0.1"
 status: READY
 # lot_minimum: LOT-04 (remplacé par required_capabilities)
-required_capabilities: []
+required_capabilities: [detection, prevention]
 requires_checkpoint: false
 nature: practical
 niveau: 2/5

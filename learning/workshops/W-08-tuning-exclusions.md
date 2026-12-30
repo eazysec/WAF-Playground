@@ -140,7 +140,7 @@ Question :
 ## Indices progressifs
 
 - **Indice 1** : Si `delta.recall_det` est négatif, l'exclusion a masqué de vraies attaques. L'ID de règle exclu est probablement trop large ou trop critique.
-- **Indice 2** : Pour une exclusion contextuelle (URL spécifique), consulter la documentation CRS des exclusions par `SecRuleUpdateTargetById` ou `SecRuleRemoveById`.
+- **Indice 2** : Pour une exclusion contextuelle (URL spécifique), consulter la documentation CRS des exclusions par `SecRuleRemoveById` (l'UI du Rule Lab accepte des IDs numériques uniquement).
 - **Indice 3** : Le rollback restaure `config_read()` à l'état du snapshot. Vérifier comportementalement en renvoyant une requête qui devait être bloquée.
 - **Indice 4** : `comparabilityReasons` dans la réponse compare peut lister des facteurs rendant la comparaison moins fiable (ex. nombre de runs différents).
 
