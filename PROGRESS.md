@@ -2926,7 +2926,7 @@ Anomalie de déploiement résolue :
 
 **Date :** 30/12/2026
 **Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
-**Statut :** CLÔTURÉ — 11/11 PASS. Preuve : `docs/preuves/T-F69-vm-qualification-20261230.md`. Commit 157bb87.
+**Statut :** CLÔTURÉ — 11/11 PASS. Preuve : `docs/preuves/T-F69-vm-qualification-20261230.md`. Commits 157bb87 + 18abb4b. PR #35 mergée main. Fix bind mount lot-12 : commit a0f958b, PR #36 mergée main.
 
 ### Ce qui a été fait
 
