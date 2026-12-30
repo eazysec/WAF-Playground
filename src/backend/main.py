@@ -30,6 +30,16 @@ redoc_url = "/redoc" if settings.env == "development" else None
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    # GV-10 : permissions 600 sur les fichiers SQLite au démarrage.
+    # start-backend.sh est bypassé par le command: override de docker-compose.lot-05.yml,
+    # donc le chmod est appliqué ici, dans le lifespan FastAPI.
+    import glob as _glob
+    for _db in _glob.glob("/app/**/*.db", recursive=True) + _glob.glob("/data/**/*.db", recursive=True):
+        try:
+            os.chmod(_db, 0o600)
+        except OSError:
+            pass
+
     # Catalogue des targets — chargé une seule fois au démarrage (immuable pendant l'exécution)
     _app.state.target_catalogue = TargetCatalogue()
     root = settings.observability_collector_root
