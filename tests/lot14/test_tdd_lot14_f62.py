@@ -282,3 +282,47 @@ modalites: [guidée]
         assert len(body["metadata_warnings"]) >= 1
         # content_md toujours présent
         assert "content_md" in body
+
+
+# ── T-F62-B7 : destination_path=/checkpoints → valide ────────────────────────
+
+class TestBuildWorkshopCheckpointsPath:
+    """/checkpoints dans l'allowlist → destination_path retourné sans warning."""
+
+    def test_checkpoints_path_valid(self, tmp_path):
+        p = _write_workshop(tmp_path, """
+id: W-TEST
+version: "1.0"
+status: READY
+required_capabilities: []
+requires_checkpoint: false
+nature: practical
+destination_path: /checkpoints
+destination_label: Checkpoints
+niveau: 2/5
+duree: 40 min
+modalites: [guidée]
+""")
+        w = _build_workshop(p)
+        assert w is not None
+        assert w["destination_path"] == "/checkpoints"
+        assert w["metadata_warnings"] == []
+
+    def test_checkpoints_path_produces_no_warning(self, tmp_path):
+        """Test négatif : avant l'ajout du path, un warning serait présent."""
+        p = _write_workshop(tmp_path, """
+id: W-TEST
+version: "1.0"
+status: READY
+required_capabilities: []
+requires_checkpoint: false
+nature: practical
+destination_path: /checkpoints
+niveau: 2/5
+duree: 30 min
+modalites: [guidée]
+""")
+        w = _build_workshop(p)
+        # Doit être dans l'allowlist → pas de warning "destination_path invalide"
+        dest_warnings = [m for m in w["metadata_warnings"] if "destination_path" in m]
+        assert dest_warnings == [], f"Warning inattendu : {dest_warnings}"

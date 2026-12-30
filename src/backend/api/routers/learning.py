@@ -70,6 +70,7 @@ _STATUS_NORM: dict[str, str] = {
 _NATURE_VALUES: frozenset[str] = frozenset({"theoretical", "practical", "administrative"})
 
 _ALLOWED_DESTINATION_PATHS: frozenset[str] = frozenset({
+    "/checkpoints",
     "/investigation",
     "/investigation/studio",
     "/benchmark",

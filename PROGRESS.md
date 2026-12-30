@@ -3014,3 +3014,59 @@ Implémentation intégrale du plan F69 V4 validé.
 | F69 — Espace Campagnes (11/11 PASS) | ✅ CLÔTURÉ — qualification VM PASS |
 
 Fils encore ouverts après lot-14 : F65 P2/P3/P6/P9 (autre session) · F48 Playground UX (non qualifié VM).
+
+
+---
+
+## Étape F65 — Améliorations pédagogiques P2/P3/P6/P9 (2026-12-31)
+
+**Date :** 2026-12-31
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** RÉDACTION COMPLÈTE — qualification VM requise, F65 non clôturée
+
+### Contexte
+
+F65 P2/P3/P6/P9 sont les 4 nouveaux ateliers restants après la clôture des P0/P4/P5/P7/P8 (lot-14).
+F69 est clôturé — le blocage levé.
+
+### Vérifications préalables
+
+- **UI Checkpoints** : création définitivement désactivée dans le dashboard (D-38 — métadonnées backend non exposées au frontend). Création via CLI uniquement (`waf checkpoint save <nom>`). Restauration, liste, suppression (user uniquement) : fonctionnelles via UI. Bouton "Restaurer" disponible sur tous les checkpoints. Rôles : factory (violet, protégé), instructor (bleu, protégé), user (vert, supprimable).
+- **Fuzzer Payload Library** : statique dans le backend (`_PAYLOAD_LIBRARY`, `playground.py`). 8 payloads SQLi dans catégorie A03 — Injection, tous `expected_crs: blocked` PL1. Offline par nature. Aucun fichier externe nécessaire.
+- **Allowlist `/checkpoints`** : ajoutée (1 ligne `learning.py`). TDD : test RED vérifié, test GREEN 11/11 PASS. Test négatif ajouté.
+
+### Ce qui a été fait
+
+**Backend (1 ligne) :**
+- `src/backend/api/routers/learning.py` : `/checkpoints` ajouté à `_ALLOWED_DESTINATION_PATHS`.
+
+**Tests :**
+- `tests/lot14/test_tdd_lot14_f62.py` : classe `TestBuildWorkshopCheckpointsPath` ajoutée (2 tests : path valid + test négatif). 11/11 PASS.
+
+**4 nouveaux ateliers (statut READY) :**
+- `learning/workshops/W-10b-sauvegarde-restauration-reset.md` : niveaux 2/5, 30-45 min. Distinctions factory/instructor/user/reset. Création CLI uniquement (D-38 expliqué). Restauration via UI. Retour à l'état initial avec suppression du checkpoint user.
+- `learning/workshops/W-06-faux-positifs-faux-negatifs.md` : niveau 3/5, 55-70 min. Campagne prévention (observations directes) → matrice prévention + matrice détection par inférence (étiquetée). Comparaison PL1→PL2 sans prédétermination. Ambigus et UNK exclus des matrices. Critères objectifs sans FP garanti.
+- `learning/workshops/W-05-owasp-crs-normalisation.md` : niveau 3/5, 55-70 min. NORM-001/002/003. 3 couches (nginx, ModSecurity, cible) avec note que dans ce lab elles s'exécutent dans le même processus nginx. Studio D5 en synthèse finale. Correction pédagogique sur les 4 questions de réflexion.
+- `learning/workshops/W-11-01-fuzzer-sqli-sniper.md` : niveau 3/5, 45-60 min. Payload Library embarquée (offline). Hypothèses avant exécution. Comparaison mode blocage/détection. Limites du Fuzzer (détection WAF ≠ exploitabilité applicative).
+
+**Catalogue :**
+- `learning/README.md` : W-04 PLANNED→QUALIFIED, W-05/W-06 PLANNED→READY, W-10b PLANNED→READY, W-11-01 PLANNED→READY. Fonctionnalités de base mises à jour.
+
+### Vérifications
+
+- `check_learning_catalogue.sh` : 5/5 PASS (G-LEARN-4/5/6/7/8).
+- `check_learning_independence.sh` : 3/3 PASS (non-régression).
+- `pytest tests/lot14/test_tdd_lot14_f62.py` : 11/11 PASS.
+- Aucune référence LOT-xx dans les 4 nouveaux fichiers (G-LEARN-6).
+
+### Ce qui reste à faire (session ultérieure)
+
+| Atelier | Action | VM requise |
+|---------|--------|-----------|
+| W-10b | Qualification VM (créer checkpoint, restaurer, vérifier) | Oui |
+| W-06 | Qualification VM (campagne prévention, matrices, comparaison PL) | Oui |
+| W-05 | Qualification VM (NORM-001/002/003, Studio D5) | Oui |
+| W-11-01 | Qualification VM (Fuzzer SQLi, Librairie, comparaison modes) | Oui |
+| W-02 étape 4 | Qualification VM (Studio D5 affiche bien la requête) | Oui |
+
+Qualification : exécuter chaque atelier sur VM réelle, capturer preuves, déposer dans `docs/preuves/T-W-XX-qualification-YYYYMMDD.md`. F65 reste ouverte jusqu'à qualification et accord humain final (F26).
