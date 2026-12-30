@@ -2,8 +2,7 @@
 id: W-07
 version: "1.0"
 status: READY
-# lot_minimum: LOT-07 (remplacé par required_capabilities)
-required_capabilities: [detection, logging]
+required_capabilities: [detection]
 requires_checkpoint: true
 nature: practical
 destination_path: /investigation/studio
@@ -30,7 +29,7 @@ Niveau 3/5 (intermédiaire). Prérequis : avoir exécuté au moins une campagne 
 
 ## Prérequis techniques
 
-- LOT-07 accordé : Studio D5 opérationnel (dashboard, graphe causal, timeline).
+- Studio D5 opérationnel (dashboard, graphe causal, timeline).
 - Au moins 1 run ModSecurity COMPLETED disponible dans la base.
 - Accès au dashboard (navigateur sur l'hôte).
 
@@ -65,8 +64,8 @@ Niveau 3/5 (intermédiaire). Prérequis : avoir exécuté au moins une campagne 
 
 ## Scénarios techniques réutilisés
 
-- WAF-NORM-001 à WAF-NORM-015 (corpus V1).
-- Scénario incluant une requête SQL injection (WAF-NORM-005 ou similaire).
+- Corpus V1 complet (15 scénarios). Scénarios normalisation : WAF-NORM-001/002/003.
+- Scénario incluant une requête SQL injection (WAF-SQLI-001 — injection SQL GET).
 - Scénario incluant une requête légitime sur une route sensible (susceptible de FP en PL2+).
 
 ## Déroulement pratique
@@ -96,7 +95,7 @@ Questions :
 ### Étape 3 — Identifier un faux négatif (20 min)
 
 1. Revenir à paranoia level 1.
-2. Choisir un scénario d'attaque dans le corpus (ex. WAF-NORM-005 SQLi).
+2. Choisir un scénario d'attaque dans le corpus (ex. WAF-SQLI-001 — injection SQL GET).
 3. Dans Studio D5, chercher des observations sans événement WAF correspondant.
 
 Questions :
@@ -166,7 +165,7 @@ Rédiger un diagnostic en 3 lignes :
 - Contrat D-46 : `GET /api/runs/{a}/compare/{b}`.
 - Contrat observabilité : `correlation_quality` sur `Observation`.
 - Contrat métriques : `recall_det`, `FPR_det` dans `MetricRow`.
-- Studio D5 (LOT-07) : timeline, graphe causal React Flow.
+- Studio D5 : timeline, graphe causal React Flow.
 - Notes épistémiques Benchmark : "403 ≠ blocage WAF prouvé", "absence événement WAF ≠ absence de détection".
 
 ## Conservation des preuves

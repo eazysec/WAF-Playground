@@ -1,7 +1,6 @@
 ---
 id: W-12
 status: READY
-# min_lot: LOT-14 (remplacé par required_capabilities)
 required_capabilities: []
 requires_checkpoint: false
 nature: administrative

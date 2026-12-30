@@ -2666,3 +2666,73 @@ Analyse complète du patrimoine pédagogique existant en mode plan-only (aucun f
 ### Note de coordination
 
 F65 est débloqué pour P4/P5 (W-07/W-08/W-09 + W-02 étape 4). La session F65 en cours peut désormais commiter sans risque de conflit sur ces fichiers.
+
+---
+
+## Étape F65 — Améliorations pédagogiques P0/P4/P5/P7/P8 (lot-14)
+
+**Date :** 2026-12-30
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** PARTIEL — P0+P4+P5+P7+P8 CLÔTURÉS. P1/P2/P3/P6/P9 en attente VM.
+
+### Ce qui a été fait
+
+**F64 — Nettoyage résiduel frontmatter** (commentaires `# lot_minimum` non traités par 2786fbc) :
+- 8 fichiers ateliers : suppression commentaires `# lot_minimum: LOT-XX` et `# min_lot: LOT-XX`.
+- W-01 : références "LOT-00" → "qualification initiale du lab".
+- W-02 : "Profil Compose LOT-03" → "Backend et cible opérationnels" ; commentaire code `# Démarrer le profil LOT-03` → fonctionnel.
+- W-03 : 5 reformulations (profil LOT-03, stack LOT-03, LOT-04 dans prérequis, LOT-03 README).
+- W-07 : "LOT-07 accordé : Studio D5" → "Studio D5 opérationnel" ; référence (LOT-07) retirée de Références techniques.
+- W-10 : "LOT-10 déployé" → "Playground disponible dans Investigation".
+- Vérification finale : `grep -rn "LOT-\|lot_minimum\|min_lot\|CURRENT_LOT" learning/` → 0 résultat.
+
+**P0 — Conflit W-10 dans le catalogue** :
+- `learning/README.md` : W-10 → "Exploration libre — HTTP Playground | READY | 2/5" (état réel du fichier).
+- Ajout W-10b : "Sauvegarde, restauration et reset pédagogique | PLANNED | 2/5".
+- W-02 : statut DRAFT → READY dans le catalogue (fichier déjà READY).
+- Parcours Découverte : W-01 → W-02 → W-03 → W-04 → **W-10b → W-10**.
+
+**P4 — Corrections erreurs factuelles W-07/W-08/W-09** :
+- W-07 : "WAF-NORM-001 à WAF-NORM-015" → "Corpus V1 complet (15 scénarios). Scénarios normalisation : WAF-NORM-001/002/003".
+- W-07 : "WAF-NORM-005 SQLi" (n'existe pas) → "WAF-SQLI-001 — injection SQL GET" (2 occurrences).
+- W-07 : `required_capabilities` : suppression de `logging` (non qualifié) → `[detection]`.
+- W-08 : "WAF-NORM-001 à WAF-NORM-015" → "Corpus V1 complet (15 scénarios). Note : WAF-NORM-* = bypass encodage/normalisation. Les injections SQL sont WAF-SQLI-*".
+- W-09 : "WAF-NORM-001 à WAF-NORM-015 (corpus V1 complet)" → "Corpus V1 complet (15 scénarios) : BENIGN × 3, AMBIG × 2, NORM × 3, PATH × 2, SQLI × 3, XSS × 2".
+
+**P5 — W-02 étape 4** :
+- Retrait du bandeau "Étapes 1, 2 et 3 réalisables" (Studio D5 disponible depuis LOT-07).
+- Retrait de la note intermédiaire "L'étape 4 reste planifiée".
+- Étape 4 : "Visualisation dans le dashboard *(planifié)*" → "Visualisation dans le Studio D5 (10 min)" avec 3 étapes concrètes + 2 questions.
+- Mention "non testée en contexte pédagogique" conservée (pas de qualification VM faite dans cette session).
+
+**P7 — Fiche de référence REF-01** :
+- Créé `learning/workshops/REF-01-corpus-v1.md` : tableau des 15 scénarios (ID, catégorie, classification, difficulté, titre, ce qu'il teste, ateliers).
+- Résumé par catégorie, couverture et limites, lecture des colonnes.
+- `nature: administrative`, `workspace: administration` → visible dans onglet Administration du Learning Center.
+
+**P8 — Script de contrôle catalogue** :
+- Créé `infra/checks/check_learning_catalogue.sh` (5 contrôles statiques, offline) :
+  - G-LEARN-4 : références WAF-* dans les fiches → YAML existant dans docs/scenarios/.
+  - G-LEARN-5 : frontmatter — champs obligatoires (id, status, niveau, nature).
+  - G-LEARN-6 : aucune référence LOT-XX dans les fiches.
+  - G-LEARN-7 : statut ∈ valeurs autorisées.
+  - G-LEARN-8 : `required_capabilities` ⊆ {detection, prevention, logging}.
+- Résultat 5/5 PASS en production, test négatif PASS (WAF-FAKE-999 et frontmatter manquant détectés).
+- Modèle : même structure que `check_learning_independence.sh` (nom, emplacement, forme de sortie, code retour).
+
+### Qualification locale
+
+- `check_learning_catalogue.sh` : 5/5 PASS.
+- `check_learning_independence.sh` : 3/3 PASS (non-régression, learning/ toujours isolé).
+- `grep -rn "LOT-\|lot_minimum\|min_lot" learning/` : 0 résultat.
+
+### Ce qui reste à faire (VM requise)
+
+| Priorité | Action | Prérequis |
+|----------|--------|-----------|
+| P5 qualif | Tester W-02 étape 4 sur VM (Studio D5 affiche bien la requête) | VM démarrée |
+| P1 | Rédiger W-04 + qualification VM | VM + W-03 qualifié |
+| P2 | Rédiger W-10b + qualification VM | VM |
+| P3 | Rédiger W-06 + qualification VM | VM |
+| P6 | Rédiger W-05 + qualification VM | P1 qualifié |
+| P9 | W-11-01 + qualification VM | P6 qualifié |

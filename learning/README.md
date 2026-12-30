@@ -25,7 +25,7 @@ La qualification d'un lot technique ne constitue pas automatiquement la qualific
 | ID | Titre | Statut | Fonctionnalités de base | Niveau |
 |----|-------|--------|-------------------------|--------|
 | W-01 | Découverte du laboratoire et de son isolation | READY | Lab démarré, isolation vérifiée | 1/5 |
-| W-02 | Comprendre le parcours d'une requête HTTP | DRAFT | Backend et cible opérationnels | 2/5 |
+| W-02 | Comprendre le parcours d'une requête HTTP | READY | Backend et cible opérationnels | 2/5 |
 | W-03 | Découverte des modes applicatifs de la cible | READY | Backend et cible opérationnels | 1/5 |
 | W-04 | Fonctionnement et décisions d'un WAF | PLANNED | WAF actif, runner opérationnel | 2/5 |
 | W-05 | OWASP CRS et normalisation | PLANNED | WAF actif, runner opérationnel | 3/5 |
@@ -33,7 +33,8 @@ La qualification d'un lot technique ne constitue pas automatiquement la qualific
 | W-07 | Investigation et corrélation | READY | Dashboard et Studio actifs | 3/5 |
 | W-08 | Configuration, exclusions et tuning | READY | Rule Lab actif | 3/5 |
 | W-09 | Comparaison A/B/C et benchmark multi-WAF | READY | Coraza déployé, Benchmark disponible | 4/5 |
-| W-10 | Sauvegarde, restauration et reset pédagogique | PLANNED | WAF actif, Playground disponible | 3/5 |
+| W-10 | Exploration libre — HTTP Playground | READY | Playground disponible dans Investigation | 2/5 |
+| W-10b | Sauvegarde, restauration et reset pédagogique | PLANNED | WAF actif, Playground disponible | 2/5 |
 | W-11 | Diagnostic et résolution de problèmes | PLANNED | Dashboard disponible | 4/5 |
 | W-11-01 | Fuzzer SQLi — Sniper | PLANNED | Fuzzer disponible | 3/5 |
 | W-11-02 | Bypass par encodage | PLANNED | Encoder/Decoder disponible | 3/5 |
@@ -60,7 +61,7 @@ Les corrections pédagogiques sont publiques dans ce dépôt. Une évaluation fo
 ## Parcours suggérés
 
 **Parcours Découverte** (niveaux 1-2) :
-W-01 → W-02 → W-03 → W-04
+W-01 → W-02 → W-03 → W-04 → W-10b → W-10
 
 **Parcours Analyste** (niveaux 2-4) :
 W-04 → W-05 → W-06 → W-07

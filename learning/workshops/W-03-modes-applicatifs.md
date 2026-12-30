@@ -2,7 +2,6 @@
 id: W-03
 version: "1.0"
 status: READY
-# lot_minimum: LOT-03 (remplacé par required_capabilities)
 required_capabilities: [detection, prevention]
 requires_checkpoint: false
 nature: practical
@@ -35,7 +34,7 @@ Niveau 1/5. Durée : 30 à 45 minutes (estimé, non mesuré en contexte pédagog
 ## Prérequis techniques
 
 - W-01 complété ou équivalent (lab démarré, isolation vérifiée).
-- Profil Compose LOT-03 démarré (backend + cible).
+- Backend et cible opérationnels.
 - `curl` disponible dans la VM.
 
 ## Prérequis pédagogiques
@@ -49,7 +48,7 @@ Niveau 1/5. Durée : 30 à 45 minutes (estimé, non mesuré en contexte pédagog
 
 ## Versions et configurations de référence
 
-- Profil Compose : `lot-03`.
+- Profil Compose : `docker-compose.lot-03.yml`.
 - Variable d'environnement `WAF_TARGET_MODE` : valeur par défaut `simulate`.
 
 ## Interfaces utilisables
@@ -60,14 +59,14 @@ Niveau 1/5. Durée : 30 à 45 minutes (estimé, non mesuré en contexte pédagog
 
 ## Configuration initiale
 
-> Les commandes ci-dessous supposent l'adresse host-only par défaut `192.168.56.101` et le profil Compose LOT-03. Adapter selon l'installation effective. Le basculement de mode via variable d'environnement Docker est l'interface disponible dans cette version ; aucune commande CLI dédiée (`waf target mode`) n'est disponible.
+> Les commandes ci-dessous supposent l'adresse host-only par défaut `192.168.56.101`. Adapter selon l'installation effective. Le basculement de mode via variable d'environnement Docker est l'interface disponible ; aucune commande CLI dédiée (`waf target mode`) n'est disponible.
 
 Depuis la VM :
 
 ```bash
 cd ~/WAF-Playground
 
-# Vérifier que le stack LOT-03 est démarré
+# Vérifier que la pile WAF Playground est démarrée
 docker compose -f docker-compose.lot-03.yml ps
 # Attendu : backend et target en état "healthy"
 
@@ -195,7 +194,7 @@ docker compose -f docker-compose.lot-03.yml ps
 
 Cette étape compare l'effet du WAF (chemin A) avec l'effet de l'application elle-même (mode `secure`), sur le même payload SQL.
 
-> **Prérequis :** profil LOT-04 démarré (WAF actif sur le chemin A) ou, à défaut, un seul chemin disponible suffit pour l'observation partielle.
+> **Prérequis :** WAF actif sur le chemin A ou, à défaut, un seul chemin disponible suffit pour l'observation partielle.
 
 **Observation 1 — chemin A, cible en mode simulate** : c'est le WAF qui filtre.
 
@@ -307,7 +306,7 @@ WAF_TARGET_MODE=simulate docker compose -f docker-compose.lot-03.yml up -d targe
 
 - Décisions D-01 (cible maison), D-02 (agnosticisme)
 - `WAF-Playground-Specifications/docs/features/TARGETS.md`
-- LOT-03 README : section T-03-B (modes et modules)
+- Documentation technique des modules cible : section T-03-B (modes et modules)
 
 ## Conservation des preuves
 

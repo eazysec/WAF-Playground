@@ -2,7 +2,6 @@
 id: W-10
 version: "1.0"
 status: READY
-# lot_minimum: LOT-10 (remplacé par required_capabilities)
 required_capabilities: [detection]
 requires_checkpoint: false
 nature: practical
@@ -27,7 +26,7 @@ modalites: [guidée, autonome]
 
 ## Prérequis
 
-- LOT-10 déployé (Playground disponible dans Investigation).
+- Playground disponible dans Investigation.
 - Aucune campagne préexistante requise.
 
 ## Déroulé

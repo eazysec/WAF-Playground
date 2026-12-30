@@ -2,7 +2,6 @@
 id: W-09
 version: "1.0"
 status: READY
-# lot_minimum: LOT-05 (remplacé par required_capabilities)
 required_capabilities: [detection]
 requires_checkpoint: false
 nature: practical
@@ -69,7 +68,7 @@ Niveau 4/5 (avancé). Prérequis : W-07 et W-08 réalisés. Durée : 90 à 120 m
 
 ## Scénarios techniques réutilisés
 
-- WAF-NORM-001 à WAF-NORM-015 (corpus V1 complet).
+- Corpus V1 complet (15 scénarios) : BENIGN × 3, AMBIG × 2, NORM × 3, PATH × 2, SQLI × 3, XSS × 2.
 
 ## Déroulement pratique
 

@@ -2,7 +2,6 @@
 id: W-08
 version: "1.0"
 status: READY
-# lot_minimum: LOT-08 (remplacé par required_capabilities)
 required_capabilities: [prevention]
 requires_checkpoint: true
 nature: practical
@@ -67,7 +66,7 @@ Niveau 3/5 (intermédiaire). Prérequis : W-07 réalisé (FP identifié). Durée
 
 ## Scénarios techniques réutilisés
 
-- WAF-NORM-001 à WAF-NORM-015 (corpus V1).
+- Corpus V1 complet (15 scénarios). Note : WAF-NORM-* = bypass par encodage/normalisation. Les injections SQL sont WAF-SQLI-*.
 - Scénario incluant la requête déclenchant le FP (identifié en W-07).
 
 ## Déroulement pratique
