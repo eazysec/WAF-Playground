@@ -40,4 +40,6 @@ Dernier lot validé : aucun. Développement : non commencé. Tests applicatifs e
 - **F77** (Correction `data_completeness` — sémantique et restitution pédagogique) : commit `05b9b6d`. 276 pytest + 261 Vitest PASS. VM qualifiée 2026-12-31. `ba6a4639 → unknown`, `f357a039 → incomplete`. Libellés FR (`Indéterminée`, `Incomplète`). Preuve : `docs/preuves/T-F77-vm-qualification-20261231.md`. MERGED main.
 - **F76** (Sélection moteur WAF depuis le dashboard) : commits `2c5b470`+`2eb5a16`. 17/17 pytest + 13/13 VM PASS. Migration Alembic `b3c4d5e6f7a8`, 5 endpoints switch, `activate_and_clear_switch` unifié, `WAF_CA_FILE` SSL. Bascule bidirectionnelle ModSec↔Coraza qualifiée. Preuve : `docs/preuves/T-F76-vm-qualification-20261231.md`. MERGED main.
 
+- **F78** (Étude complétude collecte — sealed-cursor, source_done, limites actuelles) : étude clôturée 2026-12-31, **aucune modification fonctionnelle**. Conclusions capitalisées dans `docs/architecture/COLLECTION-COMPLETENESS.md`. Raison de non-implémentation : source_done=True ne peut être posé que par un producteur externe (attestation), pas inféré par le collecteur. État "complete" non atteignable avec l'architecture actuelle. Acquis F77 conservés.
+
 **Lot en cours :** aucun. `main` à jour (commit `b91430a2`). VM synchronisée (frontend F76 déployé via docker cp, backend bind mounts F76 actifs).
