@@ -30,14 +30,14 @@ Dernier lot validé : aucun. Développement : non commencé. Tests applicatifs e
 
 # État courant — 2026-12-31
 
-**Branche active :** `transversal/lot14-cloture`, HEAD `13b33aa`.
+**Branche active :** `main`, HEAD `b91430a2` (merge PR #42, 2026-12-31).
 
-**Lots / fonctions clôturés depuis 2026-12-29 :**
+**Fonctions clôturées depuis 2026-12-29 — PR #42 mergée main :**
 - **F65** (P2/P3/P6/P9 pédagogie) : PR #38 mergée main (30ea965). 4 workshops QUALIFIED VM.
 - **F70** à **F73** : corrections et fixes déployés VM (watchdog bind mount, pipeline audit, GV-10 SQLite, bug targets Playground).
-- **F74** (glossaire bilingue Learning Center) : `READY_FOR_HUMAN_ACCEPTANCE`, commits `f11e1dd`+`8cd78f8`+`1f72432`. 24/24 PASS VM. En attente acceptation humaine.
-- **F75** (Reporting — `/api/reports`, rapports expérience schéma 2.0, D-46 moteur commun) : commit `0608d81`. 214 pytest + 10/10 Playwright PASS VM.
+- **F74** (glossaire bilingue Learning Center) : commits `f11e1dd`+`8cd78f8`+`1f72432`. 24/24 PASS VM. MERGED main.
+- **F75** (Reporting — `/api/reports`, rapports expérience schéma 2.0, D-46 moteur commun) : commit `0608d81`. 214 pytest + 10/10 Playwright PASS VM. MERGED main.
+- **F77** (Correction `data_completeness` — sémantique et restitution pédagogique) : commit `05b9b6d`. 276 pytest + 261 Vitest PASS. VM qualifiée 2026-12-31. `ba6a4639 → unknown`, `f357a039 → incomplete`. Libellés FR (`Indéterminée`, `Incomplète`). Preuve : `docs/preuves/T-F77-vm-qualification-20261231.md`. MERGED main.
+- **F76** (Sélection moteur WAF depuis le dashboard) : commits `2c5b470`+`2eb5a16`. 17/17 pytest + 13/13 VM PASS. Migration Alembic `b3c4d5e6f7a8`, 5 endpoints switch, `activate_and_clear_switch` unifié, `WAF_CA_FILE` SSL. Bascule bidirectionnelle ModSec↔Coraza qualifiée. Preuve : `docs/preuves/T-F76-vm-qualification-20261231.md`. MERGED main.
 
-- **F77** (Correction `data_completeness` — sémantique et restitution pédagogique) : commit `05b9b6d`. 276 pytest PASS + 261 Vitest PASS. VM qualifiée 2026-12-31. `ba6a4639 → unknown`, `f357a039 → incomplete`. Libellés FR (`Indéterminée`, `Incomplète`) dans rapports HTML et UI. Preuve : `docs/preuves/T-F77-vm-qualification-20261231.md`. En attente acceptation humaine.
-
-- **F76** (Sélection moteur WAF depuis le dashboard) : commit `2c5b470`. 17/17 pytest PASS + 13/13 VM PASS. Migration Alembic (`b3c4d5e6f7a8`), 5 endpoints switch, `activate_and_clear_switch` unifié (fix T-BUG-1), `WAF_CA_FILE` SSL support, frontend déployé. Bascule bidirectionnelle ModSec↔Coraza qualifiée. Preuve : `docs/preuves/T-F76-vm-qualification-20261231.md`. En attente acceptation humaine.
+**Lot en cours :** aucun. `main` à jour (commit `b91430a2`). VM synchronisée (frontend F76 déployé via docker cp, backend bind mounts F76 actifs).
