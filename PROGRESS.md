@@ -2992,3 +2992,25 @@ Implémentation intégrale du plan F69 V4 validé.
 - `useData` en mode non-simulé → `normalizeMetrics()` appelé sur format brut API (pas le format normalisé des fixtures) : les tests doivent mocker le format brut
 - `filteredCampaigns` sur `sessionCampaigns` filtrait tout en test → utiliser `allCampaigns` pour l'affichage
 - Les runs embarqués dans la réponse liste doivent être normalisés snake_case/camelCase → `normalizeRun()`
+
+---
+
+## LOT-14 — Clôture — 2026-12-31
+
+**PR #37 mergée sur main.** Merge commit `90b8b2d`. Branche `lot-14` supprimée.
+
+59 commits, 275 fichiers, +24 092 / -2 952 lignes.
+
+### Bilan final
+
+| Fonction | Statut |
+|----------|--------|
+| F49 — Panneau Config WAF | ✅ CLÔTURÉ |
+| F54–F64 — Pédagogie, Campagnes, Playground UX | ✅ CLÔTURÉ |
+| F65 — Plan pédagogie (P0/P4/P5/P7/P8) | ✅ CLÔTURÉ (P2/P3/P6/P9 suite autre session) |
+| F66 — Watcher borné (5 tentatives, backoff) | ✅ CLÔTURÉ — qualification VM PASS |
+| F67 — Verdict Playground `collector_frozen` | ✅ CLÔTURÉ — qualification VM PASS |
+| F68 — Saga ack `config-ack.json` + réconciliation | ✅ CLÔTURÉ — qualification VM PASS |
+| F69 — Espace Campagnes (11/11 PASS) | ✅ CLÔTURÉ — qualification VM PASS |
+
+Fils encore ouverts après lot-14 : F65 P2/P3/P6/P9 (autre session) · F48 Playground UX (non qualifié VM).
