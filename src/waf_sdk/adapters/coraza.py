@@ -21,9 +21,11 @@ config_volume_path (LOT-08, Alternative C) :
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import tempfile
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -61,6 +63,7 @@ class CorazaAdapter(WafAdapterBase):
         product_version: str = PRODUCT_VERSION,
         *, collector_directory: Path | None = None, max_event_size: int = MAX_EVENT_SIZE,
         config_volume_path: Path | None = None,
+        ack_volume_path: Path | None = None,
     ) -> None:
         self._base_url = base_url
         self._ca_bundle = ca_bundle
@@ -74,6 +77,7 @@ class CorazaAdapter(WafAdapterBase):
         self._collector_directory = collector_directory
         self._max_event_size = max_event_size
         self._config_volume_path = config_volume_path
+        self._ack_volume_path = ack_volume_path
 
     def events(self, cursor: str | None):
         if self._collector_directory is None:
@@ -269,6 +273,8 @@ class CorazaAdapter(WafAdapterBase):
 
         os.rename(tmp_path, target_path)
 
+        config_hash = hashlib.sha256(target_path.read_bytes()).hexdigest()
+
         if pl is not None:
             self._paranoia_level = pl
         if rule_engine is not None:
@@ -276,7 +282,74 @@ class CorazaAdapter(WafAdapterBase):
         if threshold is not None:
             self._inbound_threshold = threshold
 
-        return {"ok": True, "op_id": op_id, "applied": payload}
+        return {
+            "ok": True,
+            "op_id": op_id,
+            "issued_at": payload["issued_at"],
+            "config_hash": config_hash,
+            "applied": payload,
+        }
+
+    def config_verify(
+        self,
+        op_id: str,
+        config_hash: str,
+        issued_at: str,
+        timeout: float = 10.0,
+    ) -> bool:
+        """Vérifie l'ack du watcher Coraza (même logique que ModSecurityAdapter)."""
+        if self._ack_volume_path is None:
+            raise UnsupportedOperationError(
+                "config_verify",
+                reason="ack_volume_path_not_configured",
+            )
+        ack_path = Path(self._ack_volume_path) / "config-ack.json"
+        deadline = time.monotonic() + timeout
+        poll_interval = 0.1
+
+        while True:
+            if ack_path.exists():
+                try:
+                    ack = json.loads(ack_path.read_text(encoding="utf-8"))
+                except (json.JSONDecodeError, OSError):
+                    ack = None
+
+                if ack is not None:
+                    if ack.get("op_id") != op_id:
+                        raise RuntimeError(
+                            f"config_verify: op_id mismatch "
+                            f"(ack={ack.get('op_id')!r}, expected={op_id!r})"
+                        )
+                    if ack.get("config_hash") != config_hash:
+                        raise RuntimeError(
+                            f"config_verify: config_hash mismatch "
+                            f"(ack={ack.get('config_hash')!r}, expected={config_hash!r})"
+                        )
+                    applied_at_str = ack.get("applied_at", "")
+                    try:
+                        applied_dt = datetime.fromisoformat(applied_at_str)
+                        issued_dt = datetime.fromisoformat(issued_at)
+                        if applied_dt < issued_dt:
+                            raise RuntimeError(
+                                f"config_verify: freshness check failed — "
+                                f"applied_at={applied_at_str!r} < issued_at={issued_at!r}"
+                            )
+                    except ValueError as exc:
+                        raise RuntimeError(
+                            f"config_verify: cannot parse applied_at timestamp: {exc}"
+                        ) from exc
+                    if not ack.get("success", False):
+                        raise RuntimeError(
+                            f"config_verify: success=false in ack (op_id={op_id!r})"
+                        )
+                    return True
+
+            if time.monotonic() >= deadline:
+                raise RuntimeError(
+                    f"config_verify: timeout — ack absent ou invalide après {timeout}s "
+                    f"(op_id={op_id!r})"
+                )
+            time.sleep(min(poll_interval, deadline - time.monotonic()))
 
     def config_apply(self, snap_data: dict) -> Any:  # noqa: C901
         """Vérifie la configuration WAF active contre le snapshot (post docker-compose up).

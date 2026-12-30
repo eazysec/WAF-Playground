@@ -115,8 +115,9 @@ class ShotDetailResponse(BaseModel):
     body: Optional[str]
     results: list[ScenarioResultOut]
     waf_events: list[WafEventOut]
-    waf_verdict: Optional[str]  # Verdict natif (audit log WAF) : blocked/detected/unknown ; null si absent
+    waf_verdict: Optional[str]  # Verdict natif (audit log WAF) : blocked/detected/unknown ; null si fenêtre ouverte sans événements
     waf_score: Optional[int]    # Score d'anomalie inbound depuis native_data ; null si absent
+    collector_frozen: bool      # True = fenêtre de collecte fermée, plus d'événements attendus
     target_id: Optional[str] = None    # identifiant de la target (catalogue)
     target_name: Optional[str] = None  # nom affiché de la target
 
@@ -733,6 +734,12 @@ async def get_shot(run_id: str, db: Session = Depends(get_db)):
     # Calcul du verdict natif : même logique que _enriched_observation() dans observability.py.
     # Un HTTP 403 runner-inféré ne constitue pas une preuve de blocage WAF.
     # Seule une entrée dans l'audit log natif constitue une preuve certifiée.
+    #
+    # Règles (F67) :
+    #   - Événements WAF présents → verdict calculé sur ces événements
+    #   - Pas d'événements, collector_frozen=False → null (en attente)
+    #   - Pas d'événements, collector_frozen=True → "unknown" (absence de preuve ≠ preuve d'absence)
+    collector_frozen_flag: bool = bool(run_obj.collector_frozen)
     waf_verdict: Optional[str] = None
     if native_events:
         has_blocked = any(e.event_type == "request_blocked" for e in native_events)
@@ -746,6 +753,10 @@ async def get_shot(run_id: str, db: Session = Depends(get_db)):
             waf_verdict = "detected"
         else:
             waf_verdict = "unknown"
+    elif collector_frozen_flag:
+        # Fenêtre fermée sans aucun événement WAF : incertitude explicite.
+        # "unknown" plutôt que "allowed" : absence de détection ≠ preuve que le WAF a laissé passer.
+        waf_verdict = "unknown"
 
     # Score d'anomalie inbound : extrait de native_data (TX:anomaly_score ou anomaly_score).
     # Seule la valeur entière préservée par normalize_envelope() est lue ; aucune donnée brute exposée.
@@ -795,6 +806,7 @@ async def get_shot(run_id: str, db: Session = Depends(get_db)):
         waf_events=waf_events_out,
         waf_verdict=waf_verdict,
         waf_score=waf_score,
+        collector_frozen=collector_frozen_flag,
         target_id=target_snapshot.get("target_id"),
         target_name=target_snapshot.get("target_name"),
     )

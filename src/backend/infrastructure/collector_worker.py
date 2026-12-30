@@ -10,7 +10,7 @@ from pathlib import Path
 
 from sqlalchemy import select, update
 
-from backend.infrastructure.db.models import CollectorCursor, Run
+from backend.infrastructure.db.models import Campaign, CollectorCursor, Run
 from backend.infrastructure.repositories.collector_poll import AUDIT_ADAPTERS, poll_collector
 from backend.infrastructure.repositories.collector_repository import save_batch
 
@@ -27,6 +27,7 @@ _SHARED_AUDIT_CURSOR = select(CollectorCursor.id).where(
 
 
 def collector_tick(session_factory, root: Path | None, *, reconcile_seconds: int = 60,
+                   playground_reconcile_seconds: int | None = None,
                    now: datetime | None = None, audit_log_path: Path | None = None):
     """Poll available runs. A producer-owned seal confirms final source coverage.
 
@@ -34,7 +35,12 @@ def collector_tick(session_factory, root: Path | None, *, reconcile_seconds: int
     également traités en mode shared_source=True sur le journal d'audit partagé.
     root peut être None quand seul le journal d'audit partagé est configuré.
     """
-    cutoff = (now or datetime.now(timezone.utc)) - timedelta(seconds=reconcile_seconds)
+    _now = now or datetime.now(timezone.utc)
+    cutoff = _now - timedelta(seconds=reconcile_seconds)
+    playground_cutoff = (
+        _now - timedelta(seconds=playground_reconcile_seconds)
+        if playground_reconcile_seconds is not None else cutoff
+    )
     sources: dict = {}
     if root is not None:
         sources = {entry.name: entry for entry in root.iterdir()
@@ -50,12 +56,17 @@ def collector_tick(session_factory, root: Path | None, *, reconcile_seconds: int
             ).exists()
         )
     with session_factory() as session:
-        runs = session.execute(select(Run.id, Run.adapter_type, Run.status, Run.completed_at).where(
-            primary_cond, Run.adapter_type.in_(AUDIT_ADAPTERS),
-            Run.status.in_(("RUNNING", *_TERMINAL)), Run.collector_frozen.is_(False),
-            ~_AUDIT_CURSOR.where(CollectorCursor.finalized.is_(True)).exists(),
-        )).all()
-    for run_id, adapter_type, status, completed_at in runs:
+        runs = session.execute(
+            select(Run.id, Run.adapter_type, Run.status, Run.completed_at, Campaign.type)
+            .outerjoin(Campaign, Campaign.id == Run.campaign_id)
+            .where(
+                primary_cond, Run.adapter_type.in_(AUDIT_ADAPTERS),
+                Run.status.in_(("RUNNING", *_TERMINAL)), Run.collector_frozen.is_(False),
+                ~_AUDIT_CURSOR.where(CollectorCursor.finalized.is_(True)).exists(),
+            )
+        ).all()
+    for run_id, adapter_type, status, completed_at, campaign_type in runs:
+        effective_cutoff = playground_cutoff if campaign_type == "playground" else cutoff
         directory = sources.get(run_id)
         try:
             if directory is not None:
@@ -76,7 +87,7 @@ def collector_tick(session_factory, root: Path | None, *, reconcile_seconds: int
                                source_name="audit-shared", shared_source=True)
             except Exception as error:
                 _log.warning("Shared audit batch deferred for run %s (%s)", run_id, type(error).__name__)
-        if status in _TERMINAL and _expired(completed_at, cutoff):
+        if status in _TERMINAL and _expired(completed_at, effective_cutoff):
             try:
                 with session_factory() as session, session.begin():
                     frozen = session.execute(update(Run).where(
@@ -149,11 +160,13 @@ def _read_seal(directory: Path, run_id: str) -> tuple[str | None, bool]:
 
 
 async def collect_periodically(session_factory, root: Path, interval: float, stop: asyncio.Event, *,
-                               reconcile_seconds: int, audit_log_path: Path | None = None):
+                               reconcile_seconds: int, playground_reconcile_seconds: int | None = None,
+                               audit_log_path: Path | None = None):
     while not stop.is_set():
         try:
             await asyncio.to_thread(collector_tick, session_factory, root,
                                     reconcile_seconds=reconcile_seconds,
+                                    playground_reconcile_seconds=playground_reconcile_seconds,
                                     audit_log_path=audit_log_path)
         except Exception as error:
             _log.warning("Collector iteration deferred (%s)", type(error).__name__)

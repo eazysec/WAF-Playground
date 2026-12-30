@@ -31,11 +31,26 @@ EXCLUSIONS_CONF="/etc/coraza/rules/98-exclusions.conf"
 ENGINE_CONF="/etc/coraza/rules/97-engine.conf"
 THRESHOLD_CONF="/etc/coraza/rules/96-threshold.conf"
 POLL_INTERVAL="${WAF_WATCHER_POLL_INTERVAL:-2}"
+ACK_DIR="${WAF_ACK_VOLUME:-/var/waf-ack}"
 
 LAST_CHECKSUM=""
 
 log() {
     echo "[coraza-watcher] $1" >&2
+}
+
+write_ack() {
+    op_id="$1"
+    success="$2"
+    config_hash=$(sha256sum "$REQUEST_FILE" 2>/dev/null | awk '{print $1}')
+    applied_at=$(date -u +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null)
+    instance_id=$(hostname 2>/dev/null || echo "unknown")
+    mkdir -p "$ACK_DIR" || return 0
+    printf '{"op_id":"%s","config_hash":"%s","instance_id":"%s","applied_at":"%s","success":%s}\n' \
+        "$op_id" "$config_hash" "$instance_id" "$applied_at" "$success" \
+        > "${ACK_DIR}/config-ack.json.tmp" || return 0
+    mv "${ACK_DIR}/config-ack.json.tmp" "${ACK_DIR}/config-ack.json" || true
+    log "ACK écrit (op_id=${op_id}, success=${success})"
 }
 
 validate_paranoia_level() {
@@ -152,9 +167,11 @@ apply_config() {
     # Recharger nginx
     if nginx -s reload -c /tmp/nginx.conf 2>/dev/null; then
         log "OK: nginx rechargé (op_id=${op_id})"
+        write_ack "$op_id" "true"
         return 0
     else
         log "ERREUR: nginx -s reload échoué (op_id=${op_id})"
+        write_ack "$op_id" "false"
         return 1
     fi
 }

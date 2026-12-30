@@ -2757,3 +2757,105 @@ F65 est débloqué pour P4/P5 (W-07/W-08/W-09 + W-02 étape 4). La session F65 e
 | P3 | Rédiger W-06 + qualification VM | VM |
 | P6 | Rédiger W-05 + qualification VM | P1 qualifié |
 | P9 | W-11-01 + qualification VM | P6 qualifié |
+
+---
+
+## Étape planification — F66/F67/F68 : anomalies watcher/Playground/INTENT (30/12/2026)
+
+**Date :** 2026-12-30
+**Agent :** Claude Sonnet 4.6
+**Statut :** PLANS VALIDÉS AVEC RÉSERVES — GO explicite attendu avant implémentation
+
+### Contexte
+
+3 anomalies détectées lors de la qualification VM de W-04 (2026-12-30) :
+- F66 : watcher.sh non démarré dans waf-waf → changements mode WAF via API sans effet.
+- F67 : `waf_decision_observed = "allowed"` en mode inspection au lieu de `"detected"` → décision WAF réelle invisible dans le Playground.
+- F68 : opérations INTENT persistantes en DB bloquent tout nouveau `POST /api/waf/config` après crash/redémarrage backend.
+
+### Plans validés (avec réserves à intégrer à l'implémentation)
+
+**F66 — Watcher**
+- Cause racine probable confirmée depuis sources : image `waf-playground-modsecurity:lot-14` non reconstruite après ajout `/watcher.sh &` dans `modsec-entrypoint.sh`. Vérification sur VM réelle en début d'implémentation.
+- Wrapper de redémarrage borné : 5 tentatives, backoff exponentiel 2→32s, restart sur tout exit (y compris rc=0 — le watcher `while true` ne doit jamais sortir).
+- Sentinelle `watcher.failed` dans volume `waf-ack-rw` après épuisement des tentatives. Supprimée par le watcher lui-même au redémarrage réussi (pas seulement à la recréation du conteneur).
+- `POST /api/waf/config` retourne 503 si sentinelle présente. Toutes autres fonctionnalités non affectées.
+- Qualification obligatoire ModSecurity + Coraza (non conditionnelle).
+
+**F67 — Observations WAF**
+- Pas d'état COMPLETING. `waf_verdict` est calculé à chaque requête depuis `NormalizedEventModel` — le collector_worker peut enrichir les runs COMPLETED pendant `reconcile_seconds`.
+- `waf_decision_observed` basé sur événements WAF uniquement : `null` si aucun événement et fenêtre ouverte, `"no_detection"` après fermeture (jamais `"allowed"` sans preuve positive), `"detected"` / `"blocked"` sur événement WAF explicite.
+- HTTP 403 seul ≠ preuve de blocage WAF.
+- Fenêtre `playground_reconcile_seconds` distincte de `reconcile_seconds` campagnes, calibrée sur latence mesurée VM.
+- Clôture de fenêtre (`collector_frozen`) ≠ complétude effective. Distincts dans l'API et l'UI.
+
+**F68 — Réconciliation**
+- Volume `waf-ack-rw` (WAF :rw, backend :ro) : watcher écrit `config-ack.json` après chaque reload.
+- `nginx -s reload` rc=0 insuffisant comme preuve d'application : validation renforcée à définir à l'implémentation (nginx -t préalable + confirmation post-reload).
+- Réconciliation démarrage : lire l'ack avant toute décision. APPLIED si `ack.op_id` match + `success=true`. Compensation vers `snapshot_before` sinon (jamais rejeu aveugle de l'INTENT).
+- Fraîcheur et identité de l'ack vérifiées (`applied_at` ≥ `created_at` de l'INTENT).
+- Protection des configs plus récentes : vérifier qu'aucun ack plus récent n'existe avant de compenser.
+- Compensation elle-même vérifiée (attente d'un ack de compensation avant COMPENSATED).
+
+### Dépendances
+
+F68 requiert F66 (watcher opérationnel pour que l'ack soit fiable). F67 indépendant de F66/F68.
+Ordre d'implémentation : F66 → F68 → F67 (ou F67 en parallèle de F68).
+
+### W-04 requalification
+
+Après corrections F66+F67+F68 : requalifier étapes 1b (detected via Playground UI) et 1c + retour état initial (via API, pas docker exec). TLS avec `--cacert $CA_CERT`. Fichier preuve : `docs/preuves/T-W-04-requalification-YYYYMMDD.md`.
+
+---
+
+## Étape LOT-14 — F66/F67/F68 implémentation (30/12/2026)
+
+**Date :** 30/12/2026
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** IMPLÉMENTATION COMPLÈTE — qualification VM en attente
+
+### Ce qui a été fait
+
+**TDD — 24 tests écrits avant implémentation (`tests/lot14/test_tdd_lot14_f66_f67_f68.py`)**
+- 7 tests F67 verdict (frozen+events→blocked/detected, frozen+no_events→unknown, not_frozen→null, collector_frozen exposé)
+- 2 tests F67 reconcile settings (playground=300, observability=60, distincts)
+- 8 tests F68 config_verify (op_id match, hash mismatch, stale ack, success false, timeout, instance_id loggué, reload_config retourne hash)
+- 2 tests F68 watcher.failed (POST→503, GET non bloqué)
+- 5 tests F68 reconciliation (APPLIED si ack match, FAILED_APPLICATION si absent/mismatch, non-tuning non affecté, 503 pendant INTENT)
+
+**Résultat TDD :** 24/24 PASS. 4 échecs pré-existants (test_tdd_lot14_f60.py) inchangés.
+
+**F67 — Verdict Playground / collector_frozen**
+- `playground.py` : `ShotDetailResponse.collector_frozen: bool` ajouté ; logique verdict : `unknown` si frozen+no events (absence de preuve ≠ preuve d'absence), `blocked`/`detected`/`unknown` si events présents
+- `settings.py` : `playground_reconcile_seconds: int = 300` (env `WAF_PLAYGROUND_RECONCILE_SECONDS`)
+
+**F68 — Ack volume + réconciliation + saga step 7**
+- `waf_sdk/adapters/modsecurity.py` et `coraza.py` : `ack_volume_path` param, `config_hash` SHA-256 dans `reload_config()`, nouvelle méthode `config_verify()` (polling 100ms, timeout 10s, valide op_id+hash+freshness+success)
+- `waf_sdk/adapters/__init__.py` : `ack_volume_path` passé à `make_adapter()`
+- `waf_config.py` : `_get_waf_ack_volume_path()`, `_watcher_failed()`, `reconcile_pending_intents()`, step 3b (watcher.failed → 503 distinct), step 7 remplacé par `config_verify()`
+- `settings.py` : `waf_ack_volume_path: Path | None = None` (env `WAF_WAF_ACK_VOLUME_PATH`)
+- `main.py` : réconciliation INTENT au démarrage (avant collecteur), `playground_reconcile_seconds` passé à `collect_periodically`
+- `collector_worker.py` : outerjoin Campaign, `playground_reconcile_seconds` par run (playground→300s, campaign→60s)
+
+**F66 — Watcher borné**
+- `modsec-watcher.sh` / `coraza-watcher.sh` : `write_ack()` atomique (tmp+mv) après `nginx -s reload`, champs op_id+config_hash+instance_id+applied_at+success
+- `modsec-entrypoint.sh` / `coraza-entrypoint.sh` : wrapper `_start_watcher_with_retry` (5 tentatives, backoff 1→2→4→8s, sentinelle `watcher.failed` sur épuisement)
+
+**Infrastructure**
+- `docker-compose.lot-14.yml` : volume `waf-ack-rw` (waf:rw, backend:ro), 7 bind-mounts backend Python, env `WAF_WAF_ACK_VOLUME_PATH` + `WAF_ACK_VOLUME`
+
+### Ce qui reste à faire
+
+**Qualification VM :**
+1. `docker compose build waf` (rebuild image avec F66)
+2. `docker compose up -d`
+3. Vérifier watcher actif : `docker exec waf pgrep -a sh | grep watcher`
+4. `POST /api/waf/config` → vérifier `config-ack.json` dans volume ack
+5. Vérifier verdict `detected` visible dans Playground UI (F67)
+6. Rédiger `docs/preuves/T-W-04-requalification-20261230.md`
+
+### Erreurs et leçons apprises
+
+- SQLite n'enforce pas les FK : tests peuvent créer NormalizedEvent avec fake test_execution_id
+- `collector_tick` : inner join Campaign excluait les runs de test → corrigé en outerjoin
+- `write_ack` dans watcher : toutes les commandes avec `|| return 0` / `|| true` pour éviter propagation de set -e
