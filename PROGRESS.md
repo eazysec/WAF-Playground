@@ -3099,3 +3099,31 @@ Qualification : exécuter chaque atelier sur VM réelle, capturer preuves, dépo
 - `learning/README.md` : W-05/W-06/W-10b/W-11-01 READY → QUALIFIED.
 
 **Merge :** PR #38 mergée sur main — commit `30ea965` (2026-12-31).
+
+## Étape F72 — Isolation watchdog : DEGRADED non-bloquant (2026-12-31)
+
+**Date :** 2026-12-31
+**Statut :** Fix local — 18/18 tests PASS, à commiter
+
+### Cause racine
+
+Le commit 2b4e8b2 (fix f72 initial) n'avait corrigé que `WafEngines.tsx`. 2 autres fichiers restaient oubliés :
+
+1. **`Dashboard.tsx`** (`mapIsolationState`) : DEGRADED tombait en `'indeterminate'` → banner "Isolation not HEALTHY — launch blocked" bloquait le dashboard.
+2. **`WatchdogStatus.tsx`** (`computeWatchdogState`, type `WatchdogState`, `config`) : DEGRADED absent → retombait sur `'UNKNOWN'` → "Watchdog status: UNKNOWN".
+
+### Ce qui a été fait
+
+- `src/frontend/src/routes/Dashboard.tsx` : `status === 'HEALTHY' || status === 'DEGRADED'` → `'pass'`
+- `src/frontend/src/components/app/WatchdogStatus.tsx` : `'DEGRADED'` ajouté au type, à `computeWatchdogState`, au `config` (non-bloquant, jaune), `isBlocking = state !== 'HEALTHY' && state !== 'DEGRADED'`
+- `src/frontend/src/i18n/locales/fr/ui.json` + `en/ui.json` : clé `watchdog_degraded`
+- `src/frontend/src/test/t07b.test.tsx` : test `computeWatchdogState('DEGRADED')` + `role=status` pour DEGRADED
+
+### Vérifications
+
+- `vitest run src/test/t07b.test.tsx` : 18/18 PASS (dont 2 nouveaux tests DEGRADED)
+- Régressions pré-existantes confirmées (t07g × 1, t08 × 2, e2e × 4) : inchangées avant/après
+
+### Leçon capitalisée
+
+Quand un nouvel état watchdog est ajouté côté backend, 4 endroits frontend doivent être synchronisés : `Dashboard.tsx::mapIsolationState`, `WafEngines.tsx::mapIsolationState`, `WatchdogStatus.tsx` (type + fonction + config + isBlocking), fichiers i18n. Enregistré dans `memory/feedback_waf_instability_lot14.md`.
