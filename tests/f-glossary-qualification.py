@@ -77,9 +77,9 @@ def curl_json(url: str, extra_flags: list[str] | None = None) -> tuple[int, dict
 
 
 def curl_headers(url: str) -> tuple[int, dict[str, str]]:
-    """Retourne (status_code, headers) depuis curl -sI."""
+    """Retourne (status_code, headers) depuis curl GET avec -D - (HEAD retourne 405 sur ce backend)."""
     result = subprocess.run(
-        ["curl", "-sk", "-I", "--write-out", "", url],
+        ["curl", "-sk", "-D", "-", "-o", "/dev/null", url],
         capture_output=True, text=True, timeout=15,
     )
     headers: dict[str, str] = {}
