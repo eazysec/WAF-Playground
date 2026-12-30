@@ -226,12 +226,10 @@ def _parse_payload(sv: ScenarioVersionModel) -> dict:
         return {}
 
 
-def _get_active_target_ids() -> set[str] | None:
-    """IDs des targets activées via PLAYGROUND_ACTIVE_TARGETS, ou None si non défini (pas de filtre)."""
+def _get_active_target_ids() -> set[str]:
+    """IDs des targets activées via PLAYGROUND_ACTIVE_TARGETS. default toujours inclus."""
     import os
     active_env = os.environ.get("PLAYGROUND_ACTIVE_TARGETS", "").strip()
-    if not active_env:
-        return None
     ids = {s.strip() for s in active_env.split(",") if s.strip()}
     ids.add("default")
     return ids
@@ -851,8 +849,6 @@ async def list_targets(
 
     if scope == "all":
         targets_list = catalogue.list_all()
-    elif active_ids is None:
-        targets_list = catalogue.list_enabled()
     else:
         targets_list = [t for t in catalogue.list_enabled() if t.id in active_ids]
 
@@ -870,7 +866,7 @@ async def list_targets(
             name=t.name,
             default_path=t.default_path,
             enabled=t.enabled,
-            activated=active_ids is None or t.id in active_ids,
+            activated=t.id in active_ids,
             last_observation=last_obs,
         ))
 
