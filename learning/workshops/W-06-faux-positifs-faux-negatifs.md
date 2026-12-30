@@ -1,7 +1,7 @@
 ---
 id: W-06
 version: "1.0"
-status: READY
+status: QUALIFIED
 required_capabilities: [detection, prevention]
 requires_checkpoint: true
 nature: practical
@@ -254,13 +254,14 @@ Rédiger en 3 à 5 lignes :
 
 > **Important :** le compromis observé sur 15 scénarios avec un corpus fixe ne se généralise pas au trafic de production. Il illustre la mécanique ; il ne quantifie pas le risque réel.
 
-## Observations attendues
+## Observations réelles
 
-> Ces résultats sont des **attendus** (non mesurés sur VM réelle dans cette session). Le qualificatif "attendu" sera retiré lors de la qualification VM (statut QUALIFIED).
+Qualifié sur VM waf-user@192.168.56.101 le 2026-12-31 (CRS 4.9.0, corpus 15 scénarios). Preuve : `docs/preuves/T-W-06-qualification-20261231.md`.
 
-- En mode prévention PL1 : scénarios `malicious` détectés en majorité (blocked), scénarios `benign` passant (allowed). Dépend du corpus et des règles actives.
-- Métriques API (`recall_det`, `FPR_det`) : cohérentes avec le calcul manuel si le corpus est classifiable.
-- Passage PL1→PL2 : effet à observer sur les données, sans prédiction sur le sens.
+- **Mode prévention PL1 :** 9 scénarios classifiables (3 bénins + 6 malveillants). TP=6, FP=0, FN=0, TN=3. recall_det=1.00, FPR_det=0.00. 3 scénarios AMB exclus (AMBIG-001/002, NORM-002) + 3 scénarios UNK exclus (NORM-003, PATH-001, PATH-002).
+- **Métriques API** (`GET /api/runs/{id}/metrics`) : retournent `null` sur ce corpus. L'endpoint calcule depuis les événements WAF corrélés par le collecteur, pas depuis `wafDecisionObserved`. Avec 3 scénarios `unknown`, la base de calcul est incomplète → `na_reason: "zero_denominator"`. Le calcul manuel depuis `wafDecisionObserved` est la méthode de référence.
+- **Passage PL1→PL2 :** 0 changement de verdict sur ce corpus. recall_det=1.00, FPR_det=0.00 (identiques à PL1). delta=0 dans les 2 directions.
+- **Compare endpoint** (`GET /api/runs/{a}/compare/{b}`) : retourne `paranoiaLevel: null` pour les 2 runs. Le snapshot de configuration ne capture pas le paranoia_level actif au moment du run. L'état réel se confirme via `z-99-tuning-paranoia.conf`.
 
 ## Questions de réflexion
 

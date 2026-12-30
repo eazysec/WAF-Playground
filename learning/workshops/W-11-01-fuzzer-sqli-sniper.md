@@ -1,7 +1,7 @@
 ---
 id: W-11-01
 version: "1.0"
-status: READY
+status: QUALIFIED
 required_capabilities: [detection, prevention]
 requires_checkpoint: false
 nature: practical
@@ -220,14 +220,13 @@ Questions de réflexion :
 2. Si un payload passe le WAF (`allowed`), est-ce que cela signifie que l'application est vulnérable à ce payload ?
 3. Si un payload est bloqué (`blocked`), est-ce que cela garantit que l'application est protégée contre toutes les variantes de ce vecteur d'attaque ?
 
-## Observations attendues
+## Observations réelles
 
-> Ces résultats sont des **hypothèses** basées sur `expected_crs` de la Librairie et les comportements CRS PL1 documentés. Ils sont à confronter aux observations réelles sur VM.
+Qualifié sur VM waf-user@192.168.56.101 le 2026-12-31 (CRS 4.9.0, PL1). Preuve : `docs/preuves/T-W-11-01-qualification-20261231.md`.
 
-- 8 payloads SQLi de la Librairie : tous marqués `expected_crs: blocked` → **hypothèse :** tous bloqués en mode prévention PL1.
-- Payloads encodés (sqli-encoded-01/02) : `t:urlDecodeUni` appliqué par CRS → **hypothèse :** mêmes règles déclenchées que leurs équivalents non encodés.
-- En mode détection (`inspection`) : **hypothèse :** verdicts `allowed` (le Fuzzer infère depuis le code HTTP), mais les règles WAF ont loggué.
-- Ces hypothèses peuvent ne pas se vérifier si la configuration WAF active diffère de PL1 standard.
+- **Mode blocage :** 8/8 payloads bloqués. Les 7 premiers déclenchent la règle 942100 (SQL Injection via libinjection). `'; WAITFOR DELAY '0:0:5'--` déclenche la règle 932380 (Remote Command Execution via Shell Command), pas 942100 : libinjection ne l'identifie pas comme SQLi structurelle.
+- **Payloads URL-encodés** (sqli-encoded-01 : `%27%20OR%201%3D1--`, sqli-encoded-02 : `%27+OR+%271%27%3D%271`) : bloqués par la règle 942100, identique à leurs équivalents non encodés. Confirmation : `t:urlDecodeUni` décode `%27` → `'` avant l'évaluation.
+- **Mode inspection :** 8/8 verdicts `unknown` (non `allowed` comme indiqué précédemment). Le Fuzzer ne peut pas inférer `allowed` ou `detected` depuis le code HTTP en mode inspection (HTTP 307, pas de blocage). Le champ `rules` reste lisible et indique les règles déclenchées : c'est la source fiable en mode inspection.
 
 ## Indices progressifs
 

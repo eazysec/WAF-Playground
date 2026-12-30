@@ -1,7 +1,7 @@
 ---
 id: W-05
 version: "1.0"
-status: READY
+status: QUALIFIED
 required_capabilities: [detection]
 requires_checkpoint: true
 nature: practical
@@ -229,14 +229,14 @@ Rédiger en 4 à 6 lignes :
 - Ce que `t:urlDecodeUni` et `t:normalizePath` apportent à la détection.
 - L'implication d'un reverse proxy normalisateur EN AMONT du WAF (nginx CDN, Cloudflare, etc.) : si nginx normalise AVANT de passer à ModSecurity, le WAF "voit" déjà un chemin propre. Avantage ou risque selon le contexte.
 
-## Observations attendues
+## Observations réelles
 
-> Ces résultats sont des **attendus** (non mesurés sur VM réelle dans cette session). Le qualificatif "attendu" sera retiré lors de la qualification VM (statut QUALIFIED).
+Qualifié sur VM waf-user@192.168.56.101 le 2026-12-31 (CRS 4.9.0, PL1 blocking). Preuve : `docs/preuves/T-W-05-qualification-20261231.md`.
 
-- WAF-NORM-001 : `blocked` en mode prévention PL1 (attendu, ModSecurity applique `t:urlDecodeUni` → détecte .git).
-- WAF-NORM-002 : verdict à observer selon l'implémentation exacte (`unknown` probable, car comportement non déterministe).
-- WAF-NORM-003 : `blocked` en mode prévention PL1 (attendu, `t:normalizePath` → résout `..` → détecte /admin/secret).
-- Studio D5 : corrélation directe attendue pour NORM-001 et NORM-003 si les événements WAF sont dans la fenêtre de réconciliation.
+- **WAF-NORM-001** (`/.%67it/config`) : `blocked`. ✓ Conforme. `t:urlDecodeUni` décode `%67` → `g`, CRS détecte `/.git/config`.
+- **WAF-NORM-002** (`/.%2567it/config`) : `blocked` (non `unknown` comme indiqué précédemment). CRS 4.9.0 PL1 bloque ce payload ; le comportement peut différer entre versions CRS. La classification `ambiguous` reste valide : d'autres stacks peuvent retourner `unknown` ou `allowed`.
+- **WAF-NORM-003** (`/public/../admin/secret`) : `unknown` (non `blocked` comme indiqué précédemment). La décision WAF n'a pas pu être corrélée dans la fenêtre du collecteur. Ce n'est pas un FN WAF avéré : vérification via `docker logs waf-waf` requise pour confirmer si `t:normalizePath` a bien déclenché une règle.
+- **Studio D5** : non vérifié par API dans cette session (interface graphique requise).
 
 ## Questions de réflexion
 
