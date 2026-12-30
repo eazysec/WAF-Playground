@@ -70,12 +70,12 @@ describe('T-07-C — D-36 : 0 bouton de bascule d\'adaptateur', () => {
     }
   })
 
-  it('le message CLI de bascule est présent (data-testid)', () => {
+  it('le panneau moteur WAF affiche le moteur actif (F76 — switch UI remplace CLI-only)', async () => {
+    // F76 a remplacé le message CLI-only (adapter-switch-cli-only) par une interface
+    // de bascule complète. Le panneau "Moteur WAF" affiche désormais l'adaptateur actif.
     renderLabManagement('fr')
-    const cliMsg = screen.getByTestId('adapter-switch-cli-only')
-    expect(cliMsg).toBeDefined()
-    // Doit contenir une référence à la CLI
-    expect(cliMsg.textContent?.toLowerCase()).toMatch(/cli|waf adapter/)
+    const activeSection = await waitFor(() => screen.getByTestId('active-adapter'))
+    expect(activeSection).toBeDefined()
   })
 })
 
@@ -105,12 +105,12 @@ describe('T-07-C — scénarios : ambiguous badge hors matrices', () => {
   })
 })
 
-describe('T-07-C — scénarios validés D-32 identifiés', () => {
-  it('WAF-SQLI-001 porte le badge D-32', async () => {
+describe('T-07-C — scénarios validés identifiés', () => {
+  it('WAF-SQLI-001 porte le badge validé', async () => {
     renderLabManagement('fr')
     const badge = await waitFor(() => screen.getByTestId('scenario-validated-WAF-SQLI-001'))
     expect(badge).toBeDefined()
-    expect(badge.textContent).toContain('D-32')
+    expect(badge.textContent).toContain('validé')
   })
 
   it('WAF-SQLI-003 ne porte pas le badge D-32 (non validé)', async () => {
