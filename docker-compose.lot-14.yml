@@ -24,6 +24,10 @@ services:
       - ./src/backend/config/settings.py:/app/backend/config/settings.py:ro
       - ./src/backend/api/routers/waf_config.py:/app/backend/api/routers/waf_config.py:ro
       - ./src/backend/api/routers/playground.py:/app/backend/api/routers/playground.py:ro
+      # F76 : AdapterRepository.any_switch_engaging() ajouté pour bloquer les shots
+      # pendant une bascule de moteur WAF. Sans ce mount, l'image lot-09 utilise
+      # l'ancienne version sans cette méthode → AttributeError 500 sur POST /shots.
+      - ./src/backend/infrastructure/repositories/adapter_repository.py:/app/backend/infrastructure/repositories/adapter_repository.py:ro
       - ./src/waf_sdk/adapters/__init__.py:/app/waf_sdk/adapters/__init__.py:ro
       - ./src/waf_sdk/adapters/modsecurity.py:/app/waf_sdk/adapters/modsecurity.py:ro
       - ./src/waf_sdk/adapters/coraza.py:/app/waf_sdk/adapters/coraza.py:ro
