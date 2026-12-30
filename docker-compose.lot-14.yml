@@ -33,6 +33,9 @@ services:
       # waf-logs-lot04 est partagé en RW par le WAF (lot-04.yml) et en RO ici.
       # WAF_AUDIT_LOG_PATH active le mode shared-audit dans collector_worker.py.
       - waf-logs-lot04:/var/log/waf:ro
+      # F70 : état watchdog-guest écrit par le service systemd sur la VM hôte.
+      # Monté en lecture seule pour que /api/health puisse exposer watchdog + isolation.
+      - /var/run/waf-watchdog-guest/state.json:/run/waf-watchdog-state.json:ro
     environment:
       WAF_WAF_ACK_VOLUME_PATH: /var/waf-ack
       # F71 : chemin du journal d'audit ModSecurity (SecAuditLog JSON).

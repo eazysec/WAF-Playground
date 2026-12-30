@@ -60,15 +60,13 @@ async def health():
             "last_heartbeat": state.get("heartbeat_at"),
             "causes": state.get("actions_taken") or [],
         }
-        # Isolation block : déduit des contrôles GV (tous PASS = HEALTHY)
+        # Isolation block : utilise l'état calculé par le watchdog, qui connaît
+        # la criticité de chaque contrôle (GV-10 non-critique → DEGRADED, pas FAILED).
         controls = state.get("controls", {})
         if controls:
-            all_pass = all(v == "PASS" for v in controls.values())
-            any_fail = any(v == "FAIL" for v in controls.values())
-            iso_status = "HEALTHY" if all_pass else ("FAILED" if any_fail else wstate)
             checks = [{"name": k, "result": v} for k, v in sorted(controls.items())]
             response["isolation"] = {
-                "status": iso_status,
+                "status": wstate,
                 "last_check": state.get("updated_at"),
                 "checks": checks,
             }
