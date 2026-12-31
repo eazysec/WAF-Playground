@@ -265,4 +265,27 @@ describe('RunSelector dialog', () => {
       expect(screen.getByTestId('exp-group-exp-01')).toBeInTheDocument()
     })
   })
+
+  // P6 — qualification unitaire : badge dataCompleteness=partial affiché dans RunSelector
+  it('onglet A : item avec dataCompleteness=partial affiche le label "Partielle"', async () => {
+    const partialItem = {
+      ...reportItem1,
+      runId: 'run-partial-01',
+      dataCompleteness: 'partial',
+    }
+    mockFetchRouter({
+      '/api/reports': { items: [partialItem], offset: 0, limit: 100 },
+    })
+    renderBenchmark('/benchmark')
+    await waitFor(() => expect(screen.getByTestId('run-selector-open')).toBeInTheDocument())
+
+    const user = userEvent.setup()
+    await user.click(screen.getByTestId('run-selector-open'))
+
+    await waitFor(() => {
+      const item = screen.getByTestId('run-item-run-partial-01')
+      expect(item).toBeInTheDocument()
+      expect(item.textContent).toContain('Partielle')
+    })
+  })
 })

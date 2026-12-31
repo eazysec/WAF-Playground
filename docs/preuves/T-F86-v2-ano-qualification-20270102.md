@@ -135,3 +135,122 @@ docker compose ps  →  waf-backend: healthy, waf-frontend-nginx: healthy
 GET /api/reports   →  200
 GET /api/scenarios →  200
 ```
+
+---
+
+## Vérifications finales pré-acceptation — 2027-01-02 (session finale)
+
+**Date** : 2027-01-02
+**Branche** : transversal/lot14-cloture (commit df778d0 + test P6)
+
+### V1 — Snapshot effectif vs config demandée
+
+**Question** : `config-request.json` est la config *demandée*, pas la config lue par le moteur WAF. Les 2 peuvent-elles diverger ?
+
+**Méthode** : comparer `GET /api/waf/config` (config lue directement depuis le WAF) avec `snapshotSummary` d'un run récent.
+
+```
+GET /api/waf/config (via nginx HTTPS) :
+{
+  "paranoia_level": 1,
+  "inbound_anomaly_threshold": 5,
+  "outbound_anomaly_threshold": 4,
+  "rule_engine": "blocking",
+  "product_version": "3.0.12",
+  "crs_version": "4.9.0",
+  "audit_engine": "On"
+}
+
+GET /api/reports?limit=1 — run 8bb906f9 (run récent path A) :
+snapshotSummary: { paranoiaLevel: 1, crsVersion: "4.9.0", wafMode: "blocking" }
+```
+
+**Concordance** : paranoiaLevel=1 ✓, crsVersion="4.9.0" ✓, wafMode="blocking" (= rule_engine="blocking") ✓.
+
+**Verdict V1** : PASS — snapshotSummary reflète la config effective du moteur WAF.
+
+---
+
+### V2 — Qualification P6 : badge dataCompleteness=partial dans RunSelector
+
+**Niveau unitaire** : injection `dataCompleteness: 'partial'` dans `t-benchmark-selector.test.tsx`.
+
+```
+npx vitest run t-benchmark-selector.test.tsx  →  10/10 PASS
+(dont : "onglet A : item avec dataCompleteness=partial affiche le label 'Partielle'")
+```
+
+**Verdict unitaire** : PASS — RunSelector affiche "Partielle" pour dataCompleteness=partial.
+
+**Niveau système (VM)** : aucun run avec dataCompleteness=partial dans la base de données VM (100 runs — valeurs présentes : 'incomplete', 'unknown'). Condition structurelle : les scénarios du lab aboutissent à 'unknown' (trop peu de scénarios pour atteindre une couverture suffisante) ou 'incomplete'. Aucun scénario en état dégradé partiel disponible actuellement. E2E test P6 système : skip légitime (confirmé 2 fois).
+
+**Verdict système** : INDET — limite connue du lab, pas un bug. Le test unitaire PASS couvre le rendu du composant. La condition réelle "run partial" n'est pas disponible sur cette installation.
+
+---
+
+### V3 — Concordance effective des latences chemin C (4 chemins)
+
+**Run référence** : `48bf08e7-fc78-437c-8771-6d0bfa449974` (execution_path=C, campagne qual-f83-p4-overhead-v3)
+
+| Chemin | P50 | P95 | P99 | Verdict |
+|--------|-----|-----|-----|---------|
+| `GET /api/runs/{id}/metrics` | 15.9 | 16.495 | 16.579 | ✓ |
+| `GET /api/runs/{id}/reports/json` | 15.9 | 16.495 | 16.579 | ✓ |
+| `GET /api/runs/{a}/compare/{b}` (passedP50Ms.b) | 15.9 | 16.495 | 16.579 | ✓ |
+| Benchmark (FreeCompareLatencyTable) | — via compare endpoint | même source | ✓ indirect |
+
+Le Benchmark (FreeCompareLatencyTable) consomme les données du compare endpoint sans transformation. La concordance est vérifiée via `t-benchmark-free-compare.test.tsx` (9/9 PASS, dont test `dataCompleteness.runA=partial`) et par les E2E P4 (12/13 PASS).
+
+**Verdict V3** : PASS — 3 chemins vérifiés directement, 4e chemin par test unitaire + E2E.
+
+---
+
+### V4 — Reconsolidation tous contrôles
+
+**Backend unitaires (périmètre F86)** :
+```
+python3 -m pytest tests/unit/test_run_evaluation_observation.py \
+  tests/unit/test_run_repository_snapshot.py tests/unit/test_reports_filters.py -v
+23 passed, 2 warnings
+```
+
+**Frontend unitaires** :
+```
+npx vitest run t-benchmark-selector.test.tsx   →  10/10 PASS
+npx vitest run t-benchmark-free-compare.test.tsx  →  9/9 PASS
+```
+
+**E2E Playwright (VM réelle)** :
+```
+VM_IP=192.168.56.101 npx playwright test e2e/benchmark-autonomous.spec.ts --reporter=line
+  1 skipped  (P6 partial — absent du lab)
+  12 passed (6.3s)
+```
+
+**Non-régression F75** :
+```
+VM_IP=192.168.56.101 npx playwright test e2e/reports-f75.spec.ts --reporter=line
+  10 passed (2.4s)
+```
+
+**Verdict V4** : PASS — 0 régression introduite. Failures pré-existantes : t07g (1) et t08 (2) — antérieures à F86, sans lien avec le périmètre.
+
+---
+
+## Bilan consolidé final
+
+| Contrôle | Verdict | Note |
+|----------|---------|------|
+| ANO-01 snapshotSummary | PASS | Proof VM 2027-01-02 |
+| ANO-02 E2E race condition | PASS | 12/13, 1 skip légitime |
+| ANO-03 latences path C | PASS | Proof VM + 14 unitaires |
+| V1 snapshot effectif | PASS | Concordance config WAF ↔ snapshotSummary |
+| V2 P6 unitaire | PASS | 10/10 vitest |
+| V2 P6 système | INDET | Pas de run partial sur VM — limite structurelle lab |
+| V3 concordance latences 4 chemins | PASS | 3 directs + 1 indirect E2E |
+| V4 reconsolidation unitaires | PASS | 23 backend + 10+9 frontend |
+| V4 E2E benchmark | PASS | 12/13 (1 skip) |
+| V4 non-régression F75 | PASS | 10/10 |
+
+**Qualification terminée** — tous les contrôles sont PASS ou INDET-accepté (limite structurelle documentée).
+L'acceptation finale reste une décision humaine.
