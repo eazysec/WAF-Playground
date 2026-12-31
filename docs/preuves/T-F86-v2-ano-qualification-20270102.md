@@ -2,8 +2,17 @@
 
 **Date** : 2027-01-02
 **VM** : waf-user@192.168.56.101
-**Branche** : transversal/lot14-cloture
+**Branche** : transversal/lot14-cloture → main (PR #51, merge 957d988)
 **Protocole** : F26 — qualification anomalies post-acceptance
+
+## Statut d'acceptation
+
+**Acceptée le 2027-01-02 avec les réserves suivantes (conservées dans ce document) :**
+
+1. **Portée snapshot (V1)** : vérification conduite sur une instance ModSecurity en état stable. Ne couvre pas : adapter Coraza, cas de rejet silencieux d'un paramètre WAF inconnu, divergence après redémarrage du moteur. La concordance est attestée pour la configuration observée à ce moment, pas pour toutes les configurations possibles.
+2. **P6 partial — 2 niveaux distincts (V2)** : qualification unitaire PASS (composant RunSelector rend "Partielle" avec `dataCompleteness=partial` injecté). Qualification système INDET — aucun run `partial` naturel disponible sur la VM de référence. Ces 2 niveaux ne se substituent pas l'un à l'autre.
+3. **Concordance latences UI (V3)** : vérification indirecte pour le chemin Benchmark UI. Les valeurs sont confirmées sur 3 endpoints API (mesurées directement). Le rendu Benchmark est vérifié via tests unitaires et E2E, mais non observé visuellement par l'agent.
+4. **Anomalies préexistantes (V4)** : 3 failures de tests unitaires (t07g : 1, t08 : 2) antérieures à F86 sont hors périmètre mais non résolues. Suivi sous protocole F26.
 
 ---
 
@@ -252,5 +261,25 @@ VM_IP=192.168.56.101 npx playwright test e2e/reports-f75.spec.ts --reporter=line
 | V4 E2E benchmark | PASS | 12/13 (1 skip) |
 | V4 non-régression F75 | PASS | 10/10 |
 
-**Qualification terminée** — tous les contrôles sont PASS ou INDET-accepté (limite structurelle documentée).
-L'acceptation finale reste une décision humaine.
+**Qualification terminée avec réserves** — voir section "Statut d'acceptation" en tête de document.
+Acceptée par l'utilisateur le 2027-01-02. PR #51 mergée sur main (957d988).
+
+---
+
+## Corrections visuelles RunSelector — vérification code (commit 3c3972d)
+
+2 problèmes de chevauchement identifiés et corrigés dans `src/frontend/src/components/benchmark/RunSelector.tsx` :
+
+| Problème | Cause | Correction |
+|----------|-------|------------|
+| Fond du dialog semi-transparent — contenu en dessous visible en transparence | `bg-[var(--color-bg-base)]` (couleur de fond de base, non opaque dans certains thèmes) | `bg-[var(--color-bg-primary)]` |
+| Select filtre s'ouvre automatiquement au chargement sur Chromium/Linux | Radix focus-scope ré-assertait le focus vers le premier `<select>` après le fetch, déclenchant son ouverture native et couvrant les items de la liste | `useRef<HTMLInputElement>` sur l'input recherche + `requestAnimationFrame(() => searchRef.current?.focus())` après chargement |
+
+**Vérification code** : lignes 94 (bg-primary), 137 (searchRef), 170 (rAF focus), 244 (ref={searchRef}) confirmées dans le fichier commité.
+
+**Vérification visuelle** : non effectuée par l'agent (rendu navigateur non observable). À confirmer par l'utilisateur en navigant sur `/benchmark` → bouton "Sélectionner une analyse" → dialog ouvert avec filtre actif.
+
+**Anomalies préexistantes t07g/t08 — suivi F26** :
+- `t07g` : 1 failure "affiche le bouton Démarrer pour W-01 (READY) mais pas pour W-05 (PLANNED)" — antérieure à F86, hors périmètre branche `transversal/lot14-cloture`.
+- `t08` : 2 failures "configuration effective RuleLab" — antérieures à F86, hors périmètre.
+- Ces failures sont enregistrées sous F26 pour suivi. Elles ne bloquaient pas l'acceptation de F86.

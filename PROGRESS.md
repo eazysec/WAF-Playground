@@ -3746,5 +3746,5 @@ Les fonctionnalités core sont opérationnelles (RunSelector 3 onglets, mode lib
 
 ### Ce qui reste à faire
 
-- Acceptation humaine du bilan de qualification.
-- Après accord : `git push origin transversal/lot14-cloture` + ouverture PR → main.
+- ~~Acceptation humaine du bilan de qualification.~~ Acceptée 2027-01-02 avec réserves documentées.
+- ~~push + PR → main.~~ PR #51 mergée sur main (957d988), 2027-01-02.
