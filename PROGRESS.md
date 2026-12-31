@@ -3912,3 +3912,55 @@ Preuve : `docs/preuves/T-F88-F89-F90-qualification-20270102.md`
 
 Ces 2 tests étaient déjà cassés avant ce chantier. F91 ouvert pour investigation.
 
+---
+
+## Session 2027-01-02 — Qualification complète F88/F89/F90 + merge PR #54
+
+**Date :** 2027-01-02
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** CLÔTURÉ — PR #54 mergée main (commit `cb58ecdd`)
+
+### Données VM représentatives
+
+Campagne `qual-f88-repr-v1` créée sur VM (4 runs, corpus 15 scénarios) :
+
+| run_id | Moteur | P50 bloquée | P50 passante | Rappel |
+|--------|--------|-------------|--------------|--------|
+| 5f31107f | modsecurity-crs | 18.1 ms | 26.1 ms | 100 % |
+| 92f88169 | modsecurity-crs | 8.8 ms | 28.8 ms | 100 % |
+| f1022052 | none (baseline) | — | — | — |
+| ca70d7de | coraza-crs | 8.8 ms | 28.8 ms | null (gap télémetrie) |
+
+### Bug découvert et corrigé
+
+Valeurs numpy comme `29.180000000000003 ms` (artefact IEEE-754) affichées telles quelles. Fix : `parseFloat(v.toFixed(3))` dans 4 composants :
+- `LatencyBarChart.tsx` : `formatMs()`
+- `LatencyDistributionChart.tsx` : tooltip + cellule table
+- `LatencyScatterChart.tsx` : tooltip + cellule table
+- `Benchmark.tsx` : `LatencyCompareTable` + `LatencyColumn`
+
+### Résultats finaux
+
+```
+Playwright VM : 25/25 PASS, 0 skip, 0 fail
+  F88 : 9/9 PASS (G-FC-02b et G-FC-04 passent avec données réelles)
+  F89 : 6/6 PASS
+  F90 : 10/10 PASS
+vitest     : 342/342 PASS
+pytest     : 6/6 PASS (lot-f89)
+Ressources : mémoire stable 110 MiB, CPU retour baseline < 3 s, /latency-distribution ~74 ms
+```
+
+### Commits
+
+| SHA | Message |
+|-----|---------|
+| b2a2525 | feat(f88/f89/f90): visualisations benchmark |
+| f4951df | fix(f90): adapter_type dans /metrics |
+| 2fec757 | fix(f88/f89/f90): formatage virgules flottantes IEEE-754 |
+| cb58ecdd | Merge PR #54 → main |
+
+### Preuve
+
+`docs/preuves/T-F88-F89-F90-qualification-20270102.md`
+
