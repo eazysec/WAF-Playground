@@ -3641,3 +3641,44 @@ Les fonctionnalités core sont opérationnelles (RunSelector 3 onglets, mode lib
 
 - Décision utilisateur sur F86-ANO-01 (accepter dette technique ou bloquer sur correctif).
 - Push `transversal/lot14-cloture` + ouverture PR → main (couvre F82/F83/F85/F86).
+
+---
+
+## Session 2027-01-02 — F86 : correction anomalies ANO-01/ANO-02/ANO-03 + qualification VM
+
+**Date :** 2027-01-02
+**Agent :** Claude Sonnet 4.6
+**Branche :** `transversal/lot14-cloture`
+**Statut :** Anomalies corrigées et qualifiées VM — en attente acceptation humaine (push + PR → main)
+**Commit :** `a006709`
+
+### Ce qui a été fait
+
+#### ANO-01 — snapshotSummary toujours null
+
+- Cause racine : `WAF_CONFIG_DATA` jamais injectée nulle part (aucun compose, sh, env ne la définit). La correction par injection d'env var était incorrecte : elle aurait capturé la config au démarrage du container, pas au moment du run, rendant F85 (Play with conf) inutile.
+- Correction : `transition_to_adapter_ready()` accepte `config_data: str = "{}"` en paramètre. `read_current_waf_config_data()` (ajouté dans `waf_config.py`) appelle `adapter.config_read()` pour lire la config WAF effective (overlay `config-request.json` inclus). 6 call sites mis à jour dans `experiments.py` (3) et `playground.py` (3).
+- Qualification VM : POST /api/playground/shots → `snapshotSummary: {paranoiaLevel: 1, crsVersion: "4.9.0", wafMode: "blocking"}`.
+
+#### ANO-02 — race condition RunSelector + testid mismatch
+
+- Cause 1 : `{!loading && !error && ...}` masquait le contenu pendant `GET /api/reports?limit=100`. Correction : `data-testid="run-selector-loaded"` sur le wrapper ; `openRunSelector()` attend ce testid avant interaction.
+- Cause 2 : sélecteur `[aria-label*="adapter" i]` ne matchait pas `aria-label="Filtrer par moteur"`. Correction : `data-testid="filter-adapter-type"` sur le select, sélecteur E2E mis à jour.
+- Qualification VM : 12/13 E2E PASS, 1 SKIP légitime (run `partial` absent du lab).
+
+#### ANO-03 — latences null pour execution_path=C
+
+- Cause : `_observation()` forçait `perf_action=""` pour path B et C. Valeur vide non reconnue par `buckets` → latences ignorées du calcul percentile.
+- Défaut secondaire découvert à la qualification : `run_metrics`, `run_verdicts`, `run_report` et `_scenario_measurements` dans `observability.py` n'avaient pas `execution_path` propagé à `_evaluate_persisted_run` / `_observation`. Seuls `/experiments/{id}/metrics` et `/runs/{a}/compare/{b}` fonctionnaient.
+- Correction complète : `run_evaluation.py` (perf_action C→"allowed") + 4 points dans `observability.py`.
+- Rétroactif : `latency_p50_ms_passed: 15.9 ms` sur run existant `48bf08e7` (path C, sans nouveau run).
+
+### Résultats
+
+- 14/14 tests unitaires PASS (`test_run_evaluation_observation.py` + `test_run_repository_snapshot.py`).
+- 12/13 E2E Playwright PASS, 1 SKIP légitime.
+- Preuve VM : `docs/preuves/T-F86-v2-ano-qualification-20270102.md`.
+
+### Ce qui reste à faire
+
+- Push `transversal/lot14-cloture` + ouverture PR → main (couvre F82/F83/F85/F86 + anomalies).
