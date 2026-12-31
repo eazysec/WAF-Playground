@@ -24,24 +24,45 @@ import Checkpoints from '@/routes/Checkpoints'
 const baseWorkshops = {
   items: [
     {
-      id: 'W-01',
-      title: 'Introduction',
+      // Test-only : atelier pratique READY → bouton Démarrer visible
+      id: 'W-PRACTICAL',
+      title: 'Atelier pratique',
       status: 'READY' as const,
-      min_lot: 1,
+      nature: 'practical',
+      workspace: 'experimentation',
+      destination_path: '/benchmark',
+      requires_checkpoint: false,
       level: 'débutant',
       duration_min: 30,
       prerequisites: [],
       required_capabilities: [],
     },
     {
+      // Test-only : atelier théorique READY → pas de bouton Démarrer (nature !== 'practical')
+      id: 'W-THEORETICAL',
+      title: 'Atelier théorique',
+      status: 'READY' as const,
+      nature: 'theoretical',
+      workspace: 'administration',
+      requires_checkpoint: false,
+      level: 'débutant',
+      duration_min: 30,
+      prerequisites: [],
+      required_capabilities: [],
+    },
+    {
+      // W-05 du catalogue : atelier pratique PLANNED → pas de bouton Démarrer (status !== 'READY')
       id: 'W-05',
       title: 'Analyse Studio D5',
       status: 'PLANNED' as const,
-      min_lot: 7,
+      nature: 'practical',
+      workspace: 'experimentation',
+      destination_path: '/benchmark',
+      requires_checkpoint: false,
       level: 'intermédiaire',
       duration_min: 60,
-      prerequisites: ['W-01'],
-      required_capabilities: ['detection'],
+      prerequisites: ['W-PRACTICAL'],
+      required_capabilities: [],
     },
   ],
 }
@@ -134,26 +155,43 @@ function renderCheckpoints(lng = 'fr') {
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  localStorage.clear()
 })
 
 // ── Item : atelier PLANNED → bouton Démarrer absent ──────────────────────────
 // (vérifiés sur fixtures — route backend A-07-2 non livrée)
 
 describe('T-07-G — atelier PLANNED : bouton Démarrer absent (fixtures)', () => {
-  it('affiche le bouton Démarrer pour W-01 (READY) mais pas pour W-05 (PLANNED)', async () => {
+  it('affiche le bouton Démarrer pour un atelier pratique READY, pas pour un atelier PLANNED ni pour un atelier théorique', async () => {
     mockFetchSingle(baseWorkshops)
     renderLearning()
+    const user = userEvent.setup()
 
+    // Onglet expérimentation par défaut — W-PRACTICAL et W-05 visibles
     await waitFor(() => screen.getByTestId('workshop-list'))
 
-    // W-01 READY → bouton présent
-    expect(screen.getByTestId('start-btn-W-01')).toBeTruthy()
+    // 1. W-PRACTICAL (pratique READY) → bouton Démarrer présent dans le dialog
+    await user.click(screen.getByTestId('consult-btn-W-PRACTICAL'))
+    await waitFor(() => screen.getByTestId('start-btn-W-PRACTICAL'))
+    expect(screen.getByTestId('start-btn-W-PRACTICAL')).toBeTruthy()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByTestId('start-btn-W-PRACTICAL')).toBeNull())
 
-    // W-05 PLANNED → bouton absent
+    // 2. W-05 (pratique PLANNED) → bouton absent, message d'indisponibilité présent
+    await user.click(screen.getByTestId('consult-btn-W-05'))
+    await waitFor(() => screen.getByTestId('unavailable-W-05'))
     expect(screen.queryByTestId('start-btn-W-05')).toBeNull()
-
-    // W-05 affiche un message d'indisponibilité
     expect(screen.getByTestId('unavailable-W-05')).toBeTruthy()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByTestId('unavailable-W-05')).toBeNull())
+
+    // 3. W-THEORETICAL (théorique READY, onglet administration) → bouton absent
+    await user.click(screen.getByTestId('tab-administration'))
+    await waitFor(() => screen.getByTestId('consult-btn-W-THEORETICAL'))
+    await user.click(screen.getByTestId('consult-btn-W-THEORETICAL'))
+    await waitFor(() => screen.getByRole('dialog'))
+    expect(screen.queryByTestId('start-btn-W-THEORETICAL')).toBeNull()
+    await user.keyboard('{Escape}')
   })
 
   it('affiche un indicateur de statut PLANNED distinct de READY', async () => {
@@ -369,9 +407,9 @@ describe('T-07-G — data_completeness dans la vue formateur (stub N/A)', () => 
 
     await user.click(screen.getByTestId('instructor-view-btn'))
 
-    expect(screen.getByTestId('instructor-view-W-01')).toBeTruthy()
-    expect(screen.getByTestId('data-completeness-W-01')).toBeTruthy()
-    expect(screen.getByTestId('data-completeness-W-01').textContent!.length).toBeGreaterThan(0)
+    expect(screen.getByTestId('instructor-view-W-PRACTICAL')).toBeTruthy()
+    expect(screen.getByTestId('data-completeness-W-PRACTICAL')).toBeTruthy()
+    expect(screen.getByTestId('data-completeness-W-PRACTICAL').textContent!.length).toBeGreaterThan(0)
   })
 })
 

@@ -18,7 +18,7 @@ export default defineConfig({
     alias: {
       '@': `${import.meta.dirname}/src`,
       '@testing-library/dom': `/tmp/test-libs/node_modules/@testing-library/dom`,
-      '@testing-library/jest-dom': `/tmp/test-libs/node_modules/@testing-library/jest-dom`,
+      '@testing-library/jest-dom': `${import.meta.dirname}/src/test/jest-dom-stub.js`,
     },
   },
   test: {

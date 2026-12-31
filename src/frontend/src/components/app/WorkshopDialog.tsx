@@ -265,7 +265,7 @@ export function WorkshopDialog({
 
             {/* Atelier DRAFT/PLANNED : non démarrable, contenu consultable */}
             {workshopStatus !== 'READY' && (
-              <p className="text-xs text-[var(--color-text-secondary)]">
+              <p className="text-xs text-[var(--color-text-secondary)]" data-testid={`unavailable-${workshopId}`}>
                 Cet atelier n'est pas encore disponible ({workshopStatus.toLowerCase()}).
               </p>
             )}
