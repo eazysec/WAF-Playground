@@ -206,14 +206,34 @@ def _scenario_measurements(db: Session, run_id: str) -> dict:
 
 
 def _paired_overhead(baseline, candidate, comparability: str) -> dict:
+    from math import isfinite
     values = []
     for scenario_id in sorted(baseline.keys() & candidate.keys()):
         references, observed = baseline[scenario_id], candidate[scenario_id]
         if len(references) != 1 or len(observed) != 1:
             continue
-        value = relative_overhead(references[0], observed[0], comparability=comparability)
-        if value is not None:
-            values.append(value)
+        ref, obs = references[0], observed[0]
+        # Chemin rapide : relative_overhead vérifie l'égalité d'action, ce qui échoue
+        # pour les paires A/C (baseline sans WAF → action="unknown"). On calcule
+        # directement l'overhead latence quand l'une des observations est sans WAF.
+        if ref.action == "unknown" or obs.action == "unknown":
+            base, observed_lat = ref.latency_ms, obs.latency_ms
+            # Restreint aux paires où la référence a été transmise (2xx/3xx) :
+            # exclut les requêtes bloquées par la cible elle-même (ex. 403 Juice Shop sur SQLi),
+            # qui produiraient un overhead négatif artificiel non imputable au WAF.
+            if (base is not None and observed_lat is not None
+                    and isfinite(base) and isfinite(observed_lat)
+                    and base > 0 and observed_lat >= 0
+                    and ref.response_status is not None
+                    and 200 <= ref.response_status < 400
+                    and obs.response_status == ref.response_status):
+                overhead = observed_lat / base - 1
+                if isfinite(overhead):
+                    values.append(overhead)
+        else:
+            value = relative_overhead(ref, obs, comparability=comparability)
+            if value is not None:
+                values.append(value)
     return {"value": median(values) if values else None, "sample_size": len(values),
             "method": "median_paired_relative_overhead",
             "na_reason": None if values else "no_comparable_pairs"}
@@ -234,13 +254,21 @@ def experiment_comparability(experiment_id: str, db: Session = Depends(get_db)):
         comparison = compare_conditions(_conditions(first), _conditions(second))
         pair = {"paths": paths, "run_ids": [first.id, second.id], **comparison}
         if second.execution_path == "C":
-            if comparison["comparability"] != "not_comparable":
-                for run in (first, second):
-                    if run.id not in measurements:
-                        measurements[run.id] = _scenario_measurements(db, run.id)
+            # Pour les paires A/C (et B/C), l'overhead est calculé même quand la comparabilité
+            # globale est "not_comparable" : par conception, les environnements A et C diffèrent
+            # (WAF vs baseline directe). On charge toujours les mesures et on passe
+            # "comparable_with_reservations" pour autoriser le calcul par paire.
+            for run in (first, second):
+                if run.id not in measurements:
+                    measurements[run.id] = _scenario_measurements(db, run.id)
+            overhead_comparability = (
+                comparison["comparability"]
+                if comparison["comparability"] in ("comparable", "comparable_with_reservations")
+                else "comparable_with_reservations"
+            )
             pair["relative_overhead"] = _paired_overhead(
                 measurements.get(second.id, {}), measurements.get(first.id, {}),
-                comparison["comparability"],
+                overhead_comparability,
             )
         pairs.append(pair)
     return {"experiment_id": experiment_id, "comparisons": pairs}

@@ -30,6 +30,8 @@ PARANOIA_CONF="/etc/coraza/rules/99-paranoia.conf"
 EXCLUSIONS_CONF="/etc/coraza/rules/98-exclusions.conf"
 ENGINE_CONF="/etc/coraza/rules/97-engine.conf"
 THRESHOLD_CONF="/etc/coraza/rules/96-threshold.conf"
+CUSTOM_CONF="/etc/coraza/rules/93-custom.conf"
+AUDIT_CONF="/etc/coraza/rules/95-audit.conf"
 POLL_INTERVAL="${WAF_WATCHER_POLL_INTERVAL:-2}"
 ACK_DIR="${WAF_ACK_VOLUME:-/var/waf-ack}"
 
@@ -91,6 +93,28 @@ validate_threshold() {
     return 0
 }
 
+validate_audit_engine() {
+    ae="$1"
+    case "$ae" in
+        Off|RelevantOnly|On) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+validate_custom_fragment() {
+    fragment="$1"
+    if printf '%s' "$fragment" | grep -qE 'SecAuditLog|exec:|@inspectFile|x-waf-|x-request-id'; then
+        return 1
+    fi
+    if printf '%s' "$fragment" | grep -qE '(^|[[:space:]])Include[[:space:]]|(^|[[:space:]])IncludeOptional[[:space:]]'; then
+        return 1
+    fi
+    if printf '%s' "$fragment" | grep -qE 'id:[[:space:]]*(9[0-9]{5}|[1-9][0-9]{6,})'; then
+        return 1
+    fi
+    return 0
+}
+
 apply_config() {
     op_id=$(perl -ne 'print $1 if /"op_id"\s*:\s*"([^"]+)"/' "$REQUEST_FILE" 2>/dev/null)
 
@@ -103,9 +127,16 @@ apply_config() {
     rule_engine=$(perl -ne 'print $1 if /"rule_engine"\s*:\s*"([^"]+)"/' "$REQUEST_FILE" 2>/dev/null)
     threshold=$(perl -ne 'print $1 if /"inbound_anomaly_threshold"\s*:\s*(\d+)/' "$REQUEST_FILE" 2>/dev/null)
     exclusion_ids=$(perl -ne 'if (/"exclusions"\s*:\s*\[([^\]]*)\]/) { my $e=$1; $e=~s/"//g; $e=~s/,/ /g; print "$e" }' "$REQUEST_FILE" 2>/dev/null)
+    has_custom_fragment=$(grep -c '"custom_fragment"' "$REQUEST_FILE" 2>/dev/null || echo 0)
+    custom_fragment=""
+    if [ "$has_custom_fragment" -gt 0 ]; then
+        custom_fragment=$(perl -0777 -ne 'if (/"custom_fragment"\s*:\s*"((?:[^"\\]|\\.)*)"/) { my $v=$1; $v=~s/\\n/\n/g; $v=~s/\\t/\t/g; $v=~s/\\"/"/g; $v=~s/\\\\/\\/g; print $v }' "$REQUEST_FILE" 2>/dev/null)
+    fi
+    audit_engine=$(perl -ne 'print $1 if /"audit_engine"\s*:\s*"([^"]+)"/' "$REQUEST_FILE" 2>/dev/null)
 
     # Au moins un paramètre connu doit être présent
-    if [ -z "$pl" ] && [ -z "$rule_engine" ] && [ -z "$threshold" ] && [ -z "$exclusion_ids" ]; then
+    if [ -z "$pl" ] && [ -z "$rule_engine" ] && [ -z "$threshold" ] && [ -z "$exclusion_ids" ] \
+            && [ "$has_custom_fragment" -eq 0 ] && [ -z "$audit_engine" ]; then
         log "REFUSE: op_id=${op_id} — aucun paramètre de configuration reconnu"
         return 1
     fi
@@ -162,6 +193,35 @@ apply_config() {
             fi
         done
         mv "${EXCLUSIONS_CONF}.tmp" "$EXCLUSIONS_CONF"
+    fi
+
+    # ── custom_fragment → 93-custom.conf (F85 Phase B) ───────────────────────
+    if [ "$has_custom_fragment" -gt 0 ]; then
+        if [ -n "$custom_fragment" ]; then
+            if ! validate_custom_fragment "$custom_fragment"; then
+                log "REFUSE: custom_fragment contient un pattern interdit (op_id=${op_id})"
+                write_ack "$op_id" "false"
+                return 1
+            fi
+            printf '%s\n' "$custom_fragment" > "${CUSTOM_CONF}.tmp"
+            mv "${CUSTOM_CONF}.tmp" "$CUSTOM_CONF"
+            log "custom_fragment appliqué → ${CUSTOM_CONF}"
+        else
+            rm -f "$CUSTOM_CONF"
+            log "custom_fragment vide → ${CUSTOM_CONF} supprimé"
+        fi
+    fi
+
+    # ── audit_engine → 95-audit.conf (F85 Phase C) ───────────────────────────
+    if [ -n "$audit_engine" ]; then
+        if ! validate_audit_engine "$audit_engine"; then
+            log "REFUSE: audit_engine=${audit_engine} invalide (attendu: Off|RelevantOnly|On)"
+            write_ack "$op_id" "false"
+            return 1
+        fi
+        printf 'SecAuditEngine %s\n' "$audit_engine" > "${AUDIT_CONF}.tmp"
+        mv "${AUDIT_CONF}.tmp" "$AUDIT_CONF"
+        log "audit_engine=${audit_engine} → ${AUDIT_CONF}"
     fi
 
     # Recharger nginx

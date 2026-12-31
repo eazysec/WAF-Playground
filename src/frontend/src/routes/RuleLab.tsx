@@ -23,7 +23,7 @@
 import { useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useData } from '@/hooks/useData'
-import { simulatedWafConfig, simulatedWafConfigSnapshots, simulatedResetStatus } from '@/fixtures/index'
+import { simulatedWafConfig, simulatedWafConfigSnapshots, simulatedResetStatus, simulatedWafConfigEffective } from '@/fixtures/index'
 import { IS_SIMULATED, apiFetch } from '@/lib/dataProvider'
 import { PageHeader } from '@/components/app/PageHeader'
 import { Panel } from '@/components/app/Panel'
@@ -36,6 +36,16 @@ interface WafConfig {
   exclusions?: string[] | null
   crs_version?: string
   engine?: string
+  custom_fragment?: string | null
+  audit_engine?: string | null
+}
+
+interface WafConfigEffective {
+  config: WafConfig
+  ack: {
+    applied_at: string | null
+    in_sync: boolean
+  }
 }
 
 interface SnapshotSide {
@@ -79,6 +89,8 @@ export default function RuleLab() {
   // ── État en attente (formulaire) ────────────────────────────────────────────
   const [pendingPl, setPendingPl] = useState<number | null>(null)
   const [exclusionText, setExclusionText] = useState<string | null>(null)
+  const [pendingCustomFragment, setPendingCustomFragment] = useState<string | null>(null)
+  const [pendingAuditEngine, setPendingAuditEngine] = useState<string | null>(null)
   const [applyStatus, setApplyStatus] = useState<
     'idle' | 'applying' | 'ok' | 'error'
   >('idle')
@@ -108,6 +120,12 @@ export default function RuleLab() {
     { skip: IS_SIMULATED },
   )
 
+  // F85 Phase A — config effective vs ack
+  const effectiveState = useData<WafConfigEffective>(
+    `/api/waf/config/effective?v=${configVersion}`,
+    simulatedWafConfigEffective as unknown as WafConfigEffective,
+  )
+
   // ── Valeurs effectives ──────────────────────────────────────────────────────
   const currentConfig: WafConfig =
     configState.status === 'ok' ? configState.data : {}
@@ -135,7 +153,15 @@ export default function RuleLab() {
   const exclusionsRemoved = currentExclusions.filter(
     (e) => !pendingExclusions.includes(e),
   )
+  // F85 : custom_fragment et audit_engine
+  const currentCustomFragment = currentConfig.custom_fragment ?? null
+  const currentAuditEngine = currentConfig.audit_engine ?? 'Off'
+  const activeCustomFragment = pendingCustomFragment ?? currentCustomFragment ?? ''
+  const activeAuditEngine = pendingAuditEngine ?? currentAuditEngine
+  const fragmentChanged = pendingCustomFragment !== null && pendingCustomFragment !== (currentCustomFragment ?? '')
+  const auditEngineChanged = pendingAuditEngine !== null && pendingAuditEngine !== currentAuditEngine
   const hasChanges = plChanged || exclusionsAdded.length > 0 || exclusionsRemoved.length > 0
+    || fragmentChanged || auditEngineChanged
 
   // ── Appliquer la configuration ──────────────────────────────────────────────
   const handleApply = useCallback(async () => {
@@ -146,6 +172,14 @@ export default function RuleLab() {
     const params: Record<string, unknown> = { paranoia_level: activePl }
     if (pendingExclusions.length > 0 || (exclusionText !== null && exclusionText.trim() === '')) {
       params.exclusions = pendingExclusions
+    }
+    // F85 Phase B : custom_fragment
+    if (fragmentChanged) {
+      params.custom_fragment = activeCustomFragment
+    }
+    // F85 Phase C : audit_engine
+    if (auditEngineChanged) {
+      params.audit_engine = activeAuditEngine
     }
 
     try {
@@ -158,6 +192,8 @@ export default function RuleLab() {
       setApplyMessage(t('rule_lab.applied_ok'))
       setPendingPl(null)
       setExclusionText(null)
+      setPendingCustomFragment(null)
+      setPendingAuditEngine(null)
       setConfigVersion((v) => v + 1)
       setSnapshotVersion((v) => v + 1)
     } catch (err: unknown) {
@@ -171,6 +207,8 @@ export default function RuleLab() {
   const handleReset = useCallback(() => {
     setPendingPl(null)
     setExclusionText(null)
+    setPendingCustomFragment(null)
+    setPendingAuditEngine(null)
     setApplyStatus('idle')
     setApplyMessage(null)
   }, [])
@@ -228,6 +266,39 @@ export default function RuleLab() {
             data-testid="run-blocked-banner"
           >
             {t('rule_lab.run_blocked')}
+          </div>
+        )}
+
+        {/* ── Phase A — État de la config effective (F85) ───────────────────── */}
+        {effectiveState.status === 'ok' && effectiveState.data.ack != null && (
+          <div
+            className="rounded border border-[var(--color-border)] bg-[var(--color-bg-primary)] px-4 py-3 space-y-1"
+            data-testid="effective-config-panel"
+          >
+            <p className="text-xs font-medium text-[var(--color-text-secondary)] uppercase tracking-wide">
+              {t('rule_lab.effective_title')}
+            </p>
+            {effectiveState.data.ack.applied_at == null ? (
+              <p className="text-sm text-[var(--color-text-secondary)]" data-testid="effective-unknown">
+                {t('rule_lab.effective_unknown')}
+              </p>
+            ) : effectiveState.data.ack.in_sync ? (
+              <p className="text-sm text-[var(--color-sev-ok)]" data-testid="effective-in-sync">
+                {t('rule_lab.effective_in_sync')}
+                {' — '}
+                {t('rule_lab.effective_applied_at', {
+                  ts: new Date(effectiveState.data.ack.applied_at).toLocaleString(),
+                })}
+              </p>
+            ) : (
+              <p className="text-sm text-yellow-400" data-testid="effective-out-of-sync">
+                {t('rule_lab.effective_out_of_sync')}
+                {' — '}
+                {t('rule_lab.effective_applied_at', {
+                  ts: new Date(effectiveState.data.ack.applied_at).toLocaleString(),
+                })}
+              </p>
+            )}
           </div>
         )}
 
@@ -325,6 +396,77 @@ export default function RuleLab() {
                   <p className="text-xs text-[var(--color-text-secondary)]">
                     {t('rule_lab.exclusions_annotation_note')}
                   </p>
+                </div>
+
+                {/* ── Phase B — Fragment natif z-93 (F85) ─────────────────── */}
+                <div className="space-y-2">
+                  <label
+                    htmlFor="custom-fragment-editor"
+                    className="block text-sm font-medium text-[var(--color-text-primary)]"
+                  >
+                    {t('rule_lab.custom_fragment_label')}
+                  </label>
+                  <p className="text-xs text-[var(--color-text-secondary)]">
+                    {t('rule_lab.custom_fragment_desc')}
+                  </p>
+                  <textarea
+                    id="custom-fragment-editor"
+                    rows={5}
+                    value={activeCustomFragment}
+                    onChange={(e) => setPendingCustomFragment(e.target.value)}
+                    placeholder={t('rule_lab.custom_fragment_placeholder')}
+                    disabled={applyBlocked}
+                    aria-label={t('rule_lab.custom_fragment_label')}
+                    className={[
+                      'w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-primary)]',
+                      'p-2 text-sm font-mono text-[var(--color-text-primary)]',
+                      'focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]',
+                      applyBlocked ? 'opacity-50 cursor-not-allowed' : '',
+                    ].join(' ')}
+                    data-testid="custom-fragment-editor"
+                  />
+                  {activeCustomFragment.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setPendingCustomFragment('')}
+                      disabled={applyBlocked}
+                      className="text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-sev-critical)] transition-colors disabled:opacity-50"
+                      data-testid="clear-fragment-btn"
+                    >
+                      {t('rule_lab.custom_fragment_clear')}
+                    </button>
+                  )}
+                </div>
+
+                {/* ── Phase C — Stratégie d'audit (F85) ───────────────────── */}
+                <div className="space-y-2">
+                  <label
+                    htmlFor="audit-engine-select"
+                    className="block text-sm font-medium text-[var(--color-text-primary)]"
+                  >
+                    {t('rule_lab.audit_engine_label')}
+                  </label>
+                  <p className="text-xs text-[var(--color-text-secondary)]">
+                    {t('rule_lab.audit_engine_desc')}
+                  </p>
+                  <select
+                    id="audit-engine-select"
+                    value={activeAuditEngine}
+                    onChange={(e) => setPendingAuditEngine(e.target.value)}
+                    disabled={applyBlocked}
+                    aria-label={t('rule_lab.audit_engine_label')}
+                    className={[
+                      'rounded border border-[var(--color-border)] bg-[var(--color-bg-primary)]',
+                      'px-3 py-1.5 text-sm text-[var(--color-text-primary)]',
+                      'focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]',
+                      applyBlocked ? 'opacity-50 cursor-not-allowed' : '',
+                    ].join(' ')}
+                    data-testid="audit-engine-select"
+                  >
+                    <option value="Off">{t('rule_lab.audit_engine_off')}</option>
+                    <option value="RelevantOnly">{t('rule_lab.audit_engine_relevant_only')}</option>
+                    <option value="On">{t('rule_lab.audit_engine_on')}</option>
+                  </select>
                 </div>
 
                 {/* Preview diff */}

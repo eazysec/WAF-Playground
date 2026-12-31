@@ -43,3 +43,19 @@ Dernier lot validé : aucun. Développement : non commencé. Tests applicatifs e
 - **F78** (Étude complétude collecte — sealed-cursor, source_done, limites actuelles) : étude clôturée 2026-12-31, **aucune modification fonctionnelle**. Conclusions capitalisées dans `docs/architecture/COLLECTION-COMPLETENESS.md`. Raison de non-implémentation : source_done=True ne peut être posé que par un producteur externe (attestation), pas inféré par le collecteur. État "complete" non atteignable avec l'architecture actuelle. Acquis F77 conservés.
 
 **Lot en cours :** aucun. `main` à jour (commit `b91430a2`). VM synchronisée (frontend F76 déployé via docker cp, backend bind mounts F76 actifs).
+
+---
+
+# État courant — 2027-01-01
+
+**Branche active :** `main`, HEAD `80985ae` (merge PR #48, 2027-01-01).
+
+**Fonctions clôturées depuis 2026-12-31 :**
+- **F79** (régression sélecteur cible — PLAYGROUND_TARGETS absent de .env) : PRs #43+#44 mergées main. start-v1.sh écrit les 2 variables ensemble, crée .env si absent. VM : 3 targets visibles.
+- **F80** (500 POST /shots + GET /adapters — bind mounts F76 manquants) : PRs #45+#46 mergées main. `adapter_repository.py` + `core/domain/entities.py` ajoutés dans docker-compose.lot-14.yml.
+- **F81** (smoke test nominal Playground) : PR #47 mergée main (44a79c6). `exploitation/vm-smoke-test.sh` : 5/5 PASS.
+- **F76 tests** : `fix(f76): t07c — aligner tests sur la nouvelle UI switch moteur WAF` (e6fe045). 2 tests mis à jour suite au remplacement de `adapter-switch-cli-only` par l'UI switch réelle.
+- **F48** (qualification VM Playground UX — default_path, historique chemins, persistence session) : PR #48 mergée main (80985ae). 5/5 Playwright PASS. Preuve : `docs/preuves/T-F48-vm-qualification-20270101.md`.
+- **F78** (étude complétude — plan intermédiaire) : plan `/home/merlin/.claude/plans/synthetic-leaping-lollipop.md` marqué ABANDONNÉ. Document de référence faisant foi : `docs/architecture/COLLECTION-COMPLETENESS.md`.
+
+**Lot en cours :** aucun. `main` à jour (commit `80985ae`). VM synchronisée (13 containers healthy, smoke test 5/5 PASS).

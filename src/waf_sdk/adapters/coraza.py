@@ -183,7 +183,14 @@ class CorazaAdapter(WafAdapterBase):
         return "detection"
 
     def config_read(self) -> dict[str, Any]:
-        return {
+        """Retourne la configuration active.
+
+        Base : valeurs in-memory (depuis env vars au démarrage).
+        Overlay F85 : si config_volume_path est défini et config-request.json existe,
+        les champs présents dans ce fichier écrasent les valeurs in-memory.
+        Inclut custom_fragment et audit_engine s'ils sont présents dans config-request.json.
+        """
+        result: dict[str, Any] = {
             "paranoia_level": self._paranoia_level,
             "inbound_anomaly_threshold": self._inbound_threshold,
             "outbound_anomaly_threshold": self._outbound_threshold,
@@ -192,6 +199,20 @@ class CorazaAdapter(WafAdapterBase):
             "crs_version": self.CRS_VERSION,
             "engine": "Go (libcoraza)",
         }
+        if self._config_volume_path is not None:
+            req_path = Path(self._config_volume_path) / "config-request.json"
+            if req_path.exists():
+                try:
+                    req = json.loads(req_path.read_text(encoding="utf-8"))
+                    for key in (
+                        "paranoia_level", "rule_engine", "inbound_anomaly_threshold",
+                        "exclusions", "custom_fragment", "audit_engine",
+                    ):
+                        if key in req:
+                            result[key] = req[key]
+                except (json.JSONDecodeError, OSError):
+                    pass
+        return result
 
     def reload_config(self, params: dict) -> dict[str, Any]:
         """Applique une nouvelle configuration WAF via le volume waf-config-rw (D-47 Alternative C).
@@ -207,6 +228,8 @@ class CorazaAdapter(WafAdapterBase):
             rule_engine               "blocking" | "inspection"
             inbound_anomaly_threshold int 1-100
             exclusions                list[str] d'IDs CRS numériques
+            custom_fragment           str fragment natif z-93 (F85 Phase B)
+            audit_engine              "Off" | "RelevantOnly" | "On" (F85 Phase C)
         """
         if self._config_volume_path is None:
             raise UnsupportedOperationError(
@@ -218,8 +241,11 @@ class CorazaAdapter(WafAdapterBase):
         rule_engine = params.get("rule_engine")
         threshold = params.get("inbound_anomaly_threshold")
         exclusions = params.get("exclusions")
+        custom_fragment = params.get("custom_fragment")
+        audit_engine = params.get("audit_engine")
 
-        if pl is None and rule_engine is None and threshold is None and exclusions is None:
+        if (pl is None and rule_engine is None and threshold is None
+                and exclusions is None and custom_fragment is None and audit_engine is None):
             raise ValueError("au moins un paramètre de configuration est requis")
 
         if pl is not None:
@@ -257,6 +283,10 @@ class CorazaAdapter(WafAdapterBase):
             payload["inbound_anomaly_threshold"] = threshold
         if exclusions is not None:
             payload["exclusions"] = exclusions
+        if custom_fragment is not None:
+            payload["custom_fragment"] = custom_fragment
+        if audit_engine is not None:
+            payload["audit_engine"] = audit_engine
 
         volume_dir = Path(self._config_volume_path)
         volume_dir.mkdir(parents=True, exist_ok=True)

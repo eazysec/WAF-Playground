@@ -242,3 +242,53 @@ class TestCompareVerdicts:
         assert result["fp_introduced"] == []
         assert result["fn_corrected"] == []
         assert result["fn_introduced"] == []
+
+
+# ── 4. perf_action — latence séparée des verdicts ─────────────────────────────
+
+class TestPerfAction:
+    """perf_action permet de classer la latence sans affecter les verdicts de sécurité."""
+
+    def test_perf_action_allowed_populates_passed(self):
+        """perf_action='allowed' sur action='unknown' → compté dans le groupe passed."""
+        from core.services.metrics_engine import _performance
+        obs = _obs(action="unknown", waf_mode="unknown", perf_action="allowed", latency_ms=10.0)
+        result = _performance([obs])
+        assert result["latency_p50_ms_passed"]["value"] == 10.0
+        assert result["latency_p50_ms_blocked"]["value"] is None
+
+    def test_perf_action_blocked_populates_blocked(self):
+        """perf_action='blocked' sur action='unknown' → compté dans le groupe blocked."""
+        from core.services.metrics_engine import _performance
+        obs = _obs(action="unknown", waf_mode="unknown", perf_action="blocked", latency_ms=8.0)
+        result = _performance([obs])
+        assert result["latency_p50_ms_blocked"]["value"] == 8.0
+        assert result["latency_p50_ms_passed"]["value"] is None
+
+    def test_perf_action_empty_falls_back_to_action(self):
+        """perf_action='' (défaut) → fallback sur action='blocked'."""
+        from core.services.metrics_engine import _performance
+        obs = _obs(action="blocked", waf_mode="prevention", perf_action="", latency_ms=20.0)
+        result = _performance([obs])
+        assert result["latency_p50_ms_blocked"]["value"] == 20.0
+        assert result["latency_p50_ms_passed"]["value"] is None
+
+    def test_perf_action_does_not_affect_verdict_prev(self):
+        """perf_action='allowed' ne rend pas un verdict de prévention éligible."""
+        obs = _obs(action="unknown", waf_mode="prevention", perf_action="allowed")
+        v = verdict(obs)
+        # action='unknown' → prev ineligible
+        assert v["verdict_prev"] is None
+        assert v["prevention_eligibility"] == "unknown"
+
+    def test_perf_action_does_not_affect_verdict_det(self):
+        """perf_action n'affecte pas le verdict de détection."""
+        obs = _obs(action="unknown", detection_status="unknown", waf_mode="unknown",
+                   perf_action="blocked", provenance="UNKNOWN")
+        v = verdict(obs)
+        assert v["verdict_det"] is None
+
+    def test_perf_action_default_is_empty_string(self):
+        """Observation créée sans perf_action → champ vaut ''."""
+        obs = _obs()
+        assert obs.perf_action == ""
