@@ -599,6 +599,130 @@ export const simulatedWafConfigSnapshots = [
   },
 ] as const
 
+// ── Benchmark autonome F86 ────────────────────────────────────────────────────
+
+export const simulatedReportsList = {
+  _simulated: _SIMULATED,
+  items: [
+    {
+      runId: 'run-modsec-01',
+      campaignId: 'camp-demo-01',
+      campaignName: 'Campagne ModSecurity SQLi',
+      experimentId: 'exp-demo-01',
+      executionPath: 'A',
+      adapterType: 'modsecurity-crs',
+      targetMode: 'simulate',
+      completedAt: '2027-01-01T10:00:00Z',
+      dataCompleteness: 'complete',
+      htmlUrl: '/api/runs/run-modsec-01/reports/html',
+      jsonUrl: '/api/runs/run-modsec-01/reports/json',
+      snapshotSummary: { paranoiaLevel: 2, crsVersion: '4.3.0', wafMode: 'blocking' },
+    },
+    {
+      runId: 'run-coraza-01',
+      campaignId: 'camp-demo-01',
+      campaignName: 'Campagne ModSecurity SQLi',
+      experimentId: 'exp-demo-01',
+      executionPath: 'A',
+      adapterType: 'coraza-crs',
+      targetMode: 'simulate',
+      completedAt: '2027-01-01T10:05:00Z',
+      dataCompleteness: 'complete',
+      htmlUrl: '/api/runs/run-coraza-01/reports/html',
+      jsonUrl: '/api/runs/run-coraza-01/reports/json',
+      snapshotSummary: null,
+    },
+    {
+      runId: 'run-baseline-01',
+      campaignId: 'camp-demo-01',
+      campaignName: 'Campagne ModSecurity SQLi',
+      experimentId: 'exp-demo-01',
+      executionPath: 'C',
+      adapterType: 'none',
+      targetMode: 'simulate',
+      completedAt: '2027-01-01T10:10:00Z',
+      dataCompleteness: 'complete',
+      htmlUrl: '/api/runs/run-baseline-01/reports/html',
+      jsonUrl: '/api/runs/run-baseline-01/reports/json',
+      snapshotSummary: null,
+    },
+    {
+      runId: 'run-modsec-02',
+      campaignId: 'camp-demo-02',
+      campaignName: 'Campagne XSS Réfléchi',
+      experimentId: null,
+      executionPath: 'A',
+      adapterType: 'modsecurity-crs',
+      targetMode: 'simulate',
+      completedAt: '2026-12-31T14:00:00Z',
+      dataCompleteness: 'partial',
+      htmlUrl: '/api/runs/run-modsec-02/reports/html',
+      jsonUrl: '/api/runs/run-modsec-02/reports/json',
+      snapshotSummary: { paranoiaLevel: 3, crsVersion: '4.3.0', wafMode: 'detection' },
+    },
+    {
+      runId: 'run-coraza-02',
+      campaignId: 'camp-demo-02',
+      campaignName: 'Campagne XSS Réfléchi',
+      experimentId: null,
+      executionPath: 'B',
+      adapterType: 'coraza-crs',
+      targetMode: 'simulate',
+      completedAt: '2026-12-31T14:30:00Z',
+      dataCompleteness: 'unknown',
+      htmlUrl: '/api/runs/run-coraza-02/reports/html',
+      jsonUrl: '/api/runs/run-coraza-02/reports/json',
+      snapshotSummary: { paranoiaLevel: 2, crsVersion: '4.3.0', wafMode: 'blocking' },
+    },
+  ],
+  offset: 0,
+  limit: 100,
+} as const
+
+export const simulatedFreeCompare = {
+  _simulated: _SIMULATED,
+  runA: { id: 'run-modsec-02', startedAt: null, completedAt: '2026-12-31T14:00:00Z', configSnapshotId: 'snap-m2', executionPath: 'A' },
+  runB: { id: 'run-coraza-02', startedAt: null, completedAt: '2026-12-31T14:30:00Z', configSnapshotId: null, executionPath: 'B' },
+  configDiff: { paranoia_level: { a: 3, b: 2 } },
+  comparability: 'comparable_with_reservations',
+  comparabilityReasons: ['different_adapter_version'],
+  studyVariableDifferences: {
+    adapter_type: { a: 'modsecurity-crs', b: 'coraza-crs' },
+  },
+  effectiveScope: {
+    scenarioIdsA: ['WAF-SQLI-001', 'WAF-XSS-001'],
+    scenarioIdsB: ['WAF-SQLI-001', 'WAF-XSS-001'],
+    commonScenarioIds: ['WAF-SQLI-001', 'WAF-XSS-001'],
+    isPartialA: false,
+    isPartialB: false,
+    nonPairableExecutions: 0,
+    proofReferences: [],
+  },
+  metrics: {
+    detection: {
+      ratios: {
+        recallDet: { a: 0.92, b: 0.84, naReasonA: null as string | null, naReasonB: null as string | null },
+        fprDet: { a: 0.04, b: 0.06, naReasonA: null as string | null, naReasonB: null as string | null },
+      },
+    },
+    prevention: {
+      ratios: {
+        recallPrev: { a: 0.88, b: 0.80, naReasonA: null as string | null, naReasonB: null as string | null },
+        fprPrev: { a: 0.02, b: 0.04, naReasonA: null as string | null, naReasonB: null as string | null },
+      },
+    },
+    latency: {
+      blockedP50Ms: { a: 10, b: 12, naReasonA: null as string | null, naReasonB: null as string | null },
+      blockedP95Ms: { a: 25, b: 28, naReasonA: null as string | null, naReasonB: null as string | null },
+      blockedP99Ms: { a: 50, b: 55, naReasonA: null as string | null, naReasonB: null as string | null },
+      passedP50Ms: { a: 15, b: 18, naReasonA: null as string | null, naReasonB: null as string | null },
+      passedP95Ms: { a: 30, b: 35, naReasonA: null as string | null, naReasonB: null as string | null },
+      passedP99Ms: { a: 60, b: 65, naReasonA: null as string | null, naReasonB: null as string | null },
+    },
+  },
+  dataCompleteness: { runA: 'complete', runB: 'complete' },
+} as const
+
 // ── Rapports ───────────────────────────────────────────────────────────────────
 
 export const simulatedReports = {

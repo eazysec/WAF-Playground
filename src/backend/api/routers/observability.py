@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from backend.infrastructure.db.models import (
     Campaign, Experiment, NormalizedEvent, Observation as HttpObservation, Run,
-    ScenarioResult, TestExecution,
+    RunSnapshot, ScenarioResult, TestExecution,
 )
 from backend.infrastructure.db.session import get_db
 from backend.services.run_evaluation import (
@@ -31,22 +31,50 @@ _TERMINAL_STATUSES = ("COMPLETED", "FAILED", "INTERRUPTED", "CANCELLED")
 
 
 @router.get("/reports")
-def list_reports(offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100),
-                 db: Session = Depends(get_db)):
-    """Liste des runs terminaux ayant au moins 1 ScenarioResult."""
+def list_reports(
+    offset: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    adapter_type: str | None = Query(None),
+    execution_path: str | None = Query(None),
+    campaign_name: str | None = Query(None),
+    db: Session = Depends(get_db),
+):
+    """Liste des runs terminaux ayant au moins 1 ScenarioResult.
+
+    Filtres optionnels : adapter_type, execution_path, campaign_name (ILIKE).
+    snapshotSummary : {paranoiaLevel, crsVersion, wafMode} chargé en 1 requête bulk.
+    """
     stmt = (
         select(Run)
         .where(Run.status.in_(_TERMINAL_STATUSES))
         .where(select(ScenarioResult.id).where(ScenarioResult.run_id == Run.id).exists())
-        .order_by(Run.completed_at.desc())
-        .offset(offset)
-        .limit(limit)
     )
+    if adapter_type is not None:
+        stmt = stmt.where(Run.adapter_type == adapter_type)
+    if execution_path is not None:
+        stmt = stmt.where(Run.execution_path == execution_path)
+    if campaign_name is not None:
+        stmt = stmt.join(Campaign, Campaign.id == Run.campaign_id).where(
+            Campaign.name.ilike(f"%{campaign_name}%")
+        )
+    stmt = stmt.order_by(Run.completed_at.desc()).offset(offset).limit(limit)
     runs = db.scalars(stmt).all()
+
+    # Bulk load snapshots (1 requête, pas N)
+    snap_ids = [r.run_snapshot_id for r in runs if r.run_snapshot_id]
+    snaps: dict[str, RunSnapshot] = {}
+    if snap_ids:
+        snaps = {
+            s.id: s
+            for s in db.scalars(select(RunSnapshot).where(RunSnapshot.id.in_(snap_ids))).all()
+        }
+
     items = []
     for run in runs:
         campaign = db.get(Campaign, run.campaign_id)
         completeness = _completeness(db, run.id, adapter_type=run.adapter_type)["data_completeness"]
+        snap = snaps.get(run.run_snapshot_id) if run.run_snapshot_id else None
+        snapshot_summary = _snapshot_summary(snap) if snap else None
         items.append({
             "runId": run.id,
             "campaignId": run.campaign_id,
@@ -59,8 +87,24 @@ def list_reports(offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=1
             "dataCompleteness": completeness,
             "htmlUrl": f"/api/runs/{run.id}/reports/html",
             "jsonUrl": f"/api/runs/{run.id}/reports/json",
+            "snapshotSummary": snapshot_summary,
         })
     return {"items": items, "offset": offset, "limit": limit}
+
+
+def _snapshot_summary(snap: RunSnapshot) -> dict:
+    """Extrait paranoiaLevel, crsVersion et wafMode depuis RunSnapshot.config_data."""
+    config: dict = {}
+    if snap.config_data:
+        try:
+            config = json.loads(snap.config_data)
+        except (ValueError, TypeError):
+            pass
+    return {
+        "paranoiaLevel": config.get("paranoia_level"),
+        "crsVersion": config.get("crs_version"),
+        "wafMode": config.get("rule_engine"),
+    }
 
 
 def _require_run(db: Session, run_id: str) -> Run:

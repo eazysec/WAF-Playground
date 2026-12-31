@@ -162,6 +162,20 @@
     "scene_title": "Scène",
     "select_event": "Sélectionnez un événement pour l'inspecter."
   },
+  "benchmark": {
+    "select_analysis": "Sélectionner une analyse",
+    "change_analysis": "Changer d'analyse",
+    "tab_individual": "Analyse individuelle",
+    "tab_free_compare": "Comparaison libre",
+    "tab_experiment": "Expérience A/B/C",
+    "demo_banner": "Mode démonstration — données simulées",
+    "free_compare_title": "Comparaison libre",
+    "latency_comparison_title": "Latences comparées",
+    "overhead_waf_note": "Surcoût WAF (chemin baseline C)",
+    "back_to_campaigns": "Campagnes",
+    "no_runs_message": "Aucun run disponible. Lancez une campagne depuis Campagnes pour obtenir des résultats à analyser.",
+    "recent_runs_title": "5 dernières analyses"
+  },
   "metrics": {
     "title": "Benchmark et métriques",
     "page_subtitle": "Matrices de détection/prévention et latences pour le run sélectionné.",

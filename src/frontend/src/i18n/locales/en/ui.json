@@ -162,6 +162,20 @@
     "scene_title": "Scene",
     "select_event": "Select an event to inspect."
   },
+  "benchmark": {
+    "select_analysis": "Select an analysis",
+    "change_analysis": "Change analysis",
+    "tab_individual": "Individual analysis",
+    "tab_free_compare": "Free comparison",
+    "tab_experiment": "A/B/C experiment",
+    "demo_banner": "Demo mode — simulated data",
+    "free_compare_title": "Free comparison",
+    "latency_comparison_title": "Compared latencies",
+    "overhead_waf_note": "WAF overhead (baseline path C)",
+    "back_to_campaigns": "Campaigns",
+    "no_runs_message": "No runs available. Launch a campaign from Campaigns to get results to analyze.",
+    "recent_runs_title": "5 latest analyses"
+  },
   "metrics": {
     "title": "Benchmark & Metrics",
     "page_subtitle": "Detection/prevention matrices and latencies for the selected run.",

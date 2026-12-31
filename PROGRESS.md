@@ -3412,7 +3412,7 @@ Fichier `/home/merlin/.claude/plans/starry-snuggling-clover.md` mis à jour :
 
 **Date :** 2026-12-31
 **Branche :** `transversal/lot14-cloture`
-**Statut :** QUALIFIÉ VM — en attente acceptation finale
+**Statut :** COMMITTÉ (c68e312) — en attente push + PR → main
 
 ### Ce qui a été fait
 
@@ -3493,7 +3493,7 @@ Implémentation de P4/P5 + D1/D2/D3 dans `Benchmark.tsx` + i18n + 6 tests unitai
 
 **Date :** 2027-01-01
 **Branche :** `transversal/lot14-cloture`
-**Statut :** QUALIFIÉ — 9/9 PASS VM — commit + PR en attente
+**Statut :** COMMITTÉ (c68e312) — en attente push + PR → main
 
 ### Ce qui a été fait
 
@@ -3538,11 +3538,37 @@ Implémentation complète F85 en 3 phases (A lecture, B fragment natif, C param�
 
 ---
 
-## Étape F86 — Analyse Benchmark + Plan Benchmark autonome
+## Étape F86 — Benchmark autonome — IMPLÉMENTÉ, QUALIFIÉ VM
 
 **Date :** 2027-01-01
 **Branche :** `transversal/lot14-cloture`
-**Statut :** PLAN VALIDÉ — EN ATTENTE GO implémentation
+**Statut :** IMPLÉMENTÉ — EN ATTENTE ACCEPTATION HUMAINE (commit + PR → main)
+
+### Résultats de qualification F86
+
+**Tests unitaires backend :** 9/9 PASS (`tests/unit/test_reports_filters.py`)
+**Tests unitaires frontend :** 18/18 PASS (`t-benchmark-selector.test.tsx` + `t-benchmark-free-compare.test.tsx`)
+**TypeScript :** 0 erreur
+**Script VM `qualify-benchmark-selector-vm.sh` :** 10/10 PASS, 0 FAIL
+**E2E Playwright VM `benchmark-autonomous.spec.ts` :** 8/13 PASS, 0 FAIL, 5 skipped (skips = prérequis lab: 2 campagnes diff., execution_path=C, partial — non bloquants)
+**Non-régression F75 E2E :** 10/10 PASS
+
+### Livrables F86
+
+- `src/backend/api/routers/observability.py` — 3 filtres query params + snapshotSummary bulk SELECT
+- `src/backend/api/routers/waf_config.py` — executionPath, campaignId, campaignName dans compare
+- `src/frontend/src/components/benchmark/RunSelector.tsx` — dialog 3 onglets (nouveau composant)
+- `src/frontend/src/routes/Benchmark.tsx` — mode libre ?run_a&run_b, RunSelector, breadcrumb, état vide enrichi, bannière démo
+- `src/frontend/src/fixtures/index.ts` — simulatedReportsList + simulatedFreeCompare
+- `src/frontend/src/i18n/locales/fr/ui.json` + `en/ui.json` — section benchmark (12 clés)
+- `tests/unit/test_reports_filters.py` — 9 tests TDD backend
+- `src/frontend/src/test/t-benchmark-selector.test.tsx` — 11 tests TDD frontend
+- `src/frontend/src/test/t-benchmark-free-compare.test.tsx` — 9 tests TDD frontend
+- `exploitation/qualify-benchmark-selector-vm.sh` — script qualif VM (10 contrôles)
+- `src/frontend/e2e/benchmark-autonomous.spec.ts` — 13 tests E2E Playwright
+- `WAF-Playground-Specifications/docs/development/lots/LOT-07/README.md` — amendement T-07-F / F86
+
+### Décisions architecturales
 
 ### Ce qui a été fait
 
@@ -3576,7 +3602,13 @@ Plan validé en 2 cycles (v1 validée, v2 avec 6 corrections intégrées) :
 - Pas de pagination dans le dialog RunSelector (limit=100 suffisant dans un lab pédagogique)
 - F82/F83 acquis préservés (aucune modification logique de calcul)
 
+### Analyse Benchmark (diagnostic initial)
+
+- Vérification câblage technique : 3 endpoints, moteur de calcul, rendu composants — tout câblé.
+- Identification lacune fonctionnelle : Benchmark accessible uniquement via liens contextuels depuis Campaigns et Reports. Depuis le menu → impasse (état vide sans action).
+- Qualification F82/F83 vérifiée : calculs (27/27 PASS), rendu (16/16 PASS), API VM (5 PASS / 1 INDET structurel). Parcours apprenant complet non qualifié.
+- Diagnostic `GET /api/runs/{A}/compare/{B}` : fonctionne cross-campagne sans contrainte experiment_id.
+
 ### Ce qui reste à faire
 
-- GO implémentation F86 (non accordé)
-- Acceptation F82/F83 + F85 + commit + PR vers main
+- Acceptation humaine F82/F83 + F85 + F86 → commit + PR vers main
