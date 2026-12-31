@@ -213,7 +213,7 @@ function RunSelectorTabs({
       )}
 
       {!loading && !error && (
-        <div data-testid="run-selector-loaded">
+        <div data-testid="run-selector-loaded" className="flex flex-col flex-1 min-h-0 overflow-hidden">
           <Tabs.Content value="individual" className="flex flex-col flex-1 min-h-0">
             {/* Filtres */}
             <div className="flex gap-2 px-6 py-3 flex-shrink-0 border-b border-[var(--color-border)]">
