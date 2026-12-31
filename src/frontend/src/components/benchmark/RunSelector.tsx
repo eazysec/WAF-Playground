@@ -31,6 +31,7 @@ interface Props {
   onSelectRun: (runId: string) => void
   onSelectFreeCompare: (runA: string, runB: string) => void
   onSelectExperiment: (experimentId: string) => void
+  onSelectMultiRuns?: (runIds: string[]) => void
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
@@ -68,7 +69,7 @@ function formatDate(iso: string | null): string {
 
 // ── Composant principal ────────────────────────────────────────────────────────
 
-export function RunSelector({ currentRunId, onSelectRun, onSelectFreeCompare, onSelectExperiment }: Props) {
+export function RunSelector({ currentRunId, onSelectRun, onSelectFreeCompare, onSelectExperiment, onSelectMultiRuns }: Props) {
   const { t } = useTranslation(['ui'])
   const [open, setOpen] = useState(false)
 
@@ -106,6 +107,7 @@ export function RunSelector({ currentRunId, onSelectRun, onSelectFreeCompare, on
               onSelectRun={(id) => { setOpen(false); onSelectRun(id) }}
               onSelectFreeCompare={(a, b) => { setOpen(false); onSelectFreeCompare(a, b) }}
               onSelectExperiment={(id) => { setOpen(false); onSelectExperiment(id) }}
+              onSelectMultiRuns={onSelectMultiRuns ? (ids) => { setOpen(false); onSelectMultiRuns(ids) } : undefined}
             />
           </Dialog.Content>
         </Dialog.Portal>
@@ -120,10 +122,12 @@ function RunSelectorTabs({
   onSelectRun,
   onSelectFreeCompare,
   onSelectExperiment,
+  onSelectMultiRuns,
 }: {
   onSelectRun: (id: string) => void
   onSelectFreeCompare: (a: string, b: string) => void
   onSelectExperiment: (id: string) => void
+  onSelectMultiRuns?: (ids: string[]) => void
 }) {
   const { t } = useTranslation(['ui'])
   const [items, setItems] = useState<ReportItem[]>([])
@@ -198,6 +202,15 @@ function RunSelectorTabs({
         >
           {t('benchmark.tab_experiment', { ns: 'ui' })}
         </Tabs.Trigger>
+        {onSelectMultiRuns && (
+          <Tabs.Trigger
+            value="multi-runs"
+            data-testid="run-selector-tab-multi-runs"
+            className="px-3 py-2.5 text-xs font-medium text-[var(--color-text-secondary)] border-b-2 border-transparent data-[state=active]:border-[var(--color-accent)] data-[state=active]:text-[var(--color-text-primary)]"
+          >
+            Multi-runs
+          </Tabs.Trigger>
+        )}
       </Tabs.List>
 
       {loading && (
@@ -276,6 +289,12 @@ function RunSelectorTabs({
           <Tabs.Content value="experiment" className="flex flex-col flex-1 min-h-0">
             <ExperimentTab items={items} onSelect={onSelectExperiment} />
           </Tabs.Content>
+
+          {onSelectMultiRuns && (
+            <Tabs.Content value="multi-runs" className="flex flex-col flex-1 min-h-0">
+              <MultiRunsTab items={items} onAnalyze={onSelectMultiRuns} />
+            </Tabs.Content>
+          )}
         </div>
       )}
     </Tabs.Root>
@@ -433,6 +452,100 @@ function ExperimentTab({
           </div>
         </button>
       ))}
+    </div>
+  )
+}
+
+// ── Onglet D : analyse multi-runs ─────────────────────────────────────────────
+
+const MAX_MULTI_RUNS = 8
+
+function MultiRunsTab({
+  items,
+  onAnalyze,
+}: {
+  items: ReportItem[]
+  onAnalyze: (ids: string[]) => void
+}) {
+  const [selected, setSelected] = useState<string[]>([])
+
+  function toggle(runId: string) {
+    setSelected((prev) => {
+      if (prev.includes(runId)) return prev.filter((id) => id !== runId)
+      if (prev.length >= MAX_MULTI_RUNS) return prev
+      return [...prev, runId]
+    })
+  }
+
+  const tooMany = selected.length > MAX_MULTI_RUNS
+  const canAnalyze = selected.length >= 2 && !tooMany
+
+  return (
+    <div className="flex flex-col flex-1 min-h-0">
+      <div className="px-6 py-3 flex-shrink-0 border-b border-[var(--color-border)] flex items-center justify-between gap-3">
+        <p className="text-xs text-[var(--color-text-secondary)]">
+          Sélectionnez 2 à {MAX_MULTI_RUNS} runs pour comparer leurs métriques.
+          Sélectionnés : {selected.length}
+        </p>
+        <button
+          data-testid="run-selector-multirun-analyze-btn"
+          disabled={!canAnalyze}
+          onClick={() => canAnalyze && onAnalyze(selected)}
+          className="rounded-md bg-[var(--color-accent)] px-4 py-2 text-xs font-medium text-white disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90 transition-opacity whitespace-nowrap"
+        >
+          Analyser ({selected.length})
+        </button>
+      </div>
+
+      {tooMany && (
+        <p
+          className="mx-6 mt-2 text-xs text-[var(--color-sev-critical)]"
+          data-testid="multirun-too-many-alert"
+        >
+          Maximum {MAX_MULTI_RUNS} runs sélectionnables.
+        </p>
+      )}
+
+      <div className="overflow-y-auto flex-1 p-2">
+        {items.length === 0 ? (
+          <p className="text-xs text-[var(--color-text-secondary)] p-4 text-center">
+            Aucun run disponible.
+          </p>
+        ) : (
+          items.map((item) => {
+            const isSelected = selected.includes(item.runId)
+            return (
+              <button
+                key={item.runId}
+                data-testid={`multirun-item-${item.runId}`}
+                onClick={() => toggle(item.runId)}
+                className={`w-full text-left rounded-md p-3 transition-colors flex items-center gap-3 ${
+                  isSelected
+                    ? 'bg-[var(--color-accent)]/10 ring-1 ring-[var(--color-accent)]'
+                    : 'hover:bg-[var(--color-bg-hover)]'
+                }`}
+              >
+                <span
+                  className={`flex-shrink-0 w-4 h-4 rounded border ${
+                    isSelected
+                      ? 'bg-[var(--color-accent)] border-[var(--color-accent)]'
+                      : 'border-[var(--color-border)]'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className="flex flex-col gap-0.5 min-w-0">
+                  <span className="text-xs font-medium text-[var(--color-text-primary)] truncate">
+                    {item.campaignName ?? '—'}
+                  </span>
+                  <span className="text-[10px] text-[var(--color-text-secondary)]">
+                    {wafLabel(item.adapterType)}{item.executionPath ? ` · ${item.executionPath}` : ''} · {formatDate(item.completedAt)}
+                  </span>
+                </span>
+              </button>
+            )
+          })
+        )}
+      </div>
     </div>
   )
 }

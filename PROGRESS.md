@@ -2422,7 +2422,7 @@ Référence qualification : qualification VM 2026-12-16, 40 PASS / 0 FAIL / 3 IN
 
 **Restitution du mode WAF.** Les adaptateurs distinguent les données absentes, invalides et non applicables. Le mode déclaré est persisté et utilisé pour la seule exécution qui lui est directement liée. Les déclarations contradictoires restent indéterminées. La suite du superviseur passe de 268 à 309 PASS. La VM reste inaccessible depuis cette session et aucune nouvelle preuve de production ou D-33 n’a été trouvée. [Résultats et limites](docs/preuves/T-06-arbitrage-20261218.md#normalisation-et-restitution-du-mode-sur-la-suite-du-superviseur)
 
-**G24 sur témoin VM, 20/12/2026.** La purge contrôlée conserve trois lignes protégées, le VACUUM réduit le fichier SQLite de 524 288 octets et l’AuditLog enregistre les résultats. Claude Code a challengé la preuve et l’accepte dans ce périmètre. L’inventaire en lecture seule de la base du backend déployé trouve neuf runs ModSecurity terminés et aucun événement normalisé, curseur ou sceau confirmé. Le journal porte bien l’accord C-05. N1 et N2 sont inactifs et l’état VirtualBox local est incohérent avec l’accès SSH à l’invité. [Relevé et limites](docs/preuves/T-06-vm-qualification-20261218.md#complément-g24-et-inventaire-des-preuves--20122026)
+**G24 sur témoin VM, 20/12/2026.** La purge contrôlée conserve trois lignes protégées, le VACUUM réduit le fichier SQLite de 524 288 octets et l’AuditLog enregistre les résultats. Claude Code a challengé la preuve et l’accepte dans ce périmètre. L’inventaire en lecture seule de la base du backend déployé trouve neuf runs ModSecurity terminés et aucun événement normalisé, curseur ou sceau confirmé. Le journal porte bien l’accord C-05. N1 et N2 sont inactifs et l’état VirtualBox local est incohérent avec l’accès SSH à l’invité. [Relevé et limites](docs/preuves/T-06-vm-qualification-20261218.md#complément-g24-et-inventaire-des-preuves--20122026)
 
 **État de la VM recoupé.** Le processus hôte `VBoxHeadless` lance l’UUID `3606df60-57d5-4ff2-a3cb-92dc5c925bc8`. L’invité répond en SSH et sa MAC host-only `08:00:27:2e:ad:90` concorde avec l’entrée VirtualBox. La VM tourne malgré l’état `poweroff` exposé par le client `VBoxManage` interrogé depuis Flatpak. Aucun redémarrage déclenché. N1 et N2 restent inactifs, et `ttyS0` est présent dans l’invité.
 
@@ -2444,7 +2444,7 @@ Claude Code a challengé le correctif des confirmations et juge le rejet des cl�
 
 **GV-11, rattachement du collecteur.** Le contrôle refuse un collecteur branché sur un autre réseau, plusieurs réseaux ou un réseau d’observation non interne. Un échec de lecture de `Internal` remonte `UNKNOWN`. Suite locale 191 PASS. Le contrôle révisé a retourné PASS via SSH sur l’inventaire réel, sans lancer N2. La contre-revue Claude confirme le raisonnement sur le contre-exemple de réseau non interne et demande une lecture des sources avant d’attester la correction. G25 et D-33 restent ouverts.
 
-**Inventaire de la télémétrie déployée.** Deux lectures en VM : 2 798 puis 2 800 enveloppes. Les 2 800 enveloppes de la seconde passe sont toutes de source cible, chacune comporte une corrélation et aucune ne porte `run_id`. Aucun contenu natif n’a été affiché. La base interrogée en lecture seule contient neuf runs ModSecurity terminés, zéro exécution liée à un run, zéro événement normalisé et zéro curseur. Le volume ne contient aucun sceau par run. Un import de ce relevé ne peut donc pas établir la provenance WAF ou le rattachement au run, et le rapprochement temporel ne suffit pas. Le profil actif a 2 vCPU et 4 096 Mio alloués. N1 est absent de la liste des processus et le service N2 est inactif. D-33 n’a pas été mesuré.
+**Inventaire de la télémétrie déployée.** Deux lectures en VM : 2 798 puis 2 800 enveloppes. Les 2 800 enveloppes de la seconde passe sont toutes de source cible, chacune comporte une corrélation et aucune ne porte `run_id`. Aucun contenu natif n’a été affiché. La base interrogée en lecture seule contient neuf runs ModSecurity terminés, zéro exécution liée à un run, zéro événement normalisé et zéro curseur. Le volume ne contient aucun sceau par run. Un import de ce relevé ne peut donc pas établir la provenance WAF ou le rattachement au run, et le rapprochement temporel ne suffit pas. Le profil actif a 2 vCPU et 4 096 Mio alloués. N1 est absent de la liste des processus et le service N2 est inactif. D-33 n’a pas été mesuré.
 
 **Requête bénigne sur le chemin déployé.** Depuis le réseau de la pile, une requête HTTPS `GET /` a été adressée au service WAF avec validation de la CA locale et un `X-Correlation-ID` unique. Réponse `404`. Le volume du collecteur contient une enveloppe cible avec cet identifiant et aucune enveloppe WAF correspondante. Le contrôle démontre le passage de la corrélation à la cible et sa transmission au collecteur sur la pile réelle. Il ne démontre ni l’émission d’un événement ModSecurity, ni le rattachement à une exécution, ni le sceau de fin. Aucun scénario d’exploitation exécuté.
 
@@ -3792,3 +3792,106 @@ Test Files  6 failed | 21 passed (27)
 Les 6 "fichiers FAIL" sont des specs Playwright e2e (`e2e/*.spec.ts`) préexistantes sur `main`, hors scope (vitest ne peut pas les exécuter).
 
 Preuve : `docs/preuves/T-F87-unit-test-failures-20270102.md`
+
+---
+
+## Session 2027-01-02 — Conception F88/F89/F90 : Visualisations Benchmark
+
+**Date :** 2027-01-02
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** Conception validée — en attente GO implémentation
+
+### Contexte
+
+Suite à F87 (clôturé), la session a porté sur une étude de conception de visualisations graphiques pour le Benchmark, inspirée d'un graphique de référence (latences P50/P95/P99 par moteur WAF).
+
+### Ce qui a été conçu
+
+**4 familles de visualisations** validées par l'utilisateur :
+
+1. **Comparaison des latences** (barres groupées P50/P95/P99 par moteur/run/config)
+2. **Variations relatives** (Δ% calculé côté frontend depuis données existantes)
+3. **Compromis efficacité/performance** (scatter recall × latence P50 passant)
+4. **Distributions** (percentiles étendus P10/P25/P50/P75/P90/P95/P99 via endpoint dédié)
+
+**3 chantiers F88/F89/F90** avec plan complet :
+
+| Chantier | Périmètre | Backend | Statut |
+|---|---|---|---|
+| F88 — LatencyBarChart | Barres + Δ% dans 3 modes Benchmark | 0 changement | Plan validé |
+| F89 — LatencyDistributionChart | Percentiles étendus + CDF | 1 endpoint /latency-distribution | Plan validé |
+| F90 — Multi-runs + ScatterChart | Mode d'analyse multi-runs, scatter | 0 changement | Plan validé |
+
+### Corrections intégrées au plan
+
+- Tableaux existants conservés en complément (pas remplacés)
+- SVG renderer justifié par la taille des datasets (≤ 24 barres) et l'accessibilité
+- Pas d'assertions sur la structure interne ECharts : couche `<table sr-only>` synchronisée
+- null ≠ 0 : valeur inconnue/NA affichée "N/A", jamais "0 ms"
+- Calculs statistiques dans `_performance_extended()` backend, pas réimplémentés frontend
+- Pas de présupposé expérimental dans les tests VM
+- Tolérances numériques : 0 (même source), ≤ 0.5 ms (arrondi affichage)
+- Animations désactivées via `reducedMotion: 'reduce'` Playwright (pas IS_SIMULATED)
+
+### Stratégie de test validée
+
+Combinaison : vitest (unitaires) + Playwright E2E (fonctionnel) + screenshots déterministes (non-régression) + qualification VM (données réelles).
+
+Principe central : ne pas considérer la présence d'un graphique dans le DOM comme une preuve de conformité visuelle ou fonctionnelle.
+
+### Ce qui reste à faire
+
+- GO implémentation F88 → F89 → F90 (dans l'ordre)
+- Prérequis F88 : aucun. Prérequis F89 : F88 terminé. Prérequis F90 : F88 terminé.
+
+---
+
+## Session 2027-01-02 — Implémentation F88/F89/F90 : Visualisations Benchmark
+
+**Date :** 2027-01-02
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** Implémenté et qualifié VM — PR à soumettre
+
+### Ce qui a été implémenté
+
+**F88 — LatencyBarChart**
+- Composant `src/frontend/src/components/benchmark/LatencyBarChart.tsx` (SVG renderer ECharts + table sr-only)
+- Interface `RunLatencyData { name, blocked, passing, error }` réutilisable par F90
+- Intégré dans `BenchmarkContent` (run unique) et `FreeCompareContent` (2 séries)
+- 14 tests vitest (`src/frontend/src/test/t-f88.test.tsx`) : tous PASS
+- Playwright VM : 7/9 PASS + 2 skips attendus (pas de P50 bloqué sur ces runs, pas de 2 moteurs WAF distincts)
+
+**F89 — LatencyDistributionChart**
+- Composant `src/frontend/src/components/benchmark/LatencyDistributionChart.tsx` (courbe P10→P99)
+- Endpoint backend `GET /api/runs/{run_id}/latency-distribution?bucket=passed` (7 percentiles)
+- Extension `_performance()` dans `metrics_engine.py` : `(50, 95, 99)` → `(10, 25, 50, 75, 90, 95, 99)`
+- Fix `report_generator.py` : `_DISTRIBUTION_NAMES` étendu à 7 percentiles (régression)
+- 5 tests pytest (`tests/lot-f89/`) : tous PASS — invariant P50 (tolerance 0) validé
+- 8 tests vitest (`src/frontend/src/test/t-f89.test.tsx`) : tous PASS
+- Playwright VM : 6/6 PASS
+
+**F90 — MultiRuns + LatencyScatterChart**
+- Composant `src/frontend/src/components/benchmark/LatencyScatterChart.tsx` (scatter recall × P50)
+- Onglet D "Multi-runs" dans `RunSelector.tsx` (checkboxes, max 8, bouton Analyser)
+- Mode `?runs=id1,id2,...` dans `Benchmark.tsx` (fetch parallèle N `/metrics`)
+- 7 tests vitest (`src/frontend/src/test/t-f90.test.tsx`) : tous PASS
+- Playwright VM : 10/10 PASS
+
+**Infrastructure**
+- `src/frontend/src/test/echarts-stub.tsx` : stub ECharts pour jsdom
+- `src/frontend/vitest.config.ts` : alias `echarts-for-react` → stub
+- `src/frontend/playwright.config.ts` : `reducedMotion: 'reduce'`
+- Suppression `e2e/pw-capture-fix.spec.ts` et `e2e/pw-debug-temp.spec.ts`
+
+### Résultats des tests
+
+```
+vitest : 342/342 PASS (30 nouveaux tests F88/F89/F90)
+pytest (lot-f89) : 5/5 PASS
+Playwright VM F88 : 7/9 PASS + 2 skips (prérequis VM)
+Playwright VM F89 : 6/6 PASS
+Playwright VM F90 : 10/10 PASS
+```
+
+Preuve : `docs/preuves/T-F88-F89-F90-qualification-20270102.md`
+

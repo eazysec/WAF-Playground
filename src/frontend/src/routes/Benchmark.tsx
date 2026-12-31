@@ -6,6 +6,7 @@
 // comparability=not_comparable → mise en garde, chiffres sans valeur comparative fiable.
 // 403 ≠ blocage WAF prouvé. Absence événement WAF ≠ absence de détection.
 
+import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useData } from '@/hooks/useData'
@@ -15,6 +16,11 @@ import { PageHeader } from '@/components/app/PageHeader'
 import { Panel } from '@/components/app/Panel'
 import { GridLayout } from '@/components/app/GridLayout'
 import { RunSelector } from '@/components/benchmark/RunSelector'
+import { LatencyBarChart } from '@/components/benchmark/LatencyBarChart'
+import type { RunLatencyData } from '@/components/benchmark/LatencyBarChart'
+import { LatencyDistributionChart } from '@/components/benchmark/LatencyDistributionChart'
+import { LatencyScatterChart } from '@/components/benchmark/LatencyScatterChart'
+import type { ScatterPoint } from '@/components/benchmark/LatencyScatterChart'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -296,9 +302,12 @@ export default function Benchmark() {
   const experimentId = searchParams.get('experiment')
   const runA = searchParams.get('run_a')
   const runB = searchParams.get('run_b')
+  const runsParam = searchParams.get('runs')
+  const multiRunIds = runsParam ? runsParam.split(',').filter(Boolean).slice(0, 8) : []
+  const isMultiRuns = multiRunIds.length >= 2
 
   const isFreeCompare = !!(runA && runB)
-  const isEmpty = !runId && !experimentId && !isFreeCompare
+  const isEmpty = !runId && !experimentId && !isFreeCompare && !isMultiRuns
 
   // Mode run unique
   const metricsState = useData<unknown>(
@@ -331,6 +340,8 @@ export default function Benchmark() {
   const handleSelectRun = (id: string) => navigate(`/benchmark?run=${id}`)
   const handleSelectFreeCompare = (a: string, b: string) => navigate(`/benchmark?run_a=${a}&run_b=${b}`)
   const handleSelectExperiment = (id: string) => navigate(`/benchmark?experiment=${id}`)
+  const handleSelectMultiRuns = (ids: string[]) =>
+    navigate(`/benchmark?runs=${ids.slice(0, 8).join(',')}`)
 
   return (
     <main className="flex-1 flex flex-col min-h-0 overflow-x-hidden">
@@ -362,6 +373,7 @@ export default function Benchmark() {
             onSelectRun={handleSelectRun}
             onSelectFreeCompare={handleSelectFreeCompare}
             onSelectExperiment={handleSelectExperiment}
+            onSelectMultiRuns={handleSelectMultiRuns}
           />
           {/* Breadcrumb retour campagne */}
           {(runId || isFreeCompare) && (
@@ -415,7 +427,13 @@ export default function Benchmark() {
         {!experimentId && !isFreeCompare && runId && metricsState.status === 'ok' && (
           <BenchmarkContent
             metrics={IS_SIMULATED ? (metricsState.data as MetricsData) : normalizeMetrics(metricsState.data)}
+            runId={runId ?? undefined}
           />
+        )}
+
+        {/* ── Mode multi-runs (F90) ── */}
+        {isMultiRuns && (
+          <MultiRunsContent runIds={multiRunIds} />
         )}
 
         {/* ── État vide enrichi ── */}
@@ -460,6 +478,99 @@ function BenchmarkEmpty({ recentState }: { recentState: { status: string; data?:
           {' · '}{wafLabel(item.adapterType)}{item.executionPath ? ` · ${item.executionPath}` : ''}
         </div>
       ))}
+    </div>
+  )
+}
+
+// ── Mode multi-runs (F90) ─────────────────────────────────────────────────────
+
+interface MultiRunMetrics {
+  runId: string
+  adapterType: string
+  label: string
+  recallDetection: number | null
+  p50PassingMs: number | null
+  latencies: { blocked: LatencyGroup; passing: LatencyGroup; error: LatencyGroup }
+}
+
+function MultiRunsContent({ runIds }: { runIds: string[] }) {
+  const [results, setResults] = useState<MultiRunMetrics[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setLoading(true)
+    setError(null)
+    Promise.all(
+      runIds.map(async (id) => {
+        const r = await fetch(`/api/runs/${id}/metrics`)
+        if (!r.ok) throw new Error(`Run ${id} : erreur ${r.status}`)
+        const raw = await r.json()
+        const m = normalizeMetrics(raw)
+        return {
+          runId: id,
+          adapterType: (raw as Record<string, unknown>).adapter_type as string ?? 'unknown',
+          label: id.slice(0, 8),
+          recallDetection: m.detection.recall?.value ?? null,
+          p50PassingMs: m.latencies.passing.p50,
+          latencies: m.latencies,
+        } satisfies MultiRunMetrics
+      }),
+    )
+      .then(setResults)
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+      .finally(() => setLoading(false))
+  }, [runIds.join(',')])  // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (loading) {
+    return (
+      <div
+        className="h-32 animate-pulse rounded-lg bg-[var(--color-bg-elevated)]"
+        data-testid="multirun-loading"
+      />
+    )
+  }
+
+  if (error) {
+    return (
+      <div
+        role="alert"
+        className="rounded-md border border-red-700/60 bg-red-950/40 px-4 py-3 text-sm text-[var(--color-sev-critical)]"
+        data-testid="multirun-error"
+      >
+        {error}
+      </div>
+    )
+  }
+
+  const scatterPoints: ScatterPoint[] = results.map((r) => ({
+    runId: r.runId,
+    label: r.label,
+    adapterType: r.adapterType,
+    recallDetection: r.recallDetection,
+    p50PassingMs: r.p50PassingMs,
+  }))
+
+  const barRuns: RunLatencyData[] = results.map((r) => ({
+    name: r.label,
+    blocked: r.latencies.blocked,
+    passing: r.latencies.passing,
+    error: r.latencies.error,
+  }))
+
+  return (
+    <div data-testid="multirun-view" className="space-y-5">
+      <p className="text-xs font-medium text-[var(--color-text-primary)]">
+        Analyse {results.length} runs
+      </p>
+
+      {/* Scatter recall × latence P50 */}
+      <Panel title="Rappel détection × Latence P50 passante">
+        <LatencyScatterChart points={scatterPoints} />
+      </Panel>
+
+      {/* Barres latences N séries */}
+      <LatencyBarChart runs={barRuns} title="Latences comparées — tous les runs" />
     </div>
   )
 }
@@ -558,6 +669,28 @@ function FreeCompareContent({ data }: { data: FreeCompareData }) {
         </Panel>
       </div>
 
+      {/* F88 — LatencyBarChart comparatif (2 séries run A / run B) */}
+      {(() => {
+        const runAData: RunLatencyData = {
+          name: labelA,
+          blocked: { p50: data.metrics.latency.blockedP50Ms.a, p95: data.metrics.latency.blockedP95Ms.a, p99: data.metrics.latency.blockedP99Ms.a, sample_size: 0, low_sample: false, percentile_method: 'linear' },
+          passing: { p50: data.metrics.latency.passedP50Ms.a, p95: data.metrics.latency.passedP95Ms.a, p99: data.metrics.latency.passedP99Ms.a, sample_size: 0, low_sample: false, percentile_method: 'linear' },
+          error: { p50: null, p95: null, p99: null, sample_size: 0, low_sample: false, percentile_method: 'linear' },
+        }
+        const runBData: RunLatencyData = {
+          name: labelB,
+          blocked: { p50: data.metrics.latency.blockedP50Ms.b, p95: data.metrics.latency.blockedP95Ms.b, p99: data.metrics.latency.blockedP99Ms.b, sample_size: 0, low_sample: false, percentile_method: 'linear' },
+          passing: { p50: data.metrics.latency.passedP50Ms.b, p95: data.metrics.latency.passedP95Ms.b, p99: data.metrics.latency.passedP99Ms.b, sample_size: 0, low_sample: false, percentile_method: 'linear' },
+          error: { p50: null, p95: null, p99: null, sample_size: 0, low_sample: false, percentile_method: 'linear' },
+        }
+        return (
+          <LatencyBarChart
+            runs={[runAData, runBData]}
+            title="Latences comparées — vue graphique"
+          />
+        )
+      })()}
+
       {/* Note overhead WAF — uniquement si l'un des runs a execution_path=C */}
       {hasOverhead && (
         <div
@@ -608,7 +741,7 @@ function FreeCompareLatencyTable({
 
 // ── Contenu principal (état ok) ───────────────────────────────────────────────
 
-function BenchmarkContent({ metrics }: { metrics: MetricsData }) {
+function BenchmarkContent({ metrics, runId }: { metrics: MetricsData; runId?: string }) {
   const { t } = useTranslation(['ui', 'domains'])
   const isNotComparable = metrics.comparability?.status === 'not_comparable'
   const isPartial = metrics.data_completeness === 'partial'
@@ -725,6 +858,27 @@ function BenchmarkContent({ metrics }: { metrics: MetricsData }) {
           </p>
         )}
       </Panel>
+
+      {/* F88 — LatencyBarChart : complément visuel des tableaux LatencyColumn */}
+      <LatencyBarChart
+        runs={[{
+          name: 'Ce run',
+          blocked: metrics.latencies.blocked,
+          passing: metrics.latencies.passing,
+          error: metrics.latencies.error,
+        }]}
+        title="Latences — vue graphique"
+      />
+
+      {/* F89 — Distribution des latences passantes */}
+      {runId && (
+        <div data-testid="latency-dist-section">
+          <p className="text-xs font-medium text-[var(--color-text-primary)] mb-2">
+            Distribution des latences — Passantes
+          </p>
+          <LatencyDistributionChart runId={runId} bucket="passed" />
+        </div>
+      )}
 
       {/* Couverture d'évaluation + Inconnus */}
       <GridLayout cols="two">
