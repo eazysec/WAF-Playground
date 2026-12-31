@@ -3611,4 +3611,33 @@ Plan validé en 2 cycles (v1 validée, v2 avec 6 corrections intégrées) :
 
 ### Ce qui reste à faire
 
-- Acceptation humaine F82/F83 + F85 + F86 → commit + PR vers main
+- Acceptation humaine F82/F83 + F85 + F86 → décision sur F86-ANO-01 → push + PR vers main
+
+---
+
+## Session 2027-01-01 — F86 V2 : qualification système ISTQB
+
+**Date :** 2027-01-01
+**Agent :** Claude Sonnet 4.6
+**Statut :** Qualifié V2, en attente acceptation humaine
+
+### Ce qui a été fait
+
+- Qualification V2 ISTQB conduite sur VM (192.168.56.101) avec données lab réelles (12 runs COMPLETED).
+- 23 vérifications : 8 E2E (13 tests, 8 PASS / 5 SKIP) + 8 SYS fonctionnels + 5 NFT non fonctionnels.
+- Bilan : **15 PASS / 2 FAIL / 1 INDET / 5 SKIP**.
+- 3 anomalies documentées :
+  - **F86-ANO-01** : `snapshotSummary` toujours null — `WAF_CONFIG_DATA` jamais injectée (gap de conception, bloque SYS-01 + SYS-06)
+  - **F86-ANO-02** : 4 E2E skips par race condition (`loading=true`) + testid mismatch (`Filtrer par moteur` ≠ `adapter`)
+  - **F86-ANO-03** : latences null pour `execution_path=C` dans compare endpoint (comportement documenté dans `run_evaluation.py`)
+- Preuve rédigée : `docs/preuves/T-F86-v2-qualification-systeme-20270101.md`.
+- Registre et mémoire mis à jour.
+
+### Verdict qualification F86
+
+Les fonctionnalités core sont opérationnelles (RunSelector 3 onglets, mode libre, filtres, pagination, exports HTML/JSON, performances p50 < 50 ms). `snapshotSummary` est un gap de conception : non fonctionnel en l'état, correction requiert injection `WAF_CONFIG_DATA` dans le compose WAF. Décision d'acceptation appartient à l'utilisateur.
+
+### Ce qui reste à faire
+
+- Décision utilisateur sur F86-ANO-01 (accepter dette technique ou bloquer sur correctif).
+- Push `transversal/lot14-cloture` + ouverture PR → main (couvre F82/F83/F85/F86).

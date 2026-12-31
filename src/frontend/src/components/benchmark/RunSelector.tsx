@@ -203,11 +203,12 @@ function RunSelectorTabs({
       )}
 
       {!loading && !error && (
-        <>
+        <div data-testid="run-selector-loaded">
           <Tabs.Content value="individual" className="flex flex-col flex-1 min-h-0">
             {/* Filtres */}
             <div className="flex gap-2 px-6 py-3 flex-shrink-0 border-b border-[var(--color-border)]">
               <select
+                data-testid="filter-adapter-type"
                 value={adapterFilter || 'all'}
                 onChange={(e) => handleAdapterChange(e.target.value)}
                 className="rounded border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2 py-1 text-xs text-[var(--color-text-primary)]"
@@ -264,7 +265,7 @@ function RunSelectorTabs({
           <Tabs.Content value="experiment" className="flex flex-col flex-1 min-h-0">
             <ExperimentTab items={items} onSelect={onSelectExperiment} />
           </Tabs.Content>
-        </>
+        </div>
       )}
     </Tabs.Root>
   )

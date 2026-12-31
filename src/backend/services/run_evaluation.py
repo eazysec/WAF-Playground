@@ -55,7 +55,10 @@ def _observation(result: ScenarioResult, *, execution_path: str | None = None) -
     if execution_path in ("B", "C"):
         detection_status = "not_applicable"
         action_val = "unknown"
-        perf_action_val = ""
+        # Path C (baseline sans WAF) : toutes les requêtes passent → latence classifiée
+        # comme "allowed" pour permettre le calcul d'overhead A vs C.
+        # Path B (passthrough) : latence non classifiée (sémantique distincte).
+        perf_action_val = "allowed" if execution_path == "C" else ""
     else:
         detection_status = "detected" if native and decision == "detected" else "unknown"
         action_val = decision if native and decision in {"blocked", "allowed"} else "unknown"

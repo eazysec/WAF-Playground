@@ -118,8 +118,9 @@ def _require_run(db: Session, run_id: str) -> Run:
 @router.get("/runs/{run_id}/verdicts")
 def run_verdicts(run_id: str, offset: int = Query(0, ge=0),
                  limit: int = Query(50, ge=1, le=200), db: Session = Depends(get_db)):
-    _require_run(db, run_id)
-    evaluation = _evaluate_persisted_run(db, run_id, offset=offset, limit=limit)
+    run = _require_run(db, run_id)
+    evaluation = _evaluate_persisted_run(db, run_id, offset=offset, limit=limit,
+                                         execution_path=run.execution_path)
     return {"items": evaluation["verdicts"], "offset": offset, "limit": limit}
 
 
@@ -127,7 +128,7 @@ def run_verdicts(run_id: str, offset: int = Query(0, ge=0),
 @router.get("/runs/{run_id}/metrics")
 def run_metrics(run_id: str, db: Session = Depends(get_db)):
     run = _require_run(db, run_id)
-    evaluation = _evaluate_persisted_run(db, run_id)
+    evaluation = _evaluate_persisted_run(db, run_id, execution_path=run.execution_path)
     evaluation.pop("verdicts")
     evaluation["coverage"]["data_completeness"] = _completeness(
         db, run_id, adapter_type=run.adapter_type)["data_completeness"]
@@ -150,7 +151,7 @@ def run_report(run_id: str, report_format: Literal["html", "json"],
                        "target_image_digest", "scenario_corpus_hash", "runtime_profile")
     report = build_report(
         run_id,
-        _evaluate_persisted_run(db, run_id),
+        _evaluate_persisted_run(db, run_id, execution_path=run.execution_path),
         snapshot={key: getattr(snapshot, key) for key in snapshot_fields}
         if snapshot is not None and snapshot.run_id == run_id else None,
         data_completeness=_completeness(db, run_id, adapter_type=run.adapter_type)["data_completeness"],
@@ -240,10 +241,11 @@ def run_observations(run_id: str, offset: int = Query(0, ge=0),
     ], "offset": offset, "limit": limit}
 
 
-def _scenario_measurements(db: Session, run_id: str) -> dict:
+def _scenario_measurements(db: Session, run_id: str,
+                           execution_path: str | None = None) -> dict:
     grouped = defaultdict(list)
     for result in db.scalars(select(ScenarioResult).where(ScenarioResult.run_id == run_id)):
-        observation = _observation(result)
+        observation = _observation(result, execution_path=execution_path)
         if observation.response_status is not None and observation.latency_ms is not None:
             grouped[result.scenario_id].append(observation)
     return grouped
@@ -304,7 +306,8 @@ def experiment_comparability(experiment_id: str, db: Session = Depends(get_db)):
             # "comparable_with_reservations" pour autoriser le calcul par paire.
             for run in (first, second):
                 if run.id not in measurements:
-                    measurements[run.id] = _scenario_measurements(db, run.id)
+                    measurements[run.id] = _scenario_measurements(
+                        db, run.id, execution_path=run.execution_path)
             overhead_comparability = (
                 comparison["comparability"]
                 if comparison["comparability"] in ("comparable", "comparable_with_reservations")

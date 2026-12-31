@@ -186,6 +186,20 @@ def _make_adapter(config_volume_path=None, ack_volume_path=None):
     )
 
 
+def read_current_waf_config_data() -> str:
+    """Lit la config WAF effective pour le snapshot d'un run.
+
+    Retourne le JSON de adapter.config_read() (overlay config-request.json inclus).
+    Fallback : '{}' si l'adaptateur n'est pas disponible ou ne supporte pas config_read.
+    Utilisé par les routers qui appellent transition_to_adapter_ready().
+    """
+    try:
+        adapter = _make_adapter()
+        return json.dumps(adapter.config_read())
+    except Exception:
+        return "{}"
+
+
 def _adapter_supports_hot_reload(adapter) -> bool | str:
     """Retourne True si l'adaptateur supporte hot_reload, False ou 'unsupported' sinon."""
     for cap in adapter.capabilities():

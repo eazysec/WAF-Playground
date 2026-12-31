@@ -390,9 +390,10 @@ async def create_shot(payload: ShotCreate, request: Request, db: Session = Depen
     # Les champs de qualification (WAF_IMAGE_DIGEST, etc.) sont nullable dans RunSnapshot :
     # la transition réussit même s'ils sont absents (cas normal en mode Playground hors qualification).
     from backend.infrastructure.repositories.run_repository import RunRepository as RR
+    from backend.api.routers.waf_config import read_current_waf_config_data
     run_repo = RR(db)
     try:
-        run_repo.transition_to_adapter_ready(run_obj.id)
+        run_repo.transition_to_adapter_ready(run_obj.id, config_data=read_current_waf_config_data())
     except Exception as exc:
         log.error(
             "Transition PENDING→ADAPTER_READY échouée pour le shot %s : %s — "
@@ -1706,9 +1707,10 @@ async def create_fuzzer_job(payload: FuzzerJobCreate, db: Session = Depends(get_
         ) if not _os.environ.get(k)]
         if not _missing:
             from backend.infrastructure.repositories.run_repository import RunRepository as _RR
+            from backend.api.routers.waf_config import read_current_waf_config_data as _rwcd
             _rr = _RR(db)
             try:
-                _rr.transition_to_adapter_ready(run_obj.id)
+                _rr.transition_to_adapter_ready(run_obj.id, config_data=_rwcd())
             except Exception:
                 pass
 
@@ -1905,9 +1907,10 @@ async def create_pl_compare(payload: PlCompareCreate, db: Session = Depends(get_
         ) if not _os.environ.get(k)]
         if not _missing:
             from backend.infrastructure.repositories.run_repository import RunRepository as _RR
+            from backend.api.routers.waf_config import read_current_waf_config_data as _rwcd
             _rr = _RR(db)
             try:
-                _rr.transition_to_adapter_ready(run_obj.id)
+                _rr.transition_to_adapter_ready(run_obj.id, config_data=_rwcd())
             except Exception:
                 pass
 

@@ -24,6 +24,7 @@ from backend.api.schemas.experiments import (
     ScenarioResultsPage,
 )
 from backend.config.settings import settings
+from backend.api.routers.waf_config import read_current_waf_config_data
 from core.domain.exceptions import NotFoundError, ConflictError
 from typing import Optional
 
@@ -362,7 +363,7 @@ async def run_adapter_ready(run_id: str, db: Session = Depends(get_db)):
                     "detail": f"Métadonnées de qualification manquantes : {', '.join(_missing)}",
                 },
             )
-        run, snapshot = run_repo.transition_to_adapter_ready(run_id)
+        run, snapshot = run_repo.transition_to_adapter_ready(run_id, config_data=read_current_waf_config_data())
         db.commit()
         return RunResponse(
             id=run.id,
@@ -672,7 +673,7 @@ async def start_experiment(experiment_id: str, db: Session = Depends(get_db)):
         # Le run reste PENDING si la transition échoue (métadonnées manquantes, etc.).
         if _was_pending and first.run_snapshot_id is None:
             try:
-                run_repo.transition_to_adapter_ready(first.id)
+                run_repo.transition_to_adapter_ready(first.id, config_data=read_current_waf_config_data())
             except Exception:
                 pass  # Silencieux : le run reste PENDING si la transition échoue
 
@@ -954,7 +955,7 @@ async def complete_run(
                 if next_run is not None:
                     # Avancer le prochain run vers ADAPTER_READY.
                     try:
-                        run_repo.transition_to_adapter_ready(next_run.id)
+                        run_repo.transition_to_adapter_ready(next_run.id, config_data=read_current_waf_config_data())
                     except Exception:
                         pass  # Le run reste PENDING si la transition échoue.
                 else:

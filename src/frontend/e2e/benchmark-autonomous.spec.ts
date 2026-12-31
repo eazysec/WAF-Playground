@@ -41,6 +41,11 @@ async function openRunSelector(page: Page) {
   await btn.click()
   // Attendre que le dialog soit ouvert
   await expect(page.getByRole('dialog')).toBeVisible({ timeout: 5_000 })
+  // Attendre que le contenu soit chargé (GET /api/reports?limit=100 terminé)
+  await page.waitForSelector('[data-testid="run-selector-loaded"]', { timeout: 10_000 }).catch(() => {
+    // Si run-selector-loaded n'apparaît pas (ex. erreur API), continuer —
+    // les tests concernés skipperont sur leurs propres gardes.
+  })
 }
 
 // ── Parcours 1 — Page /benchmark : état vide ou liste des 5 derniers runs ────
@@ -122,9 +127,9 @@ test('P2 — onglet A : filtre adapter_type modifie les items affichés', async 
 
   const dialog = page.getByRole('dialog')
 
-  // Chercher un select ou input pour adapter_type
+  // Chercher le select de filtre moteur (data-testid ou aria-label)
   const adapterFilter = dialog.locator(
-    '[data-testid="filter-adapter-type"], select[name="adapter_type"], [aria-label*="adapter" i]',
+    '[data-testid="filter-adapter-type"], [aria-label="Filtrer par moteur"]',
   ).first()
 
   const filterExists = await adapterFilter.isVisible()

@@ -468,59 +468,55 @@ function BenchmarkEmpty({ recentState }: { recentState: { status: string; data?:
 
 function FreeCompareContent({ data }: { data: FreeCompareData }) {
   const { t } = useTranslation(['ui'])
-  const isNotComparable = data.comparability === 'not_comparable'
   const hasOverhead = data.runA.executionPath === 'C' || data.runB.executionPath === 'C'
   const hasPartialA = data.dataCompleteness.runA === 'partial'
   const hasPartialB = data.dataCompleteness.runB === 'partial'
-  const hasCompleteness = hasPartialA || hasPartialB
 
   // Réutilise normalizeCompare pour les métriques de détection/prévention
   const compareResult = normalizeCompare(data)
 
-  // Labels breadcrumb campagnes
-  const campaignLabels = [data.runA.campaignName, data.runB.campaignName]
-    .filter(Boolean)
-    .filter((v, i, arr) => arr.indexOf(v) === i)
+  // Label court pour les en-têtes de colonnes du tableau
+  function runShortLabel(run: FreeCompareRun): string {
+    if (run.executionPath) return `Chemin ${run.executionPath}`
+    const campaign = run.campaignName && run.campaignName !== '__playground__' ? run.campaignName : null
+    return campaign ? campaign.slice(0, 16) : run.id.slice(0, 8)
+  }
+
+  // Label complet pour les cartes d'identité des runs
+  function runFullLabel(run: FreeCompareRun): string {
+    const campaign = run.campaignName && run.campaignName !== '__playground__' ? run.campaignName : null
+    const parts = [campaign, run.executionPath ? `Chemin ${run.executionPath}` : null].filter(Boolean)
+    return parts.join(' · ') || run.id.slice(0, 8)
+  }
+
+  const labelA = runShortLabel(data.runA)
+  const labelB = runShortLabel(data.runB)
 
   return (
     <div data-testid="free-compare-view" className="space-y-5">
-      {/* Breadcrumb campagnes */}
-      {campaignLabels.length > 0 && (
-        <div className="text-xs text-[var(--color-text-secondary)]">
-          Campagnes : {campaignLabels.join(', ')}
+      {/* Identité des runs A et B */}
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-2 space-y-0.5">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-secondary)]">Run A</p>
+          <p className="text-xs font-medium text-[var(--color-text-primary)] truncate">{runFullLabel(data.runA)}</p>
+          {hasPartialA && (
+            <p className="text-[10px] text-yellow-400">Données partielles</p>
+          )}
         </div>
-      )}
-
-      {/* Mise en garde comparabilité */}
-      {isNotComparable && (
-        <div
-          role="alert"
-          className="rounded-md border border-yellow-700/60 bg-yellow-950/40 px-4 py-3 text-sm text-yellow-400"
-          data-testid="not-comparable-warning"
-        >
-          {t('metrics.not_comparable_warning', { ns: 'ui', reasons: data.comparabilityReasons.join(', ') })}
+        <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-2 space-y-0.5">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-secondary)]">Run B</p>
+          <p className="text-xs font-medium text-[var(--color-text-primary)] truncate">{runFullLabel(data.runB)}</p>
+          {hasPartialB && (
+            <p className="text-[10px] text-yellow-400">Données partielles</p>
+          )}
         </div>
-      )}
+      </div>
 
-      {/* Données incomplètes */}
-      {hasCompleteness && (
-        <div
-          role="alert"
-          className="rounded-md border border-yellow-700/60 bg-yellow-950/40 px-4 py-3 text-xs text-yellow-400"
-          data-testid="free-compare-completeness-warning"
-        >
-          {hasPartialA && 'Run A : données partielles. '}
-          {hasPartialB && 'Run B : données partielles. '}
-          Résultats à interpréter avec précaution.
-        </div>
-      )}
-
-      {/* Tableau comparaison détection/prévention (réutilise CompareTable) */}
-      {/* CompareTable affiche déjà study_variable_differences via data-testid="study-variable-differences" */}
+      {/* Tableau comparaison détection/prévention — badge comparabilité géré par CompareTable */}
       <CompareTable
         compare={compareResult}
-        labelA={wafLabel(null)}
-        labelB={wafLabel(null)}
+        labelA={labelA}
+        labelB={labelB}
         overhead={null}
         overheadPath={null}
       />
@@ -531,14 +527,26 @@ function FreeCompareContent({ data }: { data: FreeCompareData }) {
           {t('benchmark.latency_comparison_title', { ns: 'ui' })}
         </p>
         <Panel title="Bloquées">
-          <FreeCompareLatencyRow label="P50" valA={data.metrics.latency.blockedP50Ms.a} valB={data.metrics.latency.blockedP50Ms.b} />
-          <FreeCompareLatencyRow label="P95" valA={data.metrics.latency.blockedP95Ms.a} valB={data.metrics.latency.blockedP95Ms.b} />
-          <FreeCompareLatencyRow label="P99" valA={data.metrics.latency.blockedP99Ms.a} valB={data.metrics.latency.blockedP99Ms.b} />
+          <FreeCompareLatencyTable
+            labelA={labelA}
+            labelB={labelB}
+            rows={[
+              { label: 'P50', a: data.metrics.latency.blockedP50Ms.a, b: data.metrics.latency.blockedP50Ms.b },
+              { label: 'P95', a: data.metrics.latency.blockedP95Ms.a, b: data.metrics.latency.blockedP95Ms.b },
+              { label: 'P99', a: data.metrics.latency.blockedP99Ms.a, b: data.metrics.latency.blockedP99Ms.b },
+            ]}
+          />
         </Panel>
         <Panel title="Passantes">
-          <FreeCompareLatencyRow label="P50" valA={data.metrics.latency.passedP50Ms.a} valB={data.metrics.latency.passedP50Ms.b} />
-          <FreeCompareLatencyRow label="P95" valA={data.metrics.latency.passedP95Ms.a} valB={data.metrics.latency.passedP95Ms.b} />
-          <FreeCompareLatencyRow label="P99" valA={data.metrics.latency.passedP99Ms.a} valB={data.metrics.latency.passedP99Ms.b} />
+          <FreeCompareLatencyTable
+            labelA={labelA}
+            labelB={labelB}
+            rows={[
+              { label: 'P50', a: data.metrics.latency.passedP50Ms.a, b: data.metrics.latency.passedP50Ms.b },
+              { label: 'P95', a: data.metrics.latency.passedP95Ms.a, b: data.metrics.latency.passedP95Ms.b },
+              { label: 'P99', a: data.metrics.latency.passedP99Ms.a, b: data.metrics.latency.passedP99Ms.b },
+            ]}
+          />
         </Panel>
       </div>
 
@@ -555,13 +563,38 @@ function FreeCompareContent({ data }: { data: FreeCompareData }) {
   )
 }
 
-function FreeCompareLatencyRow({ label, valA, valB }: { label: string; valA: number | null; valB: number | null }) {
+function FreeCompareLatencyTable({
+  labelA,
+  labelB,
+  rows,
+}: {
+  labelA: string
+  labelB: string
+  rows: { label: string; a: number | null; b: number | null }[]
+}) {
   return (
-    <div className="flex gap-4 text-xs text-[var(--color-text-secondary)]">
-      <span className="w-8 font-medium text-[var(--color-text-primary)]">{label}</span>
-      <span>A: {valA != null ? `${valA} ms` : '—'}</span>
-      <span>B: {valB != null ? `${valB} ms` : '—'}</span>
-    </div>
+    <table className="min-w-full text-xs">
+      <thead>
+        <tr className="border-b border-[var(--color-border)]">
+          <th className="pb-1.5 pr-4 text-left font-medium text-[var(--color-text-secondary)]">Percentile</th>
+          <th className="pb-1.5 px-3 text-right font-medium text-[var(--color-text-primary)]">{labelA}</th>
+          <th className="pb-1.5 pl-3 text-right font-medium text-[var(--color-text-primary)]">{labelB}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(({ label, a, b }) => (
+          <tr key={label} className="border-b border-[var(--color-border)]/40 last:border-0">
+            <td className="py-1 pr-4 text-[var(--color-text-secondary)]">{label}</td>
+            <td className="py-1 px-3 text-right tabular-nums text-[var(--color-text-primary)]">
+              {a != null ? `${a} ms` : '—'}
+            </td>
+            <td className="py-1 pl-3 text-right tabular-nums text-[var(--color-text-primary)]">
+              {b != null ? `${b} ms` : '—'}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   )
 }
 
