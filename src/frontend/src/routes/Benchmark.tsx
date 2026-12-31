@@ -489,8 +489,13 @@ function FreeCompareContent({ data }: { data: FreeCompareData }) {
     return parts.join(' · ') || run.id.slice(0, 8)
   }
 
-  const labelA = runShortLabel(data.runA)
-  const labelB = runShortLabel(data.runB)
+  let labelA = runShortLabel(data.runA)
+  let labelB = runShortLabel(data.runB)
+  // Désambiguïser si les deux labels sont identiques
+  if (labelA === labelB) {
+    labelA = `${labelA} (1)`
+    labelB = `${labelB} (2)`
+  }
 
   return (
     <div data-testid="free-compare-view" className="space-y-5">
@@ -500,13 +505,16 @@ function FreeCompareContent({ data }: { data: FreeCompareData }) {
           <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-secondary)]">Run A</p>
           <p className="text-xs font-medium text-[var(--color-text-primary)] truncate">{runFullLabel(data.runA)}</p>
           {hasPartialA && (
-            <p className="text-[10px] text-yellow-400">Données partielles</p>
+            <p className="text-[10px] text-yellow-400" data-testid="free-compare-completeness-warning">Données partielles</p>
           )}
         </div>
         <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-2 space-y-0.5">
           <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-secondary)]">Run B</p>
           <p className="text-xs font-medium text-[var(--color-text-primary)] truncate">{runFullLabel(data.runB)}</p>
-          {hasPartialB && (
+          {hasPartialB && !hasPartialA && (
+            <p className="text-[10px] text-yellow-400" data-testid="free-compare-completeness-warning">Données partielles</p>
+          )}
+          {hasPartialB && hasPartialA && (
             <p className="text-[10px] text-yellow-400">Données partielles</p>
           )}
         </div>
@@ -1230,7 +1238,10 @@ function CompareTable({
     <Panel title="Comparaison">
       <div className="space-y-3" data-testid="compare-table">
         {/* Badge comparabilité */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div
+          className="flex flex-wrap items-center gap-2"
+          data-testid={compare.comparability.status === 'not_comparable' ? 'not-comparable-warning' : undefined}
+        >
           <span
             className={`inline-flex items-center rounded border px-2 py-0.5 text-xs font-medium ${badge.cls}`}
             data-testid="compare-comparability-badge"
