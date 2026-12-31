@@ -7,13 +7,14 @@
 // 403 ≠ blocage WAF prouvé. Absence événement WAF ≠ absence de détection.
 
 import { useTranslation } from 'react-i18next'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useData } from '@/hooks/useData'
 import { IS_SIMULATED } from '@/lib/dataProvider'
-import { simulatedMetrics, simulatedExperiment, simulatedCompare, simulatedExperimentMetrics } from '@/fixtures/index'
+import { simulatedMetrics, simulatedExperiment, simulatedCompare, simulatedExperimentMetrics, simulatedReportsList, simulatedFreeCompare } from '@/fixtures/index'
 import { PageHeader } from '@/components/app/PageHeader'
 import { Panel } from '@/components/app/Panel'
 import { GridLayout } from '@/components/app/GridLayout'
+import { RunSelector } from '@/components/benchmark/RunSelector'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -239,99 +240,369 @@ function wafLabel(adapterType: string | null | undefined): string {
 
 // ── Composant principal ────────────────────────────────────────────────────────
 
+// ── Types F86 ──────────────────────────────────────────────────────────────────
+
+interface ReportListItem {
+  runId: string
+  campaignName: string | null
+  experimentId: string | null
+  executionPath: string | null
+  adapterType: string
+  completedAt: string | null
+  dataCompleteness: string
+  snapshotSummary: { paranoiaLevel: number | null; crsVersion: string | null; wafMode: string | null } | null
+}
+
+interface FreeCompareRun {
+  id: string
+  executionPath: string | null
+  campaignId: string | null
+  campaignName: string | null
+}
+
+interface FreeCompareLatency {
+  a: number | null
+  b: number | null
+  naReasonA: string | null
+  naReasonB: string | null
+}
+
+interface FreeCompareData {
+  runA: FreeCompareRun
+  runB: FreeCompareRun
+  comparability: string
+  comparabilityReasons: string[]
+  studyVariableDifferences?: Record<string, { a: string | null; b: string | null }>
+  metrics: {
+    detection: { ratios: { recallDet: { a: number | null; b: number | null; naReasonA: string | null; naReasonB: string | null }; fprDet: { a: number | null; b: number | null; naReasonA: string | null; naReasonB: string | null } } }
+    prevention: { ratios: { recallPrev: { a: number | null; b: number | null; naReasonA: string | null; naReasonB: string | null }; fprPrev: { a: number | null; b: number | null; naReasonA: string | null; naReasonB: string | null } } }
+    latency: {
+      blockedP50Ms: FreeCompareLatency
+      blockedP95Ms: FreeCompareLatency
+      blockedP99Ms: FreeCompareLatency
+      passedP50Ms: FreeCompareLatency
+      passedP95Ms: FreeCompareLatency
+      passedP99Ms: FreeCompareLatency
+    }
+  }
+  dataCompleteness: { runA: string; runB: string }
+}
+
 export default function Benchmark() {
   const { t } = useTranslation(['ui', 'domains'])
+  const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const runId = searchParams.get('run')
   const experimentId = searchParams.get('experiment')
+  const runA = searchParams.get('run_a')
+  const runB = searchParams.get('run_b')
 
-  // Mode run unique (skip quand expérience active)
+  const isFreeCompare = !!(runA && runB)
+  const isEmpty = !runId && !experimentId && !isFreeCompare
+
+  // Mode run unique
   const metricsState = useData<unknown>(
     `/api/runs/${runId ?? '_'}/metrics`,
     simulatedMetrics,
-    { skip: !runId || !!experimentId },
+    { skip: !runId || !!experimentId || isFreeCompare },
   )
 
-  // Mode expérience comparative (skip quand run unique actif)
+  // Mode expérience comparative
   const experimentState = useData<unknown>(
     `/api/experiments/${experimentId ?? '_'}`,
     simulatedExperiment,
     { skip: !experimentId },
   )
 
+  // Mode comparaison libre (F86)
+  const freeCompareState = useData<unknown>(
+    `/api/runs/${runA ?? '_'}/compare/${runB ?? '_'}`,
+    simulatedFreeCompare,
+    { skip: !isFreeCompare },
+  )
+
+  // Récents (état vide)
+  const recentState = useData<unknown>(
+    '/api/reports?limit=5',
+    simulatedReportsList,
+    { skip: !isEmpty },
+  )
+
+  const handleSelectRun = (id: string) => navigate(`/benchmark?run=${id}`)
+  const handleSelectFreeCompare = (a: string, b: string) => navigate(`/benchmark?run_a=${a}&run_b=${b}`)
+  const handleSelectExperiment = (id: string) => navigate(`/benchmark?experiment=${id}`)
+
   return (
     <main className="flex-1 flex flex-col min-h-0 overflow-x-hidden">
+      {IS_SIMULATED && (
+        <div
+          data-testid="benchmark-demo-banner"
+          className="bg-yellow-950/60 border-b border-yellow-700/40 px-6 py-2 text-xs text-yellow-400 text-center"
+        >
+          {t('benchmark.demo_banner', { ns: 'ui' })}
+        </div>
+      )}
+
       <PageHeader
         title={t('metrics.title', { ns: 'ui' })}
         subtitle={
           experimentId
             ? t('metrics.experiment_subtitle', { ns: 'ui', defaultValue: 'Comparaison des runs de l\'expérience sélectionnée.' })
+            : isFreeCompare
+            ? t('benchmark.free_compare_title', { ns: 'ui' })
             : t('metrics.page_subtitle', { ns: 'ui', defaultValue: 'Matrices de détection/prévention et latences pour le run sélectionné.' })
         }
       />
 
       <div className="p-6 space-y-5 max-w-5xl">
+        {/* ── Bouton sélecteur permanent ── */}
+        <div className="flex items-center gap-3">
+          <RunSelector
+            currentRunId={runId ?? runA ?? undefined}
+            onSelectRun={handleSelectRun}
+            onSelectFreeCompare={handleSelectFreeCompare}
+            onSelectExperiment={handleSelectExperiment}
+          />
+          {/* Breadcrumb retour campagne */}
+          {(runId || isFreeCompare) && (
+            <button
+              data-testid="benchmark-breadcrumb-campaigns"
+              onClick={() => navigate('/campaigns')}
+              className="text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] underline underline-offset-2"
+            >
+              {t('benchmark.back_to_campaigns', { ns: 'ui' })}
+            </button>
+          )}
+        </div>
 
         {/* ── Mode expérience ── */}
         {experimentId && experimentState.status === 'loading' && (
           <div className="h-32 animate-pulse rounded-lg bg-[var(--color-bg-elevated)]" data-testid="experiment-loading" />
         )}
-
         {experimentId && experimentState.status === 'error' && (
           <div role="alert" className="rounded-md border border-red-700/60 bg-red-950/40 px-4 py-3 text-sm text-[var(--color-sev-critical)]" data-testid="experiment-error">
             {(experimentState as { status: 'error'; message: string }).message}
           </div>
         )}
-
         {experimentId && experimentState.status === 'ok' && (
-          <ExperimentBenchmark
-            experiment={experimentState.data as ExperimentData}
+          <ExperimentBenchmark experiment={experimentState.data as ExperimentData} />
+        )}
+
+        {/* ── Mode comparaison libre (F86) ── */}
+        {isFreeCompare && freeCompareState.status === 'loading' && (
+          <div className="h-32 animate-pulse rounded-lg bg-[var(--color-bg-elevated)]" data-testid="free-compare-loading" />
+        )}
+        {isFreeCompare && freeCompareState.status === 'error' && (
+          <div role="alert" className="rounded-md border border-red-700/60 bg-red-950/40 px-4 py-3 text-sm text-[var(--color-sev-critical)]" data-testid="free-compare-error">
+            {(freeCompareState as { status: 'error'; message: string }).message}
+          </div>
+        )}
+        {isFreeCompare && freeCompareState.status === 'ok' && (
+          <FreeCompareContent
+            data={freeCompareState.data as FreeCompareData}
           />
         )}
 
         {/* ── Mode run unique ── */}
-        {!experimentId && !runId && (
-          <div
-            className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-6 py-8 text-center"
-            data-testid="metrics-no-run"
-          >
-            <p className="text-sm text-[var(--color-text-primary)] font-medium mb-1">
-              {t('metrics.no_run_title', { ns: 'ui', defaultValue: 'Aucun run sélectionné' })}
-            </p>
-            <p className="text-xs text-[var(--color-text-secondary)]">
-              {t('metrics.no_run_desc', { ns: 'ui', defaultValue: 'Lancez une campagne depuis Campagnes, puis ouvrez le Benchmark depuis la liste des runs.' })}
-            </p>
-          </div>
+        {!experimentId && !isFreeCompare && runId && metricsState.status === 'loading' && (
+          <div className="h-32 animate-pulse rounded-lg bg-[var(--color-bg-elevated)]" data-testid="metrics-loading" />
         )}
-
-        {!experimentId && runId && metricsState.status === 'loading' && (
-          <div
-            className="h-32 animate-pulse rounded-lg bg-[var(--color-bg-elevated)]"
-            data-testid="metrics-loading"
-          />
-        )}
-
-        {!experimentId && runId && metricsState.status === 'error' && (
-          <div
-            role="alert"
-            className="rounded-md border border-red-700/60 bg-red-950/40 px-4 py-3 text-sm text-[var(--color-sev-critical)]"
-            data-testid="metrics-error"
-          >
+        {!experimentId && !isFreeCompare && runId && metricsState.status === 'error' && (
+          <div role="alert" className="rounded-md border border-red-700/60 bg-red-950/40 px-4 py-3 text-sm text-[var(--color-sev-critical)]" data-testid="metrics-error">
             {(metricsState as { status: 'error'; message: string }).message}
           </div>
         )}
-
-        {!experimentId && runId && metricsState.status === 'ok' && (
+        {!experimentId && !isFreeCompare && runId && metricsState.status === 'ok' && (
           <BenchmarkContent
-            metrics={
-              IS_SIMULATED
-                ? (metricsState.data as MetricsData)
-                : normalizeMetrics(metricsState.data)
-            }
+            metrics={IS_SIMULATED ? (metricsState.data as MetricsData) : normalizeMetrics(metricsState.data)}
           />
+        )}
+
+        {/* ── État vide enrichi ── */}
+        {isEmpty && (
+          <BenchmarkEmpty recentState={recentState} />
         )}
       </div>
     </main>
+  )
+}
+
+// ── État vide enrichi (F86) ───────────────────────────────────────────────────
+
+function BenchmarkEmpty({ recentState }: { recentState: { status: string; data?: unknown } }) {
+  const { t } = useTranslation(['ui'])
+
+  const items = recentState.status === 'ok'
+    ? ((recentState.data as { items?: ReportListItem[] })?.items ?? [])
+    : []
+
+  if (items.length === 0) {
+    return (
+      <div
+        data-testid="benchmark-no-runs-message"
+        className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-6 py-8 text-center"
+      >
+        <p className="text-xs text-[var(--color-text-secondary)]">
+          {t('benchmark.no_runs_message', { ns: 'ui' })}
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <div data-testid="benchmark-recent-runs" className="space-y-2">
+      <p className="text-xs font-medium text-[var(--color-text-secondary)]">
+        {t('benchmark.recent_runs_title', { ns: 'ui' })}
+      </p>
+      {items.slice(0, 5).map((item) => (
+        <div key={item.runId} className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-4 py-3 text-xs text-[var(--color-text-primary)]">
+          <span className="font-medium">{item.campaignName ?? '—'}</span>
+          {' · '}{wafLabel(item.adapterType)}{item.executionPath ? ` · ${item.executionPath}` : ''}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// ── Contenu comparaison libre (F86) ───────────────────────────────────────────
+
+function FreeCompareContent({ data }: { data: FreeCompareData }) {
+  const { t } = useTranslation(['ui'])
+  const hasOverhead = data.runA.executionPath === 'C' || data.runB.executionPath === 'C'
+  const hasPartialA = data.dataCompleteness.runA === 'partial'
+  const hasPartialB = data.dataCompleteness.runB === 'partial'
+
+  // Réutilise normalizeCompare pour les métriques de détection/prévention
+  const compareResult = normalizeCompare(data)
+
+  // Label court pour les en-têtes de colonnes du tableau
+  function runShortLabel(run: FreeCompareRun): string {
+    if (run.executionPath) return `Chemin ${run.executionPath}`
+    const campaign = run.campaignName && run.campaignName !== '__playground__' ? run.campaignName : null
+    return campaign ? campaign.slice(0, 16) : run.id.slice(0, 8)
+  }
+
+  // Label complet pour les cartes d'identité des runs
+  function runFullLabel(run: FreeCompareRun): string {
+    const campaign = run.campaignName && run.campaignName !== '__playground__' ? run.campaignName : null
+    const parts = [campaign, run.executionPath ? `Chemin ${run.executionPath}` : null].filter(Boolean)
+    return parts.join(' · ') || run.id.slice(0, 8)
+  }
+
+  let labelA = runShortLabel(data.runA)
+  let labelB = runShortLabel(data.runB)
+  // Désambiguïser si les deux labels sont identiques
+  if (labelA === labelB) {
+    labelA = `${labelA} (1)`
+    labelB = `${labelB} (2)`
+  }
+
+  return (
+    <div data-testid="free-compare-view" className="space-y-5">
+      {/* Identité des runs A et B */}
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-2 space-y-0.5">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-secondary)]">Run A</p>
+          <p className="text-xs font-medium text-[var(--color-text-primary)] truncate">{runFullLabel(data.runA)}</p>
+          {hasPartialA && (
+            <p className="text-[10px] text-yellow-400" data-testid="free-compare-completeness-warning">Données partielles</p>
+          )}
+        </div>
+        <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-2 space-y-0.5">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-secondary)]">Run B</p>
+          <p className="text-xs font-medium text-[var(--color-text-primary)] truncate">{runFullLabel(data.runB)}</p>
+          {hasPartialB && !hasPartialA && (
+            <p className="text-[10px] text-yellow-400" data-testid="free-compare-completeness-warning">Données partielles</p>
+          )}
+          {hasPartialB && hasPartialA && (
+            <p className="text-[10px] text-yellow-400">Données partielles</p>
+          )}
+        </div>
+      </div>
+
+      {/* Tableau comparaison détection/prévention — badge comparabilité géré par CompareTable */}
+      <CompareTable
+        compare={compareResult}
+        labelA={labelA}
+        labelB={labelB}
+        overhead={null}
+        overheadPath={null}
+      />
+
+      {/* Latences comparées (F86 — libellé distinct de "Surcoût WAF") */}
+      <div data-testid="free-compare-latencies" className="space-y-2">
+        <p className="text-sm font-medium text-[var(--color-text-primary)]">
+          {t('benchmark.latency_comparison_title', { ns: 'ui' })}
+        </p>
+        <Panel title="Bloquées">
+          <FreeCompareLatencyTable
+            labelA={labelA}
+            labelB={labelB}
+            rows={[
+              { label: 'P50', a: data.metrics.latency.blockedP50Ms.a, b: data.metrics.latency.blockedP50Ms.b },
+              { label: 'P95', a: data.metrics.latency.blockedP95Ms.a, b: data.metrics.latency.blockedP95Ms.b },
+              { label: 'P99', a: data.metrics.latency.blockedP99Ms.a, b: data.metrics.latency.blockedP99Ms.b },
+            ]}
+          />
+        </Panel>
+        <Panel title="Passantes">
+          <FreeCompareLatencyTable
+            labelA={labelA}
+            labelB={labelB}
+            rows={[
+              { label: 'P50', a: data.metrics.latency.passedP50Ms.a, b: data.metrics.latency.passedP50Ms.b },
+              { label: 'P95', a: data.metrics.latency.passedP95Ms.a, b: data.metrics.latency.passedP95Ms.b },
+              { label: 'P99', a: data.metrics.latency.passedP99Ms.a, b: data.metrics.latency.passedP99Ms.b },
+            ]}
+          />
+        </Panel>
+      </div>
+
+      {/* Note overhead WAF — uniquement si l'un des runs a execution_path=C */}
+      {hasOverhead && (
+        <div
+          data-testid="free-compare-overhead-note"
+          className="text-xs text-[var(--color-text-secondary)] border-l-2 border-[var(--color-border)] pl-3"
+        >
+          {t('benchmark.overhead_waf_note', { ns: 'ui' })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function FreeCompareLatencyTable({
+  labelA,
+  labelB,
+  rows,
+}: {
+  labelA: string
+  labelB: string
+  rows: { label: string; a: number | null; b: number | null }[]
+}) {
+  return (
+    <table className="min-w-full text-xs">
+      <thead>
+        <tr className="border-b border-[var(--color-border)]">
+          <th className="pb-1.5 pr-4 text-left font-medium text-[var(--color-text-secondary)]">Percentile</th>
+          <th className="pb-1.5 px-3 text-right font-medium text-[var(--color-text-primary)]">{labelA}</th>
+          <th className="pb-1.5 pl-3 text-right font-medium text-[var(--color-text-primary)]">{labelB}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(({ label, a, b }) => (
+          <tr key={label} className="border-b border-[var(--color-border)]/40 last:border-0">
+            <td className="py-1 pr-4 text-[var(--color-text-secondary)]">{label}</td>
+            <td className="py-1 px-3 text-right tabular-nums text-[var(--color-text-primary)]">
+              {a != null ? `${a} ms` : '—'}
+            </td>
+            <td className="py-1 pl-3 text-right tabular-nums text-[var(--color-text-primary)]">
+              {b != null ? `${b} ms` : '—'}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   )
 }
 
@@ -967,7 +1238,10 @@ function CompareTable({
     <Panel title="Comparaison">
       <div className="space-y-3" data-testid="compare-table">
         {/* Badge comparabilité */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div
+          className="flex flex-wrap items-center gap-2"
+          data-testid={compare.comparability.status === 'not_comparable' ? 'not-comparable-warning' : undefined}
+        >
           <span
             className={`inline-flex items-center rounded border px-2 py-0.5 text-xs font-medium ${badge.cls}`}
             data-testid="compare-comparability-badge"

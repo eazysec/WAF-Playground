@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from backend.infrastructure.db.models import (
     Campaign, Experiment, NormalizedEvent, Observation as HttpObservation, Run,
-    ScenarioResult, TestExecution,
+    RunSnapshot, ScenarioResult, TestExecution,
 )
 from backend.infrastructure.db.session import get_db
 from backend.services.run_evaluation import (
@@ -31,22 +31,50 @@ _TERMINAL_STATUSES = ("COMPLETED", "FAILED", "INTERRUPTED", "CANCELLED")
 
 
 @router.get("/reports")
-def list_reports(offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100),
-                 db: Session = Depends(get_db)):
-    """Liste des runs terminaux ayant au moins 1 ScenarioResult."""
+def list_reports(
+    offset: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    adapter_type: str | None = Query(None),
+    execution_path: str | None = Query(None),
+    campaign_name: str | None = Query(None),
+    db: Session = Depends(get_db),
+):
+    """Liste des runs terminaux ayant au moins 1 ScenarioResult.
+
+    Filtres optionnels : adapter_type, execution_path, campaign_name (ILIKE).
+    snapshotSummary : {paranoiaLevel, crsVersion, wafMode} chargé en 1 requête bulk.
+    """
     stmt = (
         select(Run)
         .where(Run.status.in_(_TERMINAL_STATUSES))
         .where(select(ScenarioResult.id).where(ScenarioResult.run_id == Run.id).exists())
-        .order_by(Run.completed_at.desc())
-        .offset(offset)
-        .limit(limit)
     )
+    if adapter_type is not None:
+        stmt = stmt.where(Run.adapter_type == adapter_type)
+    if execution_path is not None:
+        stmt = stmt.where(Run.execution_path == execution_path)
+    if campaign_name is not None:
+        stmt = stmt.join(Campaign, Campaign.id == Run.campaign_id).where(
+            Campaign.name.ilike(f"%{campaign_name}%")
+        )
+    stmt = stmt.order_by(Run.completed_at.desc()).offset(offset).limit(limit)
     runs = db.scalars(stmt).all()
+
+    # Bulk load snapshots (1 requête, pas N)
+    snap_ids = [r.run_snapshot_id for r in runs if r.run_snapshot_id]
+    snaps: dict[str, RunSnapshot] = {}
+    if snap_ids:
+        snaps = {
+            s.id: s
+            for s in db.scalars(select(RunSnapshot).where(RunSnapshot.id.in_(snap_ids))).all()
+        }
+
     items = []
     for run in runs:
         campaign = db.get(Campaign, run.campaign_id)
         completeness = _completeness(db, run.id, adapter_type=run.adapter_type)["data_completeness"]
+        snap = snaps.get(run.run_snapshot_id) if run.run_snapshot_id else None
+        snapshot_summary = _snapshot_summary(snap) if snap else None
         items.append({
             "runId": run.id,
             "campaignId": run.campaign_id,
@@ -59,8 +87,24 @@ def list_reports(offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=1
             "dataCompleteness": completeness,
             "htmlUrl": f"/api/runs/{run.id}/reports/html",
             "jsonUrl": f"/api/runs/{run.id}/reports/json",
+            "snapshotSummary": snapshot_summary,
         })
     return {"items": items, "offset": offset, "limit": limit}
+
+
+def _snapshot_summary(snap: RunSnapshot) -> dict:
+    """Extrait paranoiaLevel, crsVersion et wafMode depuis RunSnapshot.config_data."""
+    config: dict = {}
+    if snap.config_data:
+        try:
+            config = json.loads(snap.config_data)
+        except (ValueError, TypeError):
+            pass
+    return {
+        "paranoiaLevel": config.get("paranoia_level"),
+        "crsVersion": config.get("crs_version"),
+        "wafMode": config.get("rule_engine"),
+    }
 
 
 def _require_run(db: Session, run_id: str) -> Run:
@@ -74,8 +118,9 @@ def _require_run(db: Session, run_id: str) -> Run:
 @router.get("/runs/{run_id}/verdicts")
 def run_verdicts(run_id: str, offset: int = Query(0, ge=0),
                  limit: int = Query(50, ge=1, le=200), db: Session = Depends(get_db)):
-    _require_run(db, run_id)
-    evaluation = _evaluate_persisted_run(db, run_id, offset=offset, limit=limit)
+    run = _require_run(db, run_id)
+    evaluation = _evaluate_persisted_run(db, run_id, offset=offset, limit=limit,
+                                         execution_path=run.execution_path)
     return {"items": evaluation["verdicts"], "offset": offset, "limit": limit}
 
 
@@ -83,7 +128,7 @@ def run_verdicts(run_id: str, offset: int = Query(0, ge=0),
 @router.get("/runs/{run_id}/metrics")
 def run_metrics(run_id: str, db: Session = Depends(get_db)):
     run = _require_run(db, run_id)
-    evaluation = _evaluate_persisted_run(db, run_id)
+    evaluation = _evaluate_persisted_run(db, run_id, execution_path=run.execution_path)
     evaluation.pop("verdicts")
     evaluation["coverage"]["data_completeness"] = _completeness(
         db, run_id, adapter_type=run.adapter_type)["data_completeness"]
@@ -106,7 +151,7 @@ def run_report(run_id: str, report_format: Literal["html", "json"],
                        "target_image_digest", "scenario_corpus_hash", "runtime_profile")
     report = build_report(
         run_id,
-        _evaluate_persisted_run(db, run_id),
+        _evaluate_persisted_run(db, run_id, execution_path=run.execution_path),
         snapshot={key: getattr(snapshot, key) for key in snapshot_fields}
         if snapshot is not None and snapshot.run_id == run_id else None,
         data_completeness=_completeness(db, run_id, adapter_type=run.adapter_type)["data_completeness"],
@@ -196,10 +241,11 @@ def run_observations(run_id: str, offset: int = Query(0, ge=0),
     ], "offset": offset, "limit": limit}
 
 
-def _scenario_measurements(db: Session, run_id: str) -> dict:
+def _scenario_measurements(db: Session, run_id: str,
+                           execution_path: str | None = None) -> dict:
     grouped = defaultdict(list)
     for result in db.scalars(select(ScenarioResult).where(ScenarioResult.run_id == run_id)):
-        observation = _observation(result)
+        observation = _observation(result, execution_path=execution_path)
         if observation.response_status is not None and observation.latency_ms is not None:
             grouped[result.scenario_id].append(observation)
     return grouped
@@ -260,7 +306,8 @@ def experiment_comparability(experiment_id: str, db: Session = Depends(get_db)):
             # "comparable_with_reservations" pour autoriser le calcul par paire.
             for run in (first, second):
                 if run.id not in measurements:
-                    measurements[run.id] = _scenario_measurements(db, run.id)
+                    measurements[run.id] = _scenario_measurements(
+                        db, run.id, execution_path=run.execution_path)
             overhead_comparability = (
                 comparison["comparability"]
                 if comparison["comparability"] in ("comparable", "comparable_with_reservations")

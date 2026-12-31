@@ -305,7 +305,7 @@ API LOT-06 → mapper → StudioJourneyModel → { SVGScene, CausalGraphFlow, Ti
 
 ## T-07-F — Métriques, Benchmark et Reports
 
-**Objectif :** consulter les métriques et comparer les adaptateurs (UC-MET-001 à UC-MET-005, UC-CAMP-005, UC-CAMP-006, UC-DATA-005).
+**Objectif :** consulter les métriques et comparer les adaptateurs (UC-MET-001 à UC-MET-005, UC-CAMP-005, UC-CAMP-006, UC-DATA-005). Étendu en F86 (lot-14) : Benchmark autonome, RunSelector, comparaison libre, filtres `/api/reports`, `snapshotSummary`.
 
 **Routes :** `/benchmark`, `/reports`
 
@@ -321,6 +321,30 @@ API LOT-06 → mapper → StudioJourneyModel → { SVGScene, CausalGraphFlow, Ti
 - `impact_simulated=True` : données séparées, identifiées.
 - Comparaisons A↔C, B↔C, A↔B : `comparability` affiché. `not_comparable` → mise en garde, chiffres sans présentation comme résultats fiables. Raisons listées.
 - ECharts : histogramme latences par type d'action.
+
+### Benchmark autonome — F86 (lot-14)
+
+**Données supplémentaires :** `GET /api/reports?adapter_type=&execution_path=&campaign_name=` (filtres), `GET /api/runs/{A}/compare/{B}` (comparaison libre cross-campagne).
+
+**4 modes d'accès :**
+
+| URL | Mode |
+|-----|------|
+| `/benchmark` | État vide (liste des 5 derniers runs ou message) |
+| `/benchmark?run=<id>` | Run individuel — métriques F82/F83 |
+| `/benchmark?experiment=<id>` | Expérience A/B/C — paires et overhead |
+| `/benchmark?run_a=<id>&run_b=<id>` | Comparaison libre cross-campagne |
+
+**RunSelector (`src/frontend/src/components/benchmark/RunSelector.tsx`) :** dialog 3 onglets.
+- Onglet A : liste des runs depuis `/api/reports?limit=100`, filtres `adapter_type`, `execution_path`, `campaign_name`. `snapshotSummary` affiché (paranoia, crsVersion, wafMode). Clic → URL `?run=<id>`.
+- Onglet B : 2 sélecteurs indépendants, bouton Comparer activé dès 2 runs distincts → URL `?run_a=...&run_b=...`.
+- Onglet C : groupby `experimentId`, seuls les groupes ≥ 2 runs sont affichés. Clic → URL `?experiment=<id>`.
+
+**Mode comparaison libre :** appelle `GET /api/runs/{A}/compare/{B}`. Affiche `comparability`, `study_variable_differences`, latences P50/P95/P99 côte à côte, mention "Surcoût WAF" uniquement si un run a `execution_path=C`.
+
+**Filtres `/api/reports` (backend, F86) :** `adapter_type` (exact), `execution_path` (exact), `campaign_name` (ILIKE). `snapshotSummary : {paranoiaLevel, crsVersion, wafMode}` chargé en 1 requête bulk.
+
+**Champs supplémentaires dans `/api/runs/{A}/compare/{B}` :** `runA.executionPath`, `runA.campaignId`, `runA.campaignName`, `runB.executionPath`, `runB.campaignId`, `runB.campaignName` (pour breadcrumb et affichage contexte).
 
 ### Reports (enrichi F75)
 
@@ -349,6 +373,36 @@ API LOT-06 → mapper → StudioJourneyModel → { SVGScene, CausalGraphFlow, Ti
 - Note 403 présente PASS. Note absence événement présente PASS.
 - Rapport HTML consultable sans quitter l'UI PASS.
 - FR/EN : libellés métriques corrects dans les 2 langues PASS.
+
+**Tests TDD F86 (lot-14) :**
+- Bouton "Sélectionner une analyse" présent sur `/benchmark` PASS (`t-benchmark-selector.test.tsx`).
+- Bouton "Changer d'analyse" présent quand run chargé PASS.
+- RunSelector : dialog s'ouvre, onglet A affiche les items PASS.
+- Onglet A : filtre `adapter_type` envoie paramètre au backend PASS.
+- Onglet A : item avec `snapshotSummary=null` → rendu sans crash PASS.
+- Onglet B : bouton Comparer désactivé avec 1 seul run sélectionné PASS.
+- Onglet C : groupby `experimentId` correct PASS.
+- Mode `?run_a=A&run_b=B` : appel `/api/runs/A/compare/B` PASS (`t-benchmark-free-compare.test.tsx`).
+- Latences P50/P95/P99 affichées côte à côte PASS.
+- Mention "Surcoût WAF" absente sans `execution_path=C` (test négatif) PASS.
+- Mention "Surcoût WAF" présente avec `execution_path=C` (test positif) PASS.
+- `comparability=not_comparable` → mise en garde visible PASS.
+- `dataCompleteness.runA=partial` → mention explicite PASS.
+- Erreur 404 → message d'erreur orientant PASS.
+- Backend : `GET /api/reports?adapter_type=X` → filtre effectif PASS (`test_reports_filters.py`).
+- Backend : `GET /api/reports?execution_path=A` → filtre effectif PASS.
+- Backend : `GET /api/reports?campaign_name=foo` → ILIKE effectif PASS.
+- Backend : `adapter_type` inexistant → `[]` sans erreur 500 PASS.
+- Backend : `snapshotSummary` présent si `run_snapshot_id` non null PASS.
+- Backend : snapshots chargés en 1 requête bulk PASS.
+
+**Tests E2E Playwright F86 :** `src/frontend/e2e/benchmark-autonomous.spec.ts`
+- P1 : `/benchmark` charge sans erreur JS, état vide ou liste visible PASS.
+- P2 : RunSelector s'ouvre, onglet A et filtre adapter_type fonctionnels PASS.
+- P3 : clic run → URL `?run=<id>`, bouton "Changer d'analyse" présent PASS.
+- P4 : onglet B → URL `?run_a=...&run_b=...`, section latences visible PASS.
+- P5 : changement de sélection met à jour l'URL sans rechargement de page PASS.
+- P6 : non-régression F82/F83 — métriques, partial, snapshotSummary PASS.
 
 ---
 
@@ -497,6 +551,7 @@ Non-régression G1–G26 en tête de script (bloquant si FAIL).
 | **T-07-E** `observationLimits` affiché. `raw_data` absent. 403 ≠ preuve blocage WAF. `correlation_quality=none` sans invention. | Oui |
 | **T-07-E** 4 résolutions de référence qualifiées. Replay visuel fonctionnel au clavier. | Oui |
 | **T-07-F** Métriques : numérateur/dénominateur visibles. `na_reason` non masqué. Latences séparées. `comparability=not_comparable` → mise en garde. | Oui |
+| **T-07-F / F86** Benchmark autonome : RunSelector 3 onglets, mode libre `?run_a&run_b`, filtres `/api/reports` (adapter_type, execution_path, campaign_name ILIKE), `snapshotSummary` bulk. | Oui (lot-14) |
 | **T-07-G** Learning Center : catalogue, démarrage atelier, vue formateur. 0 RBAC implicite. | Oui |
 | **T-07-G** Checkpoints : factory/instructor protégés (boutons absents). Path traversal bloqué. | Oui |
 | **T-07-H** axe-core : 0 violation critique WCAG 2.2 AA sur chaque écran. Tests manuels accessibilité ciblés. | Oui |

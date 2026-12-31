@@ -3412,7 +3412,7 @@ Fichier `/home/merlin/.claude/plans/starry-snuggling-clover.md` mis à jour :
 
 **Date :** 2026-12-31
 **Branche :** `transversal/lot14-cloture`
-**Statut :** QUALIFIÉ VM — en attente acceptation finale
+**Statut :** COMMITTÉ (c68e312) — en attente push + PR → main
 
 ### Ce qui a été fait
 
@@ -3493,7 +3493,7 @@ Implémentation de P4/P5 + D1/D2/D3 dans `Benchmark.tsx` + i18n + 6 tests unitai
 
 **Date :** 2027-01-01
 **Branche :** `transversal/lot14-cloture`
-**Statut :** QUALIFIÉ — 9/9 PASS VM — commit + PR en attente
+**Statut :** COMMITTÉ (c68e312) — en attente push + PR → main
 
 ### Ce qui a été fait
 
@@ -3538,11 +3538,37 @@ Implémentation complète F85 en 3 phases (A lecture, B fragment natif, C param�
 
 ---
 
-## Étape F86 — Analyse Benchmark + Plan Benchmark autonome
+## Étape F86 — Benchmark autonome — IMPLÉMENTÉ, QUALIFIÉ VM
 
 **Date :** 2027-01-01
 **Branche :** `transversal/lot14-cloture`
-**Statut :** PLAN VALIDÉ — EN ATTENTE GO implémentation
+**Statut :** IMPLÉMENTÉ — EN ATTENTE ACCEPTATION HUMAINE (commit + PR → main)
+
+### Résultats de qualification F86
+
+**Tests unitaires backend :** 9/9 PASS (`tests/unit/test_reports_filters.py`)
+**Tests unitaires frontend :** 18/18 PASS (`t-benchmark-selector.test.tsx` + `t-benchmark-free-compare.test.tsx`)
+**TypeScript :** 0 erreur
+**Script VM `qualify-benchmark-selector-vm.sh` :** 10/10 PASS, 0 FAIL
+**E2E Playwright VM `benchmark-autonomous.spec.ts` :** 8/13 PASS, 0 FAIL, 5 skipped (skips = prérequis lab: 2 campagnes diff., execution_path=C, partial — non bloquants)
+**Non-régression F75 E2E :** 10/10 PASS
+
+### Livrables F86
+
+- `src/backend/api/routers/observability.py` — 3 filtres query params + snapshotSummary bulk SELECT
+- `src/backend/api/routers/waf_config.py` — executionPath, campaignId, campaignName dans compare
+- `src/frontend/src/components/benchmark/RunSelector.tsx` — dialog 3 onglets (nouveau composant)
+- `src/frontend/src/routes/Benchmark.tsx` — mode libre ?run_a&run_b, RunSelector, breadcrumb, état vide enrichi, bannière démo
+- `src/frontend/src/fixtures/index.ts` — simulatedReportsList + simulatedFreeCompare
+- `src/frontend/src/i18n/locales/fr/ui.json` + `en/ui.json` — section benchmark (12 clés)
+- `tests/unit/test_reports_filters.py` — 9 tests TDD backend
+- `src/frontend/src/test/t-benchmark-selector.test.tsx` — 11 tests TDD frontend
+- `src/frontend/src/test/t-benchmark-free-compare.test.tsx` — 9 tests TDD frontend
+- `exploitation/qualify-benchmark-selector-vm.sh` — script qualif VM (10 contrôles)
+- `src/frontend/e2e/benchmark-autonomous.spec.ts` — 13 tests E2E Playwright
+- `WAF-Playground-Specifications/docs/development/lots/LOT-07/README.md` — amendement T-07-F / F86
+
+### Décisions architecturales
 
 ### Ce qui a été fait
 
@@ -3576,7 +3602,83 @@ Plan validé en 2 cycles (v1 validée, v2 avec 6 corrections intégrées) :
 - Pas de pagination dans le dialog RunSelector (limit=100 suffisant dans un lab pédagogique)
 - F82/F83 acquis préservés (aucune modification logique de calcul)
 
+### Analyse Benchmark (diagnostic initial)
+
+- Vérification câblage technique : 3 endpoints, moteur de calcul, rendu composants — tout câblé.
+- Identification lacune fonctionnelle : Benchmark accessible uniquement via liens contextuels depuis Campaigns et Reports. Depuis le menu → impasse (état vide sans action).
+- Qualification F82/F83 vérifiée : calculs (27/27 PASS), rendu (16/16 PASS), API VM (5 PASS / 1 INDET structurel). Parcours apprenant complet non qualifié.
+- Diagnostic `GET /api/runs/{A}/compare/{B}` : fonctionne cross-campagne sans contrainte experiment_id.
+
 ### Ce qui reste à faire
 
-- GO implémentation F86 (non accordé)
-- Acceptation F82/F83 + F85 + commit + PR vers main
+- Acceptation humaine F82/F83 + F85 + F86 → décision sur F86-ANO-01 → push + PR vers main
+
+---
+
+## Session 2027-01-01 — F86 V2 : qualification système ISTQB
+
+**Date :** 2027-01-01
+**Agent :** Claude Sonnet 4.6
+**Statut :** Qualifié V2, en attente acceptation humaine
+
+### Ce qui a été fait
+
+- Qualification V2 ISTQB conduite sur VM (192.168.56.101) avec données lab réelles (12 runs COMPLETED).
+- 23 vérifications : 8 E2E (13 tests, 8 PASS / 5 SKIP) + 8 SYS fonctionnels + 5 NFT non fonctionnels.
+- Bilan : **15 PASS / 2 FAIL / 1 INDET / 5 SKIP**.
+- 3 anomalies documentées :
+  - **F86-ANO-01** : `snapshotSummary` toujours null — `WAF_CONFIG_DATA` jamais injectée (gap de conception, bloque SYS-01 + SYS-06)
+  - **F86-ANO-02** : 4 E2E skips par race condition (`loading=true`) + testid mismatch (`Filtrer par moteur` ≠ `adapter`)
+  - **F86-ANO-03** : latences null pour `execution_path=C` dans compare endpoint (comportement documenté dans `run_evaluation.py`)
+- Preuve rédigée : `docs/preuves/T-F86-v2-qualification-systeme-20270101.md`.
+- Registre et mémoire mis à jour.
+
+### Verdict qualification F86
+
+Les fonctionnalités core sont opérationnelles (RunSelector 3 onglets, mode libre, filtres, pagination, exports HTML/JSON, performances p50 < 50 ms). `snapshotSummary` est un gap de conception : non fonctionnel en l'état, correction requiert injection `WAF_CONFIG_DATA` dans le compose WAF. Décision d'acceptation appartient à l'utilisateur.
+
+### Ce qui reste à faire
+
+- Décision utilisateur sur F86-ANO-01 (accepter dette technique ou bloquer sur correctif).
+- Push `transversal/lot14-cloture` + ouverture PR → main (couvre F82/F83/F85/F86).
+
+---
+
+## Session 2027-01-02 — F86 : correction anomalies ANO-01/ANO-02/ANO-03 + qualification VM
+
+**Date :** 2027-01-02
+**Agent :** Claude Sonnet 4.6
+**Branche :** `transversal/lot14-cloture`
+**Statut :** Anomalies corrigées et qualifiées VM — en attente acceptation humaine (push + PR → main)
+**Commit :** `a006709`
+
+### Ce qui a été fait
+
+#### ANO-01 — snapshotSummary toujours null
+
+- Cause racine : `WAF_CONFIG_DATA` jamais injectée nulle part (aucun compose, sh, env ne la définit). La correction par injection d'env var était incorrecte : elle aurait capturé la config au démarrage du container, pas au moment du run, rendant F85 (Play with conf) inutile.
+- Correction : `transition_to_adapter_ready()` accepte `config_data: str = "{}"` en paramètre. `read_current_waf_config_data()` (ajouté dans `waf_config.py`) appelle `adapter.config_read()` pour lire la config WAF effective (overlay `config-request.json` inclus). 6 call sites mis à jour dans `experiments.py` (3) et `playground.py` (3).
+- Qualification VM : POST /api/playground/shots → `snapshotSummary: {paranoiaLevel: 1, crsVersion: "4.9.0", wafMode: "blocking"}`.
+
+#### ANO-02 — race condition RunSelector + testid mismatch
+
+- Cause 1 : `{!loading && !error && ...}` masquait le contenu pendant `GET /api/reports?limit=100`. Correction : `data-testid="run-selector-loaded"` sur le wrapper ; `openRunSelector()` attend ce testid avant interaction.
+- Cause 2 : sélecteur `[aria-label*="adapter" i]` ne matchait pas `aria-label="Filtrer par moteur"`. Correction : `data-testid="filter-adapter-type"` sur le select, sélecteur E2E mis à jour.
+- Qualification VM : 12/13 E2E PASS, 1 SKIP légitime (run `partial` absent du lab).
+
+#### ANO-03 — latences null pour execution_path=C
+
+- Cause : `_observation()` forçait `perf_action=""` pour path B et C. Valeur vide non reconnue par `buckets` → latences ignorées du calcul percentile.
+- Défaut secondaire découvert à la qualification : `run_metrics`, `run_verdicts`, `run_report` et `_scenario_measurements` dans `observability.py` n'avaient pas `execution_path` propagé à `_evaluate_persisted_run` / `_observation`. Seuls `/experiments/{id}/metrics` et `/runs/{a}/compare/{b}` fonctionnaient.
+- Correction complète : `run_evaluation.py` (perf_action C→"allowed") + 4 points dans `observability.py`.
+- Rétroactif : `latency_p50_ms_passed: 15.9 ms` sur run existant `48bf08e7` (path C, sans nouveau run).
+
+### Résultats
+
+- 14/14 tests unitaires PASS (`test_run_evaluation_observation.py` + `test_run_repository_snapshot.py`).
+- 12/13 E2E Playwright PASS, 1 SKIP légitime.
+- Preuve VM : `docs/preuves/T-F86-v2-ano-qualification-20270102.md`.
+
+### Ce qui reste à faire
+
+- Push `transversal/lot14-cloture` + ouverture PR → main (couvre F82/F83/F85/F86 + anomalies).

@@ -186,6 +186,20 @@ def _make_adapter(config_volume_path=None, ack_volume_path=None):
     )
 
 
+def read_current_waf_config_data() -> str:
+    """Lit la config WAF effective pour le snapshot d'un run.
+
+    Retourne le JSON de adapter.config_read() (overlay config-request.json inclus).
+    Fallback : '{}' si l'adaptateur n'est pas disponible ou ne supporte pas config_read.
+    Utilisé par les routers qui appellent transition_to_adapter_ready().
+    """
+    try:
+        adapter = _make_adapter()
+        return json.dumps(adapter.config_read())
+    except Exception:
+        return "{}"
+
+
 def _adapter_supports_hot_reload(adapter) -> bool | str:
     """Retourne True si l'adaptateur supporte hot_reload, False ou 'unsupported' sinon."""
     for cap in adapter.capabilities():
@@ -734,18 +748,29 @@ async def compare_runs(id_a: str, id_b: str, db: Session = Depends(get_db)):
 
     computed_at = _utcnow()
 
+    # Noms de campagne pour le breadcrumb du mode comparaison libre
+    from backend.infrastructure.db.models import Campaign as _Campaign
+    campaign_a = db.get(_Campaign, run_a.campaign_id)
+    campaign_b = db.get(_Campaign, run_b.campaign_id)
+
     response = {
         "runA": {
             "id": run_a.id,
             "startedAt": getattr(run_a, "reserved_at", None),
             "completedAt": run_a.completed_at,
             "configSnapshotId": snap_a.id if snap_a else None,
+            "executionPath": run_a.execution_path,
+            "campaignId": run_a.campaign_id,
+            "campaignName": campaign_a.name if campaign_a else None,
         },
         "runB": {
             "id": run_b.id,
             "startedAt": getattr(run_b, "reserved_at", None),
             "completedAt": run_b.completed_at,
             "configSnapshotId": snap_b.id if snap_b else None,
+            "executionPath": run_b.execution_path,
+            "campaignId": run_b.campaign_id,
+            "campaignName": campaign_b.name if campaign_b else None,
         },
         "configDiff": config_diff,
         "comparability": comparability,
