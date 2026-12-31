@@ -226,7 +226,7 @@ def _performance(rows):
     result = {}
     for bucket, values in groups.items():
         values.sort()
-        for p in (50, 95, 99):
+        for p in (10, 25, 50, 75, 90, 95, 99):
             rank = (len(values) - 1) * p / 100
             i = int(rank)
             value = (values[i] + (values[min(i + 1, len(values) - 1)] - values[i]) * (rank - i)

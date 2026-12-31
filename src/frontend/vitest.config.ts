@@ -19,6 +19,7 @@ export default defineConfig({
       '@': `${import.meta.dirname}/src`,
       '@testing-library/dom': `/tmp/test-libs/node_modules/@testing-library/dom`,
       '@testing-library/jest-dom': `${import.meta.dirname}/src/test/jest-dom-stub.js`,
+      'echarts-for-react': `${import.meta.dirname}/src/test/echarts-stub.tsx`,
     },
   },
   test: {

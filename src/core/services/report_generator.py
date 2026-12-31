@@ -10,7 +10,7 @@ _SNAPSHOT_FIELDS = ("adapter_type", "adapter_version", "crs_version", "waf_image
 _RATIO_NAMES = ("recall", "fpr", "fnr", "precision", "f1", "accuracy")
 _DISTRIBUTION_NAMES = tuple(
     f"latency_p{percentile}_ms_{action}"
-    for action in ("blocked", "passed", "error") for percentile in (50, 95, 99)
+    for action in ("blocked", "passed", "error") for percentile in (10, 25, 50, 75, 90, 95, 99)
 )
 _VERDICT_FIELDS = ("scenario_id", "scenario_classification", "detection_status", "action", "waf_mode",
                    "verdict_det", "verdict_prev", "detection_exclusion",

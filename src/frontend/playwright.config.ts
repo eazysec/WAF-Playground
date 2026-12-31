@@ -19,6 +19,7 @@ export default defineConfig({
   use: {
     baseURL: resolveBaseUrl(),
     ignoreHTTPSErrors: true,
+    reducedMotion: 'reduce',
   },
   projects: [
     {

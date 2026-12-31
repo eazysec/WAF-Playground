@@ -132,8 +132,40 @@ def run_metrics(run_id: str, db: Session = Depends(get_db)):
     evaluation.pop("verdicts")
     evaluation["coverage"]["data_completeness"] = _completeness(
         db, run_id, adapter_type=run.adapter_type)["data_completeness"]
+    evaluation["adapter_type"] = run.adapter_type
     return evaluation
 
+
+
+@router.get("/runs/{run_id}/latency-distribution")
+def run_latency_distribution(
+    run_id: str,
+    bucket: str = "passed",
+    db: Session = Depends(get_db),
+):
+    """Distribution percentiles P10→P99 pour un bucket (F89).
+
+    P50 ici = P50 dans /metrics pour le même bucket (même appel _performance()).
+    bucket : 'blocked' | 'passed' | 'error'
+    """
+    if bucket not in ("blocked", "passed", "error"):
+        from fastapi.responses import JSONResponse
+        return JSONResponse(status_code=422, content={"detail": f"bucket invalide : {bucket!r}"})
+    run = _require_run(db, run_id)
+    evaluation = _evaluate_persisted_run(db, run_id, execution_path=run.execution_path)
+    perf = evaluation["metrics"]["performance"]
+    percentiles = [10, 25, 50, 75, 90, 95, 99]
+    distribution = []
+    for p in percentiles:
+        key = f"latency_p{p}_ms_{bucket}"
+        entry = perf.get(key)
+        if entry is not None:
+            distribution.append({
+                "percentile": p,
+                "value": entry["value"],
+                "sample_size": entry["sample_size"],
+            })
+    return {"run_id": run_id, "bucket": bucket, "distribution": distribution}
 
 
 @router.get("/runs/{run_id}/completeness")
