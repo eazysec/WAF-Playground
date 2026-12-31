@@ -6,7 +6,7 @@
 //   B. Comparaison libre : 2 sélecteurs, bouton Comparer → onSelectFreeCompare
 //   C. Expérience A/B/C : groupby experimentId, clic → onSelectExperiment
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import * as Tabs from '@radix-ui/react-tabs'
 import { useTranslation } from 'react-i18next'
@@ -91,7 +91,7 @@ export function RunSelector({ currentRunId, onSelectRun, onSelectFreeCompare, on
           <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50" />
           <Dialog.Content
             data-testid="run-selector-dialog"
-            className="fixed z-50 left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-2xl rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] shadow-xl max-h-[85vh] flex flex-col"
+            className="fixed z-50 left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-2xl rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-primary)] shadow-xl max-h-[85vh] flex flex-col"
           >
             <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--color-border)]">
               <Dialog.Title className="text-sm font-semibold text-[var(--color-text-primary)]">
@@ -134,6 +134,7 @@ function RunSelectorTabs({
   const [adapterFilter, setAdapterFilter] = useState('')
   const [pathFilter, setPathFilter] = useState('')
   const [nameFilter, setNameFilter] = useState('')
+  const searchRef = useRef<HTMLInputElement>(null)
 
   const fetchItems = useCallback(
     async (adapter: string, path: string, name: string) => {
@@ -160,6 +161,15 @@ function RunSelectorTabs({
   useEffect(() => {
     fetchItems(adapterFilter, pathFilter, nameFilter)
   }, [fetchItems, adapterFilter, pathFilter, nameFilter])
+
+  // Après chargement, diriger le focus vers l'input search plutôt que laisser
+  // Radix focus-scope ré-asserter vers le premier <select> (ce qui l'ouvre automatiquement
+  // sur Chromium/Linux lorsqu'un élément est focusé programmatiquement).
+  useEffect(() => {
+    if (!loading && !error) {
+      requestAnimationFrame(() => searchRef.current?.focus())
+    }
+  }, [loading, error])
 
   const handleAdapterChange = (val: string) => setAdapterFilter(val === 'all' ? '' : val)
   const handlePathChange = (val: string) => setPathFilter(val === 'all' ? '' : val)
@@ -231,6 +241,7 @@ function RunSelectorTabs({
                 <option value="C">Chemin C (baseline)</option>
               </select>
               <input
+                ref={searchRef}
                 type="search"
                 placeholder="Rechercher une campagne…"
                 value={nameFilter}
