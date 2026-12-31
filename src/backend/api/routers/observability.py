@@ -132,6 +132,7 @@ def run_metrics(run_id: str, db: Session = Depends(get_db)):
     evaluation.pop("verdicts")
     evaluation["coverage"]["data_completeness"] = _completeness(
         db, run_id, adapter_type=run.adapter_type)["data_completeness"]
+    evaluation["adapter_type"] = run.adapter_type
     return evaluation
 
 

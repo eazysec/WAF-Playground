@@ -99,14 +99,10 @@ test('G-FM-02 — URL ?runs=id1,id2 → page multi-runs se charge', async ({ pag
   const runIds = [items[0].runId as string, items[1].runId as string]
   await goToMultiRuns(page, runIds)
 
-  // La table scatter ou l'état vide doit être présent
+  // La table scatter ou l'état vide doit être visible (attendre le chargement)
   const scatter = page.getByTestId('scatter-table')
-  const empty = page.getByTestId('scatter-empty')
-
-  const scatterAttached = await scatter.isVisible().catch(() => false)
-  const emptyAttached = await empty.isVisible().catch(() => false)
-
-  expect(scatterAttached || emptyAttached).toBe(true)
+  const emptyEl = page.getByTestId('scatter-empty')
+  await expect(scatter.or(emptyEl)).toBeVisible({ timeout: 15_000 })
 })
 
 test('G-FM-02b — URL ?runs=id1,id2,id3 → 3 runs chargés', async ({ page }) => {

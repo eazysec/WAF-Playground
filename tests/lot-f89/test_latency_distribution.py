@@ -163,3 +163,14 @@ async def test_distribution_run_not_found_returns_404(client):
     """Run inexistant → 404."""
     r = await client.get("/api/runs/nonexistent-run-id/latency-distribution")
     assert r.status_code == 404
+
+
+async def test_metrics_includes_adapter_type(client):
+    """GET /runs/{id}/metrics retourne adapter_type pour permettre au scatter F90 d'identifier le moteur WAF."""
+    run_id = _seed_run([10.0, 20.0, 30.0])
+
+    r = await client.get(f"/api/runs/{run_id}/metrics")
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert "adapter_type" in data, "adapter_type absent de la réponse /metrics"
+    assert data["adapter_type"] == "modsecurity-crs"
