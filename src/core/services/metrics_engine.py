@@ -23,6 +23,7 @@ class Observation:
     data_completeness: str = "complete"
     action_provenance: str | None = None
     response_status: int | None = None
+    perf_action: str = ""
 
     @property
     def simulated(self) -> bool:
@@ -95,6 +96,7 @@ def _consolidate(observation: Observation, matches: list[tuple[WafEvent, str]]) 
     if actions:
         changes["action"] = next(iter(actions)) if len(actions) == 1 else "unknown"
         changes["action_provenance"] = "OBSERVED"
+        changes["perf_action"] = changes["action"]
     if modes:
         changes["waf_mode"] = next(iter(modes)) if len(modes) == 1 else "unknown"
     return replace(observation, **changes)
@@ -218,8 +220,9 @@ def _performance(rows):
     buckets = {"blocked": "blocked", "allowed": "passed", "detected_only": "passed", "error": "error"}
     for row in rows:
         number = row.latency_ms
-        if row.action in buckets and number is not None and isfinite(number) and number >= 0:
-            groups[buckets[row.action]].append(number)
+        effective_action = row.perf_action or row.action
+        if effective_action in buckets and number is not None and isfinite(number) and number >= 0:
+            groups[buckets[effective_action]].append(number)
     result = {}
     for bucket, values in groups.items():
         values.sort()

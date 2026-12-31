@@ -3346,3 +3346,237 @@ sur la VM. Jamais de `docker compose` direct sans les fichiers target.
 - `feedback_playground_active_targets.md` : sync PLAYGROUND_TARGETS + PLAYGROUND_ACTIVE_TARGETS
 - `feedback_bind_mount_dependencies.md` : bind mounts en cascade (router → repository → entité)
 - `feedback_start_v1_obligatoire.md` : start-v1.sh obligatoire, jamais docker compose direct
+
+---
+
+## Étape F82/F83 — Conception validée : couverture d'évaluation + performances WAF (2027-01-01)
+
+**Date :** 2027-01-01
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** CONCEPTION VALIDÉE — en attente GO implémentation
+
+### Ce qui a été fait
+
+#### F82 — Couverture d'évaluation Benchmark
+
+Diagnostic complet de la distinction entre intégrité de collecte (`data_completeness`) et couverture
+d'évaluation (`evaluated/eligible`). Identification de 5 dimensions orthogonales.
+
+Lacunes identifiées et adressées par les propositions :
+
+| Lacune | Proposition | Périmètre |
+|--------|-------------|-----------|
+| L2 : label "Couverture" ambigu | P1 : section "Couverture d'évaluation" + sous-libellé | `Benchmark.tsx`, i18n |
+| L3 : `by_matrix` non affiché | P2 : détection/prévention évalués (contextuel, compact) | `Benchmark.tsx`, i18n |
+| L4 : `unattributed_events` non affiché | P3 : ligne conditionnelle dans panneau Inconnus si > 0 | `Benchmark.tsx`, i18n |
+
+0 nouveau calcul. 0 modification backend. Données déjà dans `GET /runs/{id}/metrics`.
+
+#### F83 — Performances WAF Benchmark
+
+Diagnostic des capacités de mesure et de comparaison. Capacités existantes non surfacées
+dans le dashboard :
+
+- `relative_overhead()` / `_paired_overhead()` : calculé, disponible via `/experiments/{id}/metrics`, non affiché
+- `ExperimentRunPair` : tableau affiche seulement det/prev, pas les déltas de latence
+
+Propositions validées :
+
+- **P4** : overhead A vs C / B vs C / A vs B dans `ExperimentRunPair` depuis `/experiments/{id}/metrics`. Hors contexte expérience : percentiles côte à côte sans Δ inventé.
+- **P5** : note conditionnelle si `latency_p50_blocked < latency_p50_passed` (mécanisme de blocage précoce, formulé sans affirmation universelle)
+
+Dispositions sur les 3 difficultés techniques :
+
+- **D1** : overhead pairé uniquement en contexte expérience (pas de simulation hors-contexte)
+- **D2** : libellé à vérifier dans `observability.py:208` avant affichage (`_paired_overhead` = médiane des ratios pairés, ≠ ratio des médianes)
+- **D3** : `configDiff` pour nommer `paranoia_level` / `mode` comme variables d'étude, sans modifier `_conditions()`
+
+#### Plan de référence consolidé
+
+Fichier `/home/merlin/.claude/plans/starry-snuggling-clover.md` mis à jour :
+- Statut : "F82 VALIDÉ + F83 CONCEPTION VALIDÉE"
+- Section "Challenge de la proposition" supprimée (alternatives décidées, formulations pré-décision retirées)
+- D1/D2/D3 intégrées
+- Tableau qualification VM F83 (11 scénarios)
+- Section "Cohérence Reports" ajoutée
+- Note `paranoia_level` / `mode` comme variables d'étude
+
+### Ce qui reste à faire
+
+- Attendre GO explicite pour l'implémentation conjointe F82+F83
+- Branche et lot cible à définir au GO
+
+---
+
+## Étape F82/F83 — Couverture d'évaluation + Performances WAF Benchmark
+
+**Date :** 2026-12-31
+**Branche :** `transversal/lot14-cloture`
+**Statut :** QUALIFIÉ VM — en attente acceptation finale
+
+### Ce qui a été fait
+
+#### F82 — Couverture d'évaluation (implémentation)
+
+Implémentation de P1/P2/P3 dans `Benchmark.tsx` + i18n FR/EN + 10 tests unitaires.
+
+- **P1** : Panel renommé "Couverture d'évaluation" (FR) / "Evaluation coverage" (EN) avec sous-libellé "Scénarios ayant reçu un verdict calculable".
+- **P2** : Bloc `coverage-by-matrix` affiché si `detection.evaluated ≠ prevention.evaluated`. Masqué si égaux ou si `by_matrix` absent.
+- **P3** : Bloc `unattributed-events` dans panneau Inconnus si total > 0. Chaque raison listée avec son count.
+
+Fixtures simulées enrichies (`simulatedMetrics`) : `by_matrix` divergent (24 vs 20), `unattributed_events: { no_matching_request: 3 }`, `passing.p50 = 18` (> `blocked.p50 = 12` pour déclencher note P5 en mode demo).
+
+#### F83 — Performances WAF (implémentation)
+
+Implémentation de P4/P5 + D1/D2/D3 dans `Benchmark.tsx` + i18n + 6 tests unitaires.
+
+- **P4** : `normalizeExperimentMetrics()` + consommation dans `ExperimentBenchmark`. Matching des comparaisons A/C dans `ExperimentRunPair`. Section overhead dans `CompareTable` avec `overhead_value`, `overhead_note`, `overhead_na`.
+- **P5** : Note conditionnelle si `latency_p50_ms_blocked < latency_p50_ms_passed`. Masquée si l'une des valeurs est null ou si blocked >= passed.
+- **D3** : `studyVariableDifferences` mappé dans `normalizeCompare()`, section dédiée dans `CompareTable`.
+
+#### Bugs backend corrigés en cours de qualification
+
+1. **Orchestration séquentielle A→C** (`experiments.py`) : `complete_run` complétait l'expérience dès run A terminé sans avancer run C. Fix : vérification du prochain run PENDING avant de clore.
+2. **Overhead A/C bloqué** (`observability.py`) : mesures non chargées si `comparability == "not_comparable"` (toujours le cas pour A/C). `relative_overhead` exigeait `action` identique, échouait car C force `action="unknown"`. Fix : chargement inconditionnel + chemin de calcul direct sans vérification d'action pour les paires impliquant `action="unknown"`.
+
+#### Résultats
+
+- 16 tests unitaires frontend PASS (279 total, 0 régression)
+- 21 tests backend PASS
+- Qualification VM : 5 PASS / 0 FAIL / 1 INDET
+- Overhead A/C mesuré : -5.97% (sample=4, campagne `916d5c43`, expérience `a7cb52e1`)
+- INDET F83-03 : limite structurelle ModSec (ne log pas les requêtes autorisées → `p50_passed = null`)
+
+#### Preuve
+
+`docs/preuves/T-f82-f83-qualification-20261231.md`
+
+### Ce qui reste à faire
+
+- Acceptation finale F82 + F83 par l'utilisateur
+
+---
+
+## Étape F85 — Conception Play with conf WAF validée
+
+**Date :** 2027-01-01
+**Branche :** `transversal/lot14-cloture`
+**Statut :** CONCEPTION VALIDÉE — en attente GO implémentation
+
+### Ce qui a été fait
+
+Étude de conception F85 challengée sur 9 axes et entièrement révisée. Conception validée par l'utilisateur avec 5 corrections intégrées.
+
+**Corrections intégrées :**
+
+1. **Config sur disque vs effectivement chargée** : Phase A expose les 2 avec timestamps séparés (fichiers override + timestamp dernier ACK confirmé en DB).
+2. **Coexistence mode guidé + avancé** : z-93-custom.conf (avancé) charge avant z-96 à z-99 (guidé) par ordre alphabétique nginx ; les paramètres guidés ont priorité sur z-93 pour les directives communes. Documenté dans l'UI, pas d'écrasement silencieux.
+3. **Configurations refusées et redémarrages** : snapshot_before inclut le contenu de z-93-custom.conf ; reconciliation startup restaure le fragment natif. `nginx -t` synchrone avant tout rechargement.
+4. **Snapshots et comparaisons** : incluent config guidée + fragment z-93 (texte + hash) + timestamp ACK. Comparaisons par diff textuel + métriques effectives (F82/F83).
+5. **Réécriture effective du trafic HTTP (Dim E)** : maintenue dans les dimensions d'expérimentation sans implémentation immédiate.
+
+**Conception en 3 phases :**
+
+- **Phase A** — Lecture native : `GET /api/waf/config/effective` (fichiers override actifs + timestamp ACK), read-only, pas de saga.
+- **Phase B** — Éditeur délimité : z-93-custom.conf via saga existante, grep d'interdictions minimal, CodeMirror réutilisé, `nginx -t` avant reload.
+- **Phase C** — Paramètres guidés sélectifs : `audit_engine` (Off/RelevantOnly/On) uniquement, les autres dimensions entrent dans Phase B.
+
+**SecAuditEngine :** le coût de journalisation fait partie des performances réelles de la config étudiée. perf_action (F83) fonctionne indépendamment.
+
+### Ce qui reste à faire
+
+- GO implémentation F85 (en attente accord utilisateur)
+
+---
+
+## Étape F85 — Implémentation Play with conf WAF
+
+**Date :** 2027-01-01
+**Branche :** `transversal/lot14-cloture`
+**Statut :** QUALIFIÉ — 9/9 PASS VM — commit + PR en attente
+
+### Ce qui a été fait
+
+Implémentation complète F85 en 3 phases (A lecture, B fragment natif, C paramètre audit_engine).
+
+#### Backend
+
+- **`config_read()` overlay** (`modsecurity.py`, `coraza.py`) : lecture de `config-request.json` depuis le volume WAF quand `config_volume_path` est défini ; overlay des champs `custom_fragment`, `audit_engine` et les 4 champs existants sur les valeurs env-var en mémoire. Fallback silencieux si fichier absent ou invalide.
+- **Validation** (`waf_config.py`) : `custom_fragment` accepté si string ≤ 10 000 chars sans patterns interdits (`SecAuditLog`, `exec:`, `@inspectFile`, `x-waf-`, `x-request-id`, `Include`, `IncludeOptional`) ; `audit_engine` limité à `Off` / `RelevantOnly` / `On`.
+- **Endpoint `GET /api/waf/config/effective`** : retourne `config` (overlay depuis disque) + `ack.applied_at` + `ack.in_sync` (compare SHA256 de `config-request.json` avec `config_hash` de `config-ack.json`).
+- **Helper `_compute_effective_response()`** : extrait de l'endpoint pour être testable unitairement.
+
+#### Watchers
+
+- **`modsec-watcher.sh`** et **`coraza-watcher.sh`** : parsing de `custom_fragment` (perl -0777 pour multi-lignes) et `audit_engine`, fonctions `validate_custom_fragment()` et `validate_audit_engine()`, écriture de `z-93-custom.conf` (ou suppression si vide) et `z-95-audit.conf`, garde "au moins 1 paramètre" étendue.
+
+#### Frontend
+
+- **`RuleLab.tsx`** : Phase A (panneau "Config effective", badge in-sync/out-of-sync, testid `effective-config-panel`), Phase B (textarea fragment, testid `custom-fragment-editor`, bouton clear), Phase C (select audit_engine, testid `audit-engine-select`, 3 options). `effectiveState` chargé via `useData`. Guard `ack != null` pour compatibilité avec mocks t08.
+- **i18n** (`en/ui.json`, `fr/ui.json`) : 14 nouvelles clés sous `rule_lab`.
+- **Fixtures** (`fixtures/index.ts`) : `simulatedWafConfig` étendu, `simulatedWafConfigEffective` ajouté.
+
+#### Tests
+
+- **`tests/unit/test_waf_config_f85.py`** (nouveau) : 33 tests backend TDD — config_read overlay, validation custom_fragment (patterns interdits, longueur), validation audit_engine, _compute_effective_response (in_sync).
+- **`src/frontend/src/test/t-f85.test.tsx`** (nouveau) : 11 tests frontend — Phase A (panneau present, badge in-sync, badge out-of-sync), Phase B (textarea, envoi fragment, effacement), Phase C (select, 3 options, envoi valeur).
+
+#### Résultats
+
+- 33 tests backend F85 : PASS
+- 11 tests frontend F85 : PASS
+- t08 : 30/32 PASS (2 échecs pré-existants "toHaveAttribute", non causés par F85)
+
+#### Qualification VM
+
+- Script : `exploitation/qualify-f85-vm.sh` — 9 PASS / 0 FAIL / 0 INDET
+- Preuve : `docs/preuves/T-f85-qualification-20270101.md`
+
+### Ce qui reste à faire
+
+- Commit + PR
+
+---
+
+## Étape F86 — Analyse Benchmark + Plan Benchmark autonome
+
+**Date :** 2027-01-01
+**Branche :** `transversal/lot14-cloture`
+**Statut :** PLAN VALIDÉ — EN ATTENTE GO implémentation
+
+### Ce qui a été fait
+
+#### Analyse Benchmark (diagnostic complet)
+
+- Vérification câblage technique : 3 endpoints, moteur de calcul, rendu composants — tout câblé.
+- Identification lacune fonctionnelle : Benchmark accessible uniquement via liens contextuels depuis Campaigns et Reports. Depuis le menu → impasse (état vide sans action).
+- Qualification F82/F83 vérifiée : calculs (27/27 PASS), rendu (16/16 PASS), API VM (5 PASS / 1 INDET structurel). Parcours apprenant complet non qualifié.
+- Diagnostic `GET /api/runs/{A}/compare/{B}` : fonctionne cross-campagne sans contrainte experiment_id.
+
+#### Plan F86 — Benchmark autonome
+
+Plan validé en 2 cycles (v1 validée, v2 avec 6 corrections intégrées) :
+
+**Backend** — Extension `GET /api/reports` :
+- 3 filtres optionnels : `adapter_type`, `execution_path`, `campaign_name` (SQL ILIKE)
+- 1 champ ajouté par item : `snapshotSummary` {paranoiaLevel, crsVersion, wafMode} via bulk SELECT RunSnapshot (pas de N+1)
+
+**Frontend** — 4 changements :
+- Nouveau composant `RunSelector` (dialog 3 onglets : analyse individuelle / comparaison libre / expérience A/B/C)
+- Onglet C : `/api/reports?limit=100` en 1 appel, groupby experimentId côté client (pas de split d'expérience entre pages)
+- Nouveau mode `?run_a=ID&run_b=ID` dans Benchmark : réutilise `ExperimentRunPair`, latences côte à côte (libellé "Latences comparées" ≠ "Surcoût WAF"), overhead WAF conditionnel à execution_path=C
+- Bouton sélecteur permanent, breadcrumb campaignName → /campaigns, bannière démo explicite
+
+**Qualification** : 3 fichiers test TDD + 6 parcours Playwright E2E avec données réelles + script VM.
+
+### Décisions architecturales
+
+- Pas d'aperçu de comparabilité dans le sélecteur (DRY : moteur est la seule source)
+- Extension `/api/reports` retenue vs nouveau endpoint (même périmètre = runs terminaux avec ScenarioResult)
+- Pas de pagination dans le dialog RunSelector (limit=100 suffisant dans un lab pédagogique)
+- F82/F83 acquis préservés (aucune modification logique de calcul)
+
+### Ce qui reste à faire
+
+- GO implémentation F86 (non accordé)
+- Acceptation F82/F83 + F85 + commit + PR vers main

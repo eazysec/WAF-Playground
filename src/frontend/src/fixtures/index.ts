@@ -246,6 +246,9 @@ export const simulatedCompare = {
     status: 'comparable_with_reservations' as const,
     reasons: ['different_adapter_version'],
   },
+  study_variable_differences: {
+    adapter_type: { a: 'modsecurity-crs', b: 'coraza-crs' },
+  },
   data_completeness_a: 'complete',
   data_completeness_b: 'partial',
   metrics_a: {
@@ -270,6 +273,27 @@ export const simulatedCompare = {
   },
 } as const
 
+// ── Métriques d'expérience comparative (overhead A/B/C) ───────────────────────
+
+export const simulatedExperimentMetrics = {
+  _simulated: _SIMULATED,
+  experiment_id: 'exp-demo-01',
+  comparisons: [
+    {
+      paths: ['A', 'C'] as [string, string],
+      run_ids: ['run-exp-01', 'run-exp-03'] as [string, string],
+      comparability: 'comparable',
+      comparabilityReasons: [] as string[],
+      relative_overhead: {
+        value: 0.18,
+        sample_size: 15,
+        method: 'median_paired_relative_overhead',
+        na_reason: null as string | null,
+      },
+    },
+  ],
+} as const
+
 // ── Métriques run ──────────────────────────────────────────────────────────────
 
 export const simulatedMetrics = {
@@ -285,11 +309,16 @@ export const simulatedMetrics = {
   },
   latencies: {
     blocked: { p50: 12, p95: 45, p99: 120, sample_size: 22, low_sample: false, percentile_method: 'nearest' },
-    passing: { p50: 8, p95: 30, p99: 85, sample_size: 50, low_sample: false, percentile_method: 'nearest' },
+    passing: { p50: 18, p95: 55, p99: 130, sample_size: 50, low_sample: false, percentile_method: 'nearest' },
     error: { p50: null, p95: null, p99: null, sample_size: 0, low_sample: true, percentile_method: 'nearest' },
   },
   unknowns: { count: 1, reasons: ['partial_telemetry'] },
-  coverage: { covered: 24, total: 25 },
+  coverage: {
+    covered: 24,
+    total: 25,
+    by_matrix: { detection: { evaluated: 24 }, prevention: { evaluated: 20 } },
+  },
+  unattributed_events: { no_matching_request: 3 } as Record<string, number>,
   data_completeness: 'complete',
   comparability: { status: 'comparable', reasons: [] as string[] },
 } as const
@@ -537,6 +566,26 @@ export const simulatedWafConfig = {
   exclusions: [] as string[],
   crs_version: '4.9.0',
   engine: 'Go (libcoraza)',
+  custom_fragment: null as string | null,
+  audit_engine: 'Off' as string,
+} as const
+
+export const simulatedWafConfigEffective = {
+  _simulated: _SIMULATED,
+  config: {
+    paranoia_level: 1,
+    rule_engine: 'blocking',
+    inbound_anomaly_threshold: 5,
+    exclusions: [] as string[],
+    crs_version: '4.9.0',
+    engine: 'Go (libcoraza)',
+    custom_fragment: null as string | null,
+    audit_engine: 'Off' as string,
+  },
+  ack: {
+    applied_at: '2027-01-01T00:00:00Z' as string | null,
+    in_sync: true,
+  },
 } as const
 
 export const simulatedWafConfigSnapshots = [

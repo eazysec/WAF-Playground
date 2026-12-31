@@ -28,6 +28,8 @@ PARANOIA_OVERRIDE="${RULES_OVERRIDE_DIR}/z-99-tuning-paranoia.conf"
 EXCLUSIONS_OVERRIDE="${RULES_OVERRIDE_DIR}/z-98-tuning-exclusions.conf"
 THRESHOLD_OVERRIDE="${RULES_OVERRIDE_DIR}/z-96-threshold.conf"
 ENGINE_OVERRIDE="${RULES_OVERRIDE_DIR}/z-97-engine.conf"
+CUSTOM_OVERRIDE="${RULES_OVERRIDE_DIR}/z-93-custom.conf"
+AUDIT_OVERRIDE="${RULES_OVERRIDE_DIR}/z-95-audit.conf"
 POLL_INTERVAL="${WAF_WATCHER_POLL_INTERVAL:-2}"
 ACK_DIR="${WAF_ACK_VOLUME:-/var/waf-ack}"
 
@@ -89,6 +91,37 @@ validate_threshold() {
     return 0
 }
 
+validate_audit_engine() {
+    ae="$1"
+    case "$ae" in
+        Off|RelevantOnly|On) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+# Vérifie que le fragment natif ne contient pas de patterns interdits.
+# Patterns interdits (reflet exact des règles backend waf_config.py) :
+#   SecAuditLog / SecAuditLog2  — chemin log hors scope
+#   exec:                        — exécution externe
+#   @inspectFile                 — exécution externe
+#   x-waf- / x-request-id       — headers de corrélation
+#   Include / IncludeOptional    — sort de la zone délimitée
+#   ID 900000-999999 et 1000000+ — plage réservée CRS
+validate_custom_fragment() {
+    fragment="$1"
+    if printf '%s' "$fragment" | grep -qE 'SecAuditLog|exec:|@inspectFile|x-waf-|x-request-id'; then
+        return 1
+    fi
+    if printf '%s' "$fragment" | grep -qE '(^|[[:space:]])Include[[:space:]]|(^|[[:space:]])IncludeOptional[[:space:]]'; then
+        return 1
+    fi
+    # IDs CRS réservés : 9[0-9]{5} (900000-999999) ou 1-9 suivi de 6+ chiffres (1000000+)
+    if printf '%s' "$fragment" | grep -qE 'id:[[:space:]]*(9[0-9]{5}|[1-9][0-9]{6,})'; then
+        return 1
+    fi
+    return 0
+}
+
 apply_config() {
     op_id=$(perl -ne 'print $1 if /"op_id"\s*:\s*"([^"]+)"/' "$REQUEST_FILE" 2>/dev/null)
 
@@ -101,9 +134,18 @@ apply_config() {
     rule_engine=$(perl -ne 'print $1 if /"rule_engine"\s*:\s*"([^"]+)"/' "$REQUEST_FILE" 2>/dev/null)
     threshold=$(perl -ne 'print $1 if /"inbound_anomaly_threshold"\s*:\s*(\d+)/' "$REQUEST_FILE" 2>/dev/null)
     exclusion_ids=$(perl -ne 'if (/"exclusions"\s*:\s*\[([^\]]*)\]/) { my $e=$1; $e=~s/"//g; $e=~s/,/ /g; print "$e" }' "$REQUEST_FILE" 2>/dev/null)
+    # F85 Phase B : custom_fragment (valeur entre guillemets, peut être vide)
+    has_custom_fragment=$(grep -c '"custom_fragment"' "$REQUEST_FILE" 2>/dev/null || echo 0)
+    custom_fragment=""
+    if [ "$has_custom_fragment" -gt 0 ]; then
+        custom_fragment=$(perl -0777 -ne 'if (/"custom_fragment"\s*:\s*"((?:[^"\\]|\\.)*)"/) { my $v=$1; $v=~s/\\n/\n/g; $v=~s/\\t/\t/g; $v=~s/\\"/"/g; $v=~s/\\\\/\\/g; print $v }' "$REQUEST_FILE" 2>/dev/null)
+    fi
+    # F85 Phase C : audit_engine
+    audit_engine=$(perl -ne 'print $1 if /"audit_engine"\s*:\s*"([^"]+)"/' "$REQUEST_FILE" 2>/dev/null)
 
     # Au moins un paramètre connu doit être présent
-    if [ -z "$pl" ] && [ -z "$rule_engine" ] && [ -z "$threshold" ] && [ -z "$exclusion_ids" ]; then
+    if [ -z "$pl" ] && [ -z "$rule_engine" ] && [ -z "$threshold" ] && [ -z "$exclusion_ids" ] \
+            && [ "$has_custom_fragment" -eq 0 ] && [ -z "$audit_engine" ]; then
         log "REFUSE: op_id=${op_id} — aucun paramètre de configuration reconnu"
         return 1
     fi
@@ -164,6 +206,38 @@ apply_config() {
             fi
         done
         mv "${EXCLUSIONS_OVERRIDE}.tmp" "$EXCLUSIONS_OVERRIDE"
+    fi
+
+    # ── custom_fragment → z-93 (F85 Phase B) ─────────────────────────────────
+    # Présent dans le fichier (champ custom_fragment) : écrire ou supprimer z-93.
+    # Absent : laisser z-93 inchangé (idempotent).
+    if [ "$has_custom_fragment" -gt 0 ]; then
+        if [ -n "$custom_fragment" ]; then
+            if ! validate_custom_fragment "$custom_fragment"; then
+                log "REFUSE: custom_fragment contient un pattern interdit (op_id=${op_id})"
+                write_ack "$op_id" "false"
+                return 1
+            fi
+            printf '%s\n' "$custom_fragment" > "${CUSTOM_OVERRIDE}.tmp"
+            mv "${CUSTOM_OVERRIDE}.tmp" "$CUSTOM_OVERRIDE"
+            log "custom_fragment appliqué → ${CUSTOM_OVERRIDE}"
+        else
+            # Champ présent mais vide = clear z-93
+            rm -f "$CUSTOM_OVERRIDE"
+            log "custom_fragment vide → ${CUSTOM_OVERRIDE} supprimé"
+        fi
+    fi
+
+    # ── audit_engine → z-95 (F85 Phase C) ────────────────────────────────────
+    if [ -n "$audit_engine" ]; then
+        if ! validate_audit_engine "$audit_engine"; then
+            log "REFUSE: audit_engine=${audit_engine} invalide (attendu: Off|RelevantOnly|On)"
+            write_ack "$op_id" "false"
+            return 1
+        fi
+        printf 'SecAuditEngine %s\n' "$audit_engine" > "${AUDIT_OVERRIDE}.tmp"
+        mv "${AUDIT_OVERRIDE}.tmp" "$AUDIT_OVERRIDE"
+        log "audit_engine=${audit_engine} → ${AUDIT_OVERRIDE}"
     fi
 
     if nginx -s reload 2>/dev/null; then

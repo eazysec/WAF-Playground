@@ -933,18 +933,39 @@ async def complete_run(
     updated = run_repo.complete_run(run_id, payload.status)
     db.flush()
 
-    # Passe l'expérience parente en COMPLETED si elle est RUNNING.
+    # Avance l'expérience parente : runs séquentiels (experiment_order).
     if updated.experiment_id:
         try:
             exp = exp_repo.get(updated.experiment_id)
             if exp.status == "RUNNING":
-                exp_repo.update_status(updated.experiment_id, "COMPLETED")
-                if updated.campaign_id:
-                    camp_repo = CampaignRepository(db)
+                # Chercher le prochain run PENDING dans l'expérience (order supérieur).
+                from sqlalchemy import select as _select
+                from backend.infrastructure.db.models import Run as _Run
+                next_run = db.scalar(
+                    _select(_Run)
+                    .where(
+                        _Run.experiment_id == updated.experiment_id,
+                        _Run.status == "PENDING",
+                        _Run.experiment_order > (updated.experiment_order or 0),
+                    )
+                    .order_by(_Run.experiment_order)
+                    .limit(1)
+                )
+                if next_run is not None:
+                    # Avancer le prochain run vers ADAPTER_READY.
                     try:
-                        camp_repo.update_status(updated.campaign_id, payload.status)
-                    except NotFoundError:
-                        pass
+                        run_repo.transition_to_adapter_ready(next_run.id)
+                    except Exception:
+                        pass  # Le run reste PENDING si la transition échoue.
+                else:
+                    # Tous les runs sont terminaux : clore l'expérience.
+                    exp_repo.update_status(updated.experiment_id, "COMPLETED")
+                    if updated.campaign_id:
+                        camp_repo = CampaignRepository(db)
+                        try:
+                            camp_repo.update_status(updated.campaign_id, payload.status)
+                        except NotFoundError:
+                            pass
         except NotFoundError:
             pass
 

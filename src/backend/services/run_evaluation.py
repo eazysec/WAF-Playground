@@ -55,9 +55,13 @@ def _observation(result: ScenarioResult, *, execution_path: str | None = None) -
     if execution_path in ("B", "C"):
         detection_status = "not_applicable"
         action_val = "unknown"
+        perf_action_val = ""
     else:
         detection_status = "detected" if native and decision == "detected" else "unknown"
         action_val = decision if native and decision in {"blocked", "allowed"} else "unknown"
+        # perf_action utilise la décision inférée par le runner (toujours disponible)
+        # pour classer la latence, sans affecter les verdicts de sécurité.
+        perf_action_val = decision if decision in {"blocked", "allowed"} else ""
     return Observation(
         scenario_id=result.scenario_id,
         classification=result.scenario_classification or "unknown",
@@ -67,6 +71,7 @@ def _observation(result: ScenarioResult, *, execution_path: str | None = None) -
         provenance="OBSERVED" if native else "UNKNOWN",
         response_status=status,
         latency_ms=elapsed,
+        perf_action=perf_action_val,
     )
 
 

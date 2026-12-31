@@ -64,10 +64,27 @@ router = APIRouter(tags=["waf-config"])
 _BLOCKING_RUN_STATUSES = {"PENDING", "ADAPTER_READY", "RUNNING", "COMPLETING"}
 
 # ── Paramètres autorisés ──────────────────────────────────────────────────────
-_ALLOWED_PARAMS: set[str] = {"paranoia_level", "exclusions", "rule_engine", "inbound_anomaly_threshold"}
+_ALLOWED_PARAMS: set[str] = {
+    "paranoia_level", "exclusions", "rule_engine", "inbound_anomaly_threshold",
+    "custom_fragment", "audit_engine",  # F85
+}
 _PARANOIA_RANGE = range(1, 5)  # 1-4 inclus
 _VALID_RULE_ENGINES = {"blocking", "inspection"}
 _THRESHOLD_RANGE = range(1, 101)  # 1-100 inclus
+_VALID_AUDIT_ENGINES = {"Off", "RelevantOnly", "On"}  # F85 Phase C
+_FRAGMENT_MAX_LEN = 10_000  # F85 Phase B
+# Patterns interdits dans custom_fragment (reflet exact des interdictions watcher)
+import re as _re
+_FRAGMENT_FORBIDDEN_PATTERNS = [
+    r"SecAuditLog",
+    r"exec:",
+    r"@inspectFile",
+    r"x-waf-",
+    r"x-request-id",
+    r"\bInclude\b",
+    r"\bIncludeOptional\b",
+]
+_FRAGMENT_FORBIDDEN_RE = _re.compile("|".join(_FRAGMENT_FORBIDDEN_PATTERNS))
 
 
 def _utcnow() -> str:
@@ -132,6 +149,27 @@ def _validate_config_params(params: dict) -> None:
                 raise ValueError(f"exclusions: rule_id={eid!r} invalide (entier positif attendu)")
             if not (1 <= int(eid) <= 999999):
                 raise ValueError(f"exclusions: rule_id={eid!r} hors plage 1-999999")
+    # F85 Phase B — custom_fragment
+    cf = params.get("custom_fragment")
+    if cf is not None:
+        if not isinstance(cf, str):
+            raise ValueError("custom_fragment: must be a string")
+        if len(cf) > _FRAGMENT_MAX_LEN:
+            raise ValueError(
+                f"custom_fragment: too_long ({len(cf)} chars, max {_FRAGMENT_MAX_LEN})"
+            )
+        if cf and _FRAGMENT_FORBIDDEN_RE.search(cf):
+            raise ValueError(
+                "custom_fragment: forbidden pattern detected "
+                "(SecAuditLog, exec:, @inspectFile, x-waf-*, x-request-id, Include)"
+            )
+    # F85 Phase C — audit_engine
+    ae = params.get("audit_engine")
+    if ae is not None:
+        if not isinstance(ae, str) or ae not in _VALID_AUDIT_ENGINES:
+            raise ValueError(
+                f"audit_engine: {ae!r} is invalid; allowed values are 'Off', 'RelevantOnly', 'On'"
+            )
 
 
 def _make_adapter(config_volume_path=None, ack_volume_path=None):
@@ -300,6 +338,83 @@ async def get_waf_config():
     except Exception as exc:
         return _problem(503, f"config_read failed: {exc}")
     return config
+
+
+# ── F85 — helper et endpoint GET /api/waf/config/effective ───────────────────
+
+def _compute_effective_response(
+    config_volume_path: Path | None,
+    ack_volume_path: Path | None,
+    adapter_type: str,
+) -> dict:
+    """Construit la réponse pour GET /api/waf/config/effective.
+
+    Retourne :
+      config   — config_read() overlay depuis config-request.json
+      ack      — applied_at + in_sync (config_hash == ack.config_hash)
+    """
+    from waf_sdk.adapters import make_adapter
+    base_url = os.environ.get("WAF_URL", "http://waf:443")
+    ca_bundle = os.environ.get("WAF_CA_BUNDLE", "")
+    adapter = make_adapter(
+        adapter_type,
+        base_url=base_url,
+        ca_bundle=ca_bundle,
+        config_volume_path=config_volume_path,
+        ack_volume_path=ack_volume_path,
+    )
+    try:
+        config_data = adapter.config_read()
+    except Exception:
+        config_data = {}
+
+    ack_info: dict = {}
+    if ack_volume_path is not None:
+        ack_path = Path(ack_volume_path) / "config-ack.json"
+        if ack_path.exists():
+            try:
+                ack_info = json.loads(ack_path.read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, OSError):
+                pass
+
+    config_hash: str | None = None
+    if config_volume_path is not None:
+        req_path = Path(config_volume_path) / "config-request.json"
+        if req_path.exists():
+            try:
+                config_hash = hashlib.sha256(req_path.read_bytes()).hexdigest()
+            except OSError:
+                pass
+
+    ack_hash = ack_info.get("config_hash")
+    in_sync = bool(config_hash and ack_hash and config_hash == ack_hash)
+
+    return {
+        "config": config_data,
+        "ack": {
+            "applied_at": ack_info.get("applied_at"),
+            "in_sync": in_sync,
+        },
+    }
+
+
+@router.get("/waf/config/effective")
+async def get_waf_config_effective():
+    """Lit la config sur disque (config-request.json) et l'état du dernier ack.
+
+    Distingue :
+    - config sur disque (ce que le backend a écrit)
+    - config effectivement chargée (dernier nginx -s reload confirmé par le watcher)
+    via le champ ack.in_sync et ack.applied_at.
+    """
+    vol = settings.waf_config_volume_path
+    ack_vol = _get_waf_ack_volume_path()
+    adapter_type = os.environ.get("WAF_ADAPTER", "no-waf")
+    return _compute_effective_response(
+        config_volume_path=vol,
+        ack_volume_path=ack_vol,
+        adapter_type=adapter_type,
+    )
 
 
 # ── POST /api/waf/config ──────────────────────────────────────────────────────

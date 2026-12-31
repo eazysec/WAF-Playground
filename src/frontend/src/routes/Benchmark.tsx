@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { useData } from '@/hooks/useData'
 import { IS_SIMULATED } from '@/lib/dataProvider'
-import { simulatedMetrics, simulatedExperiment, simulatedCompare } from '@/fixtures/index'
+import { simulatedMetrics, simulatedExperiment, simulatedCompare, simulatedExperimentMetrics } from '@/fixtures/index'
 import { PageHeader } from '@/components/app/PageHeader'
 import { Panel } from '@/components/app/Panel'
 import { GridLayout } from '@/components/app/GridLayout'
@@ -35,6 +35,7 @@ interface ExperimentData {
 
 interface CompareResult {
   comparability: { status: string; reasons: string[] }
+  study_variable_differences?: Record<string, { a: string | null; b: string | null }>
   metrics_a: {
     detection: { recall: MetricValue; fpr: MetricValue }
     prevention: { recall: MetricValue; fpr: MetricValue }
@@ -43,6 +44,26 @@ interface CompareResult {
     detection: { recall: MetricValue; fpr: MetricValue }
     prevention: { recall: MetricValue; fpr: MetricValue }
   }
+}
+
+interface OverheadData {
+  value: number | null
+  sample_size: number
+  method: string
+  na_reason: string | null
+}
+
+interface ExperimentComparison {
+  paths: [string, string]
+  run_ids: [string, string]
+  comparability: string
+  comparabilityReasons?: string[]
+  relative_overhead?: OverheadData
+}
+
+interface ExperimentMetricsData {
+  experiment_id: string
+  comparisons: ExperimentComparison[]
 }
 
 interface MetricValue {
@@ -75,7 +96,12 @@ interface MetricsData {
   prevention: { recall: MetricValue; fpr: MetricValue }
   latencies: { blocked: LatencyGroup; passing: LatencyGroup; error: LatencyGroup }
   unknowns: { count: number; reasons: string[] }
-  coverage: { covered: number; total: number }
+  coverage: {
+    covered: number
+    total: number
+    by_matrix?: { detection: { evaluated: number }; prevention: { evaluated: number } }
+  }
+  unattributed_events?: Record<string, number>
   data_completeness: string
   comparability?: { status: string; reasons: string[] }
   runner_inferred?: RunnerInferred
@@ -135,7 +161,9 @@ function normalizeMetrics(raw: unknown): MetricsData {
     coverage: {
       covered: (coverage.evaluated as number) ?? 0,
       total: (coverage.eligible as number) ?? 0,
+      by_matrix: (coverage.by_matrix as MetricsData['coverage']['by_matrix']) ?? undefined,
     },
+    unattributed_events: (r.unattributed_events as Record<string, number>) ?? undefined,
     data_completeness: (coverage.data_completeness as string) ?? 'unknown',
     comparability: r.comparability as MetricsData['comparability'],
     runner_inferred: r.runner_inferred as RunnerInferred | undefined,
@@ -170,6 +198,7 @@ function normalizeCompare(raw: unknown): CompareResult {
       status: (r.comparability as string) ?? 'not_comparable',
       reasons: (r.comparabilityReasons as string[]) ?? [],
     },
+    study_variable_differences: (r.studyVariableDifferences as CompareResult['study_variable_differences']) ?? undefined,
     metrics_a: {
       detection: {
         recall: side(detRatios.recallDet, 'a', 'naReasonA'),
@@ -413,33 +442,86 @@ function BenchmarkContent({ metrics }: { metrics: MetricsData }) {
             />
           </div>
         </div>
+        {/* P5 — Note conditionnelle : latence bloquée < latence passante */}
+        {metrics.latencies.blocked.p50 !== null &&
+         metrics.latencies.passing.p50 !== null &&
+         metrics.latencies.blocked.p50 < metrics.latencies.passing.p50 && (
+          <p
+            className="mt-3 text-xs text-[var(--color-text-secondary)]"
+            data-testid="latency-blocked-lower-note"
+          >
+            {t('metrics.latency_blocked_lower_note', { ns: 'ui' })}
+          </p>
+        )}
       </Panel>
 
-      {/* Couverture + Inconnus */}
+      {/* Couverture d'évaluation + Inconnus */}
       <GridLayout cols="two">
-        <Panel title={t('metrics.coverage', { ns: 'ui' })}>
-          <p className="text-2xl font-semibold tabular-nums text-[var(--color-text-primary)]" data-testid="coverage-section">
-            {metrics.coverage.covered}
-            <span className="text-sm font-normal text-[var(--color-text-secondary)]"> / {metrics.coverage.total}</span>
-          </p>
+        {/* P1 — Section renommée "Couverture d'évaluation" */}
+        <Panel title={t('metrics.coverage_evaluation', { ns: 'ui' })}>
+          <div data-testid="coverage-section">
+            <p className="text-2xl font-semibold tabular-nums text-[var(--color-text-primary)]">
+              {metrics.coverage.covered}
+              <span className="text-sm font-normal text-[var(--color-text-secondary)]"> / {metrics.coverage.total}</span>
+            </p>
+            <p className="text-xs text-[var(--color-text-secondary)] mt-1">
+              {t('metrics.coverage_evaluation_subtitle', { ns: 'ui' })}
+            </p>
+            {/* P2 — by_matrix : affiché seulement si détection ≠ prévention */}
+            {metrics.coverage.by_matrix &&
+             metrics.coverage.by_matrix.detection.evaluated !== metrics.coverage.by_matrix.prevention.evaluated && (
+              <dl className="mt-2 space-y-0.5 text-xs" data-testid="coverage-by-matrix">
+                <div className="flex justify-between">
+                  <dt className="text-[var(--color-text-secondary)]">{t('metrics.by_matrix_detection', { ns: 'ui' })}</dt>
+                  <dd className="tabular-nums text-[var(--color-text-primary)]">
+                    {metrics.coverage.by_matrix.detection.evaluated}
+                  </dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-[var(--color-text-secondary)]">{t('metrics.by_matrix_prevention', { ns: 'ui' })}</dt>
+                  <dd className="tabular-nums text-[var(--color-text-primary)]">
+                    {metrics.coverage.by_matrix.prevention.evaluated}
+                  </dd>
+                </div>
+              </dl>
+            )}
+          </div>
         </Panel>
 
-        {metrics.unknowns.count > 0 ? (
-          <Panel title={t('metrics.unknowns', { ns: 'ui' })}>
-            <div data-testid="unknowns-section">
-              <p className="text-2xl font-semibold text-[var(--color-text-primary)]">{metrics.unknowns.count}</p>
+        {/* Inconnus + P3 — unattributed_events */}
+        <Panel title={t('metrics.unknowns', { ns: 'ui' })}>
+          <div data-testid="unknowns-section">
+            <p className={`text-2xl font-semibold ${metrics.unknowns.count > 0 ? 'text-[var(--color-text-primary)]' : 'text-[var(--color-sev-ok)]'}`}>
+              {metrics.unknowns.count}
+            </p>
+            {metrics.unknowns.count > 0 && (
               <ul className="mt-2 space-y-0.5 text-xs text-[var(--color-text-secondary)]">
                 {metrics.unknowns.reasons.map((r, i) => (
                   <li key={i}>{r}</li>
                 ))}
               </ul>
-            </div>
-          </Panel>
-        ) : (
-          <Panel title={t('metrics.unknowns', { ns: 'ui' })}>
-            <p className="text-2xl font-semibold text-[var(--color-sev-ok)]" data-testid="unknowns-section">0</p>
-          </Panel>
-        )}
+            )}
+            {/* P3 — Événements WAF non corrélés */}
+            {metrics.unattributed_events && Object.keys(metrics.unattributed_events).length > 0 && (() => {
+              const total = Object.values(metrics.unattributed_events!).reduce((a, b) => a + b, 0)
+              return (
+                <div
+                  className="mt-3 border-t border-[var(--color-border)]/40 pt-2"
+                  data-testid="unattributed-events"
+                >
+                  <p className="text-xs text-[var(--color-text-secondary)]">
+                    {t('metrics.unattributed_events', { ns: 'ui', count: total })}
+                  </p>
+                  <ul className="mt-1 space-y-0.5 text-xs text-[var(--color-text-secondary)]">
+                    {Object.entries(metrics.unattributed_events!).map(([reason, count]) => (
+                      <li key={reason}>{reason} : {count}</li>
+                    ))}
+                  </ul>
+                </div>
+              )
+            })()}
+          </div>
+        </Panel>
       </GridLayout>
 
       {/* Avertissement : télémétrie native absente */}
@@ -659,7 +741,31 @@ function LatencyColumn({
 
 // ── Mode expérience comparative ───────────────────────────────────────────────
 
+function normalizeExperimentMetrics(raw: unknown): ExperimentComparison[] {
+  const r = raw as Record<string, unknown>
+  const comparisons = (r.comparisons as Record<string, unknown>[]) ?? []
+  return comparisons.map((c) => ({
+    paths: (c.paths as [string, string]) ?? ['?', '?'],
+    run_ids: (c.run_ids as [string, string]) ?? ['', ''],
+    comparability: (c.comparability as string) ?? 'not_comparable',
+    comparabilityReasons: (c.comparabilityReasons as string[]) ?? [],
+    relative_overhead: c.relative_overhead as OverheadData | undefined,
+  }))
+}
+
 function ExperimentBenchmark({ experiment }: { experiment: ExperimentData }) {
+  const experimentMetricsState = useData<unknown>(
+    `/api/experiments/${experiment.id}/metrics`,
+    simulatedExperimentMetrics,
+  )
+
+  const experimentComparisons: ExperimentComparison[] =
+    experimentMetricsState.status === 'ok'
+      ? (IS_SIMULATED
+          ? (experimentMetricsState.data as ExperimentMetricsData).comparisons
+          : normalizeExperimentMetrics(experimentMetricsState.data))
+      : []
+
   const completedRuns = (experiment.runs ?? [])
     .filter((r) => r.status === 'COMPLETED')
     .sort((a, b) => (a.experimentOrder ?? 0) - (b.experimentOrder ?? 0))
@@ -703,7 +809,12 @@ function ExperimentBenchmark({ experiment }: { experiment: ExperimentData }) {
         {completedRuns.length} runs terminés sur {experiment.runs.length} — {pairs.length} comparaison{pairs.length > 1 ? 's' : ''} disponible{pairs.length > 1 ? 's' : ''}.
       </div>
       {pairs.map(([runA, runB]) => (
-        <ExperimentRunPair key={`${runA.id}-${runB.id}`} runA={runA} runB={runB} />
+        <ExperimentRunPair
+          key={`${runA.id}-${runB.id}`}
+          runA={runA}
+          runB={runB}
+          experimentComparisons={experimentComparisons}
+        />
       ))}
     </div>
   )
@@ -738,11 +849,31 @@ function ExperimentSingleRunMetrics({ runId, adapterType }: { runId: string; ada
 
 // ── Paire de runs comparés ────────────────────────────────────────────────────
 
-function ExperimentRunPair({ runA, runB }: { runA: RunSummary; runB: RunSummary }) {
+function ExperimentRunPair({
+  runA,
+  runB,
+  experimentComparisons = [],
+}: {
+  runA: RunSummary
+  runB: RunSummary
+  experimentComparisons?: ExperimentComparison[]
+}) {
   const compareState = useData<unknown>(
     `/api/runs/${runA.id}/compare/${runB.id}`,
     simulatedCompare,
   )
+
+  // P4 — Trouver la comparaison d'overhead correspondant à cette paire
+  const matchingComparison = experimentComparisons.find(
+    (c) =>
+      (c.run_ids[0] === runA.id && c.run_ids[1] === runB.id) ||
+      (c.run_ids[0] === runB.id && c.run_ids[1] === runA.id),
+  )
+  const overhead = matchingComparison?.relative_overhead ?? null
+  // Chemin de la paire (ex: "A vs C") pour le libellé de l'overhead
+  const overheadPath = matchingComparison
+    ? `${matchingComparison.paths[0]} vs ${matchingComparison.paths[1]}`
+    : null
 
   return (
     <div data-testid={`compare-pair-${runA.id}-${runB.id}`} className="space-y-3">
@@ -759,6 +890,8 @@ function ExperimentRunPair({ runA, runB }: { runA: RunSummary; runB: RunSummary 
           compare={IS_SIMULATED ? (compareState.data as CompareResult) : normalizeCompare(compareState.data)}
           labelA={wafLabel(runA.adapterType)}
           labelB={wafLabel(runB.adapterType)}
+          overhead={overhead}
+          overheadPath={overheadPath}
         />
       )}
     </div>
@@ -786,11 +919,16 @@ function CompareTable({
   compare,
   labelA,
   labelB,
+  overhead = null,
+  overheadPath = null,
 }: {
   compare: CompareResult
   labelA: string
   labelB: string
+  overhead?: OverheadData | null
+  overheadPath?: string | null
 }) {
+  const { t } = useTranslation(['ui'])
   const badge = COMPARABILITY_BADGE[compare.comparability.status] ?? COMPARABILITY_BADGE.not_comparable
   const hasReservations = compare.comparability.reasons.length > 0
 
@@ -821,6 +959,10 @@ function CompareTable({
     },
   ]
 
+  // D3 — Variables d'étude (adapter_type, paranoia_level, mode WAF)
+  const studyVarDiffs = compare.study_variable_differences ?? {}
+  const hasStudyVars = Object.keys(studyVarDiffs).length > 0
+
   return (
     <Panel title="Comparaison">
       <div className="space-y-3" data-testid="compare-table">
@@ -838,6 +980,19 @@ function CompareTable({
             </span>
           )}
         </div>
+
+        {/* D3 — Variables d'étude identifiées */}
+        {hasStudyVars && (
+          <div className="text-xs text-[var(--color-text-secondary)]" data-testid="study-variable-differences">
+            <span className="font-medium text-[var(--color-text-primary)]">Variable étudiée : </span>
+            {Object.entries(studyVarDiffs).map(([key, diff], i) => (
+              <span key={key}>
+                {i > 0 && ', '}
+                {key} ({diff.a} → {diff.b})
+              </span>
+            ))}
+          </div>
+        )}
 
         {/* Tableau côte à côte */}
         <div className="overflow-x-auto">
@@ -886,6 +1041,35 @@ function CompareTable({
             </tbody>
           </table>
         </div>
+
+        {/* P4 — Surcoût WAF (overhead pairé depuis /experiments/{id}/metrics) */}
+        {overhead !== null && (
+          <div
+            className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-2 space-y-1"
+            data-testid="waf-overhead"
+          >
+            <p className="text-xs font-semibold text-[var(--color-text-primary)]">
+              {t('metrics.overhead_section', { ns: 'ui', path: overheadPath ?? '?' })}
+            </p>
+            {overhead.value !== null ? (
+              <p className="text-sm tabular-nums text-[var(--color-text-primary)]" data-testid="waf-overhead-value">
+                {t('metrics.overhead_value', {
+                  ns: 'ui',
+                  sign: overhead.value >= 0 ? '+' : '',
+                  pct: (overhead.value * 100).toFixed(1),
+                  n: overhead.sample_size,
+                })}
+              </p>
+            ) : (
+              <p className="text-xs text-[var(--color-text-secondary)]" data-testid="waf-overhead-na">
+                {t('metrics.overhead_na', { ns: 'ui', reason: overhead.na_reason ?? 'no_comparable_pairs' })}
+              </p>
+            )}
+            <p className="text-xs text-[var(--color-text-secondary)]">
+              {t('metrics.overhead_note', { ns: 'ui' })}
+            </p>
+          </div>
+        )}
 
         <p className="text-xs text-[var(--color-text-secondary)]">
           Δ = valeur B − valeur A. pp = point de pourcentage. HTTP 403 ≠ blocage WAF prouvé.
