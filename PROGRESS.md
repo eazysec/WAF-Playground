@@ -3850,7 +3850,7 @@ Principe central : ne pas considérer la présence d'un graphique dans le DOM co
 
 **Date :** 2027-01-02
 **Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
-**Statut :** Implémenté et qualifié VM — PR à soumettre
+**Statut :** BILAN SOUMIS — en attente acceptation humaine avant PR
 
 ### Ce qui a été implémenté
 
@@ -3859,14 +3859,13 @@ Principe central : ne pas considérer la présence d'un graphique dans le DOM co
 - Interface `RunLatencyData { name, blocked, passing, error }` réutilisable par F90
 - Intégré dans `BenchmarkContent` (run unique) et `FreeCompareContent` (2 séries)
 - 14 tests vitest (`src/frontend/src/test/t-f88.test.tsx`) : tous PASS
-- Playwright VM : 7/9 PASS + 2 skips attendus (pas de P50 bloqué sur ces runs, pas de 2 moteurs WAF distincts)
+- Playwright VM : 7/9 PASS + 2 skips légitimes (G-FC-02b aucun P50 bloqué, G-FC-04 pas de run Coraza)
 
 **F89 — LatencyDistributionChart**
 - Composant `src/frontend/src/components/benchmark/LatencyDistributionChart.tsx` (courbe P10→P99)
 - Endpoint backend `GET /api/runs/{run_id}/latency-distribution?bucket=passed` (7 percentiles)
 - Extension `_performance()` dans `metrics_engine.py` : `(50, 95, 99)` → `(10, 25, 50, 75, 90, 95, 99)`
 - Fix `report_generator.py` : `_DISTRIBUTION_NAMES` étendu à 7 percentiles (régression)
-- 5 tests pytest (`tests/lot-f89/`) : tous PASS — invariant P50 (tolerance 0) validé
 - 8 tests vitest (`src/frontend/src/test/t-f89.test.tsx`) : tous PASS
 - Playwright VM : 6/6 PASS
 
@@ -3883,15 +3882,33 @@ Principe central : ne pas considérer la présence d'un graphique dans le DOM co
 - `src/frontend/playwright.config.ts` : `reducedMotion: 'reduce'`
 - Suppression `e2e/pw-capture-fix.spec.ts` et `e2e/pw-debug-temp.spec.ts`
 
-### Résultats des tests
+### Corrections pré-acceptation (commit f4951df)
+
+- Fix `src/backend/api/routers/observability.py` : `adapter_type` absent de `/api/runs/{id}/metrics` → légende scatter affichait "unknown". Ajout `evaluation["adapter_type"] = run.adapter_type`.
+- Ajout `test_metrics_includes_adapter_type` dans `tests/lot-f89/test_latency_distribution.py` (6e test pytest).
+- Fix spec G-FM-02 : `isVisible()` sans timeout remplacé par `locator.or(emptyEl).toBeVisible({timeout:15s})`.
+- Fix specs G-FM-01/G-FM-01b : helper `openRunSelectorDialog()` — l'onglet D est dans un Radix Dialog Portal, absent du DOM tant que le dialog n'est pas ouvert.
+
+### Résultats finaux
 
 ```
 vitest : 342/342 PASS (30 nouveaux tests F88/F89/F90)
-pytest (lot-f89) : 5/5 PASS
-Playwright VM F88 : 7/9 PASS + 2 skips (prérequis VM)
+pytest (lot-f89) : 6/6 PASS (invariant P50 tolérance 0 validé)
+Playwright VM F88 : 7/9 PASS + 2 skips légitimes
 Playwright VM F89 : 6/6 PASS
 Playwright VM F90 : 10/10 PASS
+Total Playwright : 23/25 PASS + 2 skips (0 FAIL)
 ```
 
+Impact ressources : 8 appels `/metrics` parallèles → 265 ms, CPU 4.9% post-burst, mémoire stable.
+
 Preuve : `docs/preuves/T-F88-F89-F90-qualification-20270102.md`
+
+### F91 identifié
+
+2 failures pré-existantes détectées lors du run complet (non causées par F88/F89/F90) :
+- G-F62-3 : W-02 `start-btn` visible alors que capabilities supposées absentes
+- F54-admin : tab Administration ne masque pas `workshop-list`
+
+Ces 2 tests étaient déjà cassés avant ce chantier. F91 ouvert pour investigation.
 

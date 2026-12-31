@@ -727,10 +727,10 @@ function FreeCompareLatencyTable({
           <tr key={label} className="border-b border-[var(--color-border)]/40 last:border-0">
             <td className="py-1 pr-4 text-[var(--color-text-secondary)]">{label}</td>
             <td className="py-1 px-3 text-right tabular-nums text-[var(--color-text-primary)]">
-              {a != null ? `${a} ms` : '—'}
+              {a != null ? `${parseFloat(a.toFixed(3))} ms` : '—'}
             </td>
             <td className="py-1 pl-3 text-right tabular-nums text-[var(--color-text-primary)]">
-              {b != null ? `${b} ms` : '—'}
+              {b != null ? `${parseFloat(b.toFixed(3))} ms` : '—'}
             </td>
           </tr>
         ))}
@@ -1151,7 +1151,7 @@ function LatencyColumn({
               {t(`metrics.${key}`, { ns: 'domains' })}
             </dt>
             <dd className="tabular-nums text-[var(--color-text-primary)]">
-              {value !== null ? `${value} ms` : t('common.na', { ns: 'ui' })}
+              {value !== null ? `${parseFloat(value.toFixed(3))} ms` : t('common.na', { ns: 'ui' })}
             </dd>
           </div>
         ))}

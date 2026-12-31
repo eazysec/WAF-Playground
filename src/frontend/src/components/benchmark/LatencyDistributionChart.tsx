@@ -80,7 +80,7 @@ export function LatencyDistributionChart({
       formatter: (params: unknown) => {
         const p = params as Array<{ name: string; value: number | null }>
         const v = p[0]?.value
-        return `${p[0]?.name} : ${v !== null && v !== undefined ? `${v} ms` : 'N/A'}`
+        return `${p[0]?.name} : ${v !== null && v !== undefined ? `${parseFloat(v.toFixed(3))} ms` : 'N/A'}`
       },
     },
     xAxis: { type: 'category' as const, data: xLabels },
@@ -125,7 +125,7 @@ export function LatencyDistributionChart({
             >
               <td>P{d.percentile}</td>
               <td data-testid={`latency-dist-value-p${d.percentile}`}>
-                {d.value !== null ? `${d.value} ms` : 'N/A'}
+                {d.value !== null ? `${parseFloat(d.value.toFixed(3))} ms` : 'N/A'}
               </td>
             </tr>
           ))}

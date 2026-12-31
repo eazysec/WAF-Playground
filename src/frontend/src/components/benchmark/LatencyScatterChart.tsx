@@ -58,7 +58,7 @@ export function LatencyScatterChart({ points }: LatencyScatterChartProps) {
       formatter: (params: unknown) => {
         const p = params as { name: string; value: [number | null, number | null] }
         const recall = p.value[0] !== null ? `${(p.value[0] * 100).toFixed(1)} %` : 'N/A'
-        const lat = p.value[1] !== null ? `${p.value[1]} ms` : 'N/A'
+        const lat = p.value[1] !== null ? `${parseFloat(p.value[1].toFixed(3))} ms` : 'N/A'
         return `${p.name}<br/>Rappel : ${recall}<br/>P50 passante : ${lat}`
       },
     },
@@ -108,7 +108,7 @@ export function LatencyScatterChart({ points }: LatencyScatterChartProps) {
                   : 'N/A'}
               </td>
               <td data-testid={`scatter-p50-${i}`}>
-                {p.p50PassingMs !== null ? `${p.p50PassingMs} ms` : 'N/A'}
+                {p.p50PassingMs !== null ? `${parseFloat(p.p50PassingMs.toFixed(3))} ms` : 'N/A'}
               </td>
             </tr>
           ))}

@@ -48,7 +48,7 @@ const TABLE_ROWS: Array<{ bucket: Bucket; p: number; field: PField }> = [
 ]
 
 function formatMs(v: number | null): string {
-  return v !== null ? `${v} ms` : 'N/A'
+  return v !== null ? `${parseFloat(v.toFixed(3))} ms` : 'N/A'
 }
 
 export function LatencyBarChart({ runs, title }: LatencyBarChartProps) {
