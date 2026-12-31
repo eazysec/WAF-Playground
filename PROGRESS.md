@@ -3748,3 +3748,47 @@ Les fonctionnalités core sont opérationnelles (RunSelector 3 onglets, mode lib
 
 - ~~Acceptation humaine du bilan de qualification.~~ Acceptée 2027-01-02 avec réserves documentées.
 - ~~push + PR → main.~~ PR #51 mergée sur main (957d988), 2027-01-02.
+
+---
+
+## Étape F87 — Correction failures préexistantes tests unitaires (2027-01-02)
+
+**Agent :** Claude Sonnet 4.6
+**Branche :** `fix/f87-unit-test-failures` (depuis `main`) → PR #53 mergée main
+**Statut :** CLÔTURÉ — 263/263 PASS
+
+### Problème
+
+3 failures préexistantes identifiées lors de la qualification F86, hors périmètre PR #51 :
+
+| Fichier | Failure | Cause racine |
+|---------|---------|--------------|
+| `t08.test.tsx` × 2 | `toHaveAttribute` non défini | Stub jest-dom `/tmp/test-libs/` manquait ce matcher |
+| `t07g.test.tsx` × 1 | `start-btn-W-01` / `unavailable-W-05` introuvables | Test cherchait des éléments dans des dialogs non ouverts + testid absent dans WorkshopDialog |
+
+### Ce qui a été fait
+
+**Fix 1 — jest-dom stub versionné (`src/frontend/src/test/jest-dom-stub.js` + `vitest.config.ts`)**
+- Stub jest-dom créé dans le repo avec `toHaveAttribute` ajouté
+- Alias vitest.config.ts ligne 21 mis à jour pour pointer vers ce fichier stable (élimine la dépendance à `/tmp/test-libs/`)
+
+**Fix 2 — `WorkshopDialog.tsx`**
+- `data-testid={\`unavailable-${workshopId}\`}` ajouté sur le paragraphe DRAFT/PLANNED (observabilité pure)
+
+**Fix 3 — `t07g.test.tsx`**
+- Fixture remplacée : W-01 retiré (théorique dans le catalogue), remplacé par W-PRACTICAL (pratique READY, workspace: 'experimentation'), W-THEORETICAL (théorique READY, workspace: 'administration'), W-05 (pratique PLANNED)
+- Test refactoré : ouvre chaque dialog via `consult-btn-{id}`, ferme avec Escape, passe à l'onglet administration pour W-THEORETICAL
+- `localStorage.clear()` ajouté dans `afterEach` pour isoler les états de navigation entre tests
+- `instructor-view-W-01` → `instructor-view-W-PRACTICAL` dans le test vue formateur
+
+### Résultats
+
+```
+Test Files  6 failed | 21 passed (27)
+      Tests  263 passed (263)
+```
+
+21/21 fichiers src/test/ PASS — 263/263 tests PASS — 0 FAIL.
+Les 6 "fichiers FAIL" sont des specs Playwright e2e (`e2e/*.spec.ts`) préexistantes sur `main`, hors scope (vitest ne peut pas les exécuter).
+
+Preuve : `docs/preuves/T-F87-unit-test-failures-20270102.md`
