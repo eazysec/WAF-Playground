@@ -370,6 +370,30 @@ export default function Campaigns() {
     setCheckedScenarios(new Set(validatedScenarios.slice(0, count).map((s) => s.id)))
   }, [showForm, campaignType, validatedScenarios.length])
 
+  // ── Synchronisation adapterType null → premier adapter valide (F92) ────────
+  // Quand les adaptateurs arrivent (ou qu'un adapter est enregistré),
+  // remplir tout adapterType null avec le premier adapter valide pour ce chemin.
+  // Ne touche jamais un adapterType non-null (choix explicite de l'utilisateur préservé).
+  useEffect(() => {
+    const available = registeredAdapter
+      ? [registeredAdapter]
+      : adaptersState.status === 'ok' ? adaptersState.data.items : []
+    if (available.length === 0) return
+    setRunSpecs((prev) => {
+      const hasNull = prev.some(
+        (spec) => spec.executionPath !== 'C' && spec.adapterType === null
+      )
+      if (!hasNull) return prev  // rien à faire, évite le re-render inutile
+      return prev.map((spec) => {
+        if (spec.executionPath === 'C' || spec.adapterType !== null) return spec
+        const valid = available.filter(
+          (a) => ADAPTERS_FOR_PATH[spec.executionPath]?.has(a.adapterType)
+        )
+        return valid.length > 0 ? { ...spec, adapterType: valid[0].adapterType } : spec
+      })
+    })
+  }, [adaptersState, registeredAdapter])
+
   // ── Corpus groupé par classification ──────────────────────────────────────
   const groupedScenarios = CLASSIFICATION_ORDER
     .map((cls) => ({
@@ -407,7 +431,7 @@ export default function Campaigns() {
   }
 
   function addRunSpec() {
-    setRunSpecs((prev) => [...prev, { adapterType: 'modsecurity-crs', executionPath: 'A', targetMode: 'simulate' }])
+    setRunSpecs((prev) => [...prev, { adapterType: getDefaultAdapterForPath('A', null), executionPath: 'A', targetMode: 'simulate' }])
   }
 
   function removeRunSpec(index: number) {

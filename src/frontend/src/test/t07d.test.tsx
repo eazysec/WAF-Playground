@@ -2,7 +2,7 @@
 // Couvre : usePolling (Page Visibility, AbortController, backoff), Campaigns, LiveMonitor
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, waitFor, act } from '@testing-library/react'
+import { render, screen, waitFor, act, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { I18nextProvider } from 'react-i18next'
 import i18n from '@/i18n/index'
@@ -500,5 +500,172 @@ describe('LiveMonitor — reconnexion navigateur', () => {
         (opts as RequestInit)?.method === 'POST',
     )
     expect(postCalls).toHaveLength(0)
+  })
+})
+
+// ── Campaigns — initialisation adapterType ────────────────────────────────────
+// Couvre F92 : adapterType null non initialisé dans le formulaire de création.
+// Pattern : on utilise waitFor sans await act() explicite pour éviter la boucle
+// de re-renders due à la fixture instable dans useData (objet inline recréé).
+
+/** Helper autonome : setup fetch pour les cas F92. */
+function makeAdapterFetch(adapterItems: Array<{ id: string; name: string; adapterType: string }>) {
+  setupFetch((url) => {
+    if (url.includes('/api/adapters')) {
+      return Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ items: adapterItems, total: adapterItems.length }),
+      })
+    }
+    return Promise.resolve({ ok: true, json: () => Promise.resolve({ items: [], total: 0 }) })
+  })
+}
+
+/** Ouvre le formulaire et attend que les adapters soient chargés (select ou empty-message visible). */
+async function openFormAndWaitAdapters(): Promise<Element> {
+  const btn = await waitFor(() => screen.getByTestId('toggle-create-form'))
+  btn.click()
+  return waitFor(
+    () => {
+      const select = screen.queryByTestId('adapter-select-0')
+      const empty = screen.queryByTestId('adapter-empty-message')
+      if (!select && !empty) throw new Error('Adapters pas encore chargés')
+      return (select ?? empty)!
+    },
+    { timeout: 3000 },
+  )
+}
+
+describe('Campaigns — initialisation adapterType (F92)', () => {
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+  it('Cas 1 — ModSecurity seul : adapter-select-0 initialisé, Suivant passe à l\'étape 2', async () => {
+    makeAdapterFetch([{ id: 'adp-modsec', name: 'ModSecurity CRS', adapterType: 'modsecurity-crs' }])
+    renderWithProviders(<Campaigns />)
+    await openFormAndWaitAdapters()
+
+    const select = screen.getByTestId('adapter-select-0')
+    // Après le fix useEffect : adapterType synchronisé dans le state → valeur correcte dans le select
+    expect((select as HTMLSelectElement).value).toBe('modsecurity-crs')
+
+    fireEvent.change(screen.getByTestId('field-campaign-name'), { target: { value: 'Camp F92 Cas1' } })
+    fireEvent.click(screen.getByTestId('next-campaign-step'))
+
+    // Sans fix : erreur "chemin A requiert ModSecurity ou Coraza", étape 2 jamais atteinte
+    // Avec fix : étape 2 visible
+    await waitFor(() => {
+      const h3 = screen.getByRole('heading', { level: 3 })
+      expect(h3.textContent).toContain('Étape 2')
+    })
+  })
+
+  it('Cas 2 — Coraza seul : adapter-select-0 initialisé à coraza-crs, Suivant passe à l\'étape 2', async () => {
+    makeAdapterFetch([{ id: 'adp-coraza', name: 'Coraza CRS', adapterType: 'coraza-crs' }])
+    renderWithProviders(<Campaigns />)
+    await openFormAndWaitAdapters()
+
+    const select = screen.getByTestId('adapter-select-0')
+    expect((select as HTMLSelectElement).value).toBe('coraza-crs')
+
+    fireEvent.change(screen.getByTestId('field-campaign-name'), { target: { value: 'Camp F92 Cas2' } })
+    fireEvent.click(screen.getByTestId('next-campaign-step'))
+
+    await waitFor(() => {
+      const h3 = screen.getByRole('heading', { level: 3 })
+      expect(h3.textContent).toContain('Étape 2')
+    })
+  })
+
+  it('Cas 3 — Les 2 moteurs : premier de la liste sélectionné, Suivant passe à l\'étape 2', async () => {
+    makeAdapterFetch([
+      { id: 'adp-modsec', name: 'ModSecurity CRS', adapterType: 'modsecurity-crs' },
+      { id: 'adp-coraza', name: 'Coraza CRS', adapterType: 'coraza-crs' },
+    ])
+    renderWithProviders(<Campaigns />)
+    await openFormAndWaitAdapters()
+
+    const select = screen.getByTestId('adapter-select-0')
+    expect(['modsecurity-crs', 'coraza-crs']).toContain((select as HTMLSelectElement).value)
+
+    fireEvent.change(screen.getByTestId('field-campaign-name'), { target: { value: 'Camp F92 Cas3' } })
+    fireEvent.click(screen.getByTestId('next-campaign-step'))
+
+    await waitFor(() => {
+      const h3 = screen.getByRole('heading', { level: 3 })
+      expect(h3.textContent).toContain('Étape 2')
+    })
+  })
+
+  it('Cas 4 — Aucun moteur : adapter-empty-message visible, pas de select actif', async () => {
+    makeAdapterFetch([])
+    renderWithProviders(<Campaigns />)
+    await openFormAndWaitAdapters()
+
+    // Avec 0 adapter valide, AdapterRegister s'affiche avec data-testid="adapter-empty-message"
+    const emptyMsg = screen.getByTestId('adapter-empty-message')
+    expect(emptyMsg).toBeDefined()
+
+    // Vérifier qu'il n'y a pas de <select> pour le moteur (uniquement éventuellement le div chemin C)
+    const allWithTestid = screen.queryAllByTestId('adapter-select-0')
+    for (const el of allWithTestid) {
+      expect((el as HTMLElement).tagName).not.toBe('SELECT')
+    }
+  })
+
+  it('Cas 5 — Chargement différé : useEffect initialise adapterType quand la réponse arrive', async () => {
+    // La promesse adapters se résout après l'ouverture du formulaire
+    let resolveAdapters!: (v: unknown) => void
+    const adaptersPromise = new Promise((resolve) => { resolveAdapters = resolve })
+
+    setupFetch((url) => {
+      if (url.includes('/api/adapters')) {
+        return adaptersPromise.then(() => ({
+          ok: true,
+          json: () => Promise.resolve({
+            items: [{ id: 'adp-modsec', name: 'ModSecurity CRS', adapterType: 'modsecurity-crs' }],
+            total: 1,
+          }),
+        }))
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ items: [], total: 0 }) })
+    })
+
+    renderWithProviders(<Campaigns />)
+    const btn = await waitFor(() => screen.getByTestId('toggle-create-form'))
+    btn.click()
+
+    // Formulaire ouvert, adapters pas encore chargés → AdapterRegister affiché
+    await waitFor(() => screen.getByTestId('adapter-empty-message'), { timeout: 2000 })
+
+    // Résoudre la promesse adaptateurs → useEffect doit synchroniser adapterType
+    resolveAdapters(null)
+
+    // Après résolution : le select doit apparaître avec la valeur correcte
+    const select = await waitFor(() => screen.getByTestId('adapter-select-0'), { timeout: 3000 })
+    expect((select as HTMLSelectElement).value).toBe('modsecurity-crs')
+  })
+
+  it('Cas 6 — Choix utilisateur préservé : onChange simulé → useEffect ne réécrase pas', async () => {
+    makeAdapterFetch([
+      { id: 'adp-modsec', name: 'ModSecurity CRS', adapterType: 'modsecurity-crs' },
+      { id: 'adp-coraza', name: 'Coraza CRS', adapterType: 'coraza-crs' },
+    ])
+    renderWithProviders(<Campaigns />)
+    await openFormAndWaitAdapters()
+
+    const select = screen.getByTestId('adapter-select-0')
+    // useEffect a initialisé à modsecurity-crs (premier adapter valide pour chemin A)
+    expect((select as HTMLSelectElement).value).toBe('modsecurity-crs')
+
+    // L'utilisateur choisit coraza-crs
+    fireEvent.change(select, { target: { value: 'coraza-crs' } })
+
+    // Déclencher un re-render via un autre state pour vérifier que useEffect ne réécrase pas
+    fireEvent.change(screen.getByTestId('field-campaign-name'), { target: { value: 'Test préservation' } })
+
+    // Attendre un cycle et vérifier que la valeur est préservée
+    await waitFor(() => {
+      expect((select as HTMLSelectElement).value).toBe('coraza-crs')
+    })
   })
 })
