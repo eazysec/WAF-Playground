@@ -4066,3 +4066,48 @@ Provenance : `runner-inferred` (audit log WAF non lié au runner — `waf_verdic
 - **Bind mount `app.py`** : `waf-target` monte `app.py` depuis le filesystem de la VM. Rebuild de l'image insuffisant — copier les fichiers modifiés sur la VM (SCP) et redémarrer le container.
 - **Build cache Docker** : après `git checkout`, les couches peuvent être en cache sur un état ancien. `--no-cache` obligatoire pour forcer le rebuild.
 - **Format OCI vs Docker legacy** : hash recalculé à `docker load` sur une VM différente. Vérifier le contenu (`docker run --rm ls`) plutôt que l'ID.
+
+## Session 2027-01-02 — F93 (ANO-01) : correctifs matrices détection/prévention + mesures S9 + baselines Playwright
+
+### Contexte
+
+Anomalie ANO-01 : les matrices de détection et de prévention affichaient systématiquement `N/A — zero_denominator` dans l'espace Benchmark, quelle que soit la qualité des runs.
+
+### Causes racines et correctifs
+
+**Fix A** (`src/waf_sdk/modsec_audit_reader.py:77`) : événements non bloqués avec règles matchées produisaient `event_type="request"` → `detection_status="unknown"` → recall=null. Corrigé en `event_type="rule_match"` quand `messages` est non vide.
+
+**Fix B** (`src/backend/services/run_evaluation.py`) : `waf_mode` non initialisé depuis `rule_engine` dans `config_data` → `waf_mode="unknown"` pour tous les runs → prevention.recall=null. Corrigé par lecture de `config_data["rule_engine"]`.
+
+**Fix C** (`modsec_audit_reader.py` + `collector_events.py` + `metrics_engine.py`) : `messages=[]` (clé présente, liste vide) non reconnu comme preuve TN. Corrigé : `detection_status="not_detected"` quand `messages` est une liste vide.
+
+**Fix D1** (`run_evaluation.py`) : `waf_mode_config_conflict` dans `unknowns.reasons` quand `waf_mode` observé contredit la config déclarée.
+
+### Tests
+
+- 54 pytest PASS (`test_modsec_audit_reader.py` × 17, `test_metrics_engine.py` × 22, `test_run_evaluation_waf_mode.py` × 15)
+- 7 Playwright `f26-benchmark-matrices.spec.ts` PASS
+- Baselines `toHaveScreenshot` F88/F89/F90 : 26/28 PASS, 2 skips gracieux
+
+### UX
+
+`resolveNaContext()` (`src/frontend/src/lib/metricsContext.ts`) + 5 messages i18n FR/EN remplaçant `zero_denominator` brut dans Benchmark.
+
+### Mesures S9 — coût journalisation ModSecurity
+
+3 modes (Off / RelevantOnly / On), 3 répétitions, cgroup v2 CPU, RAM WAF + collecteur séparés. Résultats : `docs/preuves/s9-audit-engine-20261227.tsv`. Variance intrinsèque VM (±2.5 ms) masque l'effet de `SecAuditEngine` sur la latence P50.
+
+### Coraza §5.1
+
+`coraza-audit.log` reçoit les événements (format multi-parties identique à ModSec), mais aucun module ne pousse ces événements vers le collecteur HTTPS → `evaluated=0` systématique pour tous les runs Coraza. Un `coraza_audit_reader.py` est le chemin pour corriger ça — chantier distinct.
+
+### Commits / PR
+
+- Commit F93 rebased : `c8c5378`
+- PR #56 mergée main : `79acdf88`
+- Déployé VM : backend (`run_evaluation.py` docker cp + restart) + frontend (nginx reload)
+
+### Preuves
+
+`docs/preuves/T-ANO01-benchmark-matrices-20270102.md` (§1 à §9)
+`docs/preuves/s9-audit-engine-20261227.tsv`
