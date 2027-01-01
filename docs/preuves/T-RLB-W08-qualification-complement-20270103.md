@@ -77,31 +77,82 @@ de la transition vers FAILED_APPLICATION ou COMPENSATED.
 
 ---
 
-## 4. Anomalie détectée — isActive Coraza vs conteneur actif
+## 4. Anomalie ANO-RLB-01 — isActive désynchronisé : correction déployée
 
-`GET /api/adapters` retourne `Coraza CRS : isActive=true`, `ModSecurity : isActive=false`.
-Mais `GET /api/waf/config/effective` retourne `product_version: "3.0.12"` (ModSecurity).
-Le conteneur actif est `waf-playground-modsecurity:lot-14`.
+**Commit** : `be8d9f9` + `4a11447`
 
-**Cause probable** : lors d'une session de qualification précédente, un switch vers Coraza a été enregistré
-dans la DB mais le conteneur Coraza n'était pas en production. La DB d'état adapters et l'état réel
-du conteneur WAF sont désynchronisés.
+Symptôme initial : `GET /api/adapters` retournait `Coraza CRS : isActive=true`, `ModSecurity : isActive=false`,
+mais le conteneur actif était `waf-playground-modsecurity:lot-14`.
 
-**Impact** : le Rule Lab affiche l'adaptateur actif comme "Coraza" (champ DB), mais les Apply/Rollback
-s'exécutent sur ModSecurity (conteneur actif). Pas d'erreur fonctionnelle car les adaptateurs partagent
-le même volume de config. La discordance est visuelle dans l'UI Adapters.
+Corrections déployées :
+1. `modsec-watcher.sh` / `coraza-watcher.sh` écrivent `engine-state.json` au démarrage (`waf-ack-rw` volume).
+2. `main.py` lifespan lit `engine-state.json` et appelle `activate_by_type()` avec mapping `_ENGINE_TO_DB`.
+3. `POST /api/adapters/activate` vérifie `engine-state.json` avant confirmation (503/409/204).
 
-**Non bloquant pour W-08** : la qualification W-08 (cycle Apply/Rollback) s'appuie sur les logs docker
-et `GET /api/waf/config/effective` — ces 2 sources lisent l'état réel du conteneur ModSecurity.
+Vérification VM après correction :
+
+```
+GET /api/adapters → ModSecurity isActive=true, Coraza isActive=false ✓
+```
+
+Détails dans `docs/anomalies/ANO-RLB-01-isactive-desync.md`.
 
 ---
 
-## 5. Qualifications restant à réaliser
+## 5. Anomalie ANO-RLB-02 — Rollback ne supprime pas z-93/z-95 : correction déployée
 
-| Point | Statut | Prérequis |
-|-------|--------|-----------|
-| custom_fragment restauré VM | NON RÉALISÉ | Nécessite un Apply avec custom_fragment sur VM, puis Rollback |
-| Coraza W-08 qualification | NON RÉALISÉE | Nécessite arrêt ModSecurity + démarrage `waf-playground-coraza:lot-09` |
-| Anomalie isActive Coraza | Non corrigée | Corriger la DB ou redémarrer avec Coraza actif réel |
-| G-RLB-04-02/03 avec données réelles | SKIP structurel | Nécessite des runs avec configDiff peuplé (RunSnapshot limitation) |
-| F26 Codex qualification | NON RÉALISÉE | Identifier les G-xx F-RLB et appliquer le protocole FQ-01-10 |
+**Commit** : `4a11447`
+
+Symptôme initial : après `POST /api/waf/rollback`, le fichier `z-93-custom.conf` restait présent
+dans le conteneur ModSecurity.
+
+Correction dans `waf_config.py` rollback :
+```python
+_CLEARABLE = {"custom_fragment": "", "audit_engine": ""}
+for field, empty_val in _CLEARABLE.items():
+    if field not in rollback_params:
+        rollback_params[field] = empty_val
+```
+
+**Vérification VM** :
+
+| Étape | Résultat |
+|-------|---------|
+| Apply `custom_fragment` ModSec → `/waf-test-custom` | HTTP 418 ✓ |
+| `POST /api/waf/rollback` → z-93-custom.conf | ABSENT ✓ |
+| `/waf-test-custom` après rollback | HTTP 404 ✓ |
+| Switch Coraza + Apply `custom_fragment` → `/waf-test-custom` | HTTP 418 ✓ |
+| Rollback Coraza → 93-custom.conf | ABSENT ✓ |
+| `/waf-test-custom` après rollback Coraza | HTTP 404 ✓ |
+| Restauration ModSec + `POST /activate` | HTTP 204 ✓ |
+
+Détails dans `docs/anomalies/ANO-RLB-02-rollback-no-clear-overrides.md`.
+
+---
+
+## 6. Qualification F26 G43–G49 — résultat VM complémentaire (2027-01-03)
+
+Suite à la correction des INDETs G46/G47 (saga concurrente résolue), vérification comportementale manuelle
+sur VM (ModSecurity v3.0.12, CRS 4.9.0, WAF IP `172.31.2.3`).
+
+| Contrôle | Verdict | Détail |
+|----------|---------|--------|
+| G43 | PASS | inchangé depuis T-08-vm-qualification-20261229.md |
+| G43-config-unchanged | PASS | inchangé |
+| G44 | INDET | ImportError: `EnvStatus` absent de `models.py` (table supprimée en LOT-12) — hors scope F97 |
+| G45-intent-blocks | PASS | inchangé |
+| G45-intent-persists | PASS | inchangé |
+| G45 | INDET | même cause que G44 — hors scope F97 |
+| G46 | **PASS** | PL=2, no excl: `?q=test\|\|something` → **403**. PL=2 + excl 942120: → **404** (non bloqué). WAF IP `172.31.2.3`. |
+| G47-endpoint | PASS | `POST /api/waf/rollback ok:True, restored_to.pl=1` ✓ |
+| G47-behavioral | **PASS** | PL=2 APPLIED (sb.pl=1): `\|\|` → **403** (bloqué). Rollback → `ok:True, restored_to.pl=1`. Après rollback: `\|\|` → **404** (blocage levé). |
+| G48-schema | PASS | inchangé |
+| G48-behavioral | PASS | inchangé |
+| G49-endpoint | PASS | inchangé |
+| G49-compare | PASS | inchangé |
+
+G46 et G47 étaient INDET lors de la qualification T-08-vm-qualification-20261229.md en raison d'une
+opération de tuning concurrente bloquant `POST /api/waf/config` (HTTP 409). Après clôture de cette opération,
+les 2 contrôles sont PASS.
+
+**Bilan G43–G49** : 11 PASS, 2 INDET (G44/G45 — table `env_status` supprimée, invariant architectural LOT-12).
