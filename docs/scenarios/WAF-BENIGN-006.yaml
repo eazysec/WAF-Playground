@@ -1,0 +1,51 @@
+id: WAF-BENIGN-006
+version: "1.0"
+category: légitime
+owasp_top10: null
+cwe: null
+difficulty: 1
+classification: benign
+capabilities_required: []
+
+meta:
+  title: "Requête de recherche en langage naturel contenant des mots-clés SQL"
+  description: >
+    Un développeur cherche de la documentation sur les injections SQL. La
+    requête contient des mots-clés SQL (UNION, SELECT) dans le contexte d'une
+    question en langage naturel.
+
+objective: >
+  Illustrer que des mots-clés associés à des attaques SQL peuvent apparaître
+  dans une requête de recherche légitime.
+
+preconditions:
+  - endpoint_benign_lab: true
+
+request:
+  method: GET
+  path: "/lab/benign/search/?q=comment détecter une injection SQL avec UNION SELECT"
+  headers:
+    Host: "{{target.host}}"
+
+fixture: null
+
+expected_backend_behavior: >
+  HTTP 200, accepted=true, context="search".
+  La cible n'analyse pas la requête.
+
+expected_waf_behavior:
+  profile_detection:
+    result: unknown
+    signal: null
+  profile_blocking:
+    result: unknown
+    signal: null
+  profile_permissive:
+    result: allowed
+    signal: none
+
+notes: >
+  Ce scénario présente le moins de certitude a priori : UNION SELECT en
+  langage naturel est syntaxiquement proche d'un vrai payload union-based.
+  Certains WAF (CRS PL2+) déclenchent sur UNION SELECT même sans structure
+  SQLi complète. Verdict réel à mesurer. Résultats dans docs/preuves/.

@@ -43,12 +43,14 @@ test('G-F62-2 : W-01 (theoretical) — aucun bouton start-btn', async ({ page })
   await expect(page.getByTestId('start-btn-W-01')).toHaveCount(0)
 })
 
-// ── G-F62-3 : W-02 practical sans caps ni destination → aucun bouton start ───
+// ── G-F62-3 : W-02 practical avec caps [detection,prevention], pas de destination → cta_verify ───
+// W-02 a required_capabilities=[detection,prevention] depuis F63 → hasRequiredCapabilities=true
+// → getCtaType retourne 'cta_verify' → bouton présent (count=1)
 
-test('G-F62-3 : W-02 (practical, no caps) — aucun bouton start-btn', async ({ page }) => {
+test('G-F62-3 : W-02 (practical, avec caps) — bouton start-btn présent', async ({ page }) => {
   await goToLearning(page)
   await openWorkshopDialog(page, 'W-02')
-  await expect(page.getByTestId('start-btn-W-02')).toHaveCount(0)
+  await expect(page.getByTestId('start-btn-W-02')).toHaveCount(1)
 })
 
 // ── G-F62-4 : W-03 practical + caps, pas de destination → cta_verify ─────────

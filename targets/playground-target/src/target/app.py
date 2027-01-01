@@ -11,6 +11,7 @@ from target.modules.sql_lab import router as sql_router
 from target.modules.xss_lab import router as xss_router
 from target.modules.files_lab import router as files_router
 from target.modules.commands_lab import router as commands_router
+from target.modules.benign_lab import router as benign_router
 from target.stubs import router as stubs_router
 
 logger = logging.getLogger(__name__)
@@ -78,6 +79,7 @@ def create_app(store=None, transmitter=None) -> FastAPI:
     app.include_router(xss_router)
     app.include_router(files_router)
     app.include_router(commands_router)
+    app.include_router(benign_router)
 
     # Stubs 501
     app.include_router(stubs_router)

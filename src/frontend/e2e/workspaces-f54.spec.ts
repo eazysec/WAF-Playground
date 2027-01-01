@@ -22,6 +22,8 @@ test.describe('F54 — Onglets Expérimentation/Administration dans /learning', 
   })
 
   test('Basculer sur Administration cache le catalogue et affiche W-12', async ({ page }) => {
+    // Attendre que les ateliers soient chargés (onglet Expérimentation) avant de basculer
+    await expect(page.getByTestId('workshop-list')).toBeVisible({ timeout: 15_000 })
     await page.getByTestId('tab-administration').click()
     await expect(page.getByTestId('tab-administration')).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByTestId('workshop-list')).not.toBeVisible()

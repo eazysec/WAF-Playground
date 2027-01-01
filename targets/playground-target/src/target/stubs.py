@@ -14,7 +14,6 @@ _STUBS: list[tuple[str, str, list[str]]] = [
     ("/lab/protocol",   "protocol",    ["http-smuggling", "http2-downgrade", "trailer-injection"]),
     ("/lab/business",   "business",    ["price-manipulation", "race-condition", "idor"]),
     ("/lab/response",   "response",    ["content-type-sniff", "cache-poisoning", "range-attack"]),
-    ("/lab/benign",     "benign",      ["baseline-request", "normal-traffic-simulation"]),
     ("/lab/performance","performance", ["slowloris", "large-payload", "concurrent-flood"]),
 ]
 

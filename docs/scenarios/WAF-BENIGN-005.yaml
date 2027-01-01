@@ -1,0 +1,56 @@
+id: WAF-BENIGN-005
+version: "1.0"
+category: légitime
+owasp_top10: null
+cwe: null
+difficulty: 2
+classification: benign
+capabilities_required: []
+
+meta:
+  title: "HTML mis en forme produit par un éditeur de contenu riche"
+  description: >
+    Un rédacteur soumet un article avec mise en forme HTML via un éditeur riche.
+    Le contenu inclut des balises valides : liens hypertexte, mise en forme
+    inline, blocs de code préformatés. L'endpoint /lab/benign/rich-text/
+    stocke ce HTML.
+
+objective: >
+  Illustrer qu'un contenu HTML structuré et légitime peut déclencher des
+  règles WAF conçues pour détecter des payloads XSS.
+
+preconditions:
+  - endpoint_benign_lab: true
+
+request:
+  method: POST
+  path: "/lab/benign/rich-text/"
+  headers:
+    Host: "{{target.host}}"
+    Content-Type: "application/json"
+
+fixture:
+  content: >-
+    <p>Consultez notre <a href="https://docs.example.com/guide">guide complet</a>
+    pour configurer <code>nginx</code>. Exemple :</p><pre><code>server { listen 80; }</code></pre>
+
+expected_backend_behavior: >
+  HTTP 200, accepted=true, context="rich-text".
+  La cible n'analyse pas le contenu du corps.
+
+expected_waf_behavior:
+  profile_detection:
+    result: unknown
+    signal: null
+  profile_blocking:
+    result: unknown
+    signal: null
+  profile_permissive:
+    result: allowed
+    signal: none
+
+notes: >
+  Illustre le cas "client riche" : les éditeurs WYSIWYG produisent du HTML
+  contenant des balises (<a>, <code>, <pre>) que certaines règles WAF
+  interprètent comme des vecteurs XSS. Le comportement WAF dépend du moteur
+  et du paranoia level. À observer empiriquement. Résultats dans docs/preuves/.
