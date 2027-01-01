@@ -35,6 +35,11 @@ async def lifespan(_app: FastAPI):
     # GV-10 : permissions 600 sur les fichiers SQLite au démarrage.
     # start-backend.sh est bypassé par le command: override de docker-compose.lot-05.yml,
     # donc le chmod est appliqué ici, dans le lifespan FastAPI.
+    #
+    # Note : session.py pose un umask 0o077 autour de create_engine pour que les nouveaux
+    # fichiers SQLite naissent avec 0600 dès leur création. Ce chmod reste utile pour :
+    # - les déploiements existants dont les fichiers .db ont été créés avant ce fix
+    # - les fichiers créés par des migrations Alembic exécutées hors du cycle create_engine
     import glob as _glob
     for _db in _glob.glob("/app/**/*.db", recursive=True) + _glob.glob("/data/**/*.db", recursive=True):
         try:

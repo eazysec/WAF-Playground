@@ -1,8 +1,3 @@
-import json
-import os
-import pathlib
-import time
-
 from fastapi import APIRouter
 from backend.config.settings import settings
 from backend.infrastructure.db.session import SessionLocal
@@ -11,63 +6,29 @@ from backend.infrastructure.db.models import (
     WafInstance as WafInstanceModel,
     Adapter as AdapterModel,
 )
+from backend.infrastructure.watchdog_state import read_watchdog_state
 
 router = APIRouter(tags=["health"])
-
-# Chemin du fichier d'état watchdog, configurable via variable d'environnement.
-# Monté en lecture seule depuis /var/run/waf-watchdog-guest/state.json (hôte VM).
-_WATCHDOG_STATE_FILE = pathlib.Path(
-    os.environ.get("WATCHDOG_STATE_FILE", "/run/waf-watchdog-state.json")
-)
-_STALE_THRESHOLD_S = 180  # état considéré périmé si plus vieux que 3 minutes
-
-
-def _read_watchdog_state() -> dict | None:
-    """Lit le fichier d'état watchdog si disponible et non périmé.
-
-    Retourne None si le fichier est absent, illisible ou périmé.
-    """
-    try:
-        raw = _WATCHDOG_STATE_FILE.read_text(encoding="utf-8")
-        data = json.loads(raw)
-    except (FileNotFoundError, PermissionError, json.JSONDecodeError):
-        return None
-
-    # Vérifie que l'état n'est pas périmé (heartbeat trop ancien).
-    heartbeat_at = data.get("heartbeat_at")
-    if heartbeat_at:
-        try:
-            ts = time.mktime(time.strptime(heartbeat_at, "%Y-%m-%dT%H:%M:%SZ"))
-            age = time.time() - ts
-            if age > _STALE_THRESHOLD_S:
-                return {"status": "STALE", "last_heartbeat": heartbeat_at, "causes": ["Heartbeat périmé"]}
-        except (ValueError, OverflowError):
-            pass
-
-    return data
 
 
 @router.get("/health")
 async def health():
     response: dict = {"status": "ok", "version": settings.app_version}
 
-    state = _read_watchdog_state()
-    if state is not None:
-        wstate = state.get("state", "UNKNOWN")
-        # Watchdog block
+    ws = read_watchdog_state()
+    if ws is not None:
         response["watchdog"] = {
-            "status": wstate,
-            "last_heartbeat": state.get("heartbeat_at"),
-            "causes": state.get("actions_taken") or [],
+            "status": ws.state,
+            "last_heartbeat": ws.heartbeat_at,
+            "causes": ws.actions_taken,
         }
         # Isolation block : utilise l'état calculé par le watchdog, qui connaît
         # la criticité de chaque contrôle (GV-10 non-critique → DEGRADED, pas FAILED).
-        controls = state.get("controls", {})
-        if controls:
-            checks = [{"name": k, "result": v} for k, v in sorted(controls.items())]
+        if ws.controls:
+            checks = [{"name": k, "result": v} for k, v in sorted(ws.controls.items())]
             response["isolation"] = {
-                "status": wstate,
-                "last_check": state.get("updated_at"),
+                "status": ws.state,
+                "last_check": ws.updated_at,
                 "checks": checks,
             }
 

@@ -6,10 +6,16 @@ from sqlalchemy.orm import sessionmaker, Session
 
 DATABASE_URL = os.getenv("WAF_DATABASE_URL", "sqlite:///./waf_playground.db")
 
+# Umask ciblé : les fichiers SQLite créés par SQLAlchemy (y compris le WAL et le SHM)
+# doivent naître avec des permissions 0600 pour satisfaire GV-10.
+# On le pose uniquement autour de create_engine pour ne pas affecter les autres
+# créations de fichiers du processus (logs, uploads, tmp).
+_old_umask = os.umask(0o077)
 engine = create_engine(
     DATABASE_URL,
     connect_args={"check_same_thread": False, "timeout": 10},
 )
+os.umask(_old_umask)
 
 
 @event.listens_for(engine, "connect")

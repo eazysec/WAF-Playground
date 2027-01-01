@@ -1,7 +1,6 @@
 import json
 import os
 import pathlib
-import time
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
@@ -18,39 +17,22 @@ from backend.api.schemas.adapters import (
     SwitchPendingResponse,
 )
 from core.domain.exceptions import NotFoundError, ConflictError
+from backend.infrastructure.watchdog_state import read_watchdog_state
 
 router = APIRouter(tags=["adapters"])
 
 # ── Watchdog ──────────────────────────────────────────────────────────────────
 
-_WATCHDOG_STATE_FILE = pathlib.Path(
-    os.environ.get("WATCHDOG_STATE_FILE", "/run/waf-watchdog-state.json")
-)
-_STALE_THRESHOLD_S = 180
-
 
 def _watchdog_status() -> str:
-    """Retourne l'état watchdog : OK | DEGRADED | FAILED | STALE | UNKNOWN | NOT_CONFIGURED.
+    """Retourne l'état watchdog pour les gardes de switch.
 
-    Si le fichier est absent : watchdog non configuré (environnement local/dev) → NOT_CONFIGURED.
-    Seuls FAILED, STALE, UNKNOWN (fichier présent mais invalide) bloquent la bascule.
+    NOT_CONFIGURED si watchdog absent (env local/dev) → autorisé comme DEGRADED.
     """
-    try:
-        raw = _WATCHDOG_STATE_FILE.read_text(encoding="utf-8")
-        data = json.loads(raw)
-    except FileNotFoundError:
+    ws = read_watchdog_state()
+    if ws is None:
         return "NOT_CONFIGURED"
-    except (PermissionError, json.JSONDecodeError):
-        return "UNKNOWN"
-    heartbeat_at = data.get("heartbeat_at")
-    if heartbeat_at:
-        try:
-            ts = time.mktime(time.strptime(heartbeat_at, "%Y-%m-%dT%H:%M:%SZ"))
-            if time.time() - ts > _STALE_THRESHOLD_S:
-                return "STALE"
-        except (ValueError, OverflowError):
-            pass
-    return data.get("state", "UNKNOWN")
+    return ws.state
 
 
 def _has_active_runs(db: Session) -> bool:
