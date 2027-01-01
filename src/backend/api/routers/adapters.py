@@ -128,8 +128,64 @@ async def activate_adapter(request: Request, payload: AdapterActivate, db: Sessi
     Enrichi F76 : si un switch ENGAGING est en cours pour ce type, confirme
     la bascule et efface l'état ENGAGING. Si un switch ENGAGING est en cours
     pour un autre type → 409.
+
+    F-RLB isActive : vérifie l'identité effective du moteur via engine-state.json
+    (écrit par le watcher WAF au démarrage) avant de confirmer l'activation.
+    Vérification indépendante de l'appelant — lecture seule sur volume waf-ack.
     """
     repo = AdapterRepository(db)
+
+    # Vérification indépendante de l'identité effective du moteur (F-RLB isActive).
+    # engine-state.json est écrit par le watcher WAF au démarrage du conteneur,
+    # depuis le volume waf-ack-rw monté en lecture seule par le backend.
+    # Si le volume n'est pas configuré (env sans lot-14) : vérification ignorée.
+    ack_vol_env = os.environ.get("WAF_ACK_VOLUME_PATH", "")
+    if not ack_vol_env:
+        try:
+            from backend.config.settings import settings as _s
+            _sv = _s.waf_ack_volume_path
+            ack_vol_env = str(_sv) if _sv else ""
+        except Exception:
+            pass
+    if ack_vol_env:
+        engine_state_path = pathlib.Path(ack_vol_env) / "engine-state.json"
+        if not engine_state_path.exists():
+            return _problem(
+                503,
+                "engine_state_unavailable: moteur actif non confirmé — "
+                "watcher WAF non démarré ou volume waf-ack non synchronisé",
+                "engine-not-confirmed",
+            )
+        try:
+            state = json.loads(engine_state_path.read_text(encoding="utf-8"))
+        except (ValueError, OSError) as exc:
+            return _problem(
+                503,
+                f"engine_state_unreadable: {exc}",
+                "engine-not-confirmed",
+            )
+        reported = state.get("adapter_type", "")
+        _ALIASES: dict[str, str] = {
+            "modsecurity": "modsecurity-nginx-crs",
+            "modsecurity-crs": "modsecurity-nginx-crs",
+            "coraza": "coraza-nginx-crs",
+            "coraza-crs": "coraza-nginx-crs",
+        }
+        norm_req = _ALIASES.get(payload.adapter_type, payload.adapter_type)
+        norm_rep = _ALIASES.get(reported, reported)
+        if not norm_rep:
+            return _problem(
+                503,
+                "engine_state_invalid: champ adapter_type absent dans engine-state.json",
+                "engine-not-confirmed",
+            )
+        if norm_req != norm_rep:
+            return _problem(
+                409,
+                f"engine_identity_mismatch: demandé={payload.adapter_type!r} "
+                f"moteur_confirmé={reported!r}",
+                "engine-identity-mismatch",
+            )
 
     # Détecter si un switch est en cours
     rows = db.query(AdapterModel).all()

@@ -373,3 +373,89 @@ async def test_activate_without_switch_still_works(client):
     items = list_resp.json()["items"]
     coraza = next(a for a in items if a["adapterType"] == "coraza-crs")
     assert coraza["isActive"] is True
+
+
+# ── T-RLB-ISACTIVE : POST /activate — vérification engine-state.json ─────────
+
+import json as _json
+import tempfile as _tempfile
+from pathlib import Path as _Path
+
+
+def _write_engine_state(ack_dir: "_Path", adapter_type: str) -> "_Path":
+    state = {"adapter_type": adapter_type, "started_at": "2027-01-01T00:00:00Z"}
+    p = ack_dir / "engine-state.json"
+    p.write_text(_json.dumps(state), encoding="utf-8")
+    return p
+
+
+async def test_activate_503_when_engine_state_absent(client, tmp_path, monkeypatch):
+    """503 quand WAF_ACK_VOLUME_PATH configuré mais engine-state.json absent."""
+    ack_dir = tmp_path / "ack"
+    ack_dir.mkdir()
+    monkeypatch.setenv("WAF_ACK_VOLUME_PATH", str(ack_dir))
+
+    await _create_adapter(client, ADAPTER_MODSEC)
+    resp = await client.post("/api/adapters/activate", json={"adapterType": "modsecurity-crs"})
+    assert resp.status_code == 503, resp.text
+    assert "engine_state_unavailable" in resp.text
+
+
+async def test_activate_503_when_engine_state_corrupt(client, tmp_path, monkeypatch):
+    """503 quand engine-state.json est invalide (JSON corrompu)."""
+    ack_dir = tmp_path / "ack"
+    ack_dir.mkdir()
+    (ack_dir / "engine-state.json").write_text("{invalid", encoding="utf-8")
+    monkeypatch.setenv("WAF_ACK_VOLUME_PATH", str(ack_dir))
+
+    await _create_adapter(client, ADAPTER_MODSEC)
+    resp = await client.post("/api/adapters/activate", json={"adapterType": "modsecurity-crs"})
+    assert resp.status_code == 503, resp.text
+    assert "engine_state_unreadable" in resp.text
+
+
+async def test_activate_409_engine_identity_mismatch(client, tmp_path, monkeypatch):
+    """409 quand engine-state.json déclare un moteur différent du type demandé."""
+    ack_dir = tmp_path / "ack"
+    ack_dir.mkdir()
+    _write_engine_state(ack_dir, "coraza-nginx-crs")
+    monkeypatch.setenv("WAF_ACK_VOLUME_PATH", str(ack_dir))
+
+    await _create_adapter(client, ADAPTER_MODSEC)
+    # Demande modsecurity-crs mais le moteur réel est coraza-nginx-crs
+    resp = await client.post("/api/adapters/activate", json={"adapterType": "modsecurity-crs"})
+    assert resp.status_code == 409, resp.text
+    assert "engine_identity_mismatch" in resp.text
+
+
+async def test_activate_204_engine_state_matches(client, tmp_path, monkeypatch):
+    """204 quand engine-state.json confirme le moteur demandé."""
+    ack_dir = tmp_path / "ack"
+    ack_dir.mkdir()
+    _write_engine_state(ack_dir, "modsecurity-nginx-crs")
+    monkeypatch.setenv("WAF_ACK_VOLUME_PATH", str(ack_dir))
+
+    await _create_adapter(client, ADAPTER_MODSEC)
+    resp = await client.post("/api/adapters/activate", json={"adapterType": "modsecurity-crs"})
+    assert resp.status_code == 204, resp.text
+
+
+async def test_activate_204_engine_state_alias_modsecurity(client, tmp_path, monkeypatch):
+    """204 : alias 'modsecurity' → 'modsecurity-nginx-crs' accepté dans engine-state.json."""
+    ack_dir = tmp_path / "ack"
+    ack_dir.mkdir()
+    _write_engine_state(ack_dir, "modsecurity")  # alias sans suffixe
+    monkeypatch.setenv("WAF_ACK_VOLUME_PATH", str(ack_dir))
+
+    await _create_adapter(client, ADAPTER_MODSEC)
+    resp = await client.post("/api/adapters/activate", json={"adapterType": "modsecurity-crs"})
+    assert resp.status_code == 204, resp.text
+
+
+async def test_activate_no_ack_volume_skips_verification(client, monkeypatch):
+    """Sans WAF_ACK_VOLUME_PATH, la vérification engine-state.json est ignorée (rétrocompat)."""
+    monkeypatch.delenv("WAF_ACK_VOLUME_PATH", raising=False)
+
+    await _create_adapter(client, ADAPTER_CORAZA)
+    resp = await client.post("/api/adapters/activate", json={"adapterType": "coraza-crs"})
+    assert resp.status_code == 204, resp.text

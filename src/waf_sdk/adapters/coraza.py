@@ -201,7 +201,7 @@ class CorazaAdapter(WafAdapterBase):
         }
         if self._config_volume_path is not None:
             req_path = Path(self._config_volume_path) / "config-request.json"
-            if req_path.exists():
+            if req_path.exists() and self._is_ack_confirmed(req_path):
                 try:
                     req = json.loads(req_path.read_text(encoding="utf-8"))
                     for key in (
@@ -213,6 +213,24 @@ class CorazaAdapter(WafAdapterBase):
                 except (json.JSONDecodeError, OSError):
                     pass
         return result
+
+    def _is_ack_confirmed(self, req_path: Path) -> bool:
+        """Retourne True si config-ack.json confirme l'application de req_path.
+
+        Vérifie : success=true ET config_hash = sha256(config-request.json).
+        Si ack_volume_path est None (environnement sans LOT-14) : retourne True (comportement original).
+        """
+        if self._ack_volume_path is None:
+            return True
+        ack_path = Path(self._ack_volume_path) / "config-ack.json"
+        if not ack_path.exists():
+            return False
+        try:
+            req_hash = hashlib.sha256(req_path.read_bytes()).hexdigest()
+            ack = json.loads(ack_path.read_text(encoding="utf-8"))
+            return bool(ack.get("success")) and ack.get("config_hash") == req_hash
+        except (json.JSONDecodeError, OSError):
+            return False
 
     def reload_config(self, params: dict) -> dict[str, Any]:
         """Applique une nouvelle configuration WAF via le volume waf-config-rw (D-47 Alternative C).

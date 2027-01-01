@@ -1,8 +1,10 @@
 """WAF Playground Backend — LOT-02"""
 import asyncio
 from contextlib import asynccontextmanager
+import json
 import logging
 import os
+import pathlib
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -68,6 +70,37 @@ async def lifespan(_app: FastAPI):
             logging.getLogger(__name__).warning("Startup reconciliation failed: %s", exc)
         finally:
             session.close()
+
+    # Réconciliation isActive depuis engine-state.json (F-RLB isActive).
+    # Le watcher WAF écrit ce fichier au démarrage du conteneur WAF.
+    # Si présent : synchronise is_active en DB avec le moteur réellement actif.
+    # Si absent ou illisible : laisse la DB inchangée (incertitude → statu quo).
+    if ack_vol is not None:
+        _engine_state = pathlib.Path(ack_vol) / "engine-state.json"
+        if _engine_state.exists():
+            try:
+                _state = json.loads(_engine_state.read_text(encoding="utf-8"))
+                _reported = _state.get("adapter_type", "")
+                if _reported:
+                    _sess = _session_module.SessionLocal()
+                    try:
+                        from backend.infrastructure.repositories.adapter_repository import AdapterRepository
+                        AdapterRepository(_sess).activate_by_type(_reported)
+                        _sess.commit()
+                        logging.getLogger(__name__).info(
+                            "Startup: isActive réconcilié depuis engine-state.json → %s", _reported
+                        )
+                    except Exception as _exc:
+                        _sess.rollback()
+                        logging.getLogger(__name__).warning(
+                            "Startup: réconciliation isActive échouée: %s", _exc
+                        )
+                    finally:
+                        _sess.close()
+            except (ValueError, OSError) as _exc:
+                logging.getLogger(__name__).warning(
+                    "Startup: engine-state.json illisible: %s", _exc
+                )
 
     if root is None and settings.audit_log_path is None:
         yield

@@ -252,6 +252,16 @@ apply_config() {
 }
 
 log "Démarrage. Répertoire config: ${VOLUME_DIR}, rules override: ${RULES_OVERRIDE_DIR}"
+
+# Écriture de l'identité moteur pour vérification backend indépendante (F-RLB isActive).
+# Fichier lu en lecture seule par le backend depuis le volume waf-ack-rw.
+mkdir -p "$ACK_DIR" || true
+printf '{"adapter_type":"modsecurity-nginx-crs","started_at":"%s"}\n' \
+    "$(date -u +"%Y-%m-%dT%H:%M:%SZ")" \
+    > "${ACK_DIR}/engine-state.json.tmp" 2>/dev/null && \
+    mv "${ACK_DIR}/engine-state.json.tmp" "${ACK_DIR}/engine-state.json" 2>/dev/null || true
+log "Identité moteur écrite: modsecurity-nginx-crs"
+
 if [ -f "$REQUEST_FILE" ]; then
     log "Config trouvée au démarrage — réconciliation"
     apply_config || log "Réconciliation échouée au démarrage"

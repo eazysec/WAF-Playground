@@ -67,6 +67,48 @@ def test_adapter_name_unique(db_session):
         repo.create(name="unique-name", adapter_type="no-waf", contract_version="1.0")
 
 
+def test_activate_by_type_sets_is_active(db_session):
+    """activate_by_type() positionne is_active=True pour le type donné, False pour les autres."""
+    repo = AdapterRepository(db_session)
+    repo.create(name="modsec", adapter_type="modsecurity-nginx-crs", contract_version="1.0")
+    repo.create(name="coraza", adapter_type="coraza-nginx-crs", contract_version="1.0")
+
+    found = repo.activate_by_type("modsecurity-nginx-crs")
+    db_session.commit()
+
+    assert found is True
+    items = repo.list()
+    active = {a.adapter_type: a.is_active for a in items}
+    assert active["modsecurity-nginx-crs"] is True
+    assert active["coraza-nginx-crs"] is False
+
+
+def test_activate_by_type_unknown_returns_false(db_session):
+    """activate_by_type() retourne False si aucun adaptateur du type n'est enregistré."""
+    repo = AdapterRepository(db_session)
+    repo.create(name="modsec", adapter_type="modsecurity-nginx-crs", contract_version="1.0")
+
+    found = repo.activate_by_type("unknown-adapter-type")
+    assert found is False
+
+
+def test_activate_by_type_switches_active(db_session):
+    """activate_by_type() bascule l'adaptateur actif quand il change de type."""
+    repo = AdapterRepository(db_session)
+    repo.create(name="modsec", adapter_type="modsecurity-nginx-crs", contract_version="1.0")
+    repo.create(name="coraza", adapter_type="coraza-nginx-crs", contract_version="1.0")
+    repo.activate_by_type("modsecurity-nginx-crs")
+    db_session.commit()
+
+    repo.activate_by_type("coraza-nginx-crs")
+    db_session.commit()
+
+    items = repo.list()
+    active = {a.adapter_type: a.is_active for a in items}
+    assert active["coraza-nginx-crs"] is True
+    assert active["modsecurity-nginx-crs"] is False
+
+
 def test_campaign_list_pagination(db_session):
     repo = CampaignRepository(db_session)
     for i in range(5):

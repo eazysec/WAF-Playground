@@ -225,17 +225,45 @@ class ModSecurityAdapter(WafAdapterBase):
         if self._config_volume_path is not None:
             req_path = Path(self._config_volume_path) / "config-request.json"
             if req_path.exists():
-                try:
-                    req = json.loads(req_path.read_text(encoding="utf-8"))
-                    for key in (
-                        "paranoia_level", "rule_engine", "inbound_anomaly_threshold",
-                        "exclusions", "custom_fragment", "audit_engine",
-                    ):
-                        if key in req:
-                            result[key] = req[key]
-                except (json.JSONDecodeError, OSError):
-                    pass
+                # Vérifier que config-ack.json confirme cette config comme effectivement
+                # appliquée par le watcher avant d'utiliser l'overlay.
+                # Sans confirmation : la config a été demandée mais pas encore (ou pas)
+                # appliquée par le WAF → ne pas la retourner comme config effective.
+                ack_confirmed = self._is_ack_confirmed(req_path)
+                if ack_confirmed:
+                    try:
+                        req = json.loads(req_path.read_text(encoding="utf-8"))
+                        for key in (
+                            "paranoia_level", "rule_engine", "inbound_anomaly_threshold",
+                            "exclusions", "custom_fragment", "audit_engine",
+                        ):
+                            if key in req:
+                                result[key] = req[key]
+                    except (json.JSONDecodeError, OSError):
+                        pass
         return result
+
+    def _is_ack_confirmed(self, req_path: Path) -> bool:
+        """Vérifie que config-ack.json confirme config-request.json comme appliquée.
+
+        Retourne True si et seulement si :
+        - le volume ack est configuré et config-ack.json est lisible
+        - success=True dans l'ack
+        - config_hash de l'ack correspond au sha256 de config-request.json
+
+        Sans volume ack configuré : retourne True (comportement pre-LOT-14 préservé).
+        """
+        if self._ack_volume_path is None:
+            return True  # Environnement sans volume ack : comportement original
+        ack_path = Path(self._ack_volume_path) / "config-ack.json"
+        if not ack_path.exists():
+            return False
+        try:
+            req_hash = hashlib.sha256(req_path.read_bytes()).hexdigest()
+            ack = json.loads(ack_path.read_text(encoding="utf-8"))
+            return bool(ack.get("success")) and ack.get("config_hash") == req_hash
+        except (json.JSONDecodeError, OSError):
+            return False
 
     def reload_config(self, params: dict) -> dict[str, Any]:
         """Applique une nouvelle configuration WAF via le volume waf-config-rw (D-47 Alternative C).
