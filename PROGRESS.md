@@ -3964,3 +3964,105 @@ Ressources : mémoire stable 110 MiB, CPU retour baseline < 3 s, /latency-distri
 
 `docs/preuves/T-F88-F89-F90-qualification-20270102.md`
 
+
+---
+
+## Session 2027-01-02 — Correction F92 + F91 (Learning Center)
+
+**Date :** 2027-01-02
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** CLÔTURÉ — commits sur main, déployé VM
+
+### F92 — Bug création campagne (adapterType null)
+
+**Cause racine :** `<select>` React avec `value=""` et aucune `<option value="">` affiche visuellement le 1er adapter sans déclencher `onChange` → `adapterType` restait `null` → validation rejetait avec "chemin A requiert ModSecurity ou Coraza".
+
+**Correctifs :**
+- `Campaigns.tsx` : `useEffect` de synchronisation (null → 1er adapter valide au chargement, choix non-null préservé)
+- `Campaigns.tsx` : `addRunSpec()` — `'modsecurity-crs'` codé en dur → `getDefaultAdapterForPath()`
+- `t07d.test.tsx` : fix mock `/api/adapters` (ajout `adapterType`) + 6 nouveaux cas
+- `campaigns-create.spec.ts` : 4 specs Playwright C-CREATE-01 à 04
+
+**Résultats :**
+
+```
+Vitest : 348/348 PASS (24/24 sur t07d dont 6 nouveaux)
+Playwright VM : 2/4 PASS + 2 SKIP justifiés
+  C-CREATE-01 : PASS — Suivant sans toucher sélecteur → étape 2
+  C-CREATE-02 : PASS — adapterType non-null dans payload POST
+  C-CREATE-03 : SKIP — Coraza absent sur VM
+  C-CREATE-04 : SKIP — cas "aucun adapter" non reproductible sur lab actif
+```
+
+Commit : `7e350ae` (main)
+
+### F91 — Failures Learning Center pré-existantes
+
+**Cause G-F62-3 :** test écrit avant F63. W-02 avait 0 `required_capabilities` ; F63 a ajouté `[detection,prevention]` → bouton CTA rendu. Assertion corrigée `toHaveCount(0)` → `toHaveCount(1)`.
+
+**Cause F54-admin :** `renderWorkshopList()` partageait `data-testid="workshop-list"` entre Expérimentation et Administration. Fix : paramètres `listTestId`/`itemPrefix` + appel administration avec `'admin-workshop-list'/'admin-workshop'`. Test complété avec wait sur `workshop-list` visible avant bascule.
+
+**Résultats :**
+
+```
+Vitest : 348/348 PASS
+Playwright VM : 5/5 PASS
+  G-F62-3 : PASS
+  F54 ×4 : PASS (par défaut, catalogue, admin, localStorage)
+```
+
+Commit : `c169e38` (main)
+
+### Enseignement clé
+
+Déploiement frontend sur VM = `docker cp dist/. waf-frontend-nginx:/usr/share/nginx/html/ && nginx -s reload`. Le bind mount dev-frontend n'est plus actif sur ce container — SCP seul ne suffit pas.
+
+---
+
+## Session 2027-01-02 — F94 : module benign_lab + W-05b
+
+**Date :** 2027-01-02
+**Agent :** Claude Sonnet 4.6 (claude-sonnet-4-6)
+**Statut :** CLÔTURÉ — PR #55 mergée main (`8634fa1`)
+
+### Objectif
+
+Implémenter le concept pédagogique "une signature WAF n'est pas nécessairement une attaque" :
+- Module `/lab/benign/` dans Playground Target
+- 3 scénarios corpus `classification: benign` (WAF-BENIGN-004/005/006)
+- Atelier pédagogique W-05b
+- Qualification sur VM avec les 2 moteurs WAF
+
+### Livraisons
+
+| Fichier | Commit |
+|---------|--------|
+| `benign_lab.py` + TDD (41 tests) + `app.py` + `stubs.py` | `5568ef5` |
+| `WAF-BENIGN-004/005/006.yaml` + `REF-01` (18 scénarios) | `f3d13b3` |
+| `W-05b-signature-vs-attaque.md` (atelier DRAFT, niveau 2/5) | `f92a8eb` |
+| `T-W-05b-benign-qualification-20270101.md` | `c8a4c0f` |
+| `f94-benign-lab.spec.ts` (6 tests Playwright) | `cd9a8a1` + `a6e0852` |
+
+### Résultats
+
+```
+Tests unitaires : 41/41 PASS (test_benign_lab.py)
+Tests unitaires globaux : 158/158 PASS
+Tests Playwright F94 : 6/6 PASS sur VM (192.168.56.101)
+```
+
+### Qualification VM (prévention, CRS 4.9.0, PL1)
+
+| Scénario | ModSecurity | Coraza | Verdict |
+|----------|-------------|--------|---------|
+| WAF-BENIGN-004 (SQLi dans code-example) | blocked | blocked | FP_prev |
+| WAF-BENIGN-005 (HTML riche basique) | allowed | allowed | TN_prev |
+| WAF-BENIGN-006 (UNION SELECT en recherche) | blocked | blocked | FP_prev |
+
+Provenance : `runner-inferred` (audit log WAF non lié au runner — `waf_verdict` et `waf_events` non disponibles).
+
+### Enseignements
+
+- **Bind mount `app.py`** : `waf-target` monte `app.py` depuis le filesystem de la VM. Rebuild de l'image insuffisant — copier les fichiers modifiés sur la VM (SCP) et redémarrer le container.
+- **Build cache Docker** : après `git checkout`, les couches peuvent être en cache sur un état ancien. `--no-cache` obligatoire pour forcer le rebuild.
+- **Format OCI vs Docker legacy** : hash recalculé à `docker load` sur une VM différente. Vérifier le contenu (`docker run --rm ls`) plutôt que l'ID.

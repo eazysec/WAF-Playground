@@ -19,6 +19,7 @@ from backend.infrastructure.db.models import (
     TestExecution,
 )
 from core.services.metrics_engine import (
+    CorrelatedRun,
     Observation,
     RequestSample,
     WafEvent,
@@ -43,11 +44,18 @@ def _http_measurement(data: str | None) -> tuple[int | None, float | None]:
     return status, duration
 
 
-def _observation(result: ScenarioResult, *, execution_path: str | None = None) -> Observation:
+def _observation(
+    result: ScenarioResult,
+    *,
+    execution_path: str | None = None,
+    run_waf_mode: str = "unknown",
+) -> Observation:
     """Build an Observation from a ScenarioResult.
 
     execution_path: when "B" or "C", forces detection_status="not_applicable" (baseline/passthrough
     runs have no WAF — detection is structurally not applicable).
+    run_waf_mode: initial waf_mode derived from config_data.rule_engine ("prevention",
+    "detection", or "unknown"). Overridden by correlated events via _consolidate().
     """
     native = result.observation_provenance in {"waf-native", "collecteur"}
     decision = result.waf_decision_observed
@@ -55,6 +63,7 @@ def _observation(result: ScenarioResult, *, execution_path: str | None = None) -
     if execution_path in ("B", "C"):
         detection_status = "not_applicable"
         action_val = "unknown"
+        waf_mode_val = "not_applicable"
         # Path C (baseline sans WAF) : toutes les requêtes passent → latence classifiée
         # comme "allowed" pour permettre le calcul d'overhead A vs C.
         # Path B (passthrough) : latence non classifiée (sémantique distincte).
@@ -62,6 +71,7 @@ def _observation(result: ScenarioResult, *, execution_path: str | None = None) -
     else:
         detection_status = "detected" if native and decision == "detected" else "unknown"
         action_val = decision if native and decision in {"blocked", "allowed"} else "unknown"
+        waf_mode_val = run_waf_mode
         # perf_action utilise la décision inférée par le runner (toujours disponible)
         # pour classer la latence, sans affecter les verdicts de sécurité.
         perf_action_val = decision if decision in {"blocked", "allowed"} else ""
@@ -70,7 +80,7 @@ def _observation(result: ScenarioResult, *, execution_path: str | None = None) -
         classification=result.scenario_classification or "unknown",
         detection_status=detection_status,
         action=action_val,
-        waf_mode="unknown",
+        waf_mode=waf_mode_val,
         provenance="OBSERVED" if native else "UNKNOWN",
         response_status=status,
         latency_ms=elapsed,
@@ -157,6 +167,9 @@ def _completeness(db: Session, run_id: str, *, adapter_type: str | None = None) 
         return {"data_completeness": "incomplete", "dropped_count": 0, "drop_reasons": []}
 
 
+_RULE_ENGINE_TO_WAF_MODE = {"blocking": "prevention", "inspection": "detection"}
+
+
 def _evaluate_persisted_run(
     db: Session, run_id: str, *, offset: int = 0, limit=None,
     execution_path: str | None = None,
@@ -165,6 +178,17 @@ def _evaluate_persisted_run(
 
     execution_path: forwarded to _observation to set not_applicable for B/C paths.
     """
+    # Fix B: read rule_engine from config_data to initialise waf_mode.
+    run_obj = db.scalar(select(Run).where(Run.id == run_id))
+    snapshot = run_obj.run_snapshot if run_obj else None
+    try:
+        config = json.loads(snapshot.config_data or "{}") if snapshot else {}
+    except (TypeError, ValueError):
+        config = {}
+    if not isinstance(config, dict):
+        config = {}
+    run_waf_mode = _RULE_ENGINE_TO_WAF_MODE.get(config.get("rule_engine", ""), "unknown")
+
     results = (
         select(ScenarioResult.id)
         .where(ScenarioResult.run_id == run_id)
@@ -182,12 +206,12 @@ def _evaluate_persisted_run(
         .where(ScenarioResult.id.in_(results))
         .order_by(ScenarioResult.recorded_at, ScenarioResult.id)
     )
-    run_adapter_type = db.scalar(select(Run.adapter_type).where(Run.id == run_id))
+    run_adapter_type = run_obj.adapter_type if run_obj else None
     completeness = _completeness(db, run_id, adapter_type=run_adapter_type)["data_completeness"]
     samples = []
     for row, correlation in rows:
         observation = replace(
-            _observation(row, execution_path=execution_path),
+            _observation(row, execution_path=execution_path, run_waf_mode=run_waf_mode),
             data_completeness=completeness,
         )
         samples.append(RequestSample(observation, 0, "", "", observation.response_status, correlation))
@@ -210,4 +234,21 @@ def _evaluate_persisted_run(
         )
         for event, correlation in rows
     )
-    return evaluate_run(correlate_requests(samples, events, tolerance_ms=0))
+    correlated = correlate_requests(samples, events, tolerance_ms=0)
+
+    # Fix D1: exclude observations where a directly-correlated event's waf_mode
+    # contradicts the declared run config. A verdict built on contradictory evidence
+    # is unreliable — exclude it from matrices rather than silently distorting them.
+    if run_waf_mode not in ("unknown", "not_applicable"):
+        patched = []
+        for obs in correlated.observations:
+            if (obs.correlation_quality == "direct"
+                    and obs.waf_mode not in ("unknown", "not_applicable")
+                    and obs.waf_mode != run_waf_mode):
+                obs = replace(obs,
+                              detection_status="waf_mode_config_conflict",
+                              waf_mode="unknown")
+            patched.append(obs)
+        correlated = CorrelatedRun(tuple(patched), correlated.unattributed)
+
+    return evaluate_run(correlated)

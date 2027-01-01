@@ -34,7 +34,16 @@
     "p50": "P50",
     "p95": "P95",
     "p99": "P99",
-    "percentile_method": "Méthode percentile"
+    "percentile_method": "Méthode percentile",
+    "na_context": {
+      "not_applicable": "Le WAF n'était pas actif sur ce chemin. Les métriques de matrice ne s'appliquent pas.",
+      "no_malicious": "Le corpus ne contient aucun scénario malveillant éligible. Le rappel et le FNR ne peuvent pas être calculés.",
+      "no_benign": "Le corpus ne contient aucun scénario bénin éligible. Le TFP et le TNR ne peuvent pas être calculés.",
+      "no_observations": "Des scénarios éligibles ont été exécutés, mais aucun verdict n'a pu être établi. Vérifiez la journalisation WAF et la corrélation des événements.",
+      "partial_coverage": "Certains scénarios ont été évalués, d'autres exclus. Cette métrique manque de cas éligibles parmi les scénarios traités.",
+      "partial_coverage_warning": "{{count}} scénario(s) éligible(s) exclu(s) de ce calcul.",
+      "zero_denominator": "Valeur indisponible (dénominateur nul)."
+    }
   },
   "studio": {
     "provenance_observed": "Observé",

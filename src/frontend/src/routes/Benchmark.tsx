@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useData } from '@/hooks/useData'
 import { IS_SIMULATED } from '@/lib/dataProvider'
+import { resolveNaContext, resolvePartialWarning, type CoverageContext, type MatrixType } from '@/lib/metricsContext'
 import { simulatedMetrics, simulatedExperiment, simulatedCompare, simulatedExperimentMetrics, simulatedReportsList, simulatedFreeCompare } from '@/fixtures/index'
 import { PageHeader } from '@/components/app/PageHeader'
 import { Panel } from '@/components/app/Panel'
@@ -112,6 +113,7 @@ interface MetricsData {
   data_completeness: string
   comparability?: { status: string; reasons: string[] }
   runner_inferred?: RunnerInferred
+  execution_path?: string | null
 }
 
 // ── Normalisation réponse backend ─────────────────────────────────────────────
@@ -174,6 +176,7 @@ function normalizeMetrics(raw: unknown): MetricsData {
     data_completeness: (coverage.data_completeness as string) ?? 'unknown',
     comparability: r.comparability as MetricsData['comparability'],
     runner_inferred: r.runner_inferred as RunnerInferred | undefined,
+    execution_path: (r.execution_path as string | null) ?? null,
   }
 }
 
@@ -273,9 +276,16 @@ interface FreeCompareLatency {
   naReasonB: string | null
 }
 
+interface FreeCompareConfigDiff {
+  paranoia_level?: { a: number | null; b: number | null }
+  exclusionsAdded?: string[]
+  exclusionsRemoved?: string[]
+}
+
 interface FreeCompareData {
   runA: FreeCompareRun
   runB: FreeCompareRun
+  configDiff?: FreeCompareConfigDiff
   comparability: string
   comparabilityReasons: string[]
   studyVariableDifferences?: Record<string, { a: string | null; b: string | null }>
@@ -691,6 +701,56 @@ function FreeCompareContent({ data }: { data: FreeCompareData }) {
         )
       })()}
 
+      {/* F-RLB-04 — Configuration comparée (paranoia_level + exclusions) */}
+      {(() => {
+        const diff = data.configDiff
+        const plA = diff?.paranoia_level?.a ?? null
+        const plB = diff?.paranoia_level?.b ?? null
+        const plChanged = plA !== null || plB !== null
+        const excAdded = diff?.exclusionsAdded ?? []
+        const excRemoved = diff?.exclusionsRemoved ?? []
+        const hasDiff = plChanged || excAdded.length > 0 || excRemoved.length > 0
+        return (
+          <div data-testid="free-compare-config-diff" className="space-y-2">
+            <p className="text-sm font-medium text-[var(--color-text-primary)]">
+              {t('benchmark.config_diff_title', { ns: 'ui' })}
+            </p>
+            {!hasDiff && (
+              <p className="text-xs text-[var(--color-text-secondary)]">{t('benchmark.config_diff_no_diff', { ns: 'ui' })}</p>
+            )}
+            {plChanged && (
+              <div className="flex items-center gap-3 text-xs">
+                <span className="text-[var(--color-text-secondary)]">{t('benchmark.config_diff_paranoia_level', { ns: 'ui' })}</span>
+                <span data-testid="config-diff-paranoia-a" className="font-mono text-[var(--color-text-primary)]">A: {plA ?? '—'}</span>
+                <span className="text-[var(--color-text-secondary)]">→</span>
+                <span data-testid="config-diff-paranoia-b" className="font-mono text-[var(--color-text-primary)]">B: {plB ?? '—'}</span>
+                {plA !== plB && <span className="text-yellow-400 text-[10px] font-semibold uppercase tracking-wide">diff</span>}
+              </div>
+            )}
+            {excAdded.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-xs text-[var(--color-text-secondary)]">{t('benchmark.config_diff_exclusions_added', { ns: 'ui' })}</p>
+                <ul data-testid="config-diff-exclusions-added" className="space-y-0.5">
+                  {excAdded.map((ex) => (
+                    <li key={ex} className="font-mono text-[10px] text-[var(--color-text-primary)] bg-green-950/40 rounded px-2 py-0.5">{ex}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {excRemoved.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-xs text-[var(--color-text-secondary)]">{t('benchmark.config_diff_exclusions_removed', { ns: 'ui' })}</p>
+                <ul data-testid="config-diff-exclusions-removed" className="space-y-0.5">
+                  {excRemoved.map((ex) => (
+                    <li key={ex} className="font-mono text-[10px] text-[var(--color-text-primary)] bg-red-950/40 rounded px-2 py-0.5">{ex}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )
+      })()}
+
       {/* Note overhead WAF — uniquement si l'un des runs a execution_path=C */}
       {hasOverhead && (
         <div
@@ -753,6 +813,25 @@ function BenchmarkContent({ metrics, runId }: { metrics: MetricsData; runId?: st
   ]
   const noNativeTelemetry = allNative.every(m => m?.value === null || m?.value === undefined)
 
+  const executionPath = metrics.execution_path ?? null
+  const coverageCtx: CoverageContext = {
+    eligible: metrics.coverage.total,
+    evaluated: metrics.coverage.covered,
+    unknowns_count: metrics.unknowns.count,
+    by_matrix: metrics.coverage.by_matrix,
+  }
+
+  function naMsg(metric: MetricValue, matrixType: MatrixType): string | undefined {
+    const resolved = resolveNaContext(metric, coverageCtx, executionPath, matrixType)
+    if (!resolved) return undefined
+    return t(resolved.key, { ns: 'domains', ...(resolved.params ?? {}) }) as string
+  }
+
+  const partialWarning = resolvePartialWarning(coverageCtx)
+  const partialWarningMsg = partialWarning
+    ? t(partialWarning.key, { ns: 'domains', ...partialWarning.params }) as string
+    : null
+
   return (
     <>
       {/* Mise en garde comparabilité */}
@@ -800,12 +879,19 @@ function BenchmarkContent({ metrics, runId }: { metrics: MetricsData; runId?: st
               label={t('metrics.recall_det', { ns: 'domains' })}
               metric={metrics.detection.recall}
               testIdPrefix="recall-det"
+              naMessage={naMsg(metrics.detection.recall, 'detection_recall')}
             />
             <MetricRow
               label={t('metrics.fpr_det', { ns: 'domains' })}
               metric={metrics.detection.fpr}
               testIdPrefix="fpr-det"
+              naMessage={naMsg(metrics.detection.fpr, 'detection_fpr')}
             />
+            {partialWarningMsg && (
+              <p className="text-xs text-yellow-400/80" data-testid="detection-partial-warning">
+                {partialWarningMsg}
+              </p>
+            )}
           </div>
         </Panel>
 
@@ -815,12 +901,19 @@ function BenchmarkContent({ metrics, runId }: { metrics: MetricsData; runId?: st
               label={t('metrics.recall_prev', { ns: 'domains' })}
               metric={metrics.prevention.recall}
               testIdPrefix="recall-prev"
+              naMessage={naMsg(metrics.prevention.recall, 'prevention_recall')}
             />
             <MetricRow
               label={t('metrics.fpr_prev', { ns: 'domains' })}
               metric={metrics.prevention.fpr}
               testIdPrefix="fpr-prev"
+              naMessage={naMsg(metrics.prevention.fpr, 'prevention_fpr')}
             />
+            {partialWarningMsg && (
+              <p className="text-xs text-yellow-400/80" data-testid="prevention-partial-warning">
+                {partialWarningMsg}
+              </p>
+            )}
           </div>
         </Panel>
       </GridLayout>
@@ -1072,10 +1165,12 @@ function MetricRow({
   label,
   metric,
   testIdPrefix,
+  naMessage,
 }: {
   label: string
   metric: MetricValue
   testIdPrefix: string
+  naMessage?: string
 }) {
   const { t } = useTranslation('ui')
 
@@ -1094,14 +1189,13 @@ function MetricRow({
         </span>
       ) : (
         <span
-          className="text-[var(--color-text-secondary)]"
+          className="text-right text-[var(--color-text-secondary)]"
           data-testid={`${testIdPrefix}-na`}
+          data-na-reason={metric.na_reason ?? undefined}
         >
           {t('common.na')}
-          {metric.na_reason && (
-            <span className="ml-1 text-[var(--color-text-secondary)]">
-              — {metric.na_reason}
-            </span>
+          {naMessage && (
+            <span className="ml-1 text-xs">{naMessage}</span>
           )}
         </span>
       )}

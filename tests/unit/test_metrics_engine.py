@@ -12,8 +12,11 @@ import pytest
 
 from core.services.metrics_engine import (
     Observation,
+    RequestSample,
+    WafEvent,
     compare_conditions,
     compare_verdicts,
+    correlate_requests,
     verdict,
 )
 
@@ -292,3 +295,58 @@ class TestPerfAction:
         """Observation créée sans perf_action → champ vaut ''."""
         obs = _obs()
         assert obs.perf_action == ""
+
+
+# ── Fix C : event_type="request" not_detected contribue à detection ───────────
+
+class TestConsolidateRequestNotDetected:
+    """Fix C : un événement request not_detected doit mettre à jour detection_status.
+
+    Qualification VM §5.1 : avec SecAuditEngine=On, ModSec génère des entrées
+    messages=[] pour les requêtes bénignes. Fix C pose event_type="request" +
+    detection_status="not_detected" dans l'enveloppe. Cette valeur doit être
+    transmise jusqu'au verdict TN via correlate_requests + _consolidate.
+    """
+
+    def _make_sample(self, corr: str, classification: str = "benign") -> RequestSample:
+        obs = Observation(
+            scenario_id="WAF-BENIGN-001",
+            classification=classification,
+            detection_status="unknown",
+            action="unknown",
+            waf_mode="prevention",
+            provenance="UNKNOWN",
+        )
+        return RequestSample(obs, 0, "", "", 200, correlation_id=corr)
+
+    def test_request_not_detected_produces_tn(self):
+        """event_type=request + detection_status=not_detected → verdict_det=TN."""
+        sample = self._make_sample("corr-01", classification="benign")
+        event = WafEvent(
+            "evt-01", "request",
+            correlation_id="corr-01",
+            detection_status="not_detected",
+        )
+        correlated = correlate_requests([sample], [event], tolerance_ms=0)
+        obs = correlated.observations[0]
+        assert obs.detection_status == "not_detected", (
+            "Fix C : request not_detected doit mettre à jour detection_status"
+        )
+        v = verdict(obs)
+        assert v["verdict_det"] == "TN", (
+            "Fix C : benign + not_detected → TN"
+        )
+
+    def test_request_unknown_does_not_override(self):
+        """event_type=request + detection_status=unknown → detection_status conservé."""
+        sample = self._make_sample("corr-02")
+        event = WafEvent(
+            "evt-02", "request",
+            correlation_id="corr-02",
+            detection_status="unknown",
+        )
+        correlated = correlate_requests([sample], [event], tolerance_ms=0)
+        obs = correlated.observations[0]
+        assert obs.detection_status == "unknown", (
+            "event_type=request detection_status=unknown ne doit pas changer la valeur"
+        )

@@ -199,4 +199,9 @@ test('Screenshot F89 — LatencyDistributionChart run unique', async ({ page }) 
     path: 'e2e/screenshots/f89-latency-distribution-single-run.png',
     fullPage: false,
   })
+
+  const chart = page.getByTestId('latency-dist-chart')
+  if (await chart.count() > 0) {
+    await expect(chart).toHaveScreenshot('f89-distribution-run.png')
+  }
 })

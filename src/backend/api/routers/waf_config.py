@@ -40,6 +40,7 @@ _log = logging.getLogger(__name__)
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.config.settings import settings
@@ -514,7 +515,11 @@ async def apply_waf_config(request: Request, db: Session = Depends(get_db)):
     )
     db.add(op)
     db.add(_new_audit("waf_tuning_intent", op.id, "attempted", None))
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return _problem(409, "A tuning operation is already in progress (concurrent INTENT)")
 
     # 6. Appeler adapter.reload_config()
     reload_result = None
@@ -622,6 +627,11 @@ async def rollback_waf_config(request: Request, db: Session = Depends(get_db)):
     if active > 0:
         return _problem(409, f"Cannot rollback WAF config: {active} run(s) in flight")
 
+    # Vérifier qu'aucune saga INTENT n'est en cours (F-RLB-CONC)
+    pending = _get_pending_intent(db)
+    if pending:
+        return _problem(409, f"Cannot rollback: tuning operation {pending.id} in progress (INTENT)")
+
     # Trouver la dernière opération APPLIED
     last_applied = (
         db.query(WafTuningOperation)
@@ -636,12 +646,8 @@ async def rollback_waf_config(request: Request, db: Session = Depends(get_db)):
     if not before:
         return _problem(422, "snapshot_before is empty, cannot rollback")
 
-    # Extraire les params à restaurer
-    rollback_params: dict[str, Any] = {}
-    if "paranoia_level" in before:
-        rollback_params["paranoia_level"] = before["paranoia_level"]
-    if "exclusions" in before:
-        rollback_params["exclusions"] = before["exclusions"]
+    # Extraire les params à restaurer — toutes les dimensions connues présentes dans le snapshot
+    rollback_params: dict[str, Any] = {k: before[k] for k in _ALLOWED_PARAMS if k in before}
 
     adapter = _make_adapter()
     adapter_type = os.environ.get("WAF_ADAPTER", "no-waf")
@@ -656,7 +662,11 @@ async def rollback_waf_config(request: Request, db: Session = Depends(get_db)):
         updated_at=_utcnow(),
     )
     db.add(rb_op)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return _problem(409, "Cannot rollback: a tuning operation is already in progress (concurrent INTENT)")
 
     try:
         adapter.reload_config(rollback_params)

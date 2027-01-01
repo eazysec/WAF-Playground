@@ -683,7 +683,7 @@ export const simulatedFreeCompare = {
   _simulated: _SIMULATED,
   runA: { id: 'run-modsec-02', startedAt: null, completedAt: '2026-12-31T14:00:00Z', configSnapshotId: 'snap-m2', executionPath: 'A' },
   runB: { id: 'run-coraza-02', startedAt: null, completedAt: '2026-12-31T14:30:00Z', configSnapshotId: null, executionPath: 'B' },
-  configDiff: { paranoia_level: { a: 3, b: 2 } },
+  configDiff: { paranoia_level: { a: 3, b: 2 }, exclusionsAdded: ['942100'], exclusionsRemoved: [] },
   comparability: 'comparable_with_reservations',
   comparabilityReasons: ['different_adapter_version'],
   studyVariableDifferences: {

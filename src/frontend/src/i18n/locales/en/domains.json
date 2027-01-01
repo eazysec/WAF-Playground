@@ -34,7 +34,16 @@
     "p50": "P50",
     "p95": "P95",
     "p99": "P99",
-    "percentile_method": "Percentile method"
+    "percentile_method": "Percentile method",
+    "na_context": {
+      "not_applicable": "The WAF was not active on this path. Matrix metrics do not apply.",
+      "no_malicious": "The corpus contains no eligible malicious scenarios. Recall and FNR cannot be computed.",
+      "no_benign": "The corpus contains no eligible benign scenarios. FPR and TNR cannot be computed.",
+      "no_observations": "Eligible scenarios were executed but no verdict could be established. Check WAF logging and event correlation.",
+      "partial_coverage": "Some scenarios were evaluated, others excluded. This metric lacks eligible cases among the processed scenarios.",
+      "partial_coverage_warning": "{{count}} eligible scenario(s) excluded from this computation.",
+      "zero_denominator": "Value unavailable (zero denominator)."
+    }
   },
   "studio": {
     "provenance_observed": "Observed",

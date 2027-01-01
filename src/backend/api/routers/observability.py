@@ -104,6 +104,7 @@ def _snapshot_summary(snap: RunSnapshot) -> dict:
         "paranoiaLevel": config.get("paranoia_level"),
         "crsVersion": config.get("crs_version"),
         "wafMode": config.get("rule_engine"),
+        "auditEngine": config.get("audit_engine"),
     }
 
 
@@ -133,6 +134,7 @@ def run_metrics(run_id: str, db: Session = Depends(get_db)):
     evaluation["coverage"]["data_completeness"] = _completeness(
         db, run_id, adapter_type=run.adapter_type)["data_completeness"]
     evaluation["adapter_type"] = run.adapter_type
+    evaluation["execution_path"] = run.execution_path
     return evaluation
 
 

@@ -172,6 +172,11 @@
     "free_compare_title": "Free comparison",
     "latency_comparison_title": "Compared latencies",
     "overhead_waf_note": "WAF overhead (baseline path C)",
+    "config_diff_title": "Compared configuration",
+    "config_diff_paranoia_level": "Paranoia level",
+    "config_diff_exclusions_added": "Exclusions added (in B, absent from A)",
+    "config_diff_exclusions_removed": "Exclusions removed (in A, absent from B)",
+    "config_diff_no_diff": "Identical configurations (paranoia_level, exclusions).",
     "back_to_campaigns": "Campaigns",
     "no_runs_message": "No runs available. Launch a campaign from Campaigns to get results to analyze.",
     "recent_runs_title": "5 latest analyses"
@@ -338,7 +343,17 @@
     "audit_engine_desc": "Controls what ModSecurity / Coraza logs to the audit file. Affects latency metrics (F82/F83).",
     "audit_engine_off": "Off — no audit logging",
     "audit_engine_relevant_only": "RelevantOnly — log only blocked / 4xx requests",
-    "audit_engine_on": "On — log all requests"
+    "audit_engine_on": "On — log all requests",
+    "audit_engine_mode_desc_off": "No transactions are recorded in the WAF audit log. No WAF events are transmitted via this channel.",
+    "audit_engine_mode_desc_relevant_only": "Records transactions deemed relevant according to the engine's native criteria (rule triggered or 4xx/5xx response code except 404, per the active CRS configuration). Benign transactions that do not meet these criteria are not recorded.",
+    "audit_engine_mode_desc_on": "Records all transactions. Transactions whose WAF entry contains an empty messages field may generate the not_detected status, used to estimate the false positive rate.",
+    "audit_engine_hetero_warning": "Changing the audit mode alters the profile of collected entries. Comparing this run with a run performed under a different mode will produce metrics from heterogeneous logs.",
+    "exclusions_playground_hint": "Identify a rule ID:",
+    "exclusions_playground_link": "HTTP Playground",
+    "post_apply_next_steps": "Next steps:",
+    "post_apply_playground_link": "Test in HTTP Playground",
+    "post_apply_campaigns_link": "Launch a campaign",
+    "rollback_pre_f85_warning": "Pre-F85 snapshot — audit mode (audit_engine) will not be restored."
   },
   "playground": {
     "tab_label": "Playground",

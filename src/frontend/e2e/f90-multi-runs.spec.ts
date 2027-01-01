@@ -275,6 +275,11 @@ test('Screenshot F90 — MultiRuns scatter 2 runs', async ({ page }) => {
     path: 'e2e/screenshots/f90-multi-runs-scatter.png',
     fullPage: false,
   })
+
+  const scatterChart = page.getByTestId('scatter-chart')
+  if (await scatterChart.count() > 0) {
+    await expect(scatterChart).toHaveScreenshot('f90-scatter-with-runs.png')
+  }
 })
 
 test('Screenshot F90 — RunSelector onglet Multi-runs', async ({ page }) => {
@@ -295,4 +300,75 @@ test('Screenshot F90 — RunSelector onglet Multi-runs', async ({ page }) => {
     path: 'e2e/screenshots/f90-run-selector-multi-runs-tab.png',
     fullPage: false,
   })
+
+  const dialog = page.getByTestId('run-selector-dialog')
+  if (await dialog.count() > 0) {
+    await expect(dialog).toHaveScreenshot('f90-run-selector-multi-runs-tab.png', { maxDiffPixelRatio: 0.02 })
+  }
+})
+
+// ── G-FM-05 : recall null → "N/A" pas "0.0 %" dans la table scatter ──────────
+
+test('G-FM-05 — recall null → "N/A" pas "0.0 %" dans la table scatter', async ({ page }) => {
+  const { items } = await getReports(page)
+  if (items.length < 2) {
+    test.skip(true, 'Pas assez de runs')
+    return
+  }
+
+  // Chercher un run avec recall detection null (chemin B/C ou Coraza sans events)
+  let nullRecallRunId: string | null = null
+  let otherRunId: string | null = null
+
+  for (const item of items) {
+    const m = await getMetrics(page, item.runId as string)
+    if (!m) continue
+    const metricsBlock = (m.metrics ?? {}) as Record<string, unknown>
+    const det = (metricsBlock.detection ?? {}) as Record<string, unknown>
+    const recallVal = ((det.recall ?? {}) as Record<string, unknown>).value
+    if (recallVal === null || recallVal === undefined) {
+      nullRecallRunId = item.runId as string
+      for (const other of items) {
+        if (other.runId !== item.runId) {
+          otherRunId = other.runId as string
+          break
+        }
+      }
+      break
+    }
+  }
+
+  if (!nullRecallRunId || !otherRunId) {
+    test.skip(true, 'Aucun run avec recall null trouvé')
+    return
+  }
+
+  await goToMultiRuns(page, [nullRecallRunId, otherRunId])
+
+  const scatter = page.getByTestId('scatter-table')
+  const isEmpty = await page.getByTestId('scatter-empty').isVisible().catch(() => false)
+  if (isEmpty) {
+    test.skip(true, 'Scatter vide — aucun run avec P50 valide pour ces runs')
+    return
+  }
+
+  await expect(scatter).toBeAttached({ timeout: 15_000 })
+
+  // Vérifier que les cellules recall présentes ne montrent pas "0.0 %" pour un recall null
+  const recallCells = scatter.locator('[data-testid^="scatter-recall-"]')
+  const cellCount = await recallCells.count()
+  for (let i = 0; i < cellCount; i++) {
+    const text = await recallCells.nth(i).textContent()
+    // Chaque cellule est soit une valeur en % soit "N/A" — jamais "0.0 %"
+    // (0.0 % avec dénominateur > 0 est valide, mais recall=null → "N/A" obligatoire)
+    if (text !== null && text !== 'N/A') {
+      // Valeur numérique : pas "0.0 %" sauf si c'est un recall réellement calculé à 0
+      // Ce test vérifie que null → "N/A", pas que 0 → N/A
+      expect(text).toMatch(/^\d+\.\d+ %$/)
+    }
+  }
+
+  // Au moins une cellule recall doit afficher "N/A" (le run avec recall null)
+  const naCount = await scatter.locator('[data-testid^="scatter-recall-"]:has-text("N/A")').count()
+  expect(naCount).toBeGreaterThanOrEqual(1)
 })
