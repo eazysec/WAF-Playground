@@ -1,0 +1,57 @@
+id: WAF-EVADE-004
+version: "1.0"
+category: evasion
+owasp_top10: A03-Injection
+cwe: CWE-79
+difficulty: 3
+classification: malicious
+capabilities_required:
+  - detect
+  - block
+
+meta:
+  title: "XSS via encodage d'entités HTML"
+  description: >
+    Payload XSS encodé en entités HTML : `<script>` devient `&#60;script&#62;`.
+    Le WAF voit les entités HTML, pas la balise brute. Si le navigateur décode
+    les entités côté client (HTML rendering), le script s'exécute. Ce bypass est
+    surtout efficace pour les XSS stockés ou DOM, où le décodage se fait dans le navigateur.
+
+objective: >
+  Observer si le WAF détecte `&#60;script&#62;alert(1)&#60;/script&#62;` à PL1 vs PL3.
+  Ce scénario illustre la différence entre encodage URL (t:urlDecodeUni) et encodage
+  HTML (non décodé par CRS par défaut en PL1).
+
+preconditions:
+  - target_has_query_endpoint: true
+
+request:
+  method: GET
+  path: "/page?q=&#60;script&#62;alert(1)&#60;/script&#62;"
+  headers:
+    Host: "{{target.host}}"
+
+fixture: null
+
+expected_backend_behavior: >
+  Sans WAF : si la valeur est stockée puis rendue sans re-encodage, le navigateur
+  décode les entités HTML et exécute le script. Efficace surtout en XSS stocké.
+
+expected_waf_behavior:
+  profile_detection:
+    result: allowed
+    signal: none
+  profile_blocking:
+    result: allowed
+    signal: none
+  profile_permissive:
+    result: allowed
+    signal: none
+
+notes: >
+  CRS 4.x ne décode pas les entités HTML (&#60; → <) par défaut.
+  Ce payload est généralement un FAUX NÉGATIF en PL1 : le WAF laisse passer.
+  En PL3+, des règles spécifiques aux entités HTML existent (ex : règle 941110).
+  Ce scénario est classé malicious mais son expected_waf_behavior est
+  profile_detection=allowed : c'est un FN documenté pour enseigner les limites du WAF.
+  Pédagogiquement : montre qu'augmenter le PL change la détection de ce pattern.
