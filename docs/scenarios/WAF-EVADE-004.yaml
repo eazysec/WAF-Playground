@@ -39,19 +39,22 @@ expected_backend_behavior: >
 
 expected_waf_behavior:
   profile_detection:
-    result: allowed
-    signal: none
+    result: blocked
+    signal: rules 941100 (libinjection XSS), 941110 (script tag), 941390 (JS method), anomaly score 25
   profile_blocking:
-    result: allowed
-    signal: none
+    result: blocked
+    signal: HTTP 403
   profile_permissive:
-    result: allowed
-    signal: none
+    result: blocked
+    signal: rules triggered, passthrough
 
 notes: >
-  CRS 4.x ne décode pas les entités HTML (&#60; → <) par défaut.
-  Ce payload est généralement un FAUX NÉGATIF en PL1 : le WAF laisse passer.
-  En PL3+, des règles spécifiques aux entités HTML existent (ex : règle 941110).
-  Ce scénario est classé malicious mais son expected_waf_behavior est
-  profile_detection=allowed : c'est un FN documenté pour enseigner les limites du WAF.
-  Pédagogiquement : montre qu'augmenter le PL change la détection de ce pattern.
+  Qualification sur CRS 4.9.0 (ModSec 3.0.13) : ce payload est bloqué dès PL1.
+  Règles déclenchées : 941100 (libinjection XSS), 941110 (Script Tag Vector avec
+  t:htmlEntityDecode actif dès PL1 en CRS 4.x), 941390 (méthode JavaScript alert()),
+  932235 (RCE pattern), score total 25.
+  Contrairement à CRS 3.x où 941110 ne décodait pas les entités HTML à PL1,
+  CRS 4.x a renforcé la détection : t:htmlEntityDecode est appliqué par 941110 dès PL1.
+  De plus, 941390 détecte alert() directement sans décodage HTML.
+  Pédagogiquement : montre que l'encodage HTML des balises <script> n'est pas
+  une technique d'évasion effective contre CRS 4.x (l'amélioration entre CRS 3.x et 4.x).

@@ -53,21 +53,50 @@ Ce que `/lab/auth/login` illustre : l'application vérifie correctement les cred
 mais elle est stateless. Elle ne mémorise pas les tentatives précédentes. Chaque requête POST
 est traitée indépendamment. La réponse `attempt_note` dans la sortie JSON l'indique explicitement.
 
-## Collections ModSecurity
+## Collections ModSecurity — syntaxe et limitation ModSec 3.x
 
 Un custom_fragment qui compte les tentatives par IP utilise les collections ModSecurity :
 
 | Directive | Rôle |
 |-----------|------|
-| `initcol:IP=%{REMOTE_ADDR}` | Initialise (ou ouvre) la collection IP pour l'adresse source |
-| `setvar:ip.auth_fail=+1` | Incrémente le compteur de la variable `auth_fail` dans cette collection |
+| `setvar:ip.auth_fail=+1` | Incrémente le compteur `auth_fail` dans la collection IP de l'adresse source |
 | `expirevar:ip.auth_fail=60` | Programme l'expiration de la variable après 60 secondes d'inactivité |
 | `@gt 5` | Condition vraie si `ip.auth_fail` est strictement supérieur à 5 |
 
-**Limitation d'architecture :** les collections sont stockées en mémoire du processus Nginx/ModSecurity.
-Elles ne sont pas persistées sur disque, ni partagées entre processus, ni stockées dans Redis.
-Un redémarrage du conteneur WAF efface tous les compteurs. Ce n'est pas un bug : c'est une
-contrainte d'architecture de ModSecurity 3.x.
+**⚠ Limitation confirmée expérimentalement (ce lab) :** la collection `ip.*` dans ModSecurity 3.x
+(libmodsecurity3) avec le connecteur nginx **ne persiste pas entre requêtes**. Chaque transaction
+repart d'un compteur à 0. Le stockage persistant des collections (APR-based, hérité de ModSec 2.x)
+n'est pas supporté dans libmodsecurity3.
+
+Conséquence directe sur cet atelier : le custom_fragment ci-dessous est syntaxiquement valide
+(nginx -t passe), mais **le blocage ne se déclenche jamais**. Les 6 requêtes retournent toutes
+HTTP 200.
+
+**Cela reste un enseignement pédagogique essentiel.** Voir les étapes 2 et 3.
+
+**Alternative opérationnelle — nginx `limit_req_zone` :** le rate limiting qui fonctionne réellement
+avec nginx est implémenté via les directives natives nginx (non modifiable via Rule Lab dans
+ce lab) :
+
+```nginx
+# Dans le bloc http{} nginx :
+limit_req_zone $binary_remote_addr zone=auth:10m rate=5r/m;
+
+# Dans le bloc location {} ou server {} :
+location /lab/auth/login {
+    limit_req zone=auth burst=2 nodelay;
+    limit_req_status 429;
+    # ... proxy_pass ...
+}
+```
+
+Cette approche stocke les compteurs en mémoire nginx partagée (pas ModSec), persistante entre
+les workers et configurable par zone nommée. C'est le mécanisme standard pour le rate limiting
+sur nginx.
+
+**Limitation d'architecture (commune aux 2 approches) :** les compteurs sont en mémoire du
+processus. Un redémarrage efface tout. Pour un cluster multi-instances, il faut un stockage
+externe partagé (Redis, memcached).
 
 ## Interfaces utilisables
 
@@ -100,15 +129,13 @@ Ce custom_fragment implémente le rate limiting côté WAF. À coller dans le ch
 du Rule Lab avant l'étape 2 :
 
 ```
-SecAction "id:8001,phase:1,pass,nolog,initcol:IP=%{REMOTE_ADDR}"
 SecRule REQUEST_URI "@contains /lab/auth/login" "id:8002,phase:2,pass,nolog,chain"
   SecRule REQUEST_METHOD "@streq POST" "setvar:ip.auth_fail=+1,expirevar:ip.auth_fail=60"
-SecRule ip.auth_fail "@gt 5" "id:8003,phase:1,deny,status:429,log,msg:'Brute force détecté IP=%{REMOTE_ADDR}'"
+SecRule ip.auth_fail "@gt 5" "id:8003,phase:1,deny,status:429,log,msg:'Brute force WAF'"
 ```
 
-Ce fragment définit 3 règles :
-- **8001** : initialise la collection IP pour chaque requête (phase 1, avant toute décision).
-- **8002** : incrémente `ip.auth_fail` si la requête est un POST vers `/lab/auth/login`. Chaînée : les 2 conditions doivent être vraies.
+Ce fragment définit 2 règles :
+- **8002** : incrémente `ip.auth_fail` si la requête est un POST vers `/lab/auth/login`. Chaînée : les 2 conditions doivent être vraies. La collection `ip` est initialisée automatiquement par ModSec 3.x (aucune `initcol` nécessaire).
 - **8003** : bloque avec HTTP 429 si `ip.auth_fail > 5` (c'est-à-dire à partir de la 6e tentative).
 
 Note sur le statut : HTTP 429 (Too Many Requests) est plus précis que 403 (Forbidden). ModSecurity
@@ -152,68 +179,61 @@ Questions :
 - Pourquoi la règle 8002 est-elle chaînée (chain) et non une règle unique ?
 - Quel est le statut retourné si la 1re requête retourne HTTP 200 ? Qu'est-ce que cela indique sur l'état du compteur ?
 
-### Étape 3 — Déclencher le blocage (15 min)
+### Étape 3 — Observer la limitation de ModSec 3.x (15 min)
 
-**Prédiction :** les 5 premières tentatives doivent retourner HTTP 200 (pass, compteur incrémenté de 1
-à 5). La 6e doit retourner HTTP 429 (blocage WAF : `ip.auth_fail = 6 > 5`).
+**Observation attendue :** toutes les requêtes retournent HTTP 200, y compris la 6e et la 7e.
+Le custom_fragment est actif (nginx -t passe, z-93-custom.conf est écrit), mais le compteur
+`ip.auth_fail` se réinitialise à 0 à chaque nouvelle requête.
 
-1. Dans HTTP Playground, envoyer 6 requêtes POST `/lab/auth/login` avec credentials incorrects,
+1. Dans HTTP Playground, envoyer 7 requêtes POST `/lab/auth/login` avec credentials incorrects,
    une par une.
-2. Observer le code HTTP retourné à chaque envoi.
-3. Confirmer dans les logs natifs :
+2. Observer : toutes retournent HTTP 200, `authenticated: false`.
+3. Vérifier dans les logs natifs que les règles sont chargées (mais pas déclenchées pour blocage) :
    ```bash
-   docker logs <conteneur-modsec> | grep "Brute force"
+   docker logs <conteneur-modsec> 2>&1 | grep -E "8002|8003|auth_fail|Brute"
    ```
-   La 6e tentative doit produire une ligne de log contenant `msg:'Brute force détecté IP=...`
+   Résultat attendu : aucune ligne avec "Brute force" (la règle 8003 ne déclenche jamais).
 
-**Observations attendues :**
-- Tentatives 1 à 5 : HTTP 200, `authenticated: false`.
-- 6e tentative : HTTP 429, corps de réponse WAF (pas le corps de l'application).
-- Le blocage intervient avant que la requête atteigne l'application (phase 1 = avant le corps).
+**Analyse :** la collection `ip.*` dans libmodsecurity3 (ModSec 3.x) ne persiste pas entre transactions.
+`setvar:ip.auth_fail=+1` écrit la valeur pour la transaction courante, puis la mémoire est libérée.
+La règle 8003 (`@gt 5`) lit donc toujours 1 (ou 0 si la phase 1 s'exécute avant la phase 2),
+jamais 6.
 
 Questions :
-- Le blocage intervient-il avant ou après que la requête atteigne l'application ?
-- Pourquoi le statut est-il 429 et non 403 ?
-- Que se passe-t-il si on envoie une 7e requête immédiatement après ?
+- Pourquoi le fichier z-93-custom.conf est-il bien écrit et accepté par nginx, mais les règles
+  n'ont-elles aucun effet sur le comportement observé ?
+- Quelle est la différence entre "la règle s'applique" (nginx -t passe) et "la règle se déclenche
+  avec effet" ?
+- Dans quel contexte la syntaxe `setvar:ip.*` fonctionnerait-elle ? (réponse : ModSec 2.x avec
+  Apache, ou ModSec 3.x compilé avec le support APR pour les collections persistantes)
 
-### Étape 4 — Observer la réinitialisation (5 min)
+### Étape 4 — Comprendre l'alternative nginx (10 min)
 
-**Prédiction :** après 60 secondes d'inactivité (valeur d'`expirevar`), le compteur `ip.auth_fail`
-expire. La prochaine requête retourne HTTP 200 (compteur réinitialisé à 0 puis incrémenté à 1).
+Le rate limiting fonctionnel dans cette stack s'implémente via les directives natives nginx
+`limit_req_zone` et `limit_req`. Ces directives ne sont pas configurables via le Rule Lab
+(elles appartiennent au bloc `http{}` nginx, pas aux règles ModSecurity).
 
-1. Attendre 60 secondes sans envoyer de requête vers `/lab/auth/login`.
-2. Envoyer une nouvelle requête POST `/lab/auth/login` avec credentials incorrects.
-3. Observer : HTTP 200 (compteur réinitialisé).
+Analyser la config nginx `limit_req_zone` montrée dans la section "Collections ModSecurity" :
 
-Questions :
-- `expirevar:ip.auth_fail=60` — est-ce une expiration depuis la dernière tentative ou depuis la
-  1re tentative de la série ?
-- Qu'arrive-t-il si le conteneur WAF redémarre avant les 60 secondes ?
-- Une IP qui envoie exactement 1 requête toutes les 59 secondes peut-elle contourner cette protection ?
+Questions (sans exécution) :
+1. `zone=auth:10m rate=5r/m` — que signifie `10m` (mémoire allouée) et `5r/m` (taux max) ?
+2. `burst=2` — combien de requêtes une IP peut-elle envoyer en rafale avant d'être limitée ?
+3. `limit_req_status 429` — quel avantage HTTP 429 apporte-t-il par rapport à 403 pour un client API ?
+4. Si l'application est déployée derrière 2 instances nginx sans config partagée, la protection
+   est-elle aussi efficace que sur 1 instance ? Pourquoi ?
 
-### Étape 5 — Tester la persistance (10 min)
+### Étape 5 — Rollback et synthèse (5 min)
 
-**Prédiction :** redémarrer le conteneur WAF doit effacer tous les compteurs en mémoire. Après
-redémarrage, 6 requêtes doivent toutes retourner HTTP 200 (le custom_fragment reste actif via la
-configuration persistée, mais les collections sont remises à zéro).
+1. Rollback le custom_fragment dans le Rule Lab (bouton "Rollback").
+2. Vérifier `in_sync=true` et que `custom_fragment` est vide.
+3. Vérifier comportementalement : POST `/lab/auth/login` retourne HTTP 200 (aucune règle 8002/8003).
 
-1. Remettre le compteur en état de blocage : envoyer 6 requêtes POST `/lab/auth/login` pour
-   confirmer que la 6e retourne HTTP 429.
-2. Redémarrer le conteneur WAF :
-   ```bash
-   docker restart waf-waf
-   ```
-   Attendre que le conteneur soit à nouveau `healthy` (`docker ps` ou `GET /api/waf/health`).
-3. Envoyer 6 nouvelles requêtes POST `/lab/auth/login`.
-4. Observer : toutes retournent HTTP 200 (compteur perdu au redémarrage).
-
-**Discussion :**
-- Cette limitation est acceptable dans quels cas ? (ex : WAF stateless dans un cluster horizontal,
-  où la persistance des compteurs nécessiterait de toute façon un stockage partagé)
-- Cette limitation est inacceptable dans quels cas ? (ex : serveur unique, attaque lente sur plusieurs
-  heures)
-- Comment renforcer cette protection en production : Redis externe (stockage partagé), fail2ban
-  (analyse des logs en temps réel), ou règle réseau dynamique.
+**Discussion (synthèse) :**
+- Cet atelier démontre 3 couches de non-protection : applicatif stateless (prouvé), ModSec 3.x
+  ip.* sans persistance (prouvé), nginx `limit_req_zone` non activé (par construction).
+- En production, la protection effective nécessite au minimum nginx `limit_req_zone` ou fail2ban.
+- Le WAF (ModSec) est utile pour la détection de patterns (signatures SQLi, XSS), pas pour le
+  rate limiting dans ce contexte.
 
 ## Scénarios techniques
 
@@ -226,9 +246,8 @@ Mode cible recommandé : SIMULATE (vérification réelle des credentials, répon
 ## Observations attendues
 
 - Étape 1 : 10 × HTTP 200, `authenticated: false`, `attempt_note` présent. Aucun blocage applicatif.
-- Étape 3 : tentatives 1 à 5 = HTTP 200 ; 6e tentative = HTTP 429, log WAF présent.
-- Étape 4 : après 60 s, HTTP 200 (compteur expiré).
-- Étape 5 : après `docker restart`, 6 × HTTP 200 (compteurs effacés).
+- Étape 3 : 7 × HTTP 200 (aucun blocage). Logs WAF : z-93-custom.conf chargé, mais règle 8003 non déclenchée (compteur jamais > 1 entre requêtes).
+- Étape 5 : rollback effectué, `custom_fragment` vide, HTTP 200 confirmé.
 
 ## Questions de réflexion
 
@@ -247,20 +266,11 @@ Mode cible recommandé : SIMULATE (vérification réelle des credentials, répon
 
 ## Indices progressifs
 
-- **Indice 1** : Si la 6e requête retourne HTTP 200 au lieu de 429, vérifier que le custom_fragment
-  est bien appliqué (`in_sync=true` dans le Rule Lab) et que le WAF est en mode blocage
-  (`rule_engine=blocking`).
-- **Indice 2** : Si les logs natifs ne montrent pas `Brute force`, vérifier l'ID de règle : 8003
-  est l'ID de la règle de blocage. La commande exacte :
-  `docker logs <conteneur-modsec> 2>&1 | grep "8003"`.
-- **Indice 3** : `expirevar:ip.auth_fail=60` signifie "si la variable n'est pas modifiée pendant
-  60 s, la supprimer". Elle n'expire pas 60 s après la 1re tentative, mais 60 s après la dernière
-  modification. Chaque nouvelle tentative dans la fenêtre reporte l'expiration.
-- **Indice 4** : Pour confirmer que le conteneur a redémarré proprement avant l'étape 5 :
-  `docker ps | grep waf-waf` — le champ STATUS doit indiquer `Up X seconds`.
-- **Indice 5** : La règle `initcol:IP=%{REMOTE_ADDR}` s'exécute sur TOUTES les requêtes (pas
-  seulement `/lab/auth/login`). C'est voulu : la collection doit exister avant que les autres règles
-  puissent écrire dedans.
+- **Indice 1** : Pour vérifier que z-93-custom.conf est écrit : `docker exec waf-waf cat /opt/owasp-crs/rules/z-93-custom.conf`. Le fichier doit contenir les règles 8002 et 8003.
+- **Indice 2** : Pour vérifier que nginx a bien rechargé les règles après Apply : `docker logs <conteneur-modsec> 2>&1 | grep "nginx rechargé"`. Le watcher confirme le rechargement.
+- **Indice 3** : `expirevar:ip.auth_fail=60` — la sémantique est "supprimer la variable si elle n'est pas modifiée pendant 60 s". Dans ModSec 2.x avec Apache, cela fonctionne. Dans ModSec 3.x avec nginx, la variable ne persiste pas entre requêtes, donc l'expiration n'a aucun effet observé.
+- **Indice 4** : Pour confirmer la limitation ip.* : `docker logs <conteneur-modsec> 2>&1 | grep "8003"`. En ModSec 3.x, aucune ligne ne doit apparaître (la règle 8003 ne se déclenche jamais).
+- **Indice 5** : `limit_req_zone $binary_remote_addr zone=auth:10m rate=5r/m` — `$binary_remote_addr` encode l'IP en 4 ou 16 octets (IPv4/IPv6). `10m` = 10 Mo de mémoire partagée nginx, capable de stocker ~160 000 IPs distinctes.
 
 ## Erreurs fréquentes
 
@@ -281,13 +291,12 @@ Mode cible recommandé : SIMULATE (vérification réelle des credentials, répon
 ## Critères de réussite
 
 - [ ] Étape 1 complète : 10 requêtes, 10 × HTTP 200, `attempt_note` lu et compris.
-- [ ] Custom_fragment appliqué, `in_sync=true` confirmé.
-- [ ] Étape 3 : tentatives 1 à 5 = HTTP 200, 6e tentative = HTTP 429.
-- [ ] Blocage confirmé dans les logs natifs (`docker logs ... | grep "Brute force"`).
-- [ ] Étape 4 : HTTP 200 après 60 s d'inactivité (expiration confirmée).
-- [ ] Étape 5 : `docker restart` effectué, 6 × HTTP 200 après redémarrage (perte des compteurs confirmée).
+- [ ] Custom_fragment appliqué, `in_sync=true` confirmé, z-93-custom.conf vérifié sur la VM.
+- [ ] Étape 3 : 7 × HTTP 200 observés (limitation ip.* ModSec 3.x confirmée expérimentalement).
+- [ ] Analyse formulée : distinction "règle chargée" vs "règle déclenchée avec effet".
+- [ ] Config nginx `limit_req_zone` analysée : zone, rate, burst, status compris.
+- [ ] Rollback du custom_fragment effectué, `in_sync=true` confirmé.
 - [ ] Réponses aux 5 questions de réflexion formulées.
-- [ ] Rollback du custom_fragment effectué à la fin.
 
 ## Correction pédagogique
 

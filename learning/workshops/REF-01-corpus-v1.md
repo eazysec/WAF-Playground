@@ -46,7 +46,7 @@ Référence formateur : inventaire des scénarios du corpus, documentés dans `d
 | WAF-EVADE-001 | évasion | malicious | 3/5 | SQLi avec commentaires inline (bypass syntaxique) | `OR/**/1=1` — fractionnement de mots-clés, neutralisé par libinjection | W-13 |
 | WAF-EVADE-002 | évasion | malicious | 3/5 | SQLi avec casse mixte (case mixing) | `SeLeCt` — neutralisé par `t:lowercase` CRS | W-13 |
 | WAF-EVADE-003 | évasion | malicious | 4/5 | Path traversal via double encodage URL | `%252e%252e%252f` — 1 décodage WAF ≠ 2 décodages application | W-13 |
-| WAF-EVADE-004 | évasion | malicious | 3/5 | XSS via encodage d'entités HTML | `&#60;script&#62;` — FN documenté PL1, détecté PL3+ | W-13 |
+| WAF-EVADE-004 | évasion | malicious | 3/5 | XSS via encodage d'entités HTML | `&#60;script&#62;` — bloqué dès PL1 en CRS 4.9.0 (941100+941110+941390) ; FN seulement en CRS 3.x | W-13 |
 
 ---
 
@@ -60,11 +60,11 @@ Référence formateur : inventaire des scénarios du corpus, documentés dans `d
 | traversal | 2 | PATH-001/002 | malicious × 2 |
 | sqli | 3 | SQLI-001/002/003 | malicious × 3 |
 | xss | 2 | XSS-001/002 | malicious × 2 |
-| évasion | 4 | EVADE-001/002/003/004 | malicious × 4 (EVADE-004 : FN documenté à PL1) |
+| évasion | 4 | EVADE-001/002/003/004 | malicious × 4 (EVADE-004 : TP dès PL1 en CRS 4.9.0) |
 | **Total** | **22** | | 14 malicious, 3 ambiguous, 6 benign (aucun TN pur) |
 
 > BENIGN-004/005/006 sont documentés et validables via HTTP Playground. Pas encore intégrés au runner de campagne.
-> EVADE-001/002/003/004 : scénarios d'évasion à utiliser avec le HTTP Playground et le Benchmark. EVADE-004 est un FN documenté à PL1 — le WAF le laisse passer intentionnellement.
+> EVADE-001/002/003/004 : scénarios d'évasion à utiliser avec le HTTP Playground et le Benchmark. EVADE-004 est un TP dès PL1 en CRS 4.9.0 (941100+941110+941390) ; contrairement à CRS 3.x où c'était un FN documenté.
 
 ---
 

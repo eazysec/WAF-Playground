@@ -112,13 +112,21 @@ doit :
 
 ```
 # N'autoriser que GET sur /lab/sql/
-SecRule REQUEST_METHOD "!@within GET" "id:7001,phase:1,deny,status:405,log,chain"
-  SecRule REQUEST_URI "@beginsWith /lab/sql/"
+SecRule REQUEST_METHOD "!@within GET HEAD" "id:7001,phase:1,deny,status:405,log,chain"
+  SecRule REQUEST_URI "@beginsWith /lab/sql/" "t:none"
 
-# N'autoriser que le paramètre q sur /lab/sql/
-SecRule ARGS_NAMES "!@within q" "id:7002,phase:2,deny,status:400,log,chain"
-  SecRule REQUEST_URI "@beginsWith /lab/sql/"
+# N'autoriser que le paramètre q sur /lab/sql/ (aucun autre paramètre admis)
+SecRule REQUEST_URI "@rx ^/lab/sql/[?](?!q=[^&]*$)." "id:7002,phase:1,deny,status:400,log"
 ```
+
+> **Note ModSec 3.x :** `QUERY_STRING` et `ARGS_NAMES` ne sont pas accessibles comme variable
+> primaire **ou** variable chaînée dans le connecteur nginx ModSec 3.x (libmodsecurity3). La
+> règle 7002 utilise donc `REQUEST_URI` avec une regex incluant le query string.
+> `^/lab/sql/[?](?!q=[^&]*$).` signifie : URI commence par `/lab/sql/?`, suivi d'autre chose
+> que `q=<valeur>` seul. Les cas autorisés : sans query string (`/lab/sql/`) ou `?q=test`.
+> Les cas bloqués : `?x=evil`, `?q=test&debug=1`.
+> La règle de chaîne (7001) utilise un `"t:none"` car une règle de continuation sans actions
+> cause une erreur de parsing nginx — autre limitation confirmée en qualification.
 
 1. Coller le custom_fragment dans le Rule Lab, cliquer "Appliquer".
 2. Vérifier `in_sync=true`.
@@ -159,7 +167,7 @@ Discussion (sans exécution) :
    Coller ce custom_fragment dans le Rule Lab :
    ```
    SecRule REQUEST_URI "@beginsWith /lab/auth/login" "id:7010,phase:1,deny,status:405,log,chain"
-     SecRule REQUEST_METHOD "!@within POST"
+     SecRule REQUEST_METHOD "!@within POST" "t:none"
    ```
 4. Cliquer "Appliquer", vérifier `in_sync=true`.
 5. Dans HTTP Playground, tester :

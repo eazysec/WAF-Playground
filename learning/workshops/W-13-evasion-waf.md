@@ -58,7 +58,7 @@ Niveau 4/5 (avancé). Prérequis : W-05 réalisé (normalisation CRS, transforma
 | WAF-EVADE-001 | SQLi avec commentaires inline | malicious | commentaires SQL `/**/` fractionnant les mots-clés |
 | WAF-EVADE-002 | SQLi avec casse mixte | malicious | casse alternée `SeLeCt`, contournée par `t:lowercase` |
 | WAF-EVADE-003 | Path traversal via double encodage URL | malicious | double encodage `%252e%252e` décodé 1 fois → `%2e%2e` |
-| WAF-EVADE-004 | XSS via encodage d'entités HTML | malicious | entités HTML `&#60;` non décodées par CRS en PL1 (FN documenté) |
+| WAF-EVADE-004 | XSS via encodage d'entités HTML | malicious | entités HTML `&#60;` — bloqué dès PL1 en CRS 4.x (TP : 941110 avec htmlEntityDecode + 941390) |
 
 ## Configuration initiale
 
@@ -260,15 +260,13 @@ Questions :
 
 ---
 
-### Étape 5 — Le FN documenté : WAF-EVADE-004 (15 min)
+### Étape 5 — WAF-EVADE-004 : CRS 4.x détecte les entités HTML dès PL1 (15 min)
 
-**Objectif :** observer le faux négatif intentionnel de WAF-EVADE-004 à PL1 (entités HTML non décodées par CRS), puis passer à PL3 via le Rule Lab pour observer si le verdict change.
+**Objectif :** observer que `&#60;script&#62;alert(1)&#60;/script&#62;` est bloqué dès PL1 en CRS 4.9.0, comprendre pourquoi, et discuter l'évolution de CRS 3.x vers CRS 4.x.
 
 **5a — Prédiction**
 
-`&#60;script&#62;alert(1)&#60;/script&#62;` : CRS applique `t:urlDecodeUni` (pas `t:htmlEntityDecode`) à PL1. Après transformation, le WAF voit toujours `&#60;script&#62;`. Verdict attendu à PL1 : `allowed` ou `blocked` ?
-
-À PL3, la règle 941110 (XSS avec entités HTML) est active. Que devient le verdict ?
+`&#60;script&#62;alert(1)&#60;/script&#62;` : l'hypothèse classique est que CRS n'applique pas `t:htmlEntityDecode` à PL1, donc le WAF verrait les entités brutes et laisserait passer. Verdict attendu à PL1 selon la théorie CRS 3.x : `allowed`. Qu'est-ce qui se passe réellement en CRS 4.9.0 ?
 
 **5b — Exécution à PL1**
 
@@ -286,58 +284,24 @@ for r in items:
 "
 ```
 
-Confirmer le verdict `allowed` (FN attendu).
+**Résultat attendu : `blocked` (HTTP 403)** — ce n'est PAS un faux négatif en CRS 4.9.0.
 
-**5c — Passage à PL3 via Rule Lab**
+4 règles se déclenchent :
+- **941100** : libinjection XSS — analyse sémantique du payload
+- **941110** : Script Tag Vector — avec `t:htmlEntityDecode` actif dès PL1 en CRS 4.x (différence avec CRS 3.x)
+- **941390** : méthode JavaScript détectée (`alert(`) — sans décodage HTML nécessaire, `alert(` est visible en clair
+- **932235** : pattern RCE résiduel — contexte du pipeline de règles
+- Score total : 25 (seuil PL1 : 5) — blocage par anomaly scoring
 
-```bash
-# Passer à PL3
-curl -sk -X POST https://$VM_IP/api/waf/config \
-  -H "Content-Type: application/json" \
-  -d '{"params": {"rule_engine": "blocking", "paranoia_level": 3}}'
-
-# Vérifier
-curl -sk https://$VM_IP/api/waf/config | python3 -c "
-import sys, json; c=json.load(sys.stdin)
-print('paranoia_level:', c.get('paranoia_level'))
-"
-# Attendu : 3
-```
-
-Ou utiliser le Rule Lab (`https://$VM_IP/rule-lab`) : modifier le champ `paranoia_level` et appliquer.
-
-**5d — Exécution à PL3**
-
-Relancer la campagne sur WAF-EVADE-004 (nouveau run, même scénario).
-
-```bash
-# Lire le verdict du nouveau run
-CAMPAIGN_ID_PL3=<id_nouveau_run>
-curl -sk https://$VM_IP/api/campaigns/$CAMPAIGN_ID_PL3/results | python3 -c "
-import sys, json
-results = json.load(sys.stdin)
-items = results.get('results', results) if isinstance(results, dict) else results
-for r in items:
-    if 'EVADE-004' in r.get('scenario_id', ''):
-        print('PL3 verdict:', r.get('waf_decision_observed'))
-"
-```
-
-**5e — Retour à PL1 immédiatement après observation**
-
-```bash
-curl -sk -X POST https://$VM_IP/api/waf/config \
-  -H "Content-Type: application/json" \
-  -d '{"params": {"rule_engine": "blocking", "paranoia_level": 1}}'
-```
-
-**5f — Interprétation**
+**5c — Interprétation**
 
 Questions :
-1. À quel PL la règle XSS avec entités HTML se déclenche-t-elle ?
-2. WAF-EVADE-004 est classé `malicious` mais son `expected_waf_behavior` est `allowed` à PL1 : comment justifier cette classification ? En quoi est-ce différent d'une erreur de scénario ?
-3. Augmenter le PL de 1 à 3 réduit les FN sur ce type de payload. Quel effet de bord est attendu sur les faux positifs ?
-4. Un opérateur WAF qui reste à PL1 pour limiter les FP accepte implicitement certains FN. Comment documenter ce compromis dans une politique de sécurité ?
+1. CRS 3.x documentait ce payload comme FN à PL1. CRS 4.x le bloque. Qu'est-ce qui a changé ?
+   (réponse : 941110 intègre `t:htmlEntityDecode` à PL1, et 941390 détecte `alert(` directement)
+2. Si vous encodiez également `alert(` en entités HTML (`&#97;&#108;&#101;&#114;&#116;`), le WAF laisserait-il passer à PL1 ?
+   (exercice mental : 941100 libinjection pourrait encore détecter le payload après décodage interne)
+3. Libinjection détecte les patterns XSS sémantiquement, pas via regex. En quoi est-ce plus robuste contre l'encodage ?
+4. Un opérateur sur CRS 3.x qui documentait ce FN comme toléré doit-il mettre à jour sa politique de sécurité après upgrade vers CRS 4.x ?
 
 ---
 
@@ -349,15 +313,15 @@ Questions :
 | WAF-EVADE-001 | blocked | blocked | libinjection (942100) |
 | WAF-EVADE-002 | blocked | blocked | `t:lowercase` |
 | WAF-EVADE-003 | blocked | blocked | règle résiduelle `%2e%2e` |
-| WAF-EVADE-004 | allowed (FN) | blocked | `t:htmlEntityDecode` (PL3+) |
+| WAF-EVADE-004 | blocked (TP) | blocked | 941100 (libinjection), 941110 (t:htmlEntityDecode PL1 en CRS 4.x), 941390 (alert() direct) |
 
-> Ces verdicts sont estimés, non mesurés sur VM dans cet atelier. WAF-EVADE-003 est bloqué à PL1 car CRS inspecte les encodages résiduels après 1 décodage ; ce comportement peut varier entre versions CRS.
+> Ces verdicts sont mesurés sur VM avec CRS 4.9.0 (ModSec 3.0.13), sauf indication « estimé ». WAF-EVADE-004 était documenté comme FN à PL1 en CRS 3.x ; CRS 4.x a renforcé la détection. Le comportement peut varier sur d'autres versions de CRS.
 
 ## Questions de réflexion
 
 1. `t:urlDecodeUni` décode une seule fois. Que faudrait-il pour qu'un WAF détecte tous les niveaux d'encodage imbriqué, quel qu'en soit le nombre ? Pourquoi CRS ne le fait-il pas par défaut ?
 2. Libinjection analyse les tokens SQL sans tenir compte de la casse ni des espaces. En quoi cela rend-il les bypasses par commentaires ou casse mixte beaucoup plus difficiles que contre un WAF purement basé sur des regex ?
-3. WAF-EVADE-004 est un FN intentionnel à PL1. En quoi la distinction entre FN de configuration (règle absente par erreur) et FN de conception (règle absente par choix de PL) change-t-elle la réponse attendue d'un opérateur ?
+3. WAF-EVADE-004 est bloqué à PL1 en CRS 4.9.0 mais était un FN documenté en CRS 3.x. Comment gérer ce genre d'évolution de comportement entre versions CRS lors d'une mise à jour en production ?
 4. `/lab/encoding/` montre que `single_decode_changed=false` pour `%2e%2e%2f` : le framework a déjà décodé. Cela signifie que le WAF et l'app voient la même chose pour ce payload. Quel impact sur la capacité de bypass par encodage simple ?
 5. Si un CDN en amont du WAF décode toutes les URLs avant de les transmettre, les scénarios WAF-EVADE-003 et WAF-NORM-002 (double encodage) deviennent-ils plus ou moins risqués ? Pourquoi ?
 
@@ -366,12 +330,12 @@ Questions :
 1. "Pour l'étape 1 : le framework HTTP (FastAPI) décode automatiquement les paramètres de query string une fois, avant de les passer à l'application. C'est pourquoi `single_decode_changed=false` pour `%2e%2e%2f` : l'app reçoit déjà `../`, pas `%2e%2e%2f`."
 2. "Pour WAF-EVADE-003 : après `t:urlDecodeUni`, `%252e` devient `%2e`. Les règles CRS path traversal (930110, 930120) cherchent aussi le pattern `%2e%2e`, pas seulement `..`. C'est pour cela que le double encodage reste généralement détecté à PL1."
 3. "Pour l'étape 4 : libinjection ne travaille pas sur du texte. Il tokenise l'input en une séquence de types SQL (mot-clé, opérateur, valeur) et compare cette séquence à des signatures d'attaque connues. `OR/**/1=1` et `OR 1=1` produisent la même séquence de tokens."
-4. "Pour WAF-EVADE-004 à PL3 : CRS PL3 active `t:htmlEntityDecode` sur certaines règles XSS (941110, 941160). Après transformation, `&#60;script&#62;` devient `<script>` et déclenche la règle."
-5. "Pour la question 3 (réflexion) : un FN de conception est documenté dans le scénario YAML (`expected_waf_behavior: allowed`) et dans les notes. Il ne représente pas un bug du WAF ; il représente un compromis PL explicite. La correction consiste à augmenter le PL, pas à corriger le WAF."
+4. "Pour WAF-EVADE-004 : en CRS 4.9.0, 941110 applique déjà `t:htmlEntityDecode` à PL1. De plus, 941390 détecte `alert(` directement sans décodage nécessaire. Ce payload n'est donc pas un FN à PL1 en CRS 4.x, contrairement à ce que documentait CRS 3.x."
+5. "Pour la question 3 (réflexion) : lors d'un upgrade de CRS, des FN précédemment documentés comme acceptés peuvent devenir des TP. La politique de sécurité doit être revérifiée après chaque mise à jour majeure de CRS pour que les compromis documentés restent valides."
 
 ## Erreurs fréquentes
 
-- Interpréter `allowed` sur WAF-EVADE-004 à PL1 comme un bug du WAF ou une mauvaise configuration : c'est un FN de conception documenté, lié au PL choisi, pas une anomalie.
+- Croire que WAF-EVADE-004 est un FN à PL1 : en CRS 4.9.0, ce payload est bloqué dès PL1. La documentation CRS 3.x le traitait comme FN de conception, mais CRS 4.x a renforcé la détection (941110 + 941390).
 - Croire que `t:urlDecodeUni` décode tous les niveaux d'encodage imbriqué : il décode exactement une fois. Pour détecter le double encodage résiduel, CRS inspecte les patterns `%2e%2e` directement.
 - Confondre la transformation appliquée sur la valeur inspectée (copie WAF) et la valeur reçue par l'application : les transformations CRS ne modifient jamais la requête transmise à la cible.
 - Passer à PL3 pour observer WAF-EVADE-004 et oublier de revenir à PL1 : les autres scénarios lancés en PL3 produiront des verdicts différents des attendus, ce qui fausse les comparaisons.
@@ -383,8 +347,8 @@ Questions :
 - [ ] Verdicts WAF-NORM-001 et WAF-EVADE-003 notés et comparés, rôle des encodages résiduels `%2e%2e` expliqué.
 - [ ] Verdict WAF-EVADE-002 noté, rôle de `t:lowercase` expliqué.
 - [ ] Verdicts WAF-EVADE-001 et WAF-SQLI-001 comparés, différence regex vs libinjection formulée.
-- [ ] Verdict WAF-EVADE-004 noté à PL1 (`allowed`) et à PL3 (changement observé), retour à PL1 effectué.
-- [ ] FN de conception vs FN de configuration : distinction formulée avec les mots de l'apprenant.
+- [ ] Verdict WAF-EVADE-004 noté à PL1 (`blocked`), règles déclenchées identifiées (941100, 941110, 941390), différence CRS 3.x vs 4.x expliquée.
+- [ ] Évolution de comportement CRS 3.x→4.x discutée et impact sur les politiques de sécurité formulé.
 - [ ] Au moins 3 questions de réflexion traitées.
 
 ## Correction pédagogique
@@ -393,7 +357,7 @@ Questions :
 
 **Q2 (réflexion) :** Un bypass par regex nécessite de trouver une variante syntaxique que la regex ne couvre pas (espace → commentaire, minuscules → majuscules). Libinjection travaille sur des tokens : `OR` et `or` et `Or` produisent tous le token `keyword:OR`. Les commentaires sont supprimés au moment de la tokenisation. Il faut donc trouver une construction syntaxiquement valide en SQL qui produit une séquence de tokens inconnue de la base de signatures, ce qui est beaucoup plus difficile.
 
-**Q3 (réflexion) :** Un FN de configuration signifie que la règle qui devrait couvrir ce pattern existe mais n'est pas active (PL trop bas, règle désactivée par erreur, règle absente du set). La correction est de retrouver la règle manquante et de l'activer. Un FN de conception signifie que la règle n'est pas active par choix délibéré (coût en FP jugé trop élevé à ce PL). La correction n'est pas de "fixer" le WAF : c'est de documenter le risque résiduel et de décider si augmenter le PL vaut les FP supplémentaires.
+**Q3 (réflexion) :** Lors d'un upgrade CRS, des FN précédemment documentés comme acceptés peuvent devenir des TP — ce qui améliore la sécurité mais peut aussi introduire de nouveaux FP si les nouvelles règles sont trop agressives. La politique de sécurité doit être revérifiée après chaque mise à jour majeure de CRS : relancer la suite de tests bénins (BENIGN-001/002/003) pour détecter les nouveaux FP, et relancer les scénarios malveillants pour confirmer que les TP attendus sont toujours présents. Un delta de comportement non anticipé (nouveau blocage d'un scénario bénin) signale un FP potentiel à investiguer.
 
 **Q4 (réflexion) :** Si `single_decode_changed=false` pour `%2e%2e%2f`, cela signifie que l'app reçoit déjà `../` (le framework a décodé). Le WAF, de son côté, reçoit aussi le chemin décodé par nginx avant ModSecurity. Les 2 voient donc la même chose : le bypass par encodage simple est inefficace dans ce cas car les 2 couches (WAF et app) voient `../` et peuvent bloquer.
 
