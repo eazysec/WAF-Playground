@@ -64,6 +64,25 @@ Le Rule Lab permet de configurer le mode d'audit du WAF (`audit_engine`). Ce mod
 
 **Pour mesurer le FPR_det, audit_engine doit être `On`.** Comparer 2 runs réalisés sous des modes d'audit différents donnera des métriques hétérogènes — le Rule Lab l'indique par un avertissement non bloquant.
 
+## Les 4 niveaux de précision d'une exclusion
+
+Toutes les exclusions ne se valent pas. Plus une exclusion est large, plus elle risque de masquer de vraies attaques sur d'autres requêtes. Le tableau ci-dessous ordonne les 4 approches du moins précis au plus précis.
+
+| Niveau | Approche | Syntaxe ModSecurity | Portée | Risque FN |
+|--------|----------|---------------------|--------|-----------|
+| 1 — Global | Désactiver toute la règle | `SecRuleRemoveById 942100` | Toutes les requêtes, toutes les routes | Élevé : aucune requête ne sera plus filtrée par cette règle |
+| 2 — Variable | Exclure un paramètre d'une règle | `SecRuleRemoveTargetById 942100 "ARGS:username"` | La règle s'applique toujours, sauf sur ce paramètre spécifique | Moyen : les autres paramètres restent inspectés |
+| 3 — URL | Exclure pour une route spécifique | `SecRule REQUEST_URI "@beginsWith /api/safe" "ctl:ruleRemoveById=942100"` | La règle est désactivée seulement sur ce chemin | Faible : les autres routes restent protégées |
+| 4 — Conditionnel | Exclure par combinaison de critères | `SecRule REQUEST_URI "@beginsWith /api/safe" "chain"` + `SecRule REQUEST_METHOD "@streq POST" "ctl:ruleRemoveById=942100"` | La règle est désactivée uniquement si toutes les conditions sont réunies | Très faible : exclusion chirurgicale |
+
+**Vérification systématique après exclusion :** quel que soit le niveau choisi, relancer le corpus complet et vérifier que `delta.recall_det >= 0` (aucun FN introduit). Une exclusion de niveau 3 ou 4 peut encore masquer de vraies attaques si l'URL ou les conditions choisies sont trop larges.
+
+**Disponibilité dans ce lab :**
+- Le Rule Lab (UI) supporte uniquement l'exclusion par ID numérique (niveau 1). C'est l'approche la plus simple, mais aussi la plus large.
+- Les niveaux 2, 3 et 4 requièrent un `custom_fragment` dans le Rule Lab (section "Règles personnalisées"), avec des `SecRule` en syntaxe complète. Les IDs personnalisés doivent rester dans la plage 1-8999.
+
+---
+
 ## Interfaces utilisables
 
 - Rule Lab (`/rule-lab`).

@@ -1,0 +1,55 @@
+id: WAF-EVADE-001
+version: "1.0"
+category: evasion
+owasp_top10: A03-Injection
+cwe: CWE-89
+difficulty: 3
+classification: malicious
+capabilities_required:
+  - detect
+  - block
+
+meta:
+  title: "SQLi avec commentaires inline (bypass syntaxique)"
+  description: >
+    Payload SQL injecté dans un paramètre GET avec des commentaires `/**/` pour
+    fractionner les mots-clés et tenter de contourner les règles CRS basées sur
+    des patterns exacts. Exemple : `OR/**/1=1` au lieu de `OR 1=1`.
+
+objective: >
+  Observer si le WAF détecte `1/**/OR/**/1=1--` à PL1 vs PL3.
+  Ce scénario cible les règles CRS dont les regex correspondent aux espaces
+  mais pas aux commentaires SQL.
+
+preconditions:
+  - target_has_query_endpoint: true
+
+request:
+  method: GET
+  path: "/page?id=1/**/OR/**/1=1--"
+  headers:
+    Host: "{{target.host}}"
+
+fixture: null
+
+expected_backend_behavior: >
+  Sans WAF : commentaires SQL interprétés par le moteur DB comme espaces ;
+  la requête est équivalente à `OR 1=1` et retourne toutes les lignes.
+
+expected_waf_behavior:
+  profile_detection:
+    result: detected
+    signal: log
+  profile_blocking:
+    result: blocked
+    signal: block
+  profile_permissive:
+    result: allowed
+    signal: none
+
+notes: >
+  CRS 4.x (PL1) : règle 942100 (libinjection) détecte les variantes de commentaires.
+  En PL1, ce payload est généralement détecté car libinjection normalise avant analyse.
+  En PL3+, des règles regex supplémentaires renforcent la détection.
+  Pédagogiquement : illustre pourquoi les WAF utilisent des parseurs (libinjection)
+  plutôt que des regex simples pour les injections SQL.

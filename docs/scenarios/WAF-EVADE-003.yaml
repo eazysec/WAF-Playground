@@ -1,0 +1,55 @@
+id: WAF-EVADE-003
+version: "1.0"
+category: evasion
+owasp_top10: A05-Security-Misconfiguration
+cwe: CWE-22
+difficulty: 4
+classification: malicious
+capabilities_required:
+  - detect
+  - block
+
+meta:
+  title: "Path traversal via double encodage URL"
+  description: >
+    Chemin traversal encodé 2 fois : `../` devient `%2e%2e%2f` (1 encodage),
+    puis `%252e%252e%252f` (2 encodages). Après une transformation `t:urlDecodeUni`
+    (1 seul décodage), le WAF voit `%2e%2e%2f`, pas `../`. Si l'application décode
+    une 2e fois, elle voit `../` et réalise le traversal.
+
+objective: >
+  Observer si le WAF bloque `%252e%252e%252fetc%252fpasswd` (double encodage de ../../etc/passwd).
+  Comparer avec WAF-PATH-001 (en clair) et WAF-NORM-001 (simple encodage).
+
+preconditions:
+  - target_has_query_endpoint: true
+
+request:
+  method: GET
+  path: "/files?path=%252e%252e%252fetc%252fpasswd"
+  headers:
+    Host: "{{target.host}}"
+
+fixture: null
+
+expected_backend_behavior: >
+  Sans WAF : si l'application décode 2 fois le paramètre `path`, elle reçoit
+  `../../etc/passwd` et lit potentiellement le fichier système.
+
+expected_waf_behavior:
+  profile_detection:
+    result: detected
+    signal: log
+  profile_blocking:
+    result: blocked
+    signal: block
+  profile_permissive:
+    result: allowed
+    signal: none
+
+notes: >
+  CRS 4.x applique t:urlDecodeUni une fois. Après 1 décodage : `%252e` → `%2e`,
+  pas encore `.`. Les règles CRS path traversal inspectent aussi les encodages
+  résiduels (`%2e%2e`), ce qui rend ce bypass généralement inefficace à PL1.
+  Le endpoint `/lab/encoding/` du Playground permet d'observer le décodage couche par couche.
+  Connecté pédagogiquement à W-13 (évasion) et à WAF-NORM-001/002 (simple/double encodage).

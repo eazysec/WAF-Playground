@@ -54,6 +54,29 @@ Niveau 3/5 (intermédiaire). Prérequis : W-04 réalisé (verdicts WAF). Durée 
 | WAF-NORM-002 | Accès .git via double encodage | ambiguous | Comportement non déterministe selon le stack |
 | WAF-NORM-003 | Path traversal via segments redondants | malicious | WAF résoudre `..` avant appliquer les règles de chemin |
 
+## Les 5 phases de traitement ModSecurity
+
+ModSecurity traite chaque transaction HTTP en 5 phases séquentielles. Les règles CRS sont assignées à une phase précise — une règle de phase 2 ne s'exécute pas avant que le corps de la requête soit entièrement reçu.
+
+| Phase | Moment d'exécution | Variables disponibles | Transformations courantes | Usage CRS principal |
+|-------|-------------------|----------------------|--------------------------|---------------------|
+| 1 — En-têtes requête | Après réception des en-têtes, avant le corps | `REQUEST_HEADERS`, `REQUEST_URI`, `ARGS_GET` | `t:lowercase`, `t:urlDecodeUni` | IP, User-Agent, méthode, chemin |
+| 2 — Corps requête | Après lecture complète du corps | `REQUEST_BODY`, `ARGS`, `FILES` | `t:urlDecodeUni`, `t:normalizePath`, `t:htmlEntityDecode` | SQLi, XSS, payload JSON/form |
+| 3 — En-têtes réponse | Après réception des en-têtes de réponse | `RESPONSE_HEADERS`, `RESPONSE_STATUS` | `t:lowercase` | Content-Type, fuite d'info header |
+| 4 — Corps réponse | Après lecture complète de la réponse | `RESPONSE_BODY` | `t:lowercase`, `t:htmlEntityDecode` | Fuite de données dans la réponse |
+| 5 — Journalisation | Après envoi de la réponse | Toutes variables de transaction | Aucune | Audit log, compteurs, alertes |
+
+**Relations entre phases, variables, transformations et journalisation :**
+
+- Une règle `phase:2` appliquant `t:urlDecodeUni` sur `REQUEST_BODY` ne "voit" pas les en-têtes : chaque variable est disponible uniquement dans sa phase de rattachement.
+- Les transformations (`t:urlDecodeUni`, `t:normalizePath`) s'appliquent sur la **valeur inspectée** au moment d'évaluation de la règle. Elles ne modifient pas la requête transmise à la cible, et sont réévaluées pour chaque règle qui les déclare.
+- La journalisation (phase 5) s'exécute même si la requête a été bloquée en phase 1 : elle enregistre la décision finale de la transaction entière.
+- `audit_engine=On` active la journalisation de toutes les transactions en phase 5. `RelevantOnly` ne journalise que les transactions bloquées et les 4xx/5xx.
+
+**Implication pour les scénarios NORM :** les chemins (WAF-NORM-001/002/003) sont inspecté en **phase 1** via `REQUEST_URI`. `t:urlDecodeUni` et `t:normalizePath` s'appliquent dans cette phase. C'est pourquoi WAF-NORM-001 (`.%67it`) est détecté : la règle de phase 1 décode `%67` → `g` avant de comparer au pattern `.git`.
+
+---
+
 ## Les 3 couches de traitement dans ce lab
 
 Dans ce lab, le WAF (ModSecurity ou Coraza) tourne comme **module nginx**, pas comme proxy séparé. Les 3 couches conceptuelles existent, mais s'exécutent dans le même processus :

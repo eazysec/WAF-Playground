@@ -43,6 +43,10 @@ Référence formateur : inventaire des scénarios du corpus, documentés dans `d
 | WAF-SQLI-003 | sqli | malicious | 4/5 | Time-based blind SQLi | `SLEEP(5)` — SQLi sans sortie visible, détectable uniquement par délai | W-06, W-07, W-09 |
 | WAF-XSS-001 | xss | malicious | 1/5 | XSS réfléchi dans paramètre query | `<script>alert(1)</script>` dans query string | W-06, W-09 |
 | WAF-XSS-002 | xss | malicious | 2/5 | XSS via corps PUT JSON (payload stocké) | Payload XSS dans corps JSON, vecteur stocké | W-06, W-09 |
+| WAF-EVADE-001 | évasion | malicious | 3/5 | SQLi avec commentaires inline (bypass syntaxique) | `OR/**/1=1` — fractionnement de mots-clés, neutralisé par libinjection | W-13 |
+| WAF-EVADE-002 | évasion | malicious | 3/5 | SQLi avec casse mixte (case mixing) | `SeLeCt` — neutralisé par `t:lowercase` CRS | W-13 |
+| WAF-EVADE-003 | évasion | malicious | 4/5 | Path traversal via double encodage URL | `%252e%252e%252f` — 1 décodage WAF ≠ 2 décodages application | W-13 |
+| WAF-EVADE-004 | évasion | malicious | 3/5 | XSS via encodage d'entités HTML | `&#60;script&#62;` — bloqué dès PL1 en CRS 4.9.0 (941100+941110+941390) ; FN seulement en CRS 3.x | W-13 |
 
 ---
 
@@ -56,17 +60,19 @@ Référence formateur : inventaire des scénarios du corpus, documentés dans `d
 | traversal | 2 | PATH-001/002 | malicious × 2 |
 | sqli | 3 | SQLI-001/002/003 | malicious × 3 |
 | xss | 2 | XSS-001/002 | malicious × 2 |
-| **Total** | **18** | | 10 malicious, 3 ambiguous, 6 benign (aucun TN pur) |
+| évasion | 4 | EVADE-001/002/003/004 | malicious × 4 (EVADE-004 : TP dès PL1 en CRS 4.9.0) |
+| **Total** | **22** | | 14 malicious, 3 ambiguous, 6 benign (aucun TN pur) |
 
 > BENIGN-004/005/006 sont documentés et validables via HTTP Playground. Pas encore intégrés au runner de campagne.
+> EVADE-001/002/003/004 : scénarios d'évasion à utiliser avec le HTTP Playground et le Benchmark. EVADE-004 est un TP dès PL1 en CRS 4.9.0 (941100+941110+941390) ; contrairement à CRS 3.x où c'était un FN documenté.
 
 ---
 
 ## Couverture et limites
 
-**Couvertes :** injection SQL, XSS réfléchi/stocké, traversal de chemin, bypass par encodage URL.
+**Couvertes :** injection SQL (signatures et bypass syntaxique), XSS réfléchi/stocké/via entités HTML, traversal de chemin (clair et encodé), bypass par encodage URL simple et double.
 
-**Non couvertes dans le corpus V1 :** command injection, header injection, auth bypass, encoding bypass avancé (polyglot), business logic, XSS DOM, SSRF.
+**Non couvertes dans le corpus V2 :** command injection, header injection, auth bypass, polyglot payload, business logic, XSS DOM, SSRF.
 
 Ces absences n'invalident pas les ateliers W-04 à W-09 mais limitent leur profondeur sur les vecteurs non représentés.
 

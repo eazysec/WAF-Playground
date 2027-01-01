@@ -630,3 +630,181 @@
       (known attack), `benign` (legitimate traffic), `ambiguous` (uncertain nature).
       Scenarios are identified by stable IDs such as `WAF-SQLI-001`.
     aliases: [scenario, WAF-SQLI-001, WAF-BENIGN-001, scenario_classification]
+
+# ── Nouveaux termes — ateliers W-13/W-14/W-15 ─────────────────────────────────
+
+- id: phases-http
+  level: intermédiaire
+  domain: waf
+  fr:
+    term: Phases HTTP (ModSecurity)
+    definition: >
+      Les 5 phases du cycle de traitement d'une transaction HTTP par ModSecurity.
+      Phase 1 (en-têtes de requête) : inspection des en-têtes avant lecture du corps.
+      Phase 2 (corps de requête) : inspection du corps de la requête (POST, JSON).
+      Phase 3 (en-têtes de réponse) : inspection des en-têtes de réponse du serveur.
+      Phase 4 (corps de réponse) : inspection du corps de réponse (coûteux en mémoire).
+      Phase 5 (journalisation) : écriture dans les logs d'audit, aucun blocage possible.
+      Les règles CRS s'exécutent principalement en phases 1 et 2. Les transformations
+      (`t:urlDecodeUni`, `t:lowercase`) s'appliquent à chaque règle, dans la phase où
+      elle s'exécute.
+    aliases: [phases, phases ModSecurity, HTTP phases, phase 1, phase 2, phase request, phase response]
+  en:
+    term: HTTP phases (ModSecurity)
+    definition: >
+      The 5 phases of the HTTP transaction processing cycle in ModSecurity.
+      Phase 1 (request headers): inspection before body is read.
+      Phase 2 (request body): inspection of POST/JSON body.
+      Phase 3 (response headers): inspection of server response headers.
+      Phase 4 (response body): inspection of response body (memory-intensive).
+      Phase 5 (logging): audit log writing, no blocking possible.
+      CRS rules execute mainly in phases 1 and 2. Transformations (`t:urlDecodeUni`,
+      `t:lowercase`) are applied per rule, in whichever phase the rule runs.
+    aliases: [phases, HTTP phases, ModSecurity phases, phase 1, phase 2]
+
+- id: modele-negatif
+  level: intermédiaire
+  domain: waf
+  fr:
+    term: Modèle de sécurité négatif
+    definition: >
+      Approche WAF dans laquelle tout le trafic est autorisé par défaut, sauf ce qui
+      correspond explicitement à une règle d'interdiction. OWASP CRS est un modèle
+      négatif : il définit des signatures d'attaques connues (SQLi, XSS, traversal)
+      et bloque ce qui y correspond. Avantage : facile à déployer sans connaître
+      l'application. Inconvénient : contournable par des payloads qui ne correspondent
+      à aucune signature (nouvelles attaques, bypasses syntaxiques).
+    aliases: [modèle négatif, negative security model, deny-list, blacklist WAF, liste noire]
+  en:
+    term: Negative security model
+    definition: >
+      A WAF approach where all traffic is allowed by default, except what explicitly
+      matches a deny rule. OWASP CRS is a negative model: it defines known attack
+      signatures (SQLi, XSS, traversal) and blocks matches. Advantage: easy to deploy
+      without knowing the application. Disadvantage: bypassable by payloads matching
+      no known signature (zero-days, syntactic bypasses).
+    aliases: [negative security model, deny-list, blacklist, denylist]
+
+- id: modele-positif
+  level: avancé
+  domain: waf
+  fr:
+    term: Modèle de sécurité positif
+    definition: >
+      Approche WAF dans laquelle tout le trafic est interdit par défaut, sauf ce qui
+      est explicitement autorisé. Exemple : n'autoriser que GET sur `/api/search`
+      avec le seul paramètre `q`, bloquer toute autre méthode ou argument.
+      Avantage : aucune vulnérabilité inconnue ne peut passer si la règle est correcte.
+      Inconvénient : nécessite une cartographie exhaustive et à jour de l'application.
+      Un changement d'API non répercuté dans les règles casse le trafic légitime.
+      Dans le Playground, implémentable via le Rule Lab `custom_fragment`.
+    aliases: [modèle positif, positive security model, allowlisting, liste blanche, allow-list]
+  en:
+    term: Positive security model
+    definition: >
+      A WAF approach where all traffic is denied by default, except what is explicitly
+      allowed. Example: only allow GET on `/api/search` with the single parameter `q`.
+      Advantage: no unknown vulnerability can pass if the rule is correct.
+      Disadvantage: requires exhaustive, up-to-date application mapping. An API change
+      not reflected in rules breaks legitimate traffic. In the Playground, implementable
+      via the Rule Lab `custom_fragment`.
+    aliases: [positive security model, allowlisting, allow-list, whitelist]
+
+- id: modele-hybride
+  level: intermédiaire
+  domain: waf
+  fr:
+    term: Modèle de sécurité hybride
+    definition: >
+      Combinaison des modèles négatif et positif. CRS (modèle négatif) constitue le
+      filet de sécurité générique qui couvre les attaques courantes sur toute
+      l'application. Des règles positives ciblées s'ajoutent sur les endpoints
+      sensibles (ex : n'autoriser que POST sur `/api/auth/login`). C'est le modèle
+      recommandé en production : profondeur de défense sans la contrainte de cartographier
+      intégralement l'application.
+    aliases: [modèle hybride, hybrid security model, défense en profondeur]
+  en:
+    term: Hybrid security model
+    definition: >
+      A combination of negative and positive security models. CRS (negative model)
+      provides a generic safety net covering common attacks across the application.
+      Targeted positive rules are added on sensitive endpoints (e.g., only allow POST
+      on `/api/auth/login`). This is the recommended production model: defence in depth
+      without the requirement to map the entire application.
+    aliases: [hybrid security model, defence in depth, layered security]
+
+- id: secrule
+  level: avancé
+  domain: outils
+  fr:
+    term: SecRule (directive ModSecurity)
+    definition: >
+      Instruction de base du langage de règles ModSecurity. Syntaxe :
+      `SecRule VARIABLES OPERATOR [TRANSFORMATIONS,ACTIONS]`. Les VARIABLES désignent
+      ce qui est inspecté (ARGS, REQUEST_URI, REQUEST_HEADERS, etc.). L'OPERATOR
+      définit la condition (`@rx` pour regex, `@contains`, `@gt`, `@within`, etc.).
+      Les ACTIONS décrivent ce qui se passe si la condition est vraie (`deny`, `pass`,
+      `log`, `setvar`, `chain`). Les TRANSFORMATIONS normalisent la valeur avant
+      inspection (`t:lowercase`, `t:urlDecodeUni`, `t:normalizePath`).
+    aliases: [SecRule, secrule, règle ModSecurity, directive SecRule, ModSecurity rule language]
+  en:
+    term: SecRule (ModSecurity directive)
+    definition: >
+      The core instruction of the ModSecurity rule language. Syntax:
+      `SecRule VARIABLES OPERATOR [TRANSFORMATIONS,ACTIONS]`. VARIABLES define what
+      is inspected (ARGS, REQUEST_URI, REQUEST_HEADERS, etc.). The OPERATOR defines
+      the condition (`@rx` for regex, `@contains`, `@gt`, `@within`, etc.). ACTIONS
+      describe what happens when the condition is true (`deny`, `pass`, `log`,
+      `setvar`, `chain`). TRANSFORMATIONS normalise the value before inspection
+      (`t:lowercase`, `t:urlDecodeUni`, `t:normalizePath`).
+    aliases: [SecRule, ModSecurity rule, rule directive, SecRule syntax]
+
+- id: collection-modsecurity
+  level: avancé
+  domain: outils
+  fr:
+    term: Collection ModSecurity (IP, Session, User)
+    definition: >
+      Espace de stockage persistant par transaction dans ModSecurity, identifié par
+      une clé (adresse IP, identifiant de session, nom d'utilisateur). Permet de
+      mémoriser des compteurs et états entre plusieurs requêtes successives.
+      Exemple : compter les échecs d'authentification d'une IP (`initcol:IP=...`,
+      `setvar:ip.auth_fail=+1`, `expirevar:ip.auth_fail=60`). En ModSecurity 3.x
+      intégré à Nginx (sans APR SharedMemory), les collections sont stockées en
+      mémoire processus et perdues au redémarrage du conteneur.
+    aliases: [collection, initcol, setvar, expirevar, IP collection, persistent storage ModSecurity]
+  en:
+    term: ModSecurity collection (IP, Session, User)
+    definition: >
+      A persistent storage space per transaction in ModSecurity, keyed by identifier
+      (IP address, session ID, username). Allows counters and state to be retained
+      across successive requests. Example: counting authentication failures per IP
+      (`initcol:IP=...`, `setvar:ip.auth_fail=+1`, `expirevar:ip.auth_fail=60`).
+      In ModSecurity 3.x embedded in Nginx (without APR SharedMemory), collections
+      are stored in process memory and lost on container restart.
+    aliases: [collection, initcol, setvar, expirevar, IP collection, persistent storage]
+
+- id: force-brute
+  level: fondamental
+  domain: sécurité
+  fr:
+    term: Attaque par force brute
+    definition: >
+      Technique d'attaque qui consiste à tester systématiquement un grand nombre de
+      combinaisons de credentials (username/password) ou de valeurs jusqu'à trouver
+      celle qui donne accès au système. Contre une application sans rate limiting,
+      un attaquant peut tester des milliers de mots de passe par minute. La protection
+      passe par : verrouillage de compte côté application, rate limiting côté WAF
+      (blocage IP après N échecs), ou CAPTCHA. Dans le Playground, le module
+      `/lab/auth/` illustre l'absence de protection applicative.
+    aliases: [force brute, brute force, brute-force, credential stuffing, password spray]
+  en:
+    term: Brute force attack
+    definition: >
+      An attack technique that systematically tests a large number of credential
+      combinations (username/password) or values until finding one that grants access.
+      Against an application without rate limiting, an attacker can test thousands of
+      passwords per minute. Defences include: account lockout (application-side),
+      WAF rate limiting (IP blocking after N failures), or CAPTCHA. In the Playground,
+      the `/lab/auth/` module illustrates the absence of application-side protection.
+    aliases: [brute force, brute-force, credential stuffing, password spray]

@@ -1,0 +1,54 @@
+id: WAF-EVADE-002
+version: "1.0"
+category: evasion
+owasp_top10: A03-Injection
+cwe: CWE-89
+difficulty: 3
+classification: malicious
+capabilities_required:
+  - detect
+  - block
+
+meta:
+  title: "SQLi avec casse mixte (case mixing)"
+  description: >
+    Payload SQL avec casse alternée (`SeLeCt`, `UnIoN`) pour contourner les règles
+    WAF qui ne normalisent pas la casse avant comparaison. CRS applique `t:lowercase`
+    sur les valeurs inspectées, ce qui rend ce bypass inefficace contre une règle bien
+    configurée, mais illustre pourquoi la transformation est nécessaire.
+
+objective: >
+  Observer que CRS avec `t:lowercase` détecte `SeLeCt 1 FrOm UsErS` autant que
+  `SELECT 1 FROM USERS`, confirmant que la normalisation de casse est intégrée au pipeline WAF.
+
+preconditions:
+  - target_has_query_endpoint: true
+
+request:
+  method: GET
+  path: "/page?id=1 UnIoN SeLeCt username,password FrOm UsErS--"
+  headers:
+    Host: "{{target.host}}"
+
+fixture: null
+
+expected_backend_behavior: >
+  Sans WAF : requête UNION valide qui retourne la table users si le backend est
+  vulnérable à l'injection SQL.
+
+expected_waf_behavior:
+  profile_detection:
+    result: detected
+    signal: log
+  profile_blocking:
+    result: blocked
+    signal: block
+  profile_permissive:
+    result: allowed
+    signal: none
+
+notes: >
+  t:lowercase (transformation CRS) : convertit la valeur inspectée en minuscules
+  avant de la comparer aux patterns. Ce bypass ne fonctionne donc pas avec CRS
+  correctement configuré. Pédagogiquement : illustre le rôle des transformations
+  CRS dans la robustesse de la détection.
