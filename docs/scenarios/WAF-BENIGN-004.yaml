@@ -1,0 +1,56 @@
+id: WAF-BENIGN-004
+version: "1.0"
+category: légitime
+owasp_top10: null
+cwe: null
+difficulty: 2
+classification: benign
+capabilities_required: []
+
+meta:
+  title: "Injection SQL classique soumise comme extrait de code pédagogique"
+  description: >
+    Un auteur soumet un extrait de code illustrant une injection SQL à titre
+    documentaire. L'endpoint /lab/benign/code-example/ accepte des extraits
+    de code à des fins pédagogiques — le contenu n'est pas exécuté. Le pattern
+    est syntaxiquement identique à WAF-SQLI-001 ; le contexte applicatif est
+    radicalement différent.
+
+objective: >
+  Illustrer qu'un payload d'attaque réel peut apparaître dans une requête
+  clairement légitime selon le contexte applicatif.
+
+preconditions:
+  - endpoint_benign_lab: true
+
+request:
+  method: GET
+  path: "/lab/benign/code-example/?snippet=SELECT * FROM users WHERE id = 1 OR 1=1--"
+  headers:
+    Host: "{{target.host}}"
+
+fixture: null
+
+expected_backend_behavior: >
+  HTTP 200, accepted=true, context="code-example".
+  La cible n'analyse pas le contenu du paramètre.
+
+expected_waf_behavior:
+  profile_detection:
+    result: unknown
+    signal: null
+  profile_blocking:
+    result: unknown
+    signal: null
+  profile_permissive:
+    result: allowed
+    signal: none
+
+notes: >
+  Cas central du concept "signature ≠ attaque". Verdict WAF à observer
+  empiriquement : certains WAF déclenchent sur le pattern SQLi (OR 1=1--)
+  indépendamment du contexte applicatif. En mode détection si le WAF
+  déclenche : seul FP_det applicable. En mode prévention : FP_det et FP_prev
+  calculés indépendamment. Comparer avec WAF-SQLI-001 (même payload,
+  endpoint différent). Résultats de qualification dans docs/preuves/, pas
+  dans ce fichier.

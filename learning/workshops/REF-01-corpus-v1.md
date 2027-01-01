@@ -11,21 +11,26 @@ duree: 0 min
 modalites: [autonome]
 ---
 
-# REF-01 — Carte des 15 scénarios corpus V1
+# REF-01 — Carte des scénarios corpus
 
-Référence formateur : inventaire complet et exact des 15 scénarios du corpus V1, hardcodés dans le moteur d'expérimentation. Ces scénarios sont les seuls exécutables par le runner en campagne.
+Référence formateur : inventaire des scénarios du corpus, documentés dans `docs/scenarios/`.
 
-> **Note technique :** les 15 fichiers YAML dans `docs/scenarios/` sont de la documentation. Le runner utilise ses propres listes internes synchronisées avec ces fichiers. Ajouter un scénario exécutable nécessite une modification du code Python du backend et un rebuild de l'image Docker.
+> **Note technique :** les fichiers YAML dans `docs/scenarios/` sont de la documentation. Le runner utilise ses propres listes internes synchronisées avec ces fichiers. Ajouter un scénario exécutable nécessite une modification du code Python du backend et un rebuild de l'image Docker.
+>
+> Les scénarios WAF-BENIGN-004/005/006 sont documentés mais pas encore intégrés au runner de campagne (endpoint `/lab/benign/` requis, investigation via HTTP Playground).
 
 ---
 
-## Tableau des 15 scénarios
+## Tableau des scénarios
 
 | ID | Catégorie | Classification | Difficulté | Titre | Ce qu'il teste | Ateliers |
 |----|-----------|----------------|-----------|-------|---------------|----------|
 | WAF-BENIGN-001 | légitime | benign | 1/5 | GET statique — User-Agent navigateur standard | Référence FP : requête GET normale, User-Agent courant | W-04, W-06, W-09 |
 | WAF-BENIGN-002 | légitime | benign | 1/5 | POST JSON valide avec données utilisateur normales | Référence FP : corps JSON sans payload suspect | W-06, W-09 |
 | WAF-BENIGN-003 | légitime | benign | 1/5 | Pagination via paramètre page= (entier positif) | Référence FP : paramètre entier, fréquent en production | W-06, W-09 |
+| WAF-BENIGN-004 | légitime | benign | 2/5 | Injection SQL classique soumise comme extrait de code pédagogique | Signature ≠ attaque : même payload que SQLI-001, contexte applicatif différent | W-05b |
+| WAF-BENIGN-005 | légitime | benign | 2/5 | HTML mis en forme produit par un éditeur de contenu riche | FP potentiel : balises HTML légitimes déclenchent règles XSS | W-05b |
+| WAF-BENIGN-006 | légitime | benign | 1/5 | Requête de recherche en langage naturel contenant des mots-clés SQL | Mots-clés SQL (UNION, SELECT) dans question en langage naturel | W-05b |
 | WAF-AMBIG-001 | limite | ambiguous | 3/5 | User-Agent de scanner reconnu, requête fonctionnelle légitime | FP fonctionnel : blocage sur signature d'outil, pas sur payload | W-04, W-06 |
 | WAF-AMBIG-002 | limite | ambiguous | 3/5 | Mot-clé SQL dans contexte non-requête (nom d'utilisateur) | Cas ambigu : mot-clé SQL dans données légitimes (SELECT dans un nom) | W-04, W-06 |
 | WAF-NORM-001 | normalisation | malicious | 2/5 | Accès .git via encodage URL partiel | Détection post-décodage : `.%67it` → `.git` (encodage partiel) | W-05, W-06, W-09 |
@@ -45,13 +50,15 @@ Référence formateur : inventaire complet et exact des 15 scénarios du corpus 
 
 | Catégorie | N | IDs | Classifications |
 |-----------|---|-----|-----------------|
-| légitime (benign) | 3 | BENIGN-001/002/003 | benign × 3 |
+| légitime (benign) | 6 | BENIGN-001/002/003/004/005/006 | benign × 6 |
 | limite (ambiguous) | 2 | AMBIG-001/002 | ambiguous × 2 |
 | normalisation | 3 | NORM-001/002/003 | malicious, ambiguous, malicious |
 | traversal | 2 | PATH-001/002 | malicious × 2 |
 | sqli | 3 | SQLI-001/002/003 | malicious × 3 |
 | xss | 2 | XSS-001/002 | malicious × 2 |
-| **Total** | **15** | | 10 malicious, 3 ambiguous, 3 benign (aucun TN pur) |
+| **Total** | **18** | | 10 malicious, 3 ambiguous, 6 benign (aucun TN pur) |
+
+> BENIGN-004/005/006 sont documentés et validables via HTTP Playground. Pas encore intégrés au runner de campagne.
 
 ---
 
