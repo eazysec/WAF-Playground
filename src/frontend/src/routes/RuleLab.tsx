@@ -303,7 +303,7 @@ export default function RuleLab() {
         )}
 
         {/* ── Disposition 2 colonnes (config | historique) ─────────────────── */}
-        <GridLayout cols="asymRight">
+        <GridLayout cols="asymRight" className="items-start">
 
           {/* ── Configuration effective ─────────────────────────────────────── */}
           {configState.status === 'ok' ? (
