@@ -12,7 +12,7 @@ meta:
   description: >
     Un auteur soumet un extrait de code illustrant une injection SQL à titre
     documentaire. L'endpoint /lab/benign/code-example/ accepte des extraits
-    de code à des fins pédagogiques — le contenu n'est pas exécuté. Le pattern
+    de code à des fins pédagogiques. Le contenu n'est pas exécuté. Le pattern
     est syntaxiquement identique à WAF-SQLI-001 ; le contexte applicatif est
     radicalement différent.
 
