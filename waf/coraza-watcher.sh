@@ -132,11 +132,15 @@ apply_config() {
     if [ "$has_custom_fragment" -gt 0 ]; then
         custom_fragment=$(perl -0777 -ne 'if (/"custom_fragment"\s*:\s*"((?:[^"\\]|\\.)*)"/) { my $v=$1; $v=~s/\\n/\n/g; $v=~s/\\t/\t/g; $v=~s/\\"/"/g; $v=~s/\\\\/\\/g; print $v }' "$REQUEST_FILE" 2>/dev/null)
     fi
-    audit_engine=$(perl -ne 'print $1 if /"audit_engine"\s*:\s*"([^"]+)"/' "$REQUEST_FILE" 2>/dev/null)
+    has_audit_engine=$(grep -c '"audit_engine"' "$REQUEST_FILE" 2>/dev/null || echo 0)
+    audit_engine=""
+    if [ "$has_audit_engine" -gt 0 ]; then
+        audit_engine=$(perl -ne 'print $1 if /"audit_engine"\s*:\s*"([^"]+)"/' "$REQUEST_FILE" 2>/dev/null)
+    fi
 
     # Au moins un paramètre connu doit être présent
     if [ -z "$pl" ] && [ -z "$rule_engine" ] && [ -z "$threshold" ] && [ -z "$exclusion_ids" ] \
-            && [ "$has_custom_fragment" -eq 0 ] && [ -z "$audit_engine" ]; then
+            && [ "$has_custom_fragment" -eq 0 ] && [ "$has_audit_engine" -eq 0 ]; then
         log "REFUSE: op_id=${op_id} — aucun paramètre de configuration reconnu"
         return 1
     fi
@@ -213,15 +217,21 @@ apply_config() {
     fi
 
     # ── audit_engine → 95-audit.conf (F85 Phase C) ───────────────────────────
-    if [ -n "$audit_engine" ]; then
-        if ! validate_audit_engine "$audit_engine"; then
-            log "REFUSE: audit_engine=${audit_engine} invalide (attendu: Off|RelevantOnly|On)"
-            write_ack "$op_id" "false"
-            return 1
+    if [ "$has_audit_engine" -gt 0 ]; then
+        if [ -n "$audit_engine" ]; then
+            if ! validate_audit_engine "$audit_engine"; then
+                log "REFUSE: audit_engine=${audit_engine} invalide (attendu: Off|RelevantOnly|On)"
+                write_ack "$op_id" "false"
+                return 1
+            fi
+            printf 'SecAuditEngine %s\n' "$audit_engine" > "${AUDIT_CONF}.tmp"
+            mv "${AUDIT_CONF}.tmp" "$AUDIT_CONF"
+            log "audit_engine=${audit_engine} → ${AUDIT_CONF}"
+        else
+            # Champ présent mais vide = clear z-95 (rollback vers état sans audit_engine)
+            rm -f "$AUDIT_CONF"
+            log "audit_engine vide → ${AUDIT_CONF} supprimé"
         fi
-        printf 'SecAuditEngine %s\n' "$audit_engine" > "${AUDIT_CONF}.tmp"
-        mv "${AUDIT_CONF}.tmp" "$AUDIT_CONF"
-        log "audit_engine=${audit_engine} → ${AUDIT_CONF}"
     fi
 
     # Recharger nginx

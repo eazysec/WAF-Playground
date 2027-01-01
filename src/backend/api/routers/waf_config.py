@@ -646,8 +646,15 @@ async def rollback_waf_config(request: Request, db: Session = Depends(get_db)):
     if not before:
         return _problem(422, "snapshot_before is empty, cannot rollback")
 
-    # Extraire les params à restaurer — toutes les dimensions connues présentes dans le snapshot
+    # Extraire les params à restaurer — toutes les dimensions connues présentes dans le snapshot.
+    # Pour les champs à fichier override (custom_fragment, audit_engine) absents du snapshot "before" :
+    # passer explicitement la valeur vide/neutre afin que le watcher supprime le fichier override.
+    # Sans cela, le watcher laisse l'override en place (comportement idempotent quand absent).
     rollback_params: dict[str, Any] = {k: before[k] for k in _ALLOWED_PARAMS if k in before}
+    _CLEARABLE = {"custom_fragment": "", "audit_engine": ""}
+    for field, empty_val in _CLEARABLE.items():
+        if field not in rollback_params:
+            rollback_params[field] = empty_val
 
     adapter = _make_adapter()
     adapter_type = os.environ.get("WAF_ADAPTER", "no-waf")

@@ -81,6 +81,14 @@ async def lifespan(_app: FastAPI):
             try:
                 _state = json.loads(_engine_state.read_text(encoding="utf-8"))
                 _reported = _state.get("adapter_type", "")
+                # Normalise les valeurs watcher (ex. "modsecurity-nginx-crs") vers
+                # les clés DB (ex. "modsecurity-crs") — le watcher inclut "-nginx-" qui
+                # n'est pas présent dans les adapterType enregistrés en base.
+                _ENGINE_TO_DB = {
+                    "modsecurity-nginx-crs": "modsecurity-crs",
+                    "coraza-nginx-crs": "coraza-crs",
+                }
+                _reported = _ENGINE_TO_DB.get(_reported, _reported)
                 if _reported:
                     _sess = _session_module.SessionLocal()
                     try:
