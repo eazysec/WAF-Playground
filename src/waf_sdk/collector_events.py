@@ -102,7 +102,7 @@ def normalize_envelope(envelope: dict, source: str, score_key: str) -> Event:
         timestamp = "absent"
     except (ValueError, TypeError, OverflowError):
         timestamp = "invalid"
-    _env_det = envelope.get("detection_status") if event_type == "decision" else None
+    _env_det = envelope.get("detection_status") if event_type in ("decision", "request") else None
     _env_act = envelope.get("action") if event_type == "decision" else None
     detection_status = (
         "detected" if event_type == "rule_match"

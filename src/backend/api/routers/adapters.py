@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from backend.infrastructure.db.session import get_db
-from backend.infrastructure.db.models import Adapter as AdapterModel, Run as RunModel
+from backend.infrastructure.db.models import Adapter as AdapterModel, Run as RunModel, WafTuningOperation
 from backend.infrastructure.repositories.adapter_repository import AdapterRepository
 from backend.api.schemas.adapters import (
     AdapterActivate,
@@ -58,6 +58,15 @@ def _has_active_runs(db: Session) -> bool:
     return (
         db.query(RunModel)
         .filter(RunModel.status.in_(["RUNNING", "ADAPTER_READY"]))
+        .first()
+    ) is not None
+
+
+def _has_pending_intent(db: Session) -> bool:
+    """True si une opération WafTuningOperation INTENT est en cours (F-RLB-CONC)."""
+    return (
+        db.query(WafTuningOperation)
+        .filter(WafTuningOperation.status == "INTENT")
         .first()
     ) is not None
 
@@ -177,6 +186,9 @@ async def switch_request(payload: AdapterSwitchRequest, db: Session = Depends(ge
 
     if _has_active_runs(db):
         return _problem(409, "run_active", "switch-blocked-by-run")
+
+    if _has_pending_intent(db):
+        return _problem(409, "waf_config_intent_in_progress", "switch-blocked-by-intent")
 
     wstate = _watchdog_status()
     # NOT_CONFIGURED = watchdog absent (env local/dev) → autorisé comme DEGRADED

@@ -76,7 +76,7 @@ def _consolidate(observation: Observation, matches: list[tuple[WafEvent, str]]) 
         return observation
     detections = {
         event.detection_status for event, _ in matches
-        if event.event_type in ("rule_match", "decision")
+        if event.event_type in ("rule_match", "decision", "request")
         and event.detection_status in ("detected", "not_detected")
     }
     actions = {

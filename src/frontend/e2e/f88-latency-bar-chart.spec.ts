@@ -248,6 +248,11 @@ test('Screenshot F88 — LatencyBarChart run unique', async ({ page }) => {
     path: 'e2e/screenshots/f88-latency-bar-chart-single-run.png',
     fullPage: false,
   })
+
+  const chart = page.getByTestId('latency-bar-chart')
+  if (await chart.count() > 0) {
+    await expect(chart).toHaveScreenshot('f88-bars-with-data.png')
+  }
 })
 
 test('Screenshot F88 — LatencyBarChart free-compare', async ({ page }) => {
@@ -264,4 +269,82 @@ test('Screenshot F88 — LatencyBarChart free-compare', async ({ page }) => {
     path: 'e2e/screenshots/f88-latency-bar-chart-free-compare.png',
     fullPage: false,
   })
+
+  const chart = page.getByTestId('latency-bar-chart')
+  if (await chart.count() > 0) {
+    await expect(chart).toHaveScreenshot('f88-bars-free-compare.png')
+  }
+})
+
+// ── G-FC-05 : latences bloquées null → "N/A" pas "0 ms" ──────────────────────
+
+test('G-FC-05 — latences bloquées null → "N/A" pas "0 ms" dans la table sr-only', async ({ page }) => {
+  const { items } = await getReports(page)
+  if (items.length === 0) {
+    test.skip(true, 'Aucun run disponible')
+    return
+  }
+
+  // Chercher un run sans latences bloquées (mode inspection ou aucun blocage)
+  let runId: string | null = null
+  for (const item of items) {
+    const m = await getMetrics(page, item.runId as string)
+    if (!m) continue
+    const perf = (m.metrics as Record<string, unknown>)?.performance as Record<string, unknown> | undefined
+    const p50Blocked = (perf?.latency_p50_ms_blocked as Record<string, unknown> | undefined)?.value
+    if (p50Blocked === null || p50Blocked === undefined) {
+      runId = item.runId as string
+      break
+    }
+  }
+
+  if (!runId) {
+    test.skip(true, 'Aucun run avec P50 bloqué null')
+    return
+  }
+
+  await goToBenchmarkRun(page, runId)
+
+  const cell = page.getByTestId('latency-bar-cell-blocked-p50-0')
+  await expect(cell).toBeAttached({ timeout: 10_000 })
+  const text = await cell.textContent()
+  expect(text).toBe('N/A')
+  expect(text).not.toBe('0 ms')
+})
+
+// ── Screenshot F88 — run sans latences bloquées (toHaveScreenshot) ────────────
+
+test('Screenshot F88 — LatencyBarChart sans latences bloquées (toHaveScreenshot)', async ({ page }) => {
+  const { items } = await getReports(page)
+  if (items.length === 0) {
+    test.skip(true, 'Aucun run disponible')
+    return
+  }
+
+  let runId: string | null = null
+  for (const item of items) {
+    const m = await getMetrics(page, item.runId as string)
+    if (!m) continue
+    const perf = (m.metrics as Record<string, unknown>)?.performance as Record<string, unknown> | undefined
+    const p50Blocked = (perf?.latency_p50_ms_blocked as Record<string, unknown> | undefined)?.value
+    if (p50Blocked === null || p50Blocked === undefined) {
+      runId = item.runId as string
+      break
+    }
+  }
+
+  if (!runId) {
+    test.skip(true, 'Aucun run sans latences bloquées')
+    return
+  }
+
+  await goToBenchmarkRun(page, runId)
+  await page.waitForSelector('[data-testid="latency-bar-chart"]', { timeout: 15_000 }).catch(() => {})
+
+  const chart = page.getByTestId('latency-bar-chart')
+  if (await chart.count() === 0) {
+    test.skip(true, 'latency-bar-chart absent pour ce run')
+    return
+  }
+  await expect(chart).toHaveScreenshot('f88-bars-null-values.png')
 })

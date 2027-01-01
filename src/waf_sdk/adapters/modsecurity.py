@@ -267,9 +267,10 @@ class ModSecurityAdapter(WafAdapterBase):
         custom_fragment = params.get("custom_fragment")
         audit_engine = params.get("audit_engine")
 
-        # Au moins un paramètre connu requis
+        # Au moins un paramètre connu requis.
+        # "custom_fragment" présent avec valeur None est valide (rollback → efface z-93).
         if (pl is None and rule_engine is None and threshold is None
-                and exclusions is None and custom_fragment is None and audit_engine is None):
+                and exclusions is None and "custom_fragment" not in params and audit_engine is None):
             raise ValueError("au moins un paramètre de configuration est requis")
 
         # Validation paranoia_level
@@ -311,8 +312,13 @@ class ModSecurityAdapter(WafAdapterBase):
             payload["inbound_anomaly_threshold"] = threshold
         if exclusions is not None:
             payload["exclusions"] = exclusions
-        if custom_fragment is not None:
-            payload["custom_fragment"] = custom_fragment
+        # custom_fragment : "custom_fragment" dans params → écrire la valeur ou "" (F-RLB-01)
+        # None → "" : le watcher supprime z-93-custom.conf (restauration rollback vers absent)
+        # Clé absente → ne pas inclure (comportement idempotent du watcher)
+        if "custom_fragment" in params:
+            payload["custom_fragment"] = custom_fragment or ""
+        # audit_engine : n'écrire que si la valeur est non-None (F-RLB-01)
+        # None dans snapshot_before (pré-F85) → ne pas inclure → z-95-audit.conf inchangé
         if audit_engine is not None:
             payload["audit_engine"] = audit_engine
 

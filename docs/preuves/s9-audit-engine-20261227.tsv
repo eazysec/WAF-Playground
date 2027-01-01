@@ -1,0 +1,5 @@
+# S9 — Mesures coût audit_engine ModSecurity — 2026-12-27T07:11Z
+audit_engine	P50_ms	P95_ms	P99_ms	CPU_waf_pct	RAM_waf_delta_kb	CPU_col_pct	RAM_col_delta_kb	dockerlog_kb	IO_write_kb
+Off	4.859	11.63	20.754	0.08	779.0	5.31	10.0	0.0	5512.0
+RelevantOnly	4.63	8.554	26.195	0.08	82.0	1.68	10.0	0.0	248.0
+On	5.767	11.341	21.624	0.08	809.0	4.63	102.0	0.0	11552.0

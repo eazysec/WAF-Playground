@@ -24,7 +24,7 @@ from backend.api.schemas.experiments import (
     ScenarioResultsPage,
 )
 from backend.config.settings import settings
-from backend.api.routers.waf_config import read_current_waf_config_data
+from backend.api.routers.waf_config import read_current_waf_config_data, _get_pending_intent
 from core.domain.exceptions import NotFoundError, ConflictError
 from typing import Optional
 
@@ -647,6 +647,20 @@ async def create_experiment(payload: ExperimentCreate, db: Session = Depends(get
              dependencies=[Depends(require_observability_capacity)])
 async def start_experiment(experiment_id: str, db: Session = Depends(get_db)):
     """Passe l'expérience en RUNNING, premier run en PENDING, puis tente ADAPTER_READY."""
+    # Vérifier qu'aucune saga INTENT n'est en cours (F-RLB-CONC)
+    pending = _get_pending_intent(db)
+    if pending:
+        return JSONResponse(
+            status_code=409,
+            media_type="application/problem+json",
+            content={
+                "type": "https://waf-playground.local/errors/409",
+                "title": "Error",
+                "status": 409,
+                "detail": f"Cannot start experiment: WAF tuning operation {pending.id} in progress (INTENT)",
+            },
+        )
+
     exp_repo = ExperimentRepository(db)
     run_repo = RunRepository(db)
     try:

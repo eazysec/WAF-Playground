@@ -71,10 +71,11 @@ def _modsec_json_to_envelope(data: object) -> dict | None:
     response = tx.get("response") or {}
     http_code = response.get("http_code", 0) if isinstance(response, dict) else 0
     blocked = http_code in (403, 406)
-    event_type = "decision" if blocked else "request"
-    waf_mode = "prevention" if blocked else "unknown"
 
-    messages = tx.get("messages") or []
+    messages_raw = tx.get("messages")
+    messages = messages_raw if isinstance(messages_raw, list) else []
+    event_type = "decision" if blocked else ("rule_match" if messages else "request")
+    waf_mode = "prevention" if blocked else "unknown"
     rule_id: int | None = None
     if isinstance(messages, list):
         for msg in messages:
@@ -110,6 +111,10 @@ def _modsec_json_to_envelope(data: object) -> dict | None:
     if blocked:
         envelope["detection_status"] = "detected"
         envelope["action"] = "blocked"
+    elif isinstance(messages_raw, list) and not messages_raw:
+        # Fix C: messages key présent et vide = WAF inspecté sans match = not_detected.
+        # messages_raw absent (None) → unknown conservé (absence de preuve ≠ preuve d'absence).
+        envelope["detection_status"] = "not_detected"
     return envelope
 
 
