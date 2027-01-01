@@ -166,10 +166,11 @@ La navigation reste entièrement accessible quelle que soit la valeur. Les pages
 | Champ | Valeur |
 |---|---|
 | **Route** | `/rule-lab` |
-| **Description** | Éditeur et testeur de règles WAF : diff avant/après, simulation de règle sur un payload, résultat |
+| **Description** | Éditeur de configuration WAF : paranoia_level, exclusions, custom_fragment, audit_engine — Apply, Rollback, snapshots, liens vers HTTP Playground et Campaigns |
 | **Composants principaux** | `DiffViewer`, `HttpDetail`, `SeverityBadge`, `BlockingBanner` (conditionnel) |
 | **États** | Normal, Bloqué (si simulation implique une cible vulnérable) |
-| **Navigation sortante** | `/engines`, `/scenarios` |
+| **Navigation sortante** | `/engines`, `/scenarios`, `/investigation?tab=playground`, `/campaigns` |
+| **Gap documenté (F-RLB-03)** | L'orientation « simulation sur payload » (envoi d'un payload à la règle en cours d'édition, résultat immédiat) n'est pas implémentée. HTTP Playground (`/investigation?tab=playground`) couvre aujourd'hui le besoin de test sur requête réelle. L'orientation est conservée comme cible envisagée. |
 | **Périmètre** | V1 |
 
 ---

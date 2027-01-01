@@ -396,6 +396,17 @@ export default function RuleLab() {
                   <p className="text-xs text-[var(--color-text-secondary)]">
                     {t('rule_lab.exclusions_annotation_note')}
                   </p>
+                  {/* F-RLB-03 : lien vers HTTP Playground pour identifier un ID */}
+                  <p className="text-xs text-[var(--color-text-secondary)]">
+                    {t('rule_lab.exclusions_playground_hint')}{' '}
+                    <a
+                      href="/investigation?tab=playground"
+                      className="underline text-[var(--color-accent)] hover:opacity-80"
+                      data-testid="exclusions-playground-link"
+                    >
+                      {t('rule_lab.exclusions_playground_link')}
+                    </a>
+                  </p>
                 </div>
 
                 {/* ── Phase B — Fragment natif z-93 (F85) ─────────────────── */}
@@ -467,6 +478,15 @@ export default function RuleLab() {
                     <option value="RelevantOnly">{t('rule_lab.audit_engine_relevant_only')}</option>
                     <option value="On">{t('rule_lab.audit_engine_on')}</option>
                   </select>
+                  {/* F-RLB-02 : description per mode */}
+                  <p
+                    className="text-xs text-[var(--color-text-secondary)]"
+                    data-testid="audit-engine-mode-desc"
+                  >
+                    {activeAuditEngine === 'Off' && t('rule_lab.audit_engine_mode_desc_off')}
+                    {activeAuditEngine === 'RelevantOnly' && t('rule_lab.audit_engine_mode_desc_relevant_only')}
+                    {activeAuditEngine === 'On' && t('rule_lab.audit_engine_mode_desc_on')}
+                  </p>
                 </div>
 
                 {/* Preview diff */}
@@ -503,6 +523,17 @@ export default function RuleLab() {
                   )}
                 </div>
 
+                {/* F-RLB-02 : avertissement hétérogène modes d'audit */}
+                {auditEngineChanged && (
+                  <p
+                    className="text-xs text-[var(--color-text-secondary)] rounded border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-2"
+                    data-testid="audit-engine-hetero-warning"
+                    role="note"
+                  >
+                    {t('rule_lab.audit_engine_hetero_warning')}
+                  </p>
+                )}
+
                 {/* Messages de retour */}
                 {applyMessage && (
                   <p
@@ -516,6 +547,33 @@ export default function RuleLab() {
                   >
                     {applyMessage}
                   </p>
+                )}
+
+                {/* F-RLB-03 : liens post-Apply réussi */}
+                {applyStatus === 'ok' && (
+                  <div className="text-sm space-y-1" data-testid="post-apply-links">
+                    <p className="text-[var(--color-text-secondary)]">{t('rule_lab.post_apply_next_steps')}</p>
+                    <ul className="space-y-1 pl-2">
+                      <li>
+                        <a
+                          href="/investigation?tab=playground"
+                          className="underline text-[var(--color-accent)] hover:opacity-80"
+                          data-testid="post-apply-playground-link"
+                        >
+                          {t('rule_lab.post_apply_playground_link')}
+                        </a>
+                      </li>
+                      <li>
+                        <a
+                          href="/campaigns"
+                          className="underline text-[var(--color-accent)] hover:opacity-80"
+                          data-testid="post-apply-campaigns-link"
+                        >
+                          {t('rule_lab.post_apply_campaigns_link')}
+                        </a>
+                      </li>
+                    </ul>
+                  </div>
                 )}
 
                 {/* Actions */}
