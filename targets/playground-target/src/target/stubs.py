@@ -9,7 +9,6 @@ _STUBS: list[tuple[str, str, list[str]]] = [
     ("/lab/json",       "json",        ["json-injection", "nested-payload", "type-confusion"]),
     ("/lab/xml",        "xml",         ["xxe", "xpath-injection", "dtd-attack"]),
     ("/lab/graphql",    "graphql",     ["introspection", "batching-attack", "field-suggestion"]),
-    ("/lab/auth",       "auth",        ["brute-force", "token-replay", "jwt-tamper"]),
     ("/lab/session",    "session",     ["session-fixation", "cookie-theft", "csrf"]),
     ("/lab/protocol",   "protocol",    ["http-smuggling", "http2-downgrade", "trailer-injection"]),
     ("/lab/business",   "business",    ["price-manipulation", "race-condition", "idor"]),
