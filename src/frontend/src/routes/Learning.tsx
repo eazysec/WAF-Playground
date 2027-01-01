@@ -118,9 +118,13 @@ export default function Learning() {
     }
   }
 
-  function renderWorkshopList(items: WorkshopItem[]) {
+  function renderWorkshopList(
+    items: WorkshopItem[],
+    listTestId = 'workshop-list',
+    itemPrefix = 'workshop',
+  ) {
     return (
-      <ul className="grid gap-4 sm:grid-cols-2" data-testid="workshop-list">
+      <ul className="grid gap-4 sm:grid-cols-2" data-testid={listTestId}>
         {items.map((workshop) => {
           const missingCaps = workshop.required_capabilities.filter((c) => !availableCaps.has(c))
           const isStartable = workshop.status === 'READY' && missingCaps.length === 0
@@ -136,7 +140,7 @@ export default function Learning() {
               key={workshop.id}
               className="min-w-0 rounded-lg border border-[var(--color-border)] overflow-hidden flex flex-col"
               style={{ background: 'linear-gradient(145deg, var(--color-bg-surface), var(--color-bg-primary) 90%)' }}
-              data-testid={`workshop-${workshop.id}`}
+              data-testid={`${itemPrefix}-${workshop.id}`}
             >
               <div className={`h-1 ${stripCls[workshop.status]}`} />
               <div className="px-4 pt-3 pb-0 flex items-center justify-between gap-2">
@@ -360,7 +364,7 @@ export default function Learning() {
                 </p>
               </Panel>
             )}
-            {workshopsState.status === 'ok' && administration.length > 0 && renderWorkshopList(administration)}
+            {workshopsState.status === 'ok' && administration.length > 0 && renderWorkshopList(administration, 'admin-workshop-list', 'admin-workshop')}
           </div>
         )}
       </div>
