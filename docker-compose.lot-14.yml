@@ -28,6 +28,9 @@ services:
       # (switch_requested, switch_engaged, switch_failed) ajoutés pour la bascule WAF.
       # Sans ces mounts, l'image lot-09 → 500 POST /shots + 500 GET /adapters.
       - ./src/backend/infrastructure/repositories/adapter_repository.py:/app/backend/infrastructure/repositories/adapter_repository.py:ro
+      # fix(health): watchdog_state partagé entre health.py et adapters.py (DRY)
+      - ./src/backend/infrastructure/watchdog_state.py:/app/backend/infrastructure/watchdog_state.py:ro
+      - ./src/backend/api/routers/adapters.py:/app/backend/api/routers/adapters.py:ro
       - ./src/core/domain/entities.py:/app/core/domain/entities.py:ro
       - ./src/waf_sdk/adapters/__init__.py:/app/waf_sdk/adapters/__init__.py:ro
       - ./src/waf_sdk/adapters/modsecurity.py:/app/waf_sdk/adapters/modsecurity.py:ro
