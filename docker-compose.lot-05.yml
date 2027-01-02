@@ -75,7 +75,7 @@ services:
       - RUNTIME_PROFILE=equilibre
       # Pré-validations restore_checkpoint (PV-pre-2/3/4) : digests requis pour cohérence fail-closed.
       # Valeurs déclarées dans le checkpoint cp-lot05-qualification (4f5afbaa).
-      - SCENARIO_CORPUS_HASH=sha256:lot05-corpus
+      # SCENARIO_CORPUS_HASH supprimé (F104) : calculé depuis les YAML au démarrage.
       - TARGET_IMAGE_DIGEST=sha256:lot05-target
       - WAF_IMAGE_DIGEST=sha256:lot05-waf
       # PV-2 : healthcheck target via target-baseline (HTTP, pas TLS).

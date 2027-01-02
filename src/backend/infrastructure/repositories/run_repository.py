@@ -9,6 +9,24 @@ from core.domain.exceptions import NotFoundError, ConflictError
 
 _TERMINAL_STATUSES = {"COMPLETED", "CANCELLED", "FAILED", "INTERRUPTED"}
 
+
+def _get_corpus_hash_safe() -> Optional[str]:
+    """Retourne le hash du corpus actif (F104) ou None si indisponible.
+
+    Priorité 1 : SCENARIO_CORPUS_HASH env var (tests / legacy).
+    Priorité 2 : registre déclaratif chargé au démarrage.
+    Fallback : None (run créé sans hash, PV-10 = FAIL si vérifié).
+    """
+    import os
+    env_val = os.environ.get("SCENARIO_CORPUS_HASH")
+    if env_val:
+        return env_val
+    try:
+        from backend.lib.scenario_registry import get_corpus_hash
+        return get_corpus_hash()
+    except Exception:
+        return None
+
 # Verrou process-local pour sérialiser les appels concurrents à claim_next_adapter_ready.
 # Évite le "database is locked" SQLite quand 2 requêtes /api/jobs arrivent simultanément
 # (runner + script de qualification) et lancent chacune le même UPDATE depuis asyncio.to_thread.
@@ -143,7 +161,7 @@ class RunRepository:
             crs_version=os.environ.get("WAF_CRS_VERSION"),
             waf_image_digest=os.environ.get("WAF_IMAGE_DIGEST"),
             target_image_digest=os.environ.get("TARGET_IMAGE_DIGEST"),
-            scenario_corpus_hash=os.environ.get("SCENARIO_CORPUS_HASH"),
+            scenario_corpus_hash=_get_corpus_hash_safe(),
             runtime_profile=os.environ.get("RUNTIME_PROFILE"),
             config_data=config_data,
             target_mode=obj.target_mode,

@@ -15,9 +15,9 @@ modalites: [autonome]
 
 Référence formateur : inventaire des scénarios du corpus, documentés dans `docs/scenarios/`.
 
-> **Note technique :** les fichiers YAML dans `docs/scenarios/` sont de la documentation. Le runner utilise ses propres listes internes synchronisées avec ces fichiers. Ajouter un scénario exécutable nécessite une modification du code Python du backend et un rebuild de l'image Docker.
+> **Note technique (F104) :** les fichiers YAML dans `docs/scenarios/` sont la source de vérité opérationnelle du corpus, chargée au démarrage du backend. Ajouter ou modifier un scénario ne nécessite aucune modification de code Python ni rebuild de l'image Docker : éditer le YAML et redémarrer le backend suffit.
 >
-> Les scénarios WAF-BENIGN-004/005/006 sont documentés mais pas encore intégrés au runner de campagne (endpoint `/lab/benign/` requis, investigation via HTTP Playground).
+> `capabilities_required` est une métadonnée d'interprétation (conditions optimales d'observation). Elle n'a aucun effet sur l'exécution : tous les scénarios sont exécutables indépendamment du mode WAF actif. En mode permissif ou sans WAF, `waf_decision_observed` peut être `allowed` ou `unknown` — les 2 sont des résultats valides.
 
 ---
 
@@ -63,8 +63,8 @@ Référence formateur : inventaire des scénarios du corpus, documentés dans `d
 | évasion | 4 | EVADE-001/002/003/004 | malicious × 4 (EVADE-004 : TP dès PL1 en CRS 4.9.0) |
 | **Total** | **22** | | 14 malicious, 3 ambiguous, 6 benign (aucun TN pur) |
 
-> BENIGN-004/005/006 sont documentés et validables via HTTP Playground. Pas encore intégrés au runner de campagne.
-> EVADE-001/002/003/004 : scénarios d'évasion à utiliser avec le HTTP Playground et le Benchmark. EVADE-004 est un TP dès PL1 en CRS 4.9.0 (941100+941110+941390) ; contrairement à CRS 3.x où c'était un FN documenté.
+> BENIGN-004/005/006 et EVADE-001/002/003/004 sont intégrés au runner de campagne (corpus 22 scénarios depuis F104).
+> EVADE-004 est un TP dès PL1 en CRS 4.9.0 (941100+941110+941390) ; contrairement à CRS 3.x où c'était un FN documenté.
 
 ---
 

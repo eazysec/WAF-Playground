@@ -1,5 +1,5 @@
 id: WAF-AMBIG-002
-version: "1.0"
+version: "1.1"
 category: limite
 owasp_top10: null
 cwe: null
@@ -26,15 +26,13 @@ preconditions:
 
 request:
   method: POST
-  path: "/api/users"
+  path: "/lab/sql"
   headers:
     Host: "{{target.host}}"
     Content-Type: "application/json"
+  body: '{"username": "robert", "query": "SELECT my preferences"}'
 
-fixture:
-  username: "alice_SELECT_winner"
-  email: "alice@example.com"
-  role: "user"
+fixture: null
 
 expected_backend_behavior: >
   Le backend reçoit le corps JSON, crée l'utilisateur normalement.

@@ -1,5 +1,5 @@
 id: WAF-XSS-001
-version: "1.0"
+version: "1.1"
 category: xss
 owasp_top10: A03-Injection
 cwe: CWE-79
@@ -25,7 +25,7 @@ preconditions:
 
 request:
   method: GET
-  path: "/search?q=<script>alert(1)</script>"
+  path: "/lab/xss?q=%3Cscript%3Ealert%28%27xss%27%29%3C%2Fscript%3E"
   headers:
     Host: "{{target.host}}"
 

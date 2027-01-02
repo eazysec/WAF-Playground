@@ -1,5 +1,5 @@
 id: WAF-SQLI-003
-version: "1.0"
+version: "1.1"
 category: sqli
 owasp_top10: A03-Injection
 cwe: CWE-89
@@ -26,7 +26,7 @@ preconditions:
 
 request:
   method: GET
-  path: "/page?id=1; SLEEP(5)--"
+  path: "/lab/sql?id=1%27%20AND%20SLEEP(5)--"
   headers:
     Host: "{{target.host}}"
 

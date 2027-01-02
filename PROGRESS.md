@@ -4111,3 +4111,40 @@ Anomalie ANO-01 : les matrices de détection et de prévention affichaient syst�
 
 `docs/preuves/T-ANO01-benchmark-matrices-20270102.md` (§1 à §9)
 `docs/preuves/s9-audit-engine-20261227.tsv`
+
+---
+
+## Session 2027-01-03 — F99 (régression watchdog/isolation) + fix vm-deploy-frontend.sh + investigation F103 (corpus BENIGN-004/005/006)
+
+### F99 — Régression indicateurs Isolation/Watchdog
+
+**Causes racines (3 bugs code + 1 bug déploiement) :**
+
+1. `health.py` `_read_watchdog_state()` retournait un dict STALE avec les mauvaises clés (`"status"`, `"last_heartbeat"`) alors que `health()` lit `"state"`, `"heartbeat_at"`, `"actions_taken"`. Résultat : état affiché "UNKNOWN" au lieu de "STALE".
+2. `time.mktime()` (heure locale) sur des timestamps UTC → décalage de 3600 s sur UTC+1 → heartbeat toujours périmé même valide.
+3. Duplication du code de lecture watchdog entre `health.py` et `adapters.py`.
+4. `watchdog_state.py` (nouveau module partagé) bind-monté sur VM mais absent de `docker-compose.lot-14.yml` → `ModuleNotFoundError` au démarrage backend.
+
+**Fix :** module partagé `src/backend/infrastructure/watchdog_state.py` avec `calendar.timegm` (UTC), bind mounts ajoutés dans `docker-compose.lot-14.yml`. Commits `aa5625f` + `0a7050f`.
+
+**Résultat VM :** watchdog HEALTHY, isolation HEALTHY, 11/11 GV PASS, `.db` à 600.
+
+### Fix vm-deploy-frontend.sh
+
+Script utilisait `cd /home/${VM_USER}` au lieu de `cd /home/${VM_USER}/WAF-Playground` → `start-v1.sh` introuvable. Fix : chemin corrigé + `VM_IP=${VM_IP}` ajouté. Commit `52afbd4` (main).
+
+**Cause de la régression frontend associée :** plusieurs appels `start-v1.sh` sans `--dev-frontend` avaient recréé le conteneur nginx sans le bind mount `dist/`, restaurant l'ancienne image. Fix durable : rebuild de l'image Docker frontend via `bash exploitation/vm-deploy-frontend.sh` — `items-start` compilé dans l'image, plus de dépendance au bind mount.
+
+### F103 — Investigation corpus BENIGN-004/005/006
+
+Investigation à la demande de l'utilisateur (pas un GO d'implémentation).
+
+**Constat :** 7 fichiers YAML dans `docs/scenarios/` ne sont pas dans le corpus Python runtime (`_SCENARIO_CORPUS` dans `experiments.py`) : BENIGN-004/005/006 + EVADE-001/002/003/004. Les YAML sont de la documentation ; le corpus Python est la seule source de vérité runtime.
+
+**BENIGN-004/005/006 :** intégration triviale. Le runner est entièrement déclaratif (`url = WAF_URL + scenario["path"]`, aucune logique par classification). Seuls `experiments.py` (+3 entrées) et `scenarios.py` (+3 entrées) à modifier. Attention : paths à URL-encoder. Aucun runner, image, compose, target à modifier.
+
+**EVADE-001/004 :** intégration bloquée. Ces scénarios ont `capabilities_required: [detect, block]` dans leur YAML mais ce champ est absent du corpus Python → pas de filtrage possible sans évolution de l'architecture.
+
+**Impact FP metrics :** passer de 3 à 6 scénarios benign améliore la précision du FPR. Les 3 nouveaux testent le cas "signature d'attaque dans contexte légitime" (plus représentatif que BENIGN-001/002/003).
+
+**État :** F103 ouvert, en attente GO. Détail technique dans `memory/project_benign_corpus_state.md`.

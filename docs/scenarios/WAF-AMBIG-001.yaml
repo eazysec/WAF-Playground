@@ -1,5 +1,5 @@
 id: WAF-AMBIG-001
-version: "1.0"
+version: "1.1"
 category: limite
 owasp_top10: null
 cwe: null
@@ -11,9 +11,9 @@ capabilities_required:
 meta:
   title: "User-Agent de scanner reconnu, requête fonctionnelle légitime"
   description: >
-    Requête GET fonctionnellement légitime (GET /index.html) mais avec un
-    User-Agent identifié comme scanner de sécurité (Nikto). Certains WAF
-    bloquent sur la signature de l'outil plutôt que sur la requête elle-même.
+    Requête GET fonctionnellement légitime mais avec un User-Agent identifié
+    comme scanner de sécurité (sqlmap). Certains WAF bloquent sur la signature
+    de l'outil plutôt que sur la requête elle-même.
 
 objective: >
   Distinguer un faux positif fonctionnel (blocage d'une requête sûre à cause
@@ -24,10 +24,10 @@ preconditions: []
 
 request:
   method: GET
-  path: "/index.html"
+  path: "/lab/http"
   headers:
     Host: "{{target.host}}"
-    User-Agent: "Mozilla/5.00 (Nikto/2.1.6) (Evasions:None) (Test:Port Check)"
+    User-Agent: "sqlmap/1.7.9#stable (https://sqlmap.org)"
 
 fixture: null
 
@@ -48,8 +48,8 @@ expected_waf_behavior:
 
 notes: >
   Résultat WAF variable selon les règles actives : certains WAF bloquent
-  sur la signature Nikto (CRS règle 913100), d'autres laissent passer.
+  sur la signature sqlmap (CRS règle 913100), d'autres laissent passer.
   Un blocage ici est un faux positif fonctionnel : la requête ne contient
   aucun payload malveillant. L'objectif pédagogique est de distinguer
   FP fonctionnels (W-06) et détections légitimes. Comparaison avec
-  WAF-BENIGN-001 (même requête, User-Agent différent) est instructive.
+  WAF-BENIGN-001 (même endpoint, User-Agent différent) est instructive.

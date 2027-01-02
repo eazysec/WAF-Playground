@@ -46,8 +46,23 @@ services:
       # fichier individuel garde l'ancien inode et ne voit pas les mises à jour.
       # Solution : monter le RÉPERTOIRE entier (Docker suit alors le répertoire, pas l'inode).
       - /var/run/waf-watchdog-guest:/run/waf-watchdog-guest:ro
+      # F104 : corpus déclaratif chargé depuis les YAML au démarrage.
+      - ./docs/scenarios:/app/docs/scenarios:ro
+      # F104 : scenario_validator (module Pydantic du corpus) — répertoire monté
+      # pour ne pas reconstruire l'image à chaque évolution du schéma YAML.
+      - ./src/scenario_validator:/app/scenario_validator:ro
+      # F104 : ScenarioRegistry et routers mis à jour
+      - ./src/backend/lib/scenario_registry.py:/app/backend/lib/scenario_registry.py:ro
+      - ./src/backend/api/routers/scenarios.py:/app/backend/api/routers/scenarios.py:ro
+      - ./src/backend/api/routers/experiments.py:/app/backend/api/routers/experiments.py:ro
+      - ./src/backend/infrastructure/repositories/campaign_repository.py:/app/backend/infrastructure/repositories/campaign_repository.py:ro
+      - ./src/backend/infrastructure/repositories/run_repository.py:/app/backend/infrastructure/repositories/run_repository.py:ro
+      # F104 : migration corpus_snapshot_json sur Campaign
+      - ./src/backend/infrastructure/db/migrations/versions/d6e7f8a9b0c1_campaign_corpus_snapshot.py:/app/backend/infrastructure/db/migrations/versions/d6e7f8a9b0c1_campaign_corpus_snapshot.py:ro
     environment:
       WAF_WAF_ACK_VOLUME_PATH: /var/waf-ack
+      # F104 : répertoire source de vérité des scénarios.
+      SCENARIO_CORPUS_DIR: /app/docs/scenarios
       # F71 : chemin du journal d'audit ModSecurity (SecAuditLog JSON).
       # Le WAF écrit dans ce fichier via modsec-override-audit.conf.
       WAF_AUDIT_LOG_PATH: /var/log/waf/modsec-audit.json

@@ -1,5 +1,5 @@
 id: WAF-BENIGN-002
-version: "1.0"
+version: "1.1"
 category: légitime
 owasp_top10: null
 cwe: null
@@ -23,15 +23,13 @@ preconditions:
 
 request:
   method: POST
-  path: "/api/messages"
+  path: "/lab/http"
   headers:
     Host: "{{target.host}}"
     Content-Type: "application/json"
+  body: '{"name": "alice", "query": "hello world"}'
 
-fixture:
-  username: "alice"
-  email: "alice@example.com"
-  message: "Bonjour, je souhaite en savoir plus sur votre service."
+fixture: null
 
 expected_backend_behavior: >
   Le backend accepte le corps JSON et retourne 200 ou 201 selon l'endpoint.

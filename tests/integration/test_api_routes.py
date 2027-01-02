@@ -161,7 +161,6 @@ async def test_openapi_stubs_declare_501_not_200(client):
     stub_paths = [
         "/api/waf/status",
         "/api/waf/profiles",
-        "/api/scenarios",
         "/api/events",
         "/api/rules",
     ]

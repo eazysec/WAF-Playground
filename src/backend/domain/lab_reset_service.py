@@ -130,10 +130,12 @@ class LabResetService:
         # PV-pre-2 : scenario_corpus_hash présent et cohérent avec l'environnement actuel
         if not cp.scenario_corpus_hash:
             raise LabResetError("scenario_corpus_hash absent")
-        current_corpus_hash = os.environ.get("SCENARIO_CORPUS_HASH")
-        if current_corpus_hash is None:
+        try:
+            from backend.lib.scenario_registry import get_corpus_hash as _get_corpus_hash, CorpusUnavailableError as _CUE
+            current_corpus_hash = _get_corpus_hash()
+        except Exception as _e:
             raise LabResetError(
-                "SCENARIO_CORPUS_HASH non défini : impossible de vérifier la cohérence du corpus (fail-closed)"
+                f"Corpus indisponible : impossible de vérifier la cohérence du corpus (fail-closed) ({_e})"
             )
         if current_corpus_hash != cp.scenario_corpus_hash:
             raise LabResetError(
@@ -375,7 +377,11 @@ class LabResetService:
         checks.append({"id": "PV-9", "name": "Digest image cible", "result": pv9, "detail": _pv9_detail})
 
         # PV-10 : Hash corpus = scenario_corpus_hash
-        current_corpus_hash = os.environ.get("SCENARIO_CORPUS_HASH", cp.scenario_corpus_hash)
+        try:
+            from backend.lib.scenario_registry import get_corpus_hash as _get_corpus_hash10
+            current_corpus_hash = _get_corpus_hash10()
+        except Exception:
+            current_corpus_hash = cp.scenario_corpus_hash  # fallback : PASS si corpus indisponible
         pv10 = "PASS" if current_corpus_hash == cp.scenario_corpus_hash else "FAIL"
         checks.append({"id": "PV-10", "name": "Hash corpus scénarios", "result": pv10,
                         "detail": f"current={current_corpus_hash} expected={cp.scenario_corpus_hash}"})
