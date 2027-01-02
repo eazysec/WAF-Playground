@@ -9,7 +9,8 @@ themes:
   - config.env
   - VM_IP
   - PLAYGROUND_ACTIVE_TARGETS
-status: DRAFT
+status: QUALIFIED
+qualified_ref: T-FAQ-qualification-20270102
 summary: >
   start-v1.sh is the only authorised entry point to start the lab.
   It requires --targets and reads config.env to inject environment

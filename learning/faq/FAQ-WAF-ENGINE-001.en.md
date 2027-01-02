@@ -10,7 +10,8 @@ themes:
   - watcher
   - crash-loop
   - br_netfilter
-status: DRAFT
+status: QUALIFIED
+qualified_ref: T-FAQ-qualification-20270102
 summary: >
   Common issues when switching WAF engines: stale watcher state after restart,
   waf-waf crash loop, and missing br_netfilter module error.

@@ -9,7 +9,8 @@ themes:
   - venv
   - waf-config
   - Python
-status: DRAFT
+status: QUALIFIED
+qualified_ref: T-FAQ-qualification-20270102
 summary: >
   2 separate issues with checkpoints: GET /api/waf/config may return stale
   config after a WAF restart; the waf CLI may be non-functional on the VM

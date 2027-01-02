@@ -10,7 +10,8 @@ themes:
   - watcher
   - crash-loop
   - br_netfilter
-status: DRAFT
+status: QUALIFIED
+qualified_ref: T-FAQ-qualification-20270102
 summary: >
   Problèmes courants lors du changement de moteur WAF : état "stale" du watcher
   après redémarrage, crash loop waf-waf, et erreur br_netfilter absente.

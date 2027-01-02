@@ -9,7 +9,8 @@ themes:
   - SQLite
   - isolation
   - GV-10
-status: DRAFT
+status: QUALIFIED
+qualified_ref: T-FAQ-qualification-20270102
 summary: >
   Le watchdog surveille la santé des containers WAF. Trois problèmes fréquents :
   état DEGRADED sans explication visible, erreur de permissions sur la base SQLite

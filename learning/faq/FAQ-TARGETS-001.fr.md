@@ -9,7 +9,8 @@ themes:
   - DNS
   - PLAYGROUND_ACTIVE_TARGETS
   - start-v1.sh
-status: DRAFT
+status: QUALIFIED
+qualified_ref: T-FAQ-qualification-20270102
 summary: >
   Les targets (Juice Shop, DVWA) sont configurées via bind mounts, pas via
   la reconstruction de l'image. DNS des containers résolu tardivement :
