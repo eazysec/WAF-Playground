@@ -1,13 +1,17 @@
 ---
 id: W-05b
 version: "1.0"
-status: DRAFT
+status: READY
 required_capabilities: [detection]
 requires_checkpoint: false
 nature: practical
 niveau: 2/5
 duree: 35-45 min (estimé)
 modalites: [guidée, semi-guidée]
+workspace: experimentation
+destination_path: /investigation
+destination_tab: playground
+destination_label: HTTP Playground
 ---
 
 # W-05b — Signature WAF et attaque réelle : 2 notions distinctes

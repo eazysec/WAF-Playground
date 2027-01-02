@@ -1,13 +1,16 @@
 ---
 id: W-14
 version: "1.0"
-status: DRAFT
-required_capabilities: [prevention, rule_lab]
+status: READY
+required_capabilities: [prevention]
 requires_checkpoint: true
 nature: practical
 niveau: 4/5
 duree: 60-75 min (estimé)
 modalites: [guidée, semi-guidée]
+workspace: experimentation
+destination_path: /rule-lab
+destination_label: Rule Lab
 ---
 
 # W-14 — Protection contre les attaques par force brute
@@ -175,7 +178,7 @@ Questions :
 **Prédiction :** la 1re tentative doit retourner HTTP 200 (le compteur est à 1, seuil = 5).
 
 Questions :
-- Le règle 8001 s'exécute-t-elle même sur des requêtes ne ciblant pas `/lab/auth/login` ?
+- La règle 8002 s'exécute-t-elle même sur des requêtes ne ciblant pas `/lab/auth/login` ?
 - Pourquoi la règle 8002 est-elle chaînée (chain) et non une règle unique ?
 - Quel est le statut retourné si la 1re requête retourne HTTP 200 ? Qu'est-ce que cela indique sur l'état du compteur ?
 
@@ -329,10 +332,10 @@ Un stockage partagé (Redis) centralise les compteurs et rétablit une protectio
 ## Conservation des preuves
 
 Conserver pour chaque étape :
-- Capture HTTP Playground : code HTTP et corps pour les tentatives 1, 5 et 6 (étape 3).
-- Extrait logs natifs : ligne de log contenant `Brute force détecté` (étape 3).
-- Capture HTTP Playground : code HTTP après 60 s d'inactivité (étape 4).
-- Capture HTTP Playground : code HTTP après `docker restart` (étape 5).
+- Capture HTTP Playground : code HTTP et corps pour les tentatives 1, 5 et 7 (étape 3) — attendu : 200 × 7, aucun blocage.
+- Extrait logs natifs confirmant que z-93-custom.conf est chargé mais que la règle 8003 ne déclenche jamais (étape 3) : `docker exec waf-waf cat /opt/owasp-crs/rules/z-93-custom.conf` + absence de ligne "Brute force" dans les logs.
+- Analyse formulée des 3 couches (applicatif stateless, ip.* ModSec 3.x sans persistance, nginx limit_req_zone non activé).
+- Confirmation du rollback dans le Rule Lab : `in_sync=true` et POST `/lab/auth/login` retournant 200 (étape 5).
 - Réponses aux questions de réflexion (texte).
 
 Format : `docs/preuves/T-W-14-qualification-YYYYMMDD.md`.
@@ -342,8 +345,8 @@ Format : `docs/preuves/T-W-14-qualification-YYYYMMDD.md`.
 1. Vider le custom_fragment dans le Rule Lab (champ vide) et cliquer "Appliquer".
 2. Vérifier `in_sync=true` dans le Rule Lab.
 3. Vérifier comportementalement : POST `/lab/auth/login` × 6 → toutes HTTP 200 (plus de blocage).
-4. Restaurer le checkpoint factory : `POST /api/learning/workshops/W-14/start` ou procédure formateur.
-5. Vérifier `GET /api/checkpoints/env` → `status=healthy`.
+4. Restaurer le checkpoint factory via la page Checkpoints (`/checkpoints`) ou en relançant l'atelier depuis le Learning Center.
+5. Vérifier `GET /api/waf/health` → `status: healthy`.
 
 ## Références techniques
 
