@@ -84,12 +84,43 @@ Calculé depuis : id + version + runner entries des 22 scénarios, triés par id
 
 ---
 
+## Phase 5 — Qualification Playwright F104 sur VM réelle (2027-01-02)
+
+Commit HEAD au moment des tests Playwright : `2416d86` (après `a372dd5`).
+
+| Test | Description | Résultat |
+|------|-------------|----------|
+| F104-1 | QF-01 visible onglet Administration | PASS |
+| F104-2 | QF-01 absent onglet Expérimentation | PASS |
+| F104-3 | QF-01 aucun bouton Démarrer (nature administrative) | PASS |
+| F104-4 | WAF-TEST-001 visible dans /scenarios | PASS |
+| F104-5 | API /api/scenarios retourne WAF-TEST-001, total ≥ 23 | PASS |
+| F104-6 | REF-01 v1.1 — colonnes non dupliquées | PASS |
+| F104-7 | POST /start REF-01 — retourne ok, pas de checkpoint | PASS |
+| **Total F104** | | **7/7 PASS** |
+
+Suite complète sur VM : **106 passed, 8 failed**.
+Les 8 failures sont préexistants et indépendants de F104 : voir `T-ANO02-playwright-preexistants-20270102.md`.
+
+### Contrôles Playwright F104 consolidés
+
+| ID | Description | Résultat |
+|----|-------------|----------|
+| G-PLW-01 | QF-01 visible dans onglet Administration (`admin-workshops-section`) | PASS |
+| G-PLW-02 | QF-01 absent de l'onglet Expérimentation (`workshop-list`) | PASS |
+| G-PLW-03 | WorkshopDialog QF-01 : aucun `start-btn-QF-01` (nature administrative) | PASS |
+| G-PLW-04 | WAF-TEST-001 visible dans /scenarios (texte, polling actif) | PASS |
+| G-PLW-05 | GET /api/scenarios : total ≥ 23, WAF-TEST-001 dans ids | PASS |
+| G-PLW-06 | GET /api/learning/workshops/REF-01 : version=1.1, `Ce qu'il teste` présent, `| Catégorie |` absent | PASS |
+| G-PLW-07 | POST /api/learning/workshops/REF-01/start : ok=true, checkpoint_restored falsy | PASS |
+
+**Score consolidé : 14 G-CORP/G-SCR + 7 G-PLW = 21/21 PASS**
+
+---
+
 ## Limitations connues
 
 - **G-CORP-09b** (restauration checkpoint F104 → succès) : échoue car `target_image_digest`
   du checkpoint (`sha256:f104qual0…`) ne correspond pas à l'environnement VM courant
   (`sha256:lot05-tar…`). C'est le comportement fail-closed attendu pour toute incohérence
   d'environnement. Non bloquant pour la validation F104.
-
-- **Playwright** : non exécutés sur cette session (bloqués par limite de contexte agent).
-  Les contrôles Codex F26 remplacent la couverture Playwright pour l'acceptation F104.
