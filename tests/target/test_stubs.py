@@ -7,12 +7,10 @@ _STUB_ENDPOINTS = [
     "/lab/json/",
     "/lab/xml/",
     "/lab/graphql/",
-    "/lab/auth/",
     "/lab/session/",
     "/lab/protocol/",
     "/lab/business/",
     "/lab/response/",
-    "/lab/benign/",
     "/lab/performance/",
 ]
 
@@ -47,5 +45,5 @@ async def test_stub_post_also_501(path, app_simulate):
 
 @pytest.mark.asyncio
 async def test_stubs_count(app_simulate):
-    """Exactement 11 endpoints stub."""
-    assert len(_STUB_ENDPOINTS) == 11
+    """Exactement 9 endpoints stub (auth et benign sont des modules opérationnels)."""
+    assert len(_STUB_ENDPOINTS) == 9

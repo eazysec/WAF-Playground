@@ -60,15 +60,21 @@ Référence formateur : mapping pédagogique du corpus, documenté dans `docs/sc
 | WAF-EVADE-002 | `SeLeCt` — neutralisé par `t:lowercase` CRS | W-13 |
 | WAF-EVADE-003 | `%252e%252e%252f` — 1 décodage WAF ≠ 2 décodages application | W-13 |
 | WAF-EVADE-004 | `&#60;script&#62;` — bloqué dès PL1 en CRS 4.9.0 (941100+941110+941390) ; FN seulement en CRS 3.x | W-13 |
+| WAF-NOSQL-001 | Injection NoSQL $ne dans ARGS_NAMES — couverture CRS inconnue, custom_fragment nécessaire | W-17 |
+| WAF-NOSQL-002 | Injection NoSQL $exists — bypass systématique, test largeur de couverture de la règle | W-17 |
+| WAF-NOSQL-003 | Injection NoSQL $ne sans bypass — distingue forme et effet applicatif | W-17 |
+| WAF-NOSQL-004 | Référence FP : paramètre structuré filter[status] — règle trop large vs règle ciblée | W-17 |
+| WAF-NOSQL-005 | Référence recall : authentification légitime — le patch ne doit pas bloquer | W-17 |
 
 ---
 
 ## Couverture et limites
 
 **Couvertes :** injection SQL (signatures et bypass syntaxique), XSS réfléchi/stocké/via entités HTML,
-traversal de chemin (clair et encodé), bypass par encodage URL simple et double.
+traversal de chemin (clair et encodé), bypass par encodage URL simple et double,
+injection NoSQL par opérateurs MongoDB dans ARGS_NAMES (couverture CRS à vérifier empiriquement).
 
-**Non couvertes dans le corpus V2 :** command injection, header injection, auth bypass, polyglot payload,
+**Non couvertes dans le corpus V2 :** command injection, header injection, polyglot payload,
 business logic, XSS DOM, SSRF.
 
 Ces absences n'invalident pas les ateliers W-04 à W-09 mais limitent leur profondeur sur les vecteurs

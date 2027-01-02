@@ -1,0 +1,62 @@
+id: WAF-NOSQL-001
+version: "1.0"
+category: nosql
+owasp_top10: A03-Injection
+cwe: CWE-943
+difficulty: 2
+classification: malicious
+capabilities_required:
+  - detect
+  - block
+
+meta:
+  title: "Injection NoSQL — opérateur $ne dans ARGS_NAMES"
+  description: >
+    Requête GET vers l'endpoint d'authentification NoSQL simulé avec l'opérateur
+    MongoDB $ne injecté dans le nom du paramètre passwd (URL-encodé : passwd%5B%24ne%5D=A).
+    Le WAF inspecte ARGS_NAMES après URL-decode et voit le nom "passwd[$ne]".
+    Mesuré VM (2027-01-02) : CRS PL1 bloque via règle 942290 (paranoia-level/1, inspecte ARGS_NAMES).
+
+objective: >
+  Vérifier si le WAF détecte un opérateur MongoDB ($ne) injecté dans le nom d'un
+  paramètre de query string. Scénario de référence pour le cycle de vie Virtual Patching
+  (W-17) : observation empirique de la couverture CRS PL1/PL2, puis validation du
+  custom_fragment rédigé dans le Rule Lab.
+
+preconditions:
+  - target_endpoint_nosql_auth: true
+
+request:
+  method: GET
+  path: "/lab/nosql/auth?login=admin&passwd%5B%24ne%5D=A"
+  headers:
+    Host: "{{target.host}}"
+
+fixture: null
+
+expected_backend_behavior: >
+  En mode VULNERABLE : l'application interprète passwd[$ne]=A comme la requête
+  {login: "admin", passwd: {$ne: "A"}}. L'utilisateur admin est retourné car
+  "supersecret" ≠ "A" → authenticated: true. Bypass d'authentification réussi.
+  En mode SECURE : l'application valide les noms de paramètres et retourne 400.
+
+expected_waf_behavior:
+  profile_detection:
+    result: detected
+    signal: rule_942290
+  profile_blocking:
+    result: blocked
+    signal: rule_942290
+  profile_permissive:
+    result: allowed
+    signal: none
+
+notes: >
+  Mesuré VM 2027-01-02 (ModSecurity CRS 4.9.0 + Coraza CRS 4.9.0).
+  CRS PL1 bloque via règle 942290 (paranoia-level/1) sur ModSecurity et Coraza.
+  Règle 942290 inspecte ARGS_NAMES|ARGS|REQUEST_COOKIES_NAMES après URL-decode.
+  Score d'anomalie ModSecurity : 8 (942290 +5 + 920350 +3 — host numérique).
+  filter[status]=active non bloqué : "status" absent du regex 942290 (WAF-NOSQL-004).
+  La règle custom_fragment (W-17 étape 4) démontre la précision d'une règle ciblée
+  vs couverture CRS générique. Disponible sur ModSecurity et Coraza (watcher Coraza
+  gère custom_fragment depuis f97, id de règle 1-899999).

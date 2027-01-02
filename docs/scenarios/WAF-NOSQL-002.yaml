@@ -1,0 +1,55 @@
+id: WAF-NOSQL-002
+version: "1.0"
+category: nosql
+owasp_top10: A03-Injection
+cwe: CWE-943
+difficulty: 2
+classification: malicious
+capabilities_required:
+  - detect
+  - block
+
+meta:
+  title: "Injection NoSQL — opérateur $exists (bypass systématique)"
+  description: >
+    Variante de l'injection NoSQL avec l'opérateur $exists, plus dangereuse que $ne
+    car elle bypass l'authentification pour n'importe quel utilisateur : le champ
+    passwd existe toujours dans la collection → la condition est toujours vraie.
+    Illustre la couverture incomplète d'une règle ciblant uniquement $ne.
+
+objective: >
+  Vérifier qu'une règle custom couvrant uniquement $ne ne suffit pas : $exists doit
+  aussi être couvert. Test de la largeur de couverture du custom_fragment rédigé
+  en W-17 (étape 5 — qualification).
+
+preconditions:
+  - target_endpoint_nosql_auth: true
+
+request:
+  method: GET
+  path: "/lab/nosql/auth?login=admin&passwd%5B%24exists%5D=1"
+  headers:
+    Host: "{{target.host}}"
+
+fixture: null
+
+expected_backend_behavior: >
+  En mode VULNERABLE : {login: "admin", passwd: {$exists: 1}} → le champ passwd
+  existe toujours → admin retourné → authenticated: true. Bypass réussi.
+  En mode SECURE : bloqué (400) — validation applicative.
+
+expected_waf_behavior:
+  profile_detection:
+    result: detected
+    signal: rule_942290
+  profile_blocking:
+    result: blocked
+    signal: rule_942290
+  profile_permissive:
+    result: allowed
+    signal: none
+
+notes: >
+  Mesuré VM 2027-01-02 : BLOCKED (403) sur ModSecurity CRS PL1 et Coraza CRS PL1.
+  Règle 942290 (paranoia-level/1) couvre $exists dans son regex.
+  Utilisé en W-17 étape 5 pour valider la largeur de couverture de la règle custom.

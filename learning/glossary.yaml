@@ -808,3 +808,137 @@
       WAF rate limiting (IP blocking after N failures), or CAPTCHA. In the Playground,
       the `/lab/auth/` module illustrates the absence of application-side protection.
     aliases: [brute force, brute-force, credential stuffing, password spray]
+
+# ── Domaine : validation de contrat API ────────────────────────────────────────
+
+- id: openapi-spec
+  level: fondamental
+  domain: waf
+  fr:
+    term: Spécification OpenAPI
+    definition: >
+      Fichier de description des API REST au format JSON ou YAML, défini par l'initiative
+      OpenAPI (anciennement Swagger). Décrit les chemins disponibles, les méthodes HTTP
+      acceptées, les schémas de requêtes et de réponses, les formats de champs (email,
+      URI…) et les contraintes (minimum, maximum, required). La spec est lisible par des
+      outils de génération de documentation, de code client/serveur et de validation de
+      requêtes. Elle constitue le contrat entre un producteur d'API et ses consommateurs.
+    aliases: [OpenAPI, spec OpenAPI, fichier OpenAPI, swagger, api-docs, openapi.json]
+  en:
+    term: OpenAPI specification
+    definition: >
+      A JSON or YAML file describing a REST API, defined by the OpenAPI Initiative
+      (formerly Swagger). Documents available paths, accepted HTTP methods, request
+      and response schemas, field formats (email, URI…), and constraints (minimum,
+      maximum, required). Used by documentation generators, code generators, and
+      request validators. It is the contract between an API producer and its consumers.
+    aliases: [OpenAPI, OpenAPI spec, swagger, api-docs, openapi.json]
+
+- id: validation-contrat-api
+  level: intermédiaire
+  domain: waf
+  fr:
+    term: Validation de contrat API
+    definition: >
+      Vérification que les requêtes HTTP reçues par un service respectent la structure
+      déclarée dans sa spécification OpenAPI : types de champs, formats (email, URI),
+      champs obligatoires, plages de valeurs. Distinct de la validation applicative (qui
+      est dans le code de l'application) et du modèle négatif WAF (qui détecte les
+      patterns d'attaque). Peut être implémentée dans le WAF si celui-ci charge la spec
+      OpenAPI de l'application au démarrage (ex. libopenapi-validator). Dans WAF
+      Playground, ce mécanisme n'est pas implémenté : l'endpoint `/lab/api-contract/spec`
+      illustre le concept sans intégration dans le moteur WAF.
+    aliases: [contract validation, OpenAPI validation, schéma validation, validateur OpenAPI]
+  en:
+    term: API contract validation
+    definition: >
+      Verification that HTTP requests received by a service match the structure declared
+      in its OpenAPI specification: field types, formats (email, URI), required fields,
+      value ranges. Distinct from application-level validation (in application code) and
+      the WAF negative model (which detects attack patterns). Can be implemented in the
+      WAF if it loads the application's OpenAPI spec at startup (e.g. libopenapi-validator).
+      In WAF Playground, this mechanism is not implemented: the `/lab/api-contract/spec`
+      endpoint illustrates the concept without WAF engine integration.
+    aliases: [contract validation, OpenAPI validation, schema validation, OpenAPI validator]
+
+- id: virtual-patching
+  level: avancé
+  domain: waf
+  fr:
+    term: Virtual patching (correctif WAF temporaire)
+    definition: >
+      Technique consistant à appliquer une règle WAF pour bloquer l'exploitation
+      d'une vulnérabilité applicative en attendant sa correction dans le code source.
+      Le correctif agit au niveau du WAF (couche réseau / transport) sans modifier
+      l'application. Il est temporaire par nature : une fois la vulnérabilité corrigée
+      dans le code, la règle WAF doit être retirée pour ne pas accumuler de règles
+      orphelines. Le cycle de vie complet comprend : constat de la vulnérabilité,
+      évaluation de la couverture WAF existante, rédaction et qualification de la règle,
+      correction applicative, retrait du correctif, vérification que la protection reste
+      assurée par le code.
+    aliases: [correctif temporaire WAF, hotfix WAF, patch à la volée, patch WAF]
+  en:
+    term: Virtual patching (temporary WAF fix)
+    definition: >
+      Technique of applying a WAF rule to block exploitation of an application
+      vulnerability while waiting for it to be fixed in the source code. The fix acts
+      at the WAF layer (network / transport) without modifying the application.
+      It is temporary by nature: once the vulnerability is fixed in code, the WAF rule
+      must be removed to avoid accumulating orphaned rules. The full lifecycle includes:
+      identifying the vulnerability, evaluating existing WAF coverage, writing and
+      qualifying the rule, applying the application fix, removing the temporary rule,
+      and verifying that the code-level protection holds.
+    aliases: [temporary WAF fix, WAF hotfix, inline patching, virtual patch]
+
+- id: injection-nosql
+  level: intermédiaire
+  domain: sécurité
+  fr:
+    term: Injection NoSQL
+    definition: >
+      Classe d'injection qui exploite l'absence de validation des données fournies
+      par l'utilisateur pour modifier la sémantique d'une requête vers une base de
+      données non relationnelle (MongoDB, Elasticsearch, CouchDB…). Contrairement à
+      l'injection SQL classique, le vecteur n'est pas une chaîne SQL malformée mais
+      un opérateur de requête injecté dans les données (ex. $ne, $gt, $exists pour
+      MongoDB). Dans les applications PHP+MongoDB, PHP interprète automatiquement
+      passwd[$ne]=A comme un tableau {"$ne": "A"} qui change la condition de correspondance.
+      Dans d'autres langages, le mécanisme varie mais le principe est identique :
+      des données utilisateur se retrouvent interprétées comme des instructions de requête.
+    aliases: [injection NoSQL, NoSQL injection, MongoDB injection, opérateur MongoDB]
+  en:
+    term: NoSQL injection
+    definition: >
+      An injection class that exploits missing input validation to modify the semantics
+      of a query sent to a non-relational database (MongoDB, Elasticsearch, CouchDB…).
+      Unlike classical SQL injection, the vector is not a malformed SQL string but a
+      query operator injected into user data (e.g. $ne, $gt, $exists for MongoDB).
+      In PHP+MongoDB applications, PHP automatically interprets passwd[$ne]=A as an
+      array {"$ne": "A"}, which changes the matching condition. In other languages,
+      the mechanism varies but the principle is the same: user data ends up being
+      interpreted as query instructions.
+    aliases: [NoSQL injection, MongoDB injection, MongoDB operator injection]
+
+- id: validation-applicative
+  level: fondamental
+  domain: waf
+  fr:
+    term: Validation applicative
+    definition: >
+      Vérification des données entrantes effectuée par le code de l'application elle-même,
+      indépendamment du WAF. Par exemple : vérifier qu'un champ email est bien formé (regex
+      dans le code, annotation @Email en Java, validateur Pydantic en Python). Complémentaire
+      de la protection WAF : si la validation applicative est absente ou insuffisante, le WAF
+      peut combler une partie du gap via un modèle positif ou la validation de contrat OpenAPI.
+      La défense en profondeur recommande de maintenir les 2 couches indépendamment.
+    aliases: [application validation, input validation, validation des entrées]
+  en:
+    term: Application-level validation
+    definition: >
+      Verification of input data performed by the application's own code, independently
+      of the WAF. Examples: checking that an email field is well-formed (regex in code,
+      @Email annotation in Java, Pydantic validator in Python). Complementary to WAF
+      protection: if application validation is absent or insufficient, the WAF can fill
+      part of the gap via a positive model or OpenAPI contract validation. Defence in
+      depth recommends maintaining both layers independently.
+    aliases: [application validation, input validation, server-side validation]
