@@ -1,7 +1,6 @@
 import json
 import os
 import pathlib
-import time
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
@@ -18,39 +17,22 @@ from backend.api.schemas.adapters import (
     SwitchPendingResponse,
 )
 from core.domain.exceptions import NotFoundError, ConflictError
+from backend.infrastructure.watchdog_state import read_watchdog_state
 
 router = APIRouter(tags=["adapters"])
 
 # ── Watchdog ──────────────────────────────────────────────────────────────────
 
-_WATCHDOG_STATE_FILE = pathlib.Path(
-    os.environ.get("WATCHDOG_STATE_FILE", "/run/waf-watchdog-state.json")
-)
-_STALE_THRESHOLD_S = 180
-
 
 def _watchdog_status() -> str:
-    """Retourne l'état watchdog : OK | DEGRADED | FAILED | STALE | UNKNOWN | NOT_CONFIGURED.
+    """Retourne l'état watchdog pour les gardes de switch.
 
-    Si le fichier est absent : watchdog non configuré (environnement local/dev) → NOT_CONFIGURED.
-    Seuls FAILED, STALE, UNKNOWN (fichier présent mais invalide) bloquent la bascule.
+    NOT_CONFIGURED si watchdog absent (env local/dev) → autorisé comme DEGRADED.
     """
-    try:
-        raw = _WATCHDOG_STATE_FILE.read_text(encoding="utf-8")
-        data = json.loads(raw)
-    except FileNotFoundError:
+    ws = read_watchdog_state()
+    if ws is None:
         return "NOT_CONFIGURED"
-    except (PermissionError, json.JSONDecodeError):
-        return "UNKNOWN"
-    heartbeat_at = data.get("heartbeat_at")
-    if heartbeat_at:
-        try:
-            ts = time.mktime(time.strptime(heartbeat_at, "%Y-%m-%dT%H:%M:%SZ"))
-            if time.time() - ts > _STALE_THRESHOLD_S:
-                return "STALE"
-        except (ValueError, OverflowError):
-            pass
-    return data.get("state", "UNKNOWN")
+    return ws.state
 
 
 def _has_active_runs(db: Session) -> bool:
@@ -128,8 +110,64 @@ async def activate_adapter(request: Request, payload: AdapterActivate, db: Sessi
     Enrichi F76 : si un switch ENGAGING est en cours pour ce type, confirme
     la bascule et efface l'état ENGAGING. Si un switch ENGAGING est en cours
     pour un autre type → 409.
+
+    F-RLB isActive : vérifie l'identité effective du moteur via engine-state.json
+    (écrit par le watcher WAF au démarrage) avant de confirmer l'activation.
+    Vérification indépendante de l'appelant — lecture seule sur volume waf-ack.
     """
     repo = AdapterRepository(db)
+
+    # Vérification indépendante de l'identité effective du moteur (F-RLB isActive).
+    # engine-state.json est écrit par le watcher WAF au démarrage du conteneur,
+    # depuis le volume waf-ack-rw monté en lecture seule par le backend.
+    # Si le volume n'est pas configuré (env sans lot-14) : vérification ignorée.
+    ack_vol_env = os.environ.get("WAF_ACK_VOLUME_PATH", "")
+    if not ack_vol_env:
+        try:
+            from backend.config.settings import settings as _s
+            _sv = _s.waf_ack_volume_path
+            ack_vol_env = str(_sv) if _sv else ""
+        except Exception:
+            pass
+    if ack_vol_env:
+        engine_state_path = pathlib.Path(ack_vol_env) / "engine-state.json"
+        if not engine_state_path.exists():
+            return _problem(
+                503,
+                "engine_state_unavailable: moteur actif non confirmé — "
+                "watcher WAF non démarré ou volume waf-ack non synchronisé",
+                "engine-not-confirmed",
+            )
+        try:
+            state = json.loads(engine_state_path.read_text(encoding="utf-8"))
+        except (ValueError, OSError) as exc:
+            return _problem(
+                503,
+                f"engine_state_unreadable: {exc}",
+                "engine-not-confirmed",
+            )
+        reported = state.get("adapter_type", "")
+        _ALIASES: dict[str, str] = {
+            "modsecurity": "modsecurity-nginx-crs",
+            "modsecurity-crs": "modsecurity-nginx-crs",
+            "coraza": "coraza-nginx-crs",
+            "coraza-crs": "coraza-nginx-crs",
+        }
+        norm_req = _ALIASES.get(payload.adapter_type, payload.adapter_type)
+        norm_rep = _ALIASES.get(reported, reported)
+        if not norm_rep:
+            return _problem(
+                503,
+                "engine_state_invalid: champ adapter_type absent dans engine-state.json",
+                "engine-not-confirmed",
+            )
+        if norm_req != norm_rep:
+            return _problem(
+                409,
+                f"engine_identity_mismatch: demandé={payload.adapter_type!r} "
+                f"moteur_confirmé={reported!r}",
+                "engine-identity-mismatch",
+            )
 
     # Détecter si un switch est en cours
     rows = db.query(AdapterModel).all()

@@ -319,3 +319,146 @@ class TestGetWafConfigEffective:
             adapter_type="no-waf",
         )
         assert result["ack"]["applied_at"] == "2027-01-01T00:00:00Z"
+
+
+# ── F-RLB isActive : _is_ack_confirmed() guard dans config_read() ─────────────
+
+class TestIsAckConfirmedGuard:
+    """config_read() ne doit appliquer l'overlay que si config-ack.json confirme la config."""
+
+    def _make_modsec(self, vol: "Path", ack_vol: "Path | None" = None):
+        from waf_sdk.adapters.modsecurity import ModSecurityAdapter
+        return ModSecurityAdapter(
+            base_url="http://waf:443",
+            ca_bundle="",
+            config_volume_path=vol,
+            ack_volume_path=ack_vol,
+        )
+
+    def _make_coraza(self, vol: "Path", ack_vol: "Path | None" = None):
+        from waf_sdk.adapters.coraza import CorazaAdapter
+        return CorazaAdapter(
+            base_url="http://waf:443",
+            ca_bundle="",
+            config_volume_path=vol,
+            ack_volume_path=ack_vol,
+        )
+
+    def _write_ack_for_req(self, ack_dir: "Path", req_path: "Path", success: bool = True) -> None:
+        req_hash = hashlib.sha256(req_path.read_bytes()).hexdigest()
+        ack = {
+            "op_id": "test",
+            "config_hash": req_hash if success else "bad" * 16,
+            "instance_id": "test",
+            "applied_at": "2027-01-01T00:00:00Z",
+            "success": success,
+        }
+        (ack_dir / "config-ack.json").write_text(json.dumps(ack), encoding="utf-8")
+
+    # ── Sans ack_volume_path (backward compat) ────────────────────────────────
+
+    def test_modsec_no_ack_volume_applies_overlay(self, tmp_path):
+        """Sans ack_volume_path, overlay appliqué (comportement original pré-LOT-14)."""
+        req = _write_config_request(tmp_path, {"op_id": "x", "paranoia_level": 3})
+        adapter = self._make_modsec(tmp_path, ack_vol=None)
+        assert adapter.config_read()["paranoia_level"] == 3
+
+    def test_coraza_no_ack_volume_applies_overlay(self, tmp_path):
+        """Sans ack_volume_path, overlay appliqué (comportement original pré-LOT-14)."""
+        req = _write_config_request(tmp_path, {"op_id": "x", "paranoia_level": 4})
+        adapter = self._make_coraza(tmp_path, ack_vol=None)
+        assert adapter.config_read()["paranoia_level"] == 4
+
+    # ── Avec ack_volume_path mais ack absent ─────────────────────────────────
+
+    def test_modsec_ack_volume_no_ack_file_no_overlay(self, tmp_path):
+        """ack_volume_path configuré, config-ack.json absent → overlay non appliqué."""
+        ack_dir = tmp_path / "ack"
+        ack_dir.mkdir()
+        _write_config_request(tmp_path, {"op_id": "x", "paranoia_level": 3})
+        adapter = self._make_modsec(tmp_path, ack_vol=ack_dir)
+        # paranoia_level doit rester à 1 (valeur in-memory par défaut, overlay non appliqué)
+        assert adapter.config_read()["paranoia_level"] == 1
+
+    def test_coraza_ack_volume_no_ack_file_no_overlay(self, tmp_path):
+        """ack_volume_path configuré, config-ack.json absent → overlay non appliqué."""
+        ack_dir = tmp_path / "ack"
+        ack_dir.mkdir()
+        _write_config_request(tmp_path, {"op_id": "x", "paranoia_level": 4})
+        adapter = self._make_coraza(tmp_path, ack_vol=ack_dir)
+        assert adapter.config_read()["paranoia_level"] == 1
+
+    # ── Avec ack_volume_path et ack success=false ─────────────────────────────
+
+    def test_modsec_ack_failed_no_overlay(self, tmp_path):
+        """config-ack.json success=false → overlay non appliqué."""
+        ack_dir = tmp_path / "ack"
+        ack_dir.mkdir()
+        req = _write_config_request(tmp_path, {"op_id": "x", "paranoia_level": 3})
+        self._write_ack_for_req(ack_dir, req, success=False)
+        adapter = self._make_modsec(tmp_path, ack_vol=ack_dir)
+        assert adapter.config_read()["paranoia_level"] == 1
+
+    def test_coraza_ack_failed_no_overlay(self, tmp_path):
+        """config-ack.json success=false → overlay non appliqué."""
+        ack_dir = tmp_path / "ack"
+        ack_dir.mkdir()
+        req = _write_config_request(tmp_path, {"op_id": "x", "paranoia_level": 4})
+        self._write_ack_for_req(ack_dir, req, success=False)
+        adapter = self._make_coraza(tmp_path, ack_vol=ack_dir)
+        assert adapter.config_read()["paranoia_level"] == 1
+
+    # ── Avec ack_volume_path et ack hash divergent ────────────────────────────
+
+    def test_modsec_ack_wrong_hash_no_overlay(self, tmp_path):
+        """config-ack.json success=true mais hash divergent → overlay non appliqué."""
+        ack_dir = tmp_path / "ack"
+        ack_dir.mkdir()
+        _write_config_request(tmp_path, {"op_id": "x", "paranoia_level": 3})
+        bad_ack = {"op_id": "x", "config_hash": "dead" * 16,
+                   "instance_id": "t", "applied_at": "2027-01-01T00:00:00Z", "success": True}
+        (ack_dir / "config-ack.json").write_text(json.dumps(bad_ack), encoding="utf-8")
+        adapter = self._make_modsec(tmp_path, ack_vol=ack_dir)
+        assert adapter.config_read()["paranoia_level"] == 1
+
+    # ── Avec ack_volume_path et ack valide (success=true + hash correspondant) ─
+
+    def test_modsec_ack_confirmed_applies_overlay(self, tmp_path):
+        """config-ack.json success=true + hash correct → overlay appliqué."""
+        ack_dir = tmp_path / "ack"
+        ack_dir.mkdir()
+        req = _write_config_request(tmp_path, {"op_id": "x", "paranoia_level": 3})
+        self._write_ack_for_req(ack_dir, req, success=True)
+        adapter = self._make_modsec(tmp_path, ack_vol=ack_dir)
+        assert adapter.config_read()["paranoia_level"] == 3
+
+    def test_coraza_ack_confirmed_applies_overlay(self, tmp_path):
+        """Coraza : config-ack.json success=true + hash correct → overlay appliqué."""
+        ack_dir = tmp_path / "ack"
+        ack_dir.mkdir()
+        req = _write_config_request(tmp_path, {"op_id": "x", "paranoia_level": 4})
+        self._write_ack_for_req(ack_dir, req, success=True)
+        adapter = self._make_coraza(tmp_path, ack_vol=ack_dir)
+        assert adapter.config_read()["paranoia_level"] == 4
+
+    def test_modsec_ack_confirmed_includes_exclusions(self, tmp_path):
+        """Overlay avec exclusions appliqué quand ack confirme."""
+        ack_dir = tmp_path / "ack"
+        ack_dir.mkdir()
+        req = _write_config_request(tmp_path, {"op_id": "x", "exclusions": ["941100", "942200"]})
+        self._write_ack_for_req(ack_dir, req, success=True)
+        adapter = self._make_modsec(tmp_path, ack_vol=ack_dir)
+        result = adapter.config_read()
+        assert result.get("exclusions") == ["941100", "942200"]
+
+    # ── Contrôle négatif : l'absence d'ack bloque l'overlay, pas le config_read ─
+
+    def test_no_overlay_does_not_crash_config_read(self, tmp_path):
+        """config_read() doit fonctionner normalement même sans overlay (ack absent)."""
+        ack_dir = tmp_path / "ack"
+        ack_dir.mkdir()
+        _write_config_request(tmp_path, {"op_id": "x", "paranoia_level": 2})
+        adapter = self._make_modsec(tmp_path, ack_vol=ack_dir)
+        result = adapter.config_read()
+        assert isinstance(result, dict)
+        assert "paranoia_level" in result

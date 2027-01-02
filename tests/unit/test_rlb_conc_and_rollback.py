@@ -7,6 +7,9 @@ Couvre :
     - Experiment start bloqué si INTENT en cours
     - Experiment start autorisé si aucune INTENT
     - Index unique partiel Alembic (stratégie pré-check)
+    - IntegrityError DB-level : 2e INTENT insérée → IntegrityError levée
+    - Exclusion maintenue pendant compensation : INTENT→FAILED_APP bloque nouvelle INTENT
+      puis libère après commit
 
   F-RLB-01 — Rollback complet
     - rollback_params via _ALLOWED_PARAMS (toutes dimensions)
@@ -26,6 +29,10 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import IntegrityError as SAIntegrityError
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -373,3 +380,154 @@ class TestSdkAuditEngine:
         adapter = AdapterFactory(tmp_path)
         with pytest.raises(ValueError, match="au moins un paramètre"):
             adapter.reload_config({"audit_engine": None})
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# F-RLB-CONC — IntegrityError DB-level (index UNIQUE partiel réel)
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _make_db_with_unique_index():
+    """Crée une DB SQLite en mémoire avec le schéma réel + l'index partiel F-RLB-CONC."""
+    from backend.infrastructure.db.models import Base, WafTuningOperation
+
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    # Appliquer l'index partiel de la migration c5d6e7f8a9b0
+    with engine.connect() as conn:
+        conn.execute(text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_one_intent "
+            "ON waf_tuning_operations(status) WHERE status='INTENT'"
+        ))
+        conn.commit()
+    return engine
+
+
+class TestIntegrityErrorConcurrentApply:
+    """Garantie DB-level : l'index UNIQUE partiel lève IntegrityError sur la 2e INTENT."""
+
+    def test_second_intent_raises_integrity_error(self):
+        """Insérer 2 lignes INTENT dans la même DB → IntegrityError sur la 2e."""
+        from backend.infrastructure.db.models import WafTuningOperation
+
+        engine = _make_db_with_unique_index()
+        Session = sessionmaker(bind=engine)
+
+        # 1ère INTENT — doit réussir
+        s1 = Session()
+        op1 = WafTuningOperation(
+            status="INTENT",
+            adapter_type="modsecurity-crs",
+            params="{}",
+            created_at="2027-01-03T00:00:00Z",
+            updated_at="2027-01-03T00:00:00Z",
+        )
+        s1.add(op1)
+        s1.commit()
+        s1.close()
+
+        # 2e INTENT — doit lever IntegrityError (index partiel)
+        s2 = Session()
+        op2 = WafTuningOperation(
+            status="INTENT",
+            adapter_type="modsecurity-crs",
+            params="{}",
+            created_at="2027-01-03T00:00:01Z",
+            updated_at="2027-01-03T00:00:01Z",
+        )
+        s2.add(op2)
+        with pytest.raises(SAIntegrityError):
+            s2.commit()
+        s2.rollback()
+        s2.close()
+
+    def test_failed_application_allows_new_intent(self):
+        """Après transition INTENT→FAILED_APPLICATION + commit, une nouvelle INTENT est possible."""
+        from backend.infrastructure.db.models import WafTuningOperation
+
+        engine = _make_db_with_unique_index()
+        Session = sessionmaker(bind=engine)
+
+        # 1ère INTENT
+        s = Session()
+        op = WafTuningOperation(
+            status="INTENT",
+            adapter_type="modsecurity-crs",
+            params="{}",
+            created_at="2027-01-03T00:00:00Z",
+            updated_at="2027-01-03T00:00:00Z",
+        )
+        s.add(op)
+        s.commit()
+
+        # Transition vers FAILED_APPLICATION (compensation)
+        op.status = "FAILED_APPLICATION"
+        op.updated_at = "2027-01-03T00:00:10Z"
+        s.commit()
+        s.close()
+
+        # Nouvelle INTENT — doit réussir car l'index ne bloque plus FAILED_APPLICATION
+        s2 = Session()
+        op2 = WafTuningOperation(
+            status="INTENT",
+            adapter_type="modsecurity-crs",
+            params="{}",
+            created_at="2027-01-03T00:00:20Z",
+            updated_at="2027-01-03T00:00:20Z",
+        )
+        s2.add(op2)
+        s2.commit()  # ne doit pas lever
+        count = s2.query(WafTuningOperation).filter(
+            WafTuningOperation.status == "INTENT"
+        ).count()
+        assert count == 1
+        s2.close()
+
+    def test_intent_still_blocks_during_uncommitted_failed_application(self):
+        """Contrôle négatif : tant que FAILED_APPLICATION n'est pas commité, l'index bloque.
+
+        Simule le cas où la compensation s'exécute dans la même session
+        (statut mis à jour en mémoire mais pas encore commité) :
+        une 2e session tentant un INSERT INTENT doit être rejetée.
+        """
+        from backend.infrastructure.db.models import WafTuningOperation
+
+        engine = _make_db_with_unique_index()
+        Session = sessionmaker(bind=engine)
+
+        # 1ère session : INTENT commité
+        s1 = Session()
+        op = WafTuningOperation(
+            status="INTENT",
+            adapter_type="modsecurity-crs",
+            params="{}",
+            created_at="2027-01-03T00:00:00Z",
+            updated_at="2027-01-03T00:00:00Z",
+        )
+        s1.add(op)
+        s1.commit()
+
+        # Transition en mémoire dans s1 (non commité)
+        op.status = "FAILED_APPLICATION"
+        # NE PAS commiter ici
+
+        # 2e session : tente un INSERT INTENT → doit lever IntegrityError
+        # (la 1ère ligne est toujours INTENT en DB côté persisté)
+        s2 = Session()
+        op2 = WafTuningOperation(
+            status="INTENT",
+            adapter_type="modsecurity-crs",
+            params="{}",
+            created_at="2027-01-03T00:00:05Z",
+            updated_at="2027-01-03T00:00:05Z",
+        )
+        s2.add(op2)
+        with pytest.raises(SAIntegrityError):
+            s2.commit()
+        s2.rollback()
+        s2.close()
+        s1.rollback()
+        s1.close()

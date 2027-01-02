@@ -1,8 +1,10 @@
 """WAF Playground Backend — LOT-02"""
 import asyncio
 from contextlib import asynccontextmanager
+import json
 import logging
 import os
+import pathlib
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -33,6 +35,11 @@ async def lifespan(_app: FastAPI):
     # GV-10 : permissions 600 sur les fichiers SQLite au démarrage.
     # start-backend.sh est bypassé par le command: override de docker-compose.lot-05.yml,
     # donc le chmod est appliqué ici, dans le lifespan FastAPI.
+    #
+    # Note : session.py pose un umask 0o077 autour de create_engine pour que les nouveaux
+    # fichiers SQLite naissent avec 0600 dès leur création. Ce chmod reste utile pour :
+    # - les déploiements existants dont les fichiers .db ont été créés avant ce fix
+    # - les fichiers créés par des migrations Alembic exécutées hors du cycle create_engine
     import glob as _glob
     for _db in _glob.glob("/app/**/*.db", recursive=True) + _glob.glob("/data/**/*.db", recursive=True):
         try:
@@ -68,6 +75,45 @@ async def lifespan(_app: FastAPI):
             logging.getLogger(__name__).warning("Startup reconciliation failed: %s", exc)
         finally:
             session.close()
+
+    # Réconciliation isActive depuis engine-state.json (F-RLB isActive).
+    # Le watcher WAF écrit ce fichier au démarrage du conteneur WAF.
+    # Si présent : synchronise is_active en DB avec le moteur réellement actif.
+    # Si absent ou illisible : laisse la DB inchangée (incertitude → statu quo).
+    if ack_vol is not None:
+        _engine_state = pathlib.Path(ack_vol) / "engine-state.json"
+        if _engine_state.exists():
+            try:
+                _state = json.loads(_engine_state.read_text(encoding="utf-8"))
+                _reported = _state.get("adapter_type", "")
+                # Normalise les valeurs watcher (ex. "modsecurity-nginx-crs") vers
+                # les clés DB (ex. "modsecurity-crs") — le watcher inclut "-nginx-" qui
+                # n'est pas présent dans les adapterType enregistrés en base.
+                _ENGINE_TO_DB = {
+                    "modsecurity-nginx-crs": "modsecurity-crs",
+                    "coraza-nginx-crs": "coraza-crs",
+                }
+                _reported = _ENGINE_TO_DB.get(_reported, _reported)
+                if _reported:
+                    _sess = _session_module.SessionLocal()
+                    try:
+                        from backend.infrastructure.repositories.adapter_repository import AdapterRepository
+                        AdapterRepository(_sess).activate_by_type(_reported)
+                        _sess.commit()
+                        logging.getLogger(__name__).info(
+                            "Startup: isActive réconcilié depuis engine-state.json → %s", _reported
+                        )
+                    except Exception as _exc:
+                        _sess.rollback()
+                        logging.getLogger(__name__).warning(
+                            "Startup: réconciliation isActive échouée: %s", _exc
+                        )
+                    finally:
+                        _sess.close()
+            except (ValueError, OSError) as _exc:
+                logging.getLogger(__name__).warning(
+                    "Startup: engine-state.json illisible: %s", _exc
+                )
 
     if root is None and settings.audit_log_path is None:
         yield

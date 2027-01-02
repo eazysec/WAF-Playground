@@ -32,6 +32,8 @@ async function getReports(page: Page): Promise<Array<Record<string, unknown>>> {
   const res = await page.request.get('/api/reports?limit=100')
   if (!res.ok()) return []
   const data = await res.json()
+  // /api/reports ne retourne que des runs terminés — pas de champ status dans les items.
+  // Tous les items sont des runs COMPLETED (ils ont un champ completedAt).
   return (data.items ?? []) as Array<Record<string, unknown>>
 }
 
@@ -42,7 +44,7 @@ async function getCompare(
 ): Promise<Record<string, unknown> | null> {
   const res = await page.request.get(`/api/runs/${runA}/compare/${runB}`)
   if (!res.ok()) return null
-  return res.json()
+  return await res.json()
 }
 
 async function goToRuleLab(page: Page) {
@@ -149,12 +151,11 @@ test('G-RLB-03-02 — lien Playground pointe vers /investigation?tab=playground'
 
 test('G-RLB-04-01 — section config-diff présente en mode ?run_a=&run_b=', async ({ page }) => {
   const items = await getReports(page)
-  const completed = items.filter((r) => r.status === 'COMPLETED')
-  if (completed.length < 2) {
-    test.skip(true, 'Moins de 2 runs COMPLETED disponibles')
+  if (items.length < 2) {
+    test.skip(true, 'Moins de 2 runs disponibles dans les rapports')
   }
-  const idA = completed[0].runId as string
-  const idB = completed[1].runId as string
+  const idA = items[0].runId as string
+  const idB = items[1].runId as string
 
   await page.goto(`/benchmark?run_a=${idA}&run_b=${idB}`)
   await expect(page.locator('main')).toBeVisible({ timeout: 10_000 })
@@ -166,18 +167,18 @@ test('G-RLB-04-01 — section config-diff présente en mode ?run_a=&run_b=', asy
 
 test('G-RLB-04-02 — exclusionsAdded affichées quand API retourne des exclusions', async ({ page }) => {
   const items = await getReports(page)
-  const completed = items.filter((r) => r.status === 'COMPLETED')
-  if (completed.length < 2) {
-    test.skip(true, 'Moins de 2 runs COMPLETED disponibles')
+  if (items.length < 2) {
+    test.skip(true, 'Moins de 2 runs disponibles dans les rapports')
   }
 
-  // Chercher une paire dont le compare retourne exclusionsAdded non vide
+  // Chercher une paire dont le compare retourne exclusionsAdded non vide (plafonné à 20 items)
+  const slice = items.slice(0, 20)
   let idA: string | null = null
   let idB: string | null = null
-  for (let i = 0; i < completed.length - 1 && !idA; i++) {
-    for (let j = i + 1; j < completed.length && !idA; j++) {
-      const a = completed[i].runId as string
-      const b = completed[j].runId as string
+  for (let i = 0; i < slice.length - 1 && !idA; i++) {
+    for (let j = i + 1; j < slice.length && !idA; j++) {
+      const a = slice[i].runId as string
+      const b = slice[j].runId as string
       const cmp = await getCompare(page, a, b)
       const added = ((cmp?.configDiff as Record<string, unknown> | undefined)?.exclusionsAdded ?? []) as string[]
       if (added.length > 0) {
@@ -203,18 +204,18 @@ test('G-RLB-04-02 — exclusionsAdded affichées quand API retourne des exclusio
 
 test('G-RLB-04-03 — paranoiaLevel affiché quand les runs ont des niveaux distincts', async ({ page }) => {
   const items = await getReports(page)
-  const completed = items.filter((r) => r.status === 'COMPLETED')
-  if (completed.length < 2) {
-    test.skip(true, 'Moins de 2 runs COMPLETED disponibles')
+  if (items.length < 2) {
+    test.skip(true, 'Moins de 2 runs disponibles dans les rapports')
   }
 
-  // Chercher une paire dont les paranoiaLevel diffèrent
+  // Chercher une paire dont les paranoiaLevel diffèrent (plafonné à 20 items)
+  const slice = items.slice(0, 20)
   let idA: string | null = null
   let idB: string | null = null
-  for (let i = 0; i < completed.length - 1 && !idA; i++) {
-    for (let j = i + 1; j < completed.length && !idA; j++) {
-      const a = completed[i].runId as string
-      const b = completed[j].runId as string
+  for (let i = 0; i < slice.length - 1 && !idA; i++) {
+    for (let j = i + 1; j < slice.length && !idA; j++) {
+      const a = slice[i].runId as string
+      const b = slice[j].runId as string
       const cmp = await getCompare(page, a, b)
       const cd = cmp?.configDiff as Record<string, unknown> | undefined
       const pl = cd?.paranoia_level as { a: number | null; b: number | null } | undefined
@@ -239,18 +240,18 @@ test('G-RLB-04-03 — paranoiaLevel affiché quand les runs ont des niveaux dist
 
 test('G-RLB-04-04 — message "configurations identiques" si aucune diff', async ({ page }) => {
   const items = await getReports(page)
-  const completed = items.filter((r) => r.status === 'COMPLETED')
-  if (completed.length < 2) {
-    test.skip(true, 'Moins de 2 runs COMPLETED disponibles')
+  if (items.length < 2) {
+    test.skip(true, 'Moins de 2 runs disponibles dans les rapports')
   }
 
-  // Chercher une paire sans diff de config
+  // Chercher une paire sans diff de config (plafonné à 20 items)
+  const slice = items.slice(0, 20)
   let idA: string | null = null
   let idB: string | null = null
-  for (let i = 0; i < completed.length - 1 && !idA; i++) {
-    for (let j = i + 1; j < completed.length && !idA; j++) {
-      const a = completed[i].runId as string
-      const b = completed[j].runId as string
+  for (let i = 0; i < slice.length - 1 && !idA; i++) {
+    for (let j = i + 1; j < slice.length && !idA; j++) {
+      const a = slice[i].runId as string
+      const b = slice[j].runId as string
       const cmp = await getCompare(page, a, b)
       const cd = cmp?.configDiff as Record<string, unknown> | undefined
       const pl = cd?.paranoia_level as { a: number | null; b: number | null } | undefined

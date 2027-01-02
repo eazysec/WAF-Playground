@@ -141,11 +141,15 @@ apply_config() {
         custom_fragment=$(perl -0777 -ne 'if (/"custom_fragment"\s*:\s*"((?:[^"\\]|\\.)*)"/) { my $v=$1; $v=~s/\\n/\n/g; $v=~s/\\t/\t/g; $v=~s/\\"/"/g; $v=~s/\\\\/\\/g; print $v }' "$REQUEST_FILE" 2>/dev/null)
     fi
     # F85 Phase C : audit_engine
-    audit_engine=$(perl -ne 'print $1 if /"audit_engine"\s*:\s*"([^"]+)"/' "$REQUEST_FILE" 2>/dev/null)
+    has_audit_engine=$(grep -c '"audit_engine"' "$REQUEST_FILE" 2>/dev/null || echo 0)
+    audit_engine=""
+    if [ "$has_audit_engine" -gt 0 ]; then
+        audit_engine=$(perl -ne 'print $1 if /"audit_engine"\s*:\s*"([^"]+)"/' "$REQUEST_FILE" 2>/dev/null)
+    fi
 
     # Au moins un paramètre connu doit être présent
     if [ -z "$pl" ] && [ -z "$rule_engine" ] && [ -z "$threshold" ] && [ -z "$exclusion_ids" ] \
-            && [ "$has_custom_fragment" -eq 0 ] && [ -z "$audit_engine" ]; then
+            && [ "$has_custom_fragment" -eq 0 ] && [ "$has_audit_engine" -eq 0 ]; then
         log "REFUSE: op_id=${op_id} — aucun paramètre de configuration reconnu"
         return 1
     fi
@@ -229,15 +233,21 @@ apply_config() {
     fi
 
     # ── audit_engine → z-95 (F85 Phase C) ────────────────────────────────────
-    if [ -n "$audit_engine" ]; then
-        if ! validate_audit_engine "$audit_engine"; then
-            log "REFUSE: audit_engine=${audit_engine} invalide (attendu: Off|RelevantOnly|On)"
-            write_ack "$op_id" "false"
-            return 1
+    if [ "$has_audit_engine" -gt 0 ]; then
+        if [ -n "$audit_engine" ]; then
+            if ! validate_audit_engine "$audit_engine"; then
+                log "REFUSE: audit_engine=${audit_engine} invalide (attendu: Off|RelevantOnly|On)"
+                write_ack "$op_id" "false"
+                return 1
+            fi
+            printf 'SecAuditEngine %s\n' "$audit_engine" > "${AUDIT_OVERRIDE}.tmp"
+            mv "${AUDIT_OVERRIDE}.tmp" "$AUDIT_OVERRIDE"
+            log "audit_engine=${audit_engine} → ${AUDIT_OVERRIDE}"
+        else
+            # Champ présent mais vide = clear z-95 (rollback vers état sans audit_engine)
+            rm -f "$AUDIT_OVERRIDE"
+            log "audit_engine vide → ${AUDIT_OVERRIDE} supprimé"
         fi
-        printf 'SecAuditEngine %s\n' "$audit_engine" > "${AUDIT_OVERRIDE}.tmp"
-        mv "${AUDIT_OVERRIDE}.tmp" "$AUDIT_OVERRIDE"
-        log "audit_engine=${audit_engine} → ${AUDIT_OVERRIDE}"
     fi
 
     if nginx -s reload 2>/dev/null; then
@@ -252,6 +262,16 @@ apply_config() {
 }
 
 log "Démarrage. Répertoire config: ${VOLUME_DIR}, rules override: ${RULES_OVERRIDE_DIR}"
+
+# Écriture de l'identité moteur pour vérification backend indépendante (F-RLB isActive).
+# Fichier lu en lecture seule par le backend depuis le volume waf-ack-rw.
+mkdir -p "$ACK_DIR" || true
+printf '{"adapter_type":"modsecurity-nginx-crs","started_at":"%s"}\n' \
+    "$(date -u +"%Y-%m-%dT%H:%M:%SZ")" \
+    > "${ACK_DIR}/engine-state.json.tmp" 2>/dev/null && \
+    mv "${ACK_DIR}/engine-state.json.tmp" "${ACK_DIR}/engine-state.json" 2>/dev/null || true
+log "Identité moteur écrite: modsecurity-nginx-crs"
+
 if [ -f "$REQUEST_FILE" ]; then
     log "Config trouvée au démarrage — réconciliation"
     apply_config || log "Réconciliation échouée au démarrage"
