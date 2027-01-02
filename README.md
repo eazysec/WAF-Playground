@@ -47,6 +47,13 @@ La pile est assemblée par `start-v1.sh` à partir de fichiers Docker Compose pa
 | Targets multiples (Juice Shop) | LOT-12 |
 | HTTPQL, Annotations, Match & Replace | LOT-13 |
 | Configuration WAF (rule_engine, seuil d'anomalie) | LOT-14 |
+| Reporting (métriques, distributions, export PDF) | F75 / LOT-15 |
+| Sélection moteur WAF (switch ModSecurity ↔ Coraza, auto-orchestration) | F76 / LOT-15 |
+| Indicateur de complétude de collecte | F77 / LOT-15 |
+| Configuration WAF avancée (custom_fragment, audit_engine, exclusions live) | F85 / LOT-15 |
+| Benchmark autonome (comparaison 2 runs, graphes, export) | F86 / LOT-15 |
+| Rule Lab (création/test de règles, qualification W-08, 2 moteurs) | F95 / LOT-15 |
+| Ateliers guidés (Benign Lab W-05b, custom rules W-13/W-14, Rule Lab W-08) | F94 / LOT-15 |
 
 ## Ajouter une application cible
 
