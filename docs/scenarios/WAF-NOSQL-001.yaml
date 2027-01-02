@@ -15,7 +15,7 @@ meta:
     Requête GET vers l'endpoint d'authentification NoSQL simulé avec l'opérateur
     MongoDB $ne injecté dans le nom du paramètre passwd (URL-encodé : passwd%5B%24ne%5D=A).
     Le WAF inspecte ARGS_NAMES après URL-decode et voit le nom "passwd[$ne]".
-    CRS PL1 ne couvre pas cette injection par défaut : une règle custom est nécessaire.
+    Mesuré VM (2027-01-02) : CRS PL1 bloque via règle 942290 (paranoia-level/1, inspecte ARGS_NAMES).
 
 objective: >
   Vérifier si le WAF détecte un opérateur MongoDB ($ne) injecté dans le nom d'un
@@ -42,21 +42,21 @@ expected_backend_behavior: >
 
 expected_waf_behavior:
   profile_detection:
-    result: unknown
-    signal: unknown
+    result: detected
+    signal: rule_942290
   profile_blocking:
-    result: unknown
-    signal: unknown
+    result: blocked
+    signal: rule_942290
   profile_permissive:
     result: allowed
     signal: none
 
 notes: >
-  Comportement WAF à vérifier empiriquement sur Coraza et ModSecurity.
-  Hypothèse de départ : CRS PL1 ne détecte pas (opérateurs MongoDB hors périmètre CRS
-  standard). PL2 peut déclencher sur des règles d'anomalie de caractères spéciaux.
-  La protection nécessite un custom_fragment ciblant ARGS_NAMES avec un regex
-  couvrant les opérateurs MongoDB connus.
-  Scénario de référence pour W-17 — Virtual Patching (étapes 3 et 4).
-  L'article source (2011) présente des règles SecRule avec bugs de regex.
-  Les règles correctes sont documentées dans W-17.
+  Mesuré VM 2027-01-02 (ModSecurity CRS 4.9.0 + Coraza CRS 4.9.0).
+  CRS PL1 bloque via règle 942290 (paranoia-level/1) sur ModSecurity et Coraza.
+  Règle 942290 inspecte ARGS_NAMES|ARGS|REQUEST_COOKIES_NAMES après URL-decode.
+  Score d'anomalie ModSecurity : 8 (942290 +5 + 920350 +3 — host numérique).
+  filter[status]=active non bloqué : "status" absent du regex 942290 (WAF-NOSQL-004).
+  La règle custom_fragment (W-17 étape 4) démontre la précision d'une règle ciblée
+  vs couverture CRS générique. Disponible sur ModSecurity et Coraza (watcher Coraza
+  gère custom_fragment depuis f97, id de règle 1-899999).

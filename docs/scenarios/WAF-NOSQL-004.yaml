@@ -49,8 +49,8 @@ expected_waf_behavior:
     signal: none
 
 notes: >
-  Référence FP pour W-17 étape 5.
-  CRS standard ne devrait pas déclencher sur filter[status]. À vérifier empiriquement.
-  Le custom_fragment qualifié (opérateurs MongoDB ciblés) ne doit pas non plus
-  déclencher. Si le custom_fragment bloque ce scénario : la règle est trop large.
-  Affiner le regex pour cibler uniquement [$<opérateur_mongodb>] connu.
+  Mesuré VM 2027-01-02 : ALLOWED sur ModSecurity CRS PL1 et Coraza CRS PL1.
+  "status" absent du regex de la règle 942290 → pas de déclenchement CRS.
+  Le custom_fragment qualifié (opérateurs MongoDB ciblés) ne déclenche pas non plus :
+  la discrimination [$opérateur_mongodb] vs [status] est effective.
+  Si le custom_fragment bloque ce scénario : la règle est trop large.

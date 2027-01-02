@@ -41,16 +41,18 @@ expected_backend_behavior: >
 
 expected_waf_behavior:
   profile_detection:
-    result: unknown
-    signal: unknown
+    result: detected
+    signal: rule_942290
   profile_blocking:
-    result: unknown
-    signal: unknown
+    result: blocked
+    signal: rule_942290
   profile_permissive:
     result: allowed
     signal: none
 
 notes: >
+  Mesuré VM 2027-01-02 : BLOCKED (403) sur ModSecurity CRS PL1 et Coraza CRS PL1.
+  Confirme que le WAF agit sur la forme (opérateur dans ARGS_NAMES), pas sur l'effet.
   Scénario pédagogique sur la distinction forme/effet.
   Point clé de W-17 : pourquoi le WAF doit agir sur la structure de la requête
   et non sur son résultat applicatif. Ce scénario a la même forme que WAF-NOSQL-001

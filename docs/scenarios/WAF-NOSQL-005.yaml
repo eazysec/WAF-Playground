@@ -47,6 +47,6 @@ expected_waf_behavior:
     signal: none
 
 notes: >
+  Mesuré VM 2027-01-02 : ALLOWED sur ModSecurity CRS PL1 et Coraza CRS PL1.
   Référence recall pour W-17 étape 5.
   Le custom_fragment ne doit pas déclencher sur ce scénario.
-  Compléter la matrice [scénario, classification, verdict WAF] avec ce cas.

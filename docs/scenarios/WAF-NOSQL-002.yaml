@@ -40,17 +40,16 @@ expected_backend_behavior: >
 
 expected_waf_behavior:
   profile_detection:
-    result: unknown
-    signal: unknown
+    result: detected
+    signal: rule_942290
   profile_blocking:
-    result: unknown
-    signal: unknown
+    result: blocked
+    signal: rule_942290
   profile_permissive:
     result: allowed
     signal: none
 
 notes: >
-  Comportement WAF à vérifier empiriquement.
-  Le custom_fragment qualifié (couvrant tous les opérateurs MongoDB connus) doit
-  détecter ce scénario. Si seul $ne est couvert, ce scénario passe malgré le patch.
-  Utilisé en W-17 étape 5 pour valider la largeur de couverture de la règle.
+  Mesuré VM 2027-01-02 : BLOCKED (403) sur ModSecurity CRS PL1 et Coraza CRS PL1.
+  Règle 942290 (paranoia-level/1) couvre $exists dans son regex.
+  Utilisé en W-17 étape 5 pour valider la largeur de couverture de la règle custom.

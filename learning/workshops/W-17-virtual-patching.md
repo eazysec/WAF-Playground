@@ -1,7 +1,7 @@
 ---
 id: W-17
 version: "1.0"
-status: DRAFT
+status: READY
 required_capabilities: [detection, prevention]
 requires_checkpoint: true
 nature: practical
@@ -20,8 +20,8 @@ destination_label: Rule Lab
 À l'issue de cet atelier, l'apprenant est capable de :
 
 1. Expliquer le mécanisme d'injection NoSQL par opérateurs MongoDB dans ARGS_NAMES.
-2. Identifier pourquoi CRS PL1 ne couvre pas cette injection et ce que cela implique
-   pour la dépendance aux règles par défaut.
+2. Vérifier empiriquement la couverture CRS PL1 sur une injection NoSQL et en tirer la leçon
+   sur la dépendance aux hypothèses non testées (ici : CRS PL1 couvre déjà via la règle 942290).
 3. Suivre le cycle de vie complet d'un correctif WAF temporaire : découverte, évaluation,
    application, qualification, correction applicative, retrait, vérification finale.
 4. Diagnostiquer un bug de règle WAF à partir de ses effets observés (FP catastrophique).
@@ -34,6 +34,7 @@ destination_label: Rule Lab
 ## Niveau et durée indicative
 
 Niveau 4/5 (avancé). Durée : 90 à 120 minutes (estimé, non mesuré en contexte pédagogique).
+Qualification VM effectuée le 2027-01-02 (ModSecurity CRS 4.9.0 + Coraza CRS 4.9.0, voir `docs/preuves/T-W17-virtual-patching-20270102.md`).
 
 ## Prérequis techniques
 
@@ -41,6 +42,9 @@ Niveau 4/5 (avancé). Durée : 90 à 120 minutes (estimé, non mesuré en contex
 - Endpoint `/lab/nosql/auth` disponible (module nosql_lab déployé).
 - HTTP Playground accessible (`/investigation?tab=playground`).
 - WAF actif en mode prévention. Adaptateur Coraza ou ModSecurity fonctionnel.
+- Le `custom_fragment` (étapes 4 et 7) est disponible sur **les 2 moteurs** : le watcher Coraza
+  gère `custom_fragment` (fichier `waf/coraza-watcher.sh`, lignes 202-217, depuis f97).
+  L'ID de règle doit rester en dehors de la plage CRS réservée (1-899 999).
 
 ## Prérequis pédagogiques
 
@@ -231,6 +235,20 @@ curl -sk -X POST https://$VM_IP/api/waf/config \
   -d '{"params": {"paranoia_level": 1}}'
 ```
 
+> **Pont étape 3 → 4 :** CRS PL1 bloque déjà les 3 injections via règle 942290. Pourquoi
+> écrire quand même un `custom_fragment` ?
+>
+> 1. **Précision :** la règle 942290 couvre un ensemble large d'opérateurs MongoDB. Un
+>    `custom_fragment` ciblé peut se limiter aux opérateurs réellement exploités dans
+>    l'application, avec un message de log spécifique à l'incident.
+> 2. **Isolation et traçabilité :** un correctif identifié (ex. `id:80001, msg:CVE-2024-XXXX`)
+>    est traçable dans les audits, révocable sans toucher le reste du CRS.
+> 3. **CRS en mode détection :** si le WAF est déployé en `rule_engine: inspection` (pas de
+>    blocage), CRS 942290 loggue sans bloquer. Un `custom_fragment` en mode `block` ciblé
+>    permet de bloquer cette injection précise sans passer tout CRS en mode prévention.
+>
+> Ces 3 raisons justifient l'étape 4 même quand CRS couvre déjà l'injection.
+
 ### Étape 4 — Virtual Patch (25 min)
 
 **Temps 1 — Reproduire les règles de l'article et observer l'échec**
@@ -238,14 +256,14 @@ curl -sk -X POST https://$VM_IP/api/waf/config \
 Dans le Rule Lab (`/rule-lab`), saisir le `custom_fragment` suivant (règle de l'article, telle quelle) :
 
 ```
-SecRule ARGS_NAMES "![\$ne]$" "id:9990001,phase:2,log,deny,msg:'MongoDB Injection (article 2011)',severity:'2'"
+SecRule ARGS_NAMES "![\$ne]$" "id:80001,phase:2,log,deny,msg:'MongoDB Injection (article 2011)',severity:'2'"
 ```
 
 Appliquer via le Rule Lab ou :
 ```bash
 curl -sk -X POST https://$VM_IP/api/waf/config \
   -H "Content-Type: application/json" \
-  -d '{"params": {"custom_fragment": "SecRule ARGS_NAMES \"![\\$ne]$\" \"id:9990001,phase:2,log,deny,msg:MongoDB Injection,severity:2\""}}'
+  -d '{"params": {"custom_fragment": "SecRule ARGS_NAMES \"![\\$ne]$\" \"id:80001,phase:2,log,deny,msg:MongoDB Injection,severity:2\""}}'
 ```
 
 Envoyer depuis HTTP Playground :
@@ -270,7 +288,7 @@ Le bug vient de 2 erreurs :
 
 Règle corrigée (opérateur $ne uniquement) :
 ```
-SecRule ARGS_NAMES "\[\$ne\]" "id:9990001,phase:2,log,deny,msg:'NoSQL Operator Injection - ne',severity:'2'"
+SecRule ARGS_NAMES "\[\$ne\]" "id:80001,phase:2,log,deny,msg:'NoSQL Operator Injection - ne',severity:'2'"
 ```
 
 Appliquer. Rejouer les 2 requêtes.
@@ -287,7 +305,7 @@ Saisir la règle élargie :
 
 ```
 SecRule ARGS_NAMES "\[\$(all|and|exists|gt|gte|in|lt|lte|mod|ne|nin|nor|or|regex|size|type|where)\]" \
-  "id:9990001,phase:2,log,deny,msg:'NoSQL Operator Injection',severity:'2'"
+  "id:80001,phase:2,log,deny,msg:'NoSQL Operator Injection',severity:'2'"
 ```
 
 > *Dans le Rule Lab, la règle est saisie en 1 seule ligne sans `\` de continuation.*
@@ -367,11 +385,19 @@ Vérifier que le snapshot est créé :
 curl -sk https://$VM_IP/api/waf/config/snapshots | python3 -m json.tool
 ```
 
-**Test en mode SECURE sans custom_fragment :**
+**Test en mode SECURE sans custom_fragment — WAF en mode prévention :**
 
 Rejouer WAF-NOSQL-001 :
-- La cible bloque-t-elle (400 applicatif) ? → La protection code est effective.
-- Le WAF loggue-t-il quelque chose ? → Attendu : non (CRS PL1 ne détecte pas).
+- Le WAF bloque-t-il (403) ? → Attendu : **oui**, CRS PL1 bloque encore via règle 942290.
+  La cible n'est pas atteinte. Le `custom_fragment` n'est plus nécessaire pour bloquer.
+
+**Test en mode SECURE sans custom_fragment — WAF en mode inspection :**
+
+Passer le WAF en mode détection (`rule_engine: inspection`), rejouer WAF-NOSQL-001 :
+- La cible retourne-t-elle 400 ? → Attendu : **oui**, protection applicative effective.
+  La cible valide les noms de paramètres avant de traiter la requête.
+- Le WAF loggue-t-il ? → Attendu : **oui**, règle 942290 est déclenchée (CRS PL1 détecte).
+  Confirmation que WAF et application assurent chacun leur couche.
 
 **Test de non-régression en mode VULNERABLE sans custom_fragment :**
 
@@ -391,18 +417,66 @@ curl -sk https://$VM_IP/api/waf/config | python3 -m json.tool
 
 ---
 
-## Observations attendues
+## Résultats mesurés en qualification VM (2027-01-02)
 
-Ces résultats sont des observations attendues, non mesurées sur VM réelle (statut DRAFT).
-À qualifier empiriquement lors de l'exécution sur VM.
+Qualification sur VM waf-playground, ModSecurity CRS 4.9.0 + Coraza CRS 4.9.0.
 
-- Étape 1 : CRS PL1 laisse passer WAF-NOSQL-001 sans détection.
-- Étape 3 : CRS PL2 peut déclencher sur des règles d'anomalie de caractères (à vérifier).
-- Étape 4 (temps 1) : la règle de l'article avec `!` bloque les requêtes légitimes.
-- Étape 4 (temps 2) : la règle corrigée bloque l'injection sans FP.
-- Étape 5 : la règle élargie bloque les 3 scénarios malicious, laisse passer les 2 benign.
-- Étape 6 : en mode SECURE, la cible bloque applicativement avant le WAF.
-- Étape 7 : sans custom_fragment, le mode VULNERABLE est à nouveau vulnérable.
+### CRS PL1 — Baseline (sans custom_fragment)
+
+**Résultat surprise :** CRS PL1 détecte et bloque les 3 injections NoSQL. La règle 942290
+(`Finds basic MongoDB SQL injection attempts`, `paranoia-level/1`) inspecte `ARGS_NAMES` après
+URL-decode et correspond à `passwd[$ne]` avant même qu'un custom_fragment soit nécessaire.
+
+| Scénario | ModSecurity PL1 | Coraza PL1 | Règle déclenchée |
+|----------|-----------------|------------|-----------------|
+| WAF-NOSQL-001 (`passwd[$ne]=A`) | BLOCKED (403) | BLOCKED (403) | 942290 |
+| WAF-NOSQL-002 (`passwd[$exists]=1`) | BLOCKED (403) | BLOCKED (403) | 942290 |
+| WAF-NOSQL-003 (`passwd[$ne]=supersecret`) | BLOCKED (403) | BLOCKED (403) | 942290 |
+| WAF-NOSQL-004 (`filter[status]=active`) | ALLOWED (200) | ALLOWED (200) | aucune |
+| WAF-NOSQL-005 (alice/alice2024) | ALLOWED (200) | ALLOWED (200) | aucune |
+
+Score d'anomalie ModSecurity : 8 = 5 (règle 942290, Critical) + 3 (règle 920350, Host numérique).
+`filter[status]` n'est pas bloqué : `status` n'est pas un opérateur MongoDB dans le regex 942290.
+
+**Leçon :** avant d'écrire un custom_fragment, vérifier si CRS couvre déjà l'injection.
+La valeur du virtual patch reste réelle (précision, isolation, moteur en detection-only),
+mais l'hypothèse "CRS PL1 ne détecte pas" doit être vérifiée empiriquement.
+
+### Règle buguée de l'article (étape 4, temps 1)
+
+La règle `SecRule ARGS_NAMES "![\$ne]$" ...` provoque un **FP catastrophique** :
+tous les scénarios sont bloqués, y compris les légitimes (WAF-NOSQL-004 et WAF-NOSQL-005).
+
+| Scénario | Avec règle buguée |
+|----------|------------------|
+| WAF-NOSQL-001 | BLOCKED (attendu) |
+| WAF-NOSQL-002 | BLOCKED (attendu) |
+| WAF-NOSQL-003 | BLOCKED (attendu) |
+| WAF-NOSQL-004 | BLOCKED (FP — non attendu) |
+| WAF-NOSQL-005 | BLOCKED (FP — non attendu) |
+
+### Règle corrigée (étape 4, temps 3)
+
+La règle avec regex `\[\$(ne|gt|lt|...)\\]` et sans `!` produit le résultat attendu :
+
+| Scénario | Avec règle corrigée |
+|----------|---------------------|
+| WAF-NOSQL-001 | BLOCKED (403) ✓ |
+| WAF-NOSQL-002 | BLOCKED (403) ✓ |
+| WAF-NOSQL-003 | BLOCKED (403) ✓ |
+| WAF-NOSQL-004 | ALLOWED (200) ✓ |
+| WAF-NOSQL-005 | ALLOWED (200) ✓ |
+
+**Portée de ce résultat :** 0 FP / 0 FN mesuré sur les 5 scénarios du corpus WAF-NOSQL,
+avec CRS 4.9.0 PL1 sur ModSecurity. Ce résultat ne couvre pas les scénarios hors corpus,
+les PL supérieurs, ni les variantes d'opérateurs non listés dans la règle corrigée.
+
+### Note sur la comparaison Coraza / ModSecurity
+
+Le comportement CRS PL1 est **identique** entre Coraza et ModSecurity (même CRS 4.9.0, même
+règle 942290). Le watcher Coraza supporte `custom_fragment` depuis f97 (commit `4a11447`,
+fichier `waf/coraza-watcher.sh`, lignes 202-217). Une re-qualification Coraza avec le
+`custom_fragment` corrigé (id:80001) est recommandée pour confirmer empiriquement le résultat.
 
 ---
 
@@ -430,8 +504,9 @@ Ces résultats sont des observations attendues, non mesurées sur VM réelle (st
 
 ## Indices progressifs
 
-**Indice 1 (étape 1, si WAF non silencieux) :** si le WAF déclenche à PL1, identifier la règle.
-Elle peut cibler `[` ou `$` dans les valeurs — pas dans les noms de paramètres. Les 2 sont différents.
+**Indice 1 (étape 1, WAF déclenche à PL1) :** CRS PL1 contient la règle 942290 qui inspecte
+`ARGS_NAMES` après URL-decode. Elle correspond à `passwd[$ne]` avant même un custom_fragment.
+Identifier la règle déclenchée avant de conclure que CRS "ne couvre pas" l'injection.
 
 **Indice 2 (étape 4, si la règle corrigée ne bloque pas) :** vérifier l'encodage URL.
 `passwd[$ne]` est URL-encodé en `passwd%5B%24ne%5D`. Le WAF doit décoder avant d'inspecter.
@@ -450,9 +525,10 @@ que le snapshot d'avant le patch est bien présent. Si absent, reconfigurer manu
 1. **Copier-coller la règle de l'article sans la tester** : la règle a des bugs qui la rendent
    contre-productive. Toujours tester le cas positif ET le cas légitime avant de valider.
 
-2. **"Le WAF PL1 ne détecte pas → CRS est insuffisant"** : CRS est conçu pour les attaques
-   connues, pas pour toutes les vulnérabilités applicatives. La couverture par défaut a des
-   limites documentées. C'est précisément pourquoi le Rule Lab et les custom_fragment existent.
+2. **"CRS PL1 ne détecte rien, donc il faut un custom_fragment"** : commencer par vérifier si
+   CRS couvre déjà l'injection (rule 942290 à PL1 pour MongoDB). L'étape 3 est là pour ça.
+   Le custom_fragment se justifie par la précision, l'isolation et les situations où CRS est
+   en detection-only — pas comme substitut à une vérification préalable.
 
 3. **Retirer le correctif sans vérifier** : le retrait du correctif doit s'accompagner d'un
    test de non-régression. "La correction applicative est déployée" ne suffit pas.
