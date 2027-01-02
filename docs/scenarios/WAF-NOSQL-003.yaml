@@ -42,10 +42,10 @@ expected_backend_behavior: >
 expected_waf_behavior:
   profile_detection:
     result: detected
-    signal: rule_942290
+    signal: log
   profile_blocking:
     result: blocked
-    signal: rule_942290
+    signal: block
   profile_permissive:
     result: allowed
     signal: none

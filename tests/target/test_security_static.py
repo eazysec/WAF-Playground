@@ -1,13 +1,15 @@
 """T-03-D — Vérifications de sécurité statiques.
 
 Vérifie qu'aucun module n'importe subprocess, eval, exec, ou os.system.
+Vérifie les permissions de fichiers d'infrastructure critiques.
 Vérification statique + test de non-régression.
 """
 import ast
 import os
 import pathlib
 
-TARGET_SRC = pathlib.Path(__file__).parents[2] / "targets" / "playground-target" / "src" / "target"
+REPO_ROOT = pathlib.Path(__file__).parents[2]
+TARGET_SRC = REPO_ROOT / "targets" / "playground-target" / "src" / "target"
 
 _FORBIDDEN_IMPORTS = {"subprocess", "os.system"}
 _FORBIDDEN_CALLS = {"eval", "exec", "__import__"}
@@ -88,3 +90,19 @@ def test_stubs_count_in_code():
     # AnnAssign (avec annotation de type) ou Assign
     if isinstance(stubs_list, ast.List):
         assert len(stubs_list.elts) == 9, f"Attendu 9 stubs, trouvé {len(stubs_list.elts)}"
+
+
+def test_frontend_nginx_entrypoint_executable():
+    """infra/frontend-nginx/entrypoint.sh doit avoir le bit exécutable (+x).
+
+    Ce fichier est bind-monté en lecture seule dans le conteneur waf-frontend-nginx.
+    rsync -a (vm-deploy) copie les permissions de la source locale : si le bit +x est
+    absent localement, le conteneur échoue au démarrage avec "permission denied".
+    Régression introduite lors de W-17 (2027-01-02), corrigée par chmod +x local.
+    """
+    entrypoint = REPO_ROOT / "infra" / "frontend-nginx" / "entrypoint.sh"
+    assert entrypoint.exists(), f"Fichier absent : {entrypoint}"
+    assert os.access(entrypoint, os.X_OK), (
+        f"{entrypoint} n'a pas le bit exécutable (+x). "
+        "Corriger : chmod +x infra/frontend-nginx/entrypoint.sh"
+    )
