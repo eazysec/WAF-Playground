@@ -29,12 +29,12 @@ async function getArticleCount(page: Page): Promise<number> {
   await page.waitForFunction(
     () => {
       const empty = document.querySelector('[data-testid="help-empty"]')
-      const articles = document.querySelectorAll('[data-testid^="help-article-"]')
+      const articles = document.querySelectorAll('[data-testid="help-article-list"] [data-testid^="help-article-"]')
       return empty !== null || articles.length > 0
     },
     { timeout: 10_000 },
   )
-  return page.locator('[data-testid^="help-article-"]').count()
+  return page.locator('[data-testid="help-article-list"] [data-testid^="help-article-"]').count()
 }
 
 // ── G-FAQ-01 : lien /help visible dans la sidebar ────────────────────────────
@@ -84,7 +84,7 @@ test('G-FAQ-03 — article affiché : clic sélectionne et charge le contenu', a
     return
   }
   // Cliquer sur le premier article de la liste
-  const firstArticle = page.locator('[data-testid^="help-article-"]').first()
+  const firstArticle = page.locator('[data-testid="help-article-list"] [data-testid^="help-article-"]').first()
   await firstArticle.click()
   // Panneau de contenu visible
   await expect(page.getByTestId('help-article-view')).toBeVisible({ timeout: 10_000 })
@@ -97,6 +97,7 @@ test('G-FAQ-03 — article affiché : clic sélectionne et charge le contenu', a
 test('G-FAQ-03b — article FAQ-DEPLOY-001 : contenu Markdown affiché (qualification VM)', async ({ page }) => {
   // Ce test est spécifique à la qualification VM où FAQ-DEPLOY-001 doit être présent.
   await goToHelp(page)
+  await getArticleCount(page)  // attendre que la liste soit chargée
   const deployArticle = page.getByTestId('help-article-FAQ-DEPLOY-001')
   const isPresent = await deployArticle.count()
   if (isPresent === 0) {
@@ -128,12 +129,12 @@ test('G-FAQ-04 — recherche : saisie filtre la liste des articles', async ({ pa
   await page.waitForFunction(
     () => {
       const empty = document.querySelector('[data-testid="help-empty"]')
-      const articles = document.querySelectorAll('[data-testid^="help-article-"]')
+      const articles = document.querySelectorAll('[data-testid="help-article-list"] [data-testid^="help-article-"]')
       return empty !== null || articles.length === 0
     },
     { timeout: 5_000 },
   )
-  const afterCount = await page.locator('[data-testid^="help-article-"]').count()
+  const afterCount = await page.locator('[data-testid="help-article-list"] [data-testid^="help-article-"]').count()
   expect(afterCount).toBe(0)
 })
 
@@ -151,12 +152,12 @@ test('G-FAQ-04b — recherche : vider le champ restaure la liste complète', asy
   // Après effacement, on retrouve tous les articles
   await page.waitForFunction(
     (expectedCount: number) => {
-      const articles = document.querySelectorAll('[data-testid^="help-article-"]')
+      const articles = document.querySelectorAll('[data-testid="help-article-list"] [data-testid^="help-article-"]')
       return articles.length === expectedCount
     },
     count,
     { timeout: 5_000 },
   )
-  const restoredCount = await page.locator('[data-testid^="help-article-"]').count()
+  const restoredCount = await page.locator('[data-testid="help-article-list"] [data-testid^="help-article-"]').count()
   expect(restoredCount).toBe(count)
 })

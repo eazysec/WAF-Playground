@@ -496,9 +496,16 @@ def _build_faq_article(md_path: Path) -> dict | None:
     if lang is None or article_id is None:
         return None
 
-    fm, _ = _parse_frontmatter(text)
-    if not fm:
+    # Utiliser yaml.safe_load pour supporter les listes YAML bloc (- item)
+    # et les scalaires de bloc (summary: >) que _parse_frontmatter ne gère pas.
+    fm_match = re.match(r"^---\r?\n(.*?)\r?\n---\r?\n", text, re.DOTALL)
+    if not fm_match:
         _log.warning("FAQ : frontmatter absent dans %s — article ignoré", md_path.name)
+        return None
+    try:
+        fm: dict = yaml.safe_load(fm_match.group(1)) or {}
+    except yaml.YAMLError as exc:
+        _log.warning("FAQ : YAML invalide dans %s : %s — article ignoré", md_path.name, exc)
         return None
 
     faq_id = str(fm.get("id", article_id)).strip() or article_id
@@ -512,7 +519,12 @@ def _build_faq_article(md_path: Path) -> dict | None:
         _log.warning("FAQ : summary manquant dans %s (requis pour la recherche)", md_path.name)
 
     audience_raw = fm.get("audience", [])
-    audience: list[str] = audience_raw if isinstance(audience_raw, list) else []
+    if isinstance(audience_raw, list):
+        audience: list[str] = audience_raw
+    elif isinstance(audience_raw, str) and audience_raw:
+        audience = [audience_raw]
+    else:
+        audience = []
     audience = [a for a in audience if a in _FAQ_VALID_AUDIENCES]
 
     themes_raw = fm.get("themes", [])
