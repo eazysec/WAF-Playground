@@ -12,7 +12,8 @@ offline-bundle/
 offline/npm-cache/*
 !offline/npm-cache/.gitkeep
 
-# Logs et preuves générées automatiquement (versionnés sélectivement)
+# Specs, logs et preuves générées automatiquement (versionnés sélectivement)
+WAF-Playground-Specifications/
 docs/preuves/watchdog-*.log
 
 # Variables d'environnement (secrets runtime — jamais en git)
@@ -72,6 +73,7 @@ waf_playground.db
 
 # Mémoire Claude Code (auto-générée, non versionnée)
 memory/
+handoffs/
 
 # Node modules locaux pré-seedés (non versionnés — trop volumineux)
 src/frontend/node_modules_local/
