@@ -4189,3 +4189,65 @@ Investigation à la demande de l'utilisateur (pas un GO d'implémentation).
 **PR #64** mergée sur main (`fbee89d`). Backend déployé sur VM — migration `d6e7f8a9b0c1` appliquée, `GET /api/scenarios` → 200.
 
 Preuve : `docs/preuves/T-F104-vm-qualification-20270102.md`
+
+---
+
+## Session 2027-01-02 (suite) — F104 qualification extensibilité + preuves complètes
+
+### F104 — Qualification extensibilité corpus déclaratif (PR #65)
+
+**Objectif :** démontrer l'extensibilité réelle introduite par F104 : cycle complet ajout/exécution/versionnage/retrait d'un scénario YAML sur VM réelle, sans modifier de code ni reconstruire l'image Docker.
+
+#### Cycle WAF-TEST-001 — 7 invariants démontrés
+
+| Invariant | Preuve |
+|-----------|--------|
+| Zéro code | WAF-TEST-001.yaml copié sur VM, backend redémarré → visible sans toucher experiments.py |
+| Zéro rebuild | bind mount `./docs/scenarios:ro` suffit — image inchangée |
+| Découverte automatique | GET /api/scenarios → total=23, WAF-TEST-001 présent |
+| Snapshot figé | corpus_snapshot_json figé à la création de campagne |
+| Immutabilité historique | Résultats campagne accessibles après suppression du YAML |
+| Hash déterministe | sha256:be93e37… (v1.0) ≠ sha256:4821dc8… (v1.1), identique local=VM |
+| Dérive REF-01 prouvée | WAF-TEST-001 non reflété dans REF-01 → correction v1.1 appliquée |
+
+#### REF-01 v1.1
+
+REF-01 v1.0 avait 7 colonnes dont 5 (ID, Catégorie, Classification, Difficulté, Titre) disponibles via `GET /api/scenarios`. Correction : 3 colonnes uniquement (ID, Ce qu'il teste, Ateliers). Note de dérive et renvoi vers `/scenarios` ajoutés. Déployé sur VM (bind mount `learning/:ro`, pas de redémarrage requis).
+
+#### Tests auto-référentiels
+
+`test_scenario_registry.py` : les 2 tests qui codaient `== 22` remplacés par une comparaison au nombre réel de fichiers WAF-*.yaml dans le répertoire. Plus de constante à maintenir à la main.
+
+#### 9 tests E2E `f104-corpus-declaratif.spec.ts`
+
+Groupe A (permanent, post-retrait) : F104-2, F104-6, F104-7, F104-8, F104-9.
+Groupe B (documentés PASS durant qualification, échouent après retrait — attendu) : F104-1, F104-3, F104-4, F104-5.
+
+#### Score de qualification consolidé
+
+| Couche | Score |
+|--------|-------|
+| 14 contrôles Codex F26 (G-CORP/G-SCR) — PR #64 | 14/14 PASS |
+| 7 contrôles Playwright F104 (VM réelle) | 7/7 PASS |
+| **Total** | **21/21 PASS** |
+
+Suite complète Playwright sur VM : 106 passed, 8 failed (8 préexistants — voir T-ANO02).
+
+#### Anomalie T-ANO02 — 8 failures Playwright préexistants
+
+Indépendance F104 prouvée par git : `git log --oneline a372dd5..HEAD -- [specs]` → vide. Aucun commit F104 ne touche les fichiers de spec concernés. 4 causes racines, 4 tickets F-PLW-01→04 ouverts.
+
+| Groupe | Tests | Cause |
+|--------|-------|-------|
+| f88×3, f89×1, f90×1 | Screenshots | Baselines périmées (commit c8c5378, antérieur à F104) |
+| G-F62-3 | Learning Center | Adaptateur WAF non actif sur VM (available=[], adapter_type=None) |
+| G-F62-9 | Learning Center | Testid `workshop-W-12` → devrait être `admin-workshop-W-12` |
+| G-RLB-04-04 | Benchmark | Données compare API VM / condition hasDiff |
+
+#### Preuves versionnées
+
+- `docs/preuves/T-F104-vm-qualification-20270102.md` — mis à jour : Phase 5 Playwright ajoutée, score 21/21
+- `docs/preuves/T-F104-qualification-extensibilite-20270102.md` — cycle WAF-TEST-001, 7 invariants
+- `docs/preuves/T-ANO02-playwright-preexistants-20270102.md` — 8 failures préexistants
+
+**PR #65** mergée sur main (`5169116`). REF-01 v1.1 déployé sur VM.
