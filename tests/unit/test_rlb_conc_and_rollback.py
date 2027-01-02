@@ -166,11 +166,12 @@ class TestExperimentStartBlockedByIntent:
 
         db = MagicMock()
 
-        # _get_pending_intent returns None (WafTuningOperation query)
+        # _get_pending_intent returns None, _get_waf_uncertain returns None
         def query_side_effect(model):
             mock_q = MagicMock()
             if model is WafTuningOperation:
                 mock_q.filter.return_value.first.return_value = None
+                mock_q.filter.return_value.order_by.return_value.first.return_value = None
             return mock_q
 
         db.query.side_effect = query_side_effect
