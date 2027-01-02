@@ -241,9 +241,16 @@ async def run_adapter_ready(run_id: str, db: Session = Depends(get_db)):
                 },
             )
         _waf_meta = ["WAF_IMAGE_DIGEST", "WAF_ADAPTER_VERSION", "WAF_CRS_VERSION"]
-        _common_meta = ["TARGET_IMAGE_DIGEST", "SCENARIO_CORPUS_HASH", "RUNTIME_PROFILE"]
+        # F104 : SCENARIO_CORPUS_HASH n'est plus injecté comme variable d'env statique.
+        # Il est calculé depuis le registre au démarrage. On vérifie la disponibilité
+        # du registre à la place, et on l'ajoute à _missing si indisponible.
+        _common_meta = ["TARGET_IMAGE_DIGEST", "RUNTIME_PROFILE"]
         _required_meta = (_common_meta if current.adapter_type == "none" else _waf_meta + _common_meta)
         _missing = [k for k in _required_meta if not _os.environ.get(k)]
+        try:
+            get_registry()
+        except CorpusUnavailableError:
+            _missing.append("SCENARIO_CORPUS_HASH")
         if _missing:
             return JSONResponse(
                 status_code=422,

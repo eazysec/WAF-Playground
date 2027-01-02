@@ -41,6 +41,8 @@ COPY core/ /app/core/
 COPY cli/ /app/cli/
 # waf_sdk — stub SDK adaptateur (fourni par le build)
 COPY waf_sdk/ /app/waf_sdk/
+# scenario_validator — modèles Pydantic du corpus déclaratif F104
+COPY scenario_validator/ /app/scenario_validator/
 COPY __init__.py /app/__init__.py
 COPY alembic.ini /app/alembic.ini
 COPY start-backend.sh /app/start.sh
