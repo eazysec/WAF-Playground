@@ -17,6 +17,7 @@ from backend.api.schemas.checkpoints import (
     ResetWafRequest,
     EnvStatusResponse,
 )
+from backend.api.routers.waf_config import _get_waf_uncertain, _get_waf_ack_volume_path
 
 router = APIRouter(tags=["checkpoints"])
 
@@ -269,8 +270,10 @@ async def get_current_restoration():
 @router.get("/resets/status", response_model=EnvStatusResponse, response_model_exclude_none=True)
 async def get_reset_status(db: Session = Depends(get_db)):
     repo = CheckpointRepository(db)
+    uncertain = _get_waf_uncertain(db, _get_waf_ack_volume_path())
+    env_status = "tuning_uncertain" if uncertain else "healthy"
     return EnvStatusResponse(
-        status=repo.get_env_status(),
+        status=env_status,
         active_runs=repo.get_active_run_count(),
         observability_pressure=observability_pressure(db),
     )

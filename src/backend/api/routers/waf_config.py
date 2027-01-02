@@ -64,6 +64,9 @@ router = APIRouter(tags=["waf-config"])
 # ── Statuts de run bloquant une modification de config ────────────────────────
 _BLOCKING_RUN_STATUSES = {"PENDING", "ADAPTER_READY", "RUNNING", "COMPLETING"}
 
+# ── Statuts constituant un rétablissement effectif de la config WAF ───────────
+_RECOVERY_STATUSES = ("APPLIED", "COMPENSATED", "ROLLBACK_APPLIED")
+
 # ── Paramètres autorisés ──────────────────────────────────────────────────────
 _ALLOWED_PARAMS: set[str] = {
     "paranoia_level", "exclusions", "rule_engine", "inbound_anomaly_threshold",
@@ -326,6 +329,44 @@ def _get_pending_intent(db: Session):
         .filter(WafTuningOperation.status == "INTENT")
         .first()
     )
+
+
+def _get_waf_uncertain(db: Session, ack_volume_path: "Path | None") -> "WafTuningOperation | None":
+    """Retourne le COMPENSATION_FAILED actif si la config WAF est actuellement incertaine.
+
+    L'incertitude est présente si et seulement si le COMPENSATION_FAILED le plus récent
+    sur le moteur actif n'est pas suivi d'un rétablissement effectif (APPLIED, COMPENSATED
+    ou ROLLBACK_APPLIED) sur ce même moteur.
+
+    Absence de COMPENSATION_FAILED → HEALTHY (pas d'incertitude).
+    COMPENSATION_FAILED présent sans rétablissement → UNCERTAIN (absence d'information ≠ HEALTHY).
+    FAILED_APPLICATION et REFUSED ne constituent pas un rétablissement.
+
+    Apply et Rollback ne sont pas bloqués : ils constituent les opérations de récupération.
+    Les expériences (campagnes, shots, fuzzer) sont bloquées pour préserver la validité expérimentale.
+    """
+    active_adapter = os.environ.get("WAF_ADAPTER", "no-waf")
+    comp_failed = (
+        db.query(WafTuningOperation)
+        .filter(
+            WafTuningOperation.status == "COMPENSATION_FAILED",
+            WafTuningOperation.adapter_type == active_adapter,
+        )
+        .order_by(WafTuningOperation.updated_at.desc())
+        .first()
+    )
+    if comp_failed is None:
+        return None
+    recovery = (
+        db.query(WafTuningOperation)
+        .filter(
+            WafTuningOperation.status.in_(list(_RECOVERY_STATUSES)),
+            WafTuningOperation.adapter_type == active_adapter,
+            WafTuningOperation.updated_at > comp_failed.updated_at,
+        )
+        .first()
+    )
+    return None if recovery else comp_failed
 
 
 def _new_audit(action: str, entity_id: str, outcome: str, http_status: int | None) -> AuditLog:

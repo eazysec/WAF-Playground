@@ -143,7 +143,8 @@ export default function RuleLab() {
     statusState.status === 'ok' ? statusState.data.activeRuns : 0
   const tuningUncertain = envStatus === 'tuning_uncertain'
   const runBlocked = activeRuns > 0
-  const applyBlocked = tuningUncertain || runBlocked
+  // Apply reste autorisé en état uncertain : c'est le chemin de récupération.
+  const applyBlocked = runBlocked
 
   // ── Calcul du diff ──────────────────────────────────────────────────────────
   const plChanged = activePl !== currentPl

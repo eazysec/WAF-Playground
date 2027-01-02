@@ -24,7 +24,10 @@ from backend.api.schemas.experiments import (
     ScenarioResultsPage,
 )
 from backend.config.settings import settings
-from backend.api.routers.waf_config import read_current_waf_config_data, _get_pending_intent
+from backend.api.routers.waf_config import (
+    read_current_waf_config_data, _get_pending_intent,
+    _get_waf_uncertain, _get_waf_ack_volume_path,
+)
 from core.domain.exceptions import NotFoundError, ConflictError
 from typing import Optional
 
@@ -658,6 +661,23 @@ async def start_experiment(experiment_id: str, db: Session = Depends(get_db)):
                 "title": "Error",
                 "status": 409,
                 "detail": f"Cannot start experiment: WAF tuning operation {pending.id} in progress (INTENT)",
+            },
+        )
+    # Vérifier que la config WAF n'est pas en état incertain (COMPENSATION_FAILED sans rétablissement)
+    uncertain = _get_waf_uncertain(db, _get_waf_ack_volume_path())
+    if uncertain:
+        return JSONResponse(
+            status_code=409,
+            media_type="application/problem+json",
+            content={
+                "type": "https://waf-playground.local/errors/409",
+                "title": "Error",
+                "status": 409,
+                "detail": (
+                    f"Cannot start experiment: WAF config uncertain "
+                    f"(COMPENSATION_FAILED op_id={uncertain.id}). "
+                    "Apply a known config to recover before running experiments."
+                ),
             },
         )
 

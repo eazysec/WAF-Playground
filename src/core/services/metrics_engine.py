@@ -207,6 +207,10 @@ def _ratio(n, d):
 
 
 def _matrix(rows, field):
+    if not rows:
+        # No observations at all → null numerators (D-46: absent metrics return null, never 0)
+        _na = dict(value=None, numerator=None, denominator=None, na_reason="no_data", metric_category="ratio")
+        return dict(recall=_na, fpr=_na, fnr=_na, precision=_na, f1=_na, accuracy=_na)
     counts = Counter(row[field] for row in rows)
     tp, tn, fp, fn = (counts[k] for k in ("TP", "TN", "FP", "FN"))
     return dict(recall=_ratio(tp, tp + fn), fpr=_ratio(fp, fp + tn),

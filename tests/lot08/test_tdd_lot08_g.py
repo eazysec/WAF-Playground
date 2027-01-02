@@ -8,7 +8,7 @@ Couvre les 7 états AuditLog de WafTuningOperation :
 Et les chemins nominal + dégradé de la saga :
     - Paramètres invalides → REFUSED (422)
     - Run en vol → 409 (aucune opération créée)
-    - Env TUNING_UNCERTAIN → 409
+    - COMPENSATION_FAILED (WAF incertain) → statut tuning_uncertain, Apply autorisé (récupération), expériences bloquées
     - Saga INTENT déjà en cours → 409
     - Adaptateur sans hot_reload → REFUSED (422)
     - Chemin nominal → APPLIED (200)
@@ -33,7 +33,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from backend.infrastructure.db.models import Base, Run, EnvStatus, WafTuningOperation, RunSnapshot
+from backend.infrastructure.db.models import Base, Run, WafTuningOperation, RunSnapshot
 from backend.infrastructure.db.session import get_db
 from backend.main import app
 
@@ -263,24 +263,87 @@ class TestBlockingStates:
 
         assert resp.status_code == 409
 
-    def test_tuning_uncertain_blocks(self, client, db_session):
-        """EnvStatus TUNING_UNCERTAIN → 409."""
-        env = EnvStatus(id=1, status="tuning_uncertain", updated_at=_utcnow())
-        db_session.add(env)
+    def test_compensation_failed_signals_uncertain(self, client, db_session):
+        """COMPENSATION_FAILED sur le moteur actif → GET /api/resets/status retourne tuning_uncertain."""
+        import os
+        active_adapter = os.environ.get("WAF_ADAPTER", "no-waf")
+        op = WafTuningOperation(
+            id=_new_id(), status="COMPENSATION_FAILED",
+            adapter_type=active_adapter,
+            params=json.dumps({"paranoia_level": 2}),
+            created_at=_utcnow(), updated_at=_utcnow(),
+        )
+        db_session.add(op)
         db_session.commit()
+        resp = client.get("/api/resets/status")
+        assert resp.status_code == 200
+        assert resp.json()["status"] == "tuning_uncertain"
 
+    def test_compensation_failed_apply_still_allowed(self, client, db_session):
+        """COMPENSATION_FAILED → Apply WAF config reste autorisé (chemin de récupération, pas de deadlock)."""
+        import os
+        active_adapter = os.environ.get("WAF_ADAPTER", "no-waf")
+        op = WafTuningOperation(
+            id=_new_id(), status="COMPENSATION_FAILED",
+            adapter_type=active_adapter,
+            params=json.dumps({"paranoia_level": 2}),
+            created_at=_utcnow(), updated_at=_utcnow(),
+        )
+        db_session.add(op)
+        db_session.commit()
+        with patch("backend.api.routers.waf_config._make_adapter") as mock:
+            mock.return_value = _mock_modsec_adapter()
+            resp = client.post("/api/waf/config", json={"params": {"paranoia_level": 1}})
+        assert resp.status_code == 200
+
+    def test_restore_in_progress_blocks_apply(self, client, db_session):
+        """WafTuningOperation INTENT en cours → Apply → 409 avec 'INTENT' dans le detail."""
+        op = WafTuningOperation(
+            id=_new_id(), status="INTENT",
+            adapter_type="modsecurity-nginx-crs",
+            params=json.dumps({"paranoia_level": 1}),
+            created_at=_utcnow(), updated_at=_utcnow(),
+        )
+        db_session.add(op)
+        db_session.commit()
         resp = client.post("/api/waf/config", json={"params": {"paranoia_level": 2}})
         assert resp.status_code == 409
-        assert "tuning_uncertain" in resp.json()["detail"]
+        assert "INTENT" in resp.json()["detail"]
 
-    def test_checkpoint_restore_in_progress_blocks(self, client, db_session):
-        """EnvStatus CHECKPOINT_RESTORE_IN_PROGRESS → 409."""
-        env = EnvStatus(id=1, status="checkpoint_restore_in_progress", updated_at=_utcnow())
-        db_session.add(env)
+    def test_recovery_lifts_tuning_uncertain(self, client, db_session):
+        """COMPENSATION_FAILED + APPLIED postérieur → GET /api/resets/status → healthy.
+
+        Vérifie que le record COMPENSATION_FAILED est préservé en DB (historique immuable).
+        """
+        import os, time
+        active_adapter = os.environ.get("WAF_ADAPTER", "no-waf")
+        t1 = _utcnow()
+        op_failed = WafTuningOperation(
+            id=_new_id(), status="COMPENSATION_FAILED",
+            adapter_type=active_adapter,
+            params=json.dumps({"paranoia_level": 2}),
+            created_at=t1, updated_at=t1,
+        )
+        db_session.add(op_failed)
         db_session.commit()
-
-        resp = client.post("/api/waf/config", json={"params": {"paranoia_level": 2}})
-        assert resp.status_code == 409
+        # APPLIED postérieur (timestamp ultérieur)
+        t2 = datetime.now(timezone.utc).isoformat()
+        op_recovery = WafTuningOperation(
+            id=_new_id(), status="APPLIED",
+            adapter_type=active_adapter,
+            params=json.dumps({"paranoia_level": 1}),
+            created_at=t2, updated_at=t2,
+        )
+        db_session.add(op_recovery)
+        db_session.commit()
+        resp = client.get("/api/resets/status")
+        assert resp.status_code == 200
+        assert resp.json()["status"] == "healthy"
+        # Historique préservé : COMPENSATION_FAILED toujours en DB
+        count = db_session.query(WafTuningOperation).filter(
+            WafTuningOperation.status == "COMPENSATION_FAILED"
+        ).count()
+        assert count == 1
 
     def test_ongoing_intent_blocks(self, client, db_session):
         """WafTuningOperation INTENT déjà en cours → 409."""

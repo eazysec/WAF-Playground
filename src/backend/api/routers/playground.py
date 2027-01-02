@@ -319,6 +319,10 @@ async def create_shot(payload: ShotCreate, request: Request, db: Session = Depen
         return _problem(409, "Bascule de moteur en cours, shot non autorisé", "switch-engaging")
     if _ar.any_switch_failed():
         return _problem(409, "Moteur WAF en état inconnu, vérifiez la console", "switch-failed")
+    from backend.api.routers.waf_config import _get_waf_uncertain, _get_waf_ack_volume_path
+    _uncertain = _get_waf_uncertain(db, _get_waf_ack_volume_path())
+    if _uncertain:
+        return _problem(409, f"Config WAF incertaine (COMPENSATION_FAILED op_id={_uncertain.id}). Appliquez une config connue pour rétablir l'état avant d'utiliser le Playground.", "waf-config-uncertain")
 
     # Validation taille corps
     if payload.body is not None and len(payload.body.encode("utf-8")) > _MAX_BODY_BYTES:
@@ -1594,6 +1598,10 @@ def _apply_positions(template: str, positions: list[str], values: list[str]) -> 
 @router.post("/playground/fuzzer/jobs", response_model=FuzzerJobCreatedResponse, status_code=201)
 async def create_fuzzer_job(payload: FuzzerJobCreate, db: Session = Depends(get_db)):
     """Crée un job Fuzzer Sniper ou Pitchfork."""
+    from backend.api.routers.waf_config import _get_waf_uncertain, _get_waf_ack_volume_path
+    _uncertain = _get_waf_uncertain(db, _get_waf_ack_volume_path())
+    if _uncertain:
+        return _problem(409, f"Config WAF incertaine (COMPENSATION_FAILED op_id={_uncertain.id}). Appliquez une config connue avant d'utiliser le Fuzzer.", "waf-config-uncertain")
     # Validation : template doit contenir au moins un marqueur §xxx§
     all_text = payload.path + (payload.body or "")
     if not _re.search(r"§[^§]+§", all_text):
@@ -1853,6 +1861,10 @@ class PlCompareResultResponse(BaseModel):
 @router.post("/playground/pl-compare", response_model=PlCompareCreatedResponse, status_code=201)
 async def create_pl_compare(payload: PlCompareCreate, db: Session = Depends(get_db)):
     """Crée 4 runs (PL 1-4) pour comparer le comportement WAF selon le paranoia level."""
+    from backend.api.routers.waf_config import _get_waf_uncertain, _get_waf_ack_volume_path
+    _uncertain = _get_waf_uncertain(db, _get_waf_ack_volume_path())
+    if _uncertain:
+        return _problem(409, f"Config WAF incertaine (COMPENSATION_FAILED op_id={_uncertain.id}). Appliquez une config connue avant d'utiliser PL Compare.", "waf-config-uncertain")
     import hashlib as _hashlib
 
     pl_compare_id = str(uuid.uuid4())
