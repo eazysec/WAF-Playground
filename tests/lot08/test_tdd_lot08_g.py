@@ -768,7 +768,7 @@ class TestCompareRuns:
         assert "provenance" in body
 
     def test_compare_config_diff_paranoia_levels(self, client, db_session):
-        """configDiff.paranoiaLevel expose les niveaux A et B."""
+        """configDiff.paranoia_level expose les niveaux A et B."""
         run_a = self._create_run(db_session)
         run_b = self._create_run(db_session)
         self._add_snapshot(db_session, run_a.id, pl=1)
@@ -777,8 +777,8 @@ class TestCompareRuns:
 
         resp = client.get(f"/api/runs/{run_a.id}/compare/{run_b.id}")
         diff = resp.json()["configDiff"]
-        assert diff["paranoiaLevel"]["a"] == 1
-        assert diff["paranoiaLevel"]["b"] == 2
+        assert diff["paranoia_level"]["a"] == 1
+        assert diff["paranoia_level"]["b"] == 2
 
     def test_compare_null_not_zero(self, client, db_session):
         """Métriques absentes retournent null, jamais 0 (D-46)."""

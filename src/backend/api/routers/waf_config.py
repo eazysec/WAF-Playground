@@ -897,7 +897,7 @@ def _compute_config_diff(snap_a, snap_b) -> dict:
             "a": snap_a.crs_version if snap_a else None,
             "b": snap_b.crs_version if snap_b else None,
         },
-        "paranoiaLevel": {
+        "paranoia_level": {
             "a": config_a.get("paranoia_level"),
             "b": config_b.get("paranoia_level"),
         },

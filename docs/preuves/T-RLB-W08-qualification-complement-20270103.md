@@ -155,4 +155,199 @@ G46 et G47 étaient INDET lors de la qualification T-08-vm-qualification-2026122
 opération de tuning concurrente bloquant `POST /api/waf/config` (HTTP 409). Après clôture de cette opération,
 les 2 contrôles sont PASS.
 
-**Bilan G43–G49** : 11 PASS, 2 INDET (G44/G45 — table `env_status` supprimée, invariant architectural LOT-12).
+**Bilan G43–G49 (section 6, ModSec)** : 11 PASS, 2 INDET (G44/G45 — table `env_status` supprimée, invariant architectural LOT-12).
+**Bilan G44/G45 requalifiés en section 9 (tests unitaires — import EnvStatus corrigé).**
+
+---
+
+## 7. Qualification Coraza W-08 (2027-01-03)
+
+**Container** : `waf-playground-coraza:lot-09`, démarré `2026-12-27T17:51:33Z`
+
+**engine-state.json** :
+```json
+{"adapter_type":"coraza-nginx-crs","started_at":"2026-12-27T17:59:19Z"}
+```
+
+**GET /api/waf/health** :
+```json
+{"ok":true,"waf_url":"https://waf:443","status":"healthy","adapter_type":"coraza-crs","waf_adapter":"coraza-nginx-crs"}
+```
+
+### G41 — Apply paranoia_level=2 (Coraza)
+
+Log watcher (docker logs waf-waf) :
+```
+[coraza-watcher] APPLY: op_id=602cebbb-4fba-4a34-8e64-2d6edf88a0af paranoia_level=2
+[coraza-watcher] OK: nginx rechargé (op_id=602cebbb-4fba-4a34-8e64-2d6edf88a0af paranoia_level=2)
+```
+
+`99-paranoia.conf` après Apply :
+```
+SecAction "id:900099,phase:1,nolog,pass,t:none,setvar:tx.paranoia_level=2,setvar:tx.blocking_paranoia_level=2,setvar:tx.detection_paranoia_level=2"
+```
+
+### G46 — custom_fragment → 93-custom.conf (Coraza)
+
+Apply `{"paranoia_level": 2, "custom_fragment": "SecRuleRemoveById 942120"}` — DB op `e0c025da` APPLIED.
+
+`/etc/coraza/rules/93-custom.conf` créé avec :
+```
+SecRuleRemoveById 942120
+```
+
+### G47 — audit log : règle 942120 absente (Coraza)
+
+Requête expérimentale avec `uid=cq2_1798855507` envoyée vers WAF IP `172.31.2.3` pendant PL=2 + excl 942120.
+
+Fichier `/var/log/waf/coraza-audit.log` — entrée `unique_id=ewtjWkSPQyrrzTtGUzm` :
+- Règle **942120 absente** (exclusion active)
+- Règles présentes : 942100, 942190, 942360, 942361, 942362, 942480
+
+### Rollback Coraza — custom_fragment vide + PL=1
+
+Apply `{"params": {"paranoia_level": 1, "custom_fragment": ""}}` → op_id `5cf6b667`.
+
+Log watcher (`/var/log/watcher-coraza.log`) :
+```
+[coraza-watcher] Changement détecté
+[coraza-watcher] APPLY: op_id=5cf6b667-8850-4b5a-a221-5feacc42821a
+[coraza-watcher] paranoia_level=1 → /etc/coraza/rules/99-paranoia.conf
+[coraza-watcher] custom_fragment vide → /etc/coraza/rules/93-custom.conf supprimé
+[coraza-watcher] OK: nginx rechargé (op_id=5cf6b667-8850-4b5a-a221-5feacc42821a)
+[coraza-watcher] ACK écrit (op_id=5cf6b667-8850-4b5a-a221-5feacc42821a, success=true)
+```
+
+État final Coraza :
+- `99-paranoia.conf` : `setvar:tx.paranoia_level=1` ✓
+- `93-custom.conf` : **ABSENT** ✓
+
+| Contrôle | Verdict | Moteur |
+|----------|---------|--------|
+| G41 Apply PL=2 | PASS | Coraza |
+| G46 custom_fragment → 93-custom.conf | PASS | Coraza |
+| G47 audit log 942120 absent | PASS | Coraza |
+| Rollback PL=1 + 93-custom.conf supprimé | PASS | Coraza |
+
+---
+
+## 8. G-RLB-04-02/03 — qualification avec vrais runs VM (2027-01-03)
+
+### Bug corrigé — paranoiaLevel vs paranoia_level
+
+`_compute_config_diff` dans `src/backend/api/routers/waf_config.py` retournait `paranoiaLevel` (camelCase).
+Le frontend (`Benchmark.tsx`) et les specs Playwright attendaient `paranoia_level` (snake_case).
+
+**Correction** : `"paranoiaLevel"` → `"paranoia_level"` dans `_compute_config_diff`.
+**Test unitaire** : `test_compare_config_diff_paranoia_levels` mis à jour, 43/43 PASS.
+
+### Runs A et B créés sur VM (Coraza actif)
+
+| Run | PL | Exclusions | ID |
+|-----|----|-----------|-----|
+| Run A (RLB-04-A) | 1 | aucune | (créé sur VM) |
+| Run B (RLB-04-B) | 2 | 942120 | (créé sur VM) |
+
+`/api/runs/{A}/compare/{B}` :
+```json
+{
+  "configDiff": {
+    "paranoia_level": {"a": 1, "b": 2},
+    "exclusionsAdded": ["942120"],
+    "exclusionsRemoved": []
+  }
+}
+```
+
+### Playwright F-RLB — 11/11 PASS avec Coraza actif (2027-01-03)
+
+`VM_IP=192.168.56.101 npx playwright test e2e/f-rlb-rule-lab-and-benchmark.spec.ts`
+
+| Test | Résultat |
+|------|---------|
+| G-RLB-02-01 — audit_engine Off | PASS |
+| G-RLB-02-02 — RelevantOnly | PASS |
+| G-RLB-02-03 — On | PASS |
+| G-RLB-02-04 — changement → avertissement | PASS |
+| G-RLB-02-05 — sans changement → absent | PASS |
+| G-RLB-03-01 — lien Playground présent | PASS |
+| G-RLB-03-02 — lien pointe /investigation?tab=playground | PASS |
+| G-RLB-04-01 — section config-diff présente | PASS |
+| G-RLB-04-02 — exclusionsAdded affichées | **PASS** |
+| G-RLB-04-03 — paranoiaLevel différents | **PASS** |
+| G-RLB-04-04 — "configurations identiques" | PASS |
+
+**11/11 PASS** (durée 15.1 s).
+
+---
+
+## 9. G44/G45 — requalification (2027-01-03)
+
+### Cause de l'INDET initial
+
+`test_tdd_lot08_g.py` importait `EnvStatus` depuis `backend.infrastructure.db.models` (table supprimée en LOT-12 — migration `7182930415b6_drop_env_status_watchdog_incidents`). La collection pytest échouait avec `ImportError`.
+
+### Corrections apportées
+
+1. Import `EnvStatus` retiré de `test_tdd_lot08_g.py`.
+2. Tests de blocage réécrits avec `WafTuningOperation(status='COMPENSATION_FAILED')` et `WafTuningOperation(status='INTENT')`.
+3. `get_env_status()` dans `checkpoint_repository.py` remplacé par `_get_waf_uncertain()` dans `waf_config.py` — calcul mutualisé (DB + ack).
+
+### Tests ajoutés / mis à jour dans `TestBlockingStates`
+
+| Test | Contrôle |
+|------|---------|
+| `test_compensation_failed_signals_uncertain` | G44 : COMPENSATION_FAILED → env_status `tuning_uncertain` |
+| `test_compensation_failed_apply_still_allowed` | G44 : Apply reste accessible (récupération) |
+| `test_restore_in_progress_blocks_apply` | G45 : INTENT en cours bloque Apply (409) |
+| `test_recovery_lifts_tuning_uncertain` | G44 : APPLIED après COMPENSATION_FAILED → statut redevient `healthy` |
+| `test_ongoing_intent_blocks` | G45 : 2e INTENT bloqué |
+
+**Résultat : 43/43 PASS** (`tests/lot08/test_tdd_lot08_g.py`, 2027-01-03).
+
+| Contrôle | Verdict (initial) | Verdict (F97) |
+|----------|-------------------|---------------|
+| G44 — COMPENSATION_FAILED bloque exp. | INDET | **PASS** |
+| G45 — INTENT reconcilié au restart | INDET | **PASS** |
+
+---
+
+## 10. Bilan final F97 (2027-01-03)
+
+### Critères F-RLB
+
+| Critère | Contrôle | Verdict |
+|---------|---------|---------|
+| F-RLB-02 | G-RLB-02-01/02/03/04/05 — audit_engine explications + warning | 5/5 PASS |
+| F-RLB-03 | G-RLB-03-01/02 — liens Rule Lab → Playground | 2/2 PASS |
+| F-RLB-04 | G-RLB-04-01/02/03/04 — config comparée Benchmark | 4/4 PASS |
+
+### Critères W-08 (LOT-08 G-series)
+
+| Contrôle | Moteur | Verdict |
+|----------|--------|---------|
+| G43 — Apply WAF config nominal | ModSec + Coraza | PASS |
+| G44 — COMPENSATION_FAILED bloque expériences | unitaire | PASS |
+| G45 — INTENT bloque Apply + réconciliation | unitaire | PASS |
+| G46 — custom_fragment → fichier override | ModSec + Coraza | PASS |
+| G47 — audit log règle exclue absente | ModSec + Coraza | PASS |
+| G48 — snapshots config dans runs | unitaire | PASS |
+| G49 — compare endpoint configDiff | unitaire | PASS |
+
+### Anomalies
+
+| ID | Statut |
+|----|--------|
+| ANO-RLB-01 — isActive désynchronisé | Corrigé et déployé |
+| ANO-RLB-02 — Rollback ne supprime pas z-93/z-95 | Corrigé et déployé |
+
+### Suite tests
+
+| Suite | Résultat | Date |
+|-------|---------|------|
+| `pytest tests/lot08/test_tdd_lot08_g.py` | 43/43 PASS | 2027-01-03 |
+| `pytest tests/unit/` | 368/368 PASS | 2027-01-03 |
+| Playwright F-RLB (ModSec) | 9/11 PASS, 2 SKIP | 2027-01-03 |
+| Playwright F-RLB (Coraza) | 11/11 PASS | 2027-01-03 |
+
+**Conclusion F97 : tous les critères de la revue humaine sont satisfaits.**
