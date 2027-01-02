@@ -1,13 +1,16 @@
 ---
 id: W-13
 version: "1.0"
-status: DRAFT
+status: READY
 required_capabilities: [detection, prevention]
 requires_checkpoint: true
 nature: practical
 niveau: 4/5
 duree: 75-90 min (estimé)
 modalites: [guidée, semi-guidée]
+workspace: experimentation
+destination_path: /benchmark
+destination_label: Benchmark
 ---
 
 # W-13 — Techniques d'évasion de WAF : encodages, contournements et limites
@@ -30,7 +33,7 @@ Niveau 4/5 (avancé). Prérequis : W-05 réalisé (normalisation CRS, transforma
 
 - WAF actif (ModSecurity ou Coraza, CRS actif), mode prévention, PL1.
 - Checkpoint factory ou instructor restauré avant de commencer.
-- Dashboard accessible : Benchmark, Rule Lab (`/rule-lab`), Investigation (Studio D5).
+- Dashboard accessible : Benchmark, Rule Lab (`/rule-lab`), Investigation Studio (`/investigation/studio`).
 - Endpoint `/lab/encoding/` actif sur la cible (mode `simulate` ou `vulnerable`).
 - Accès à `GET /api/waf/health` pour lire la version CRS et le PL actif.
 
@@ -107,6 +110,14 @@ Avant d'exécuter, formuler une hypothèse sur chaque input ci-dessous :
 
 **1b — Exécution**
 
+> **Important :** ces requêtes contiennent des patterns de path traversal que le WAF bloque en mode prévention. Passer temporairement en mode détection pour que les requêtes atteignent `/lab/encoding/` et retournent une réponse analysable :
+> ```bash
+> curl -sk -X POST https://$VM_IP/api/waf/config \
+>   -H "Content-Type: application/json" \
+>   -d '{"params": {"rule_engine": "detection"}}'
+> ```
+> Revenir en mode blocage après l'étape 1 (voir "Retour à l'état initial").
+
 ```bash
 # Input en clair : le framework a déjà décodé avant de passer à encoding_lab
 curl -sk "https://$VM_IP/lab/encoding/?input=/../etc/passwd" | python3 -c "
@@ -180,7 +191,7 @@ for r in items:
 
 Questions :
 1. CRS décode-t-il une fois ou 2 fois dans son pipeline `t:urlDecodeUni` ?
-2. Quelle règle CRS déclenche sur WAF-EVADE-003 ? (Chercher dans les logs : `docker logs waf-waf | grep EVADE-003` ou Studio D5.)
+2. Quelle règle CRS déclenche sur WAF-EVADE-003 ? (Chercher dans les logs : `docker logs waf-waf | grep EVADE-003` ou Investigation Studio.)
 3. Si le verdict de WAF-EVADE-003 est `blocked` : cela signifie que CRS inspecte aussi les encodages `%2e%2e` résiduels (après 1 décodage). Quelle règle CRS couvre ce pattern ?
 4. Si le verdict est `allowed` : à quel PL la règle correspondante se déclenche-t-elle ?
 
@@ -403,6 +414,6 @@ Restaurer le checkpoint factory ou instructor via le dashboard si l'état WAF a 
 - Libinjection : analyse sémantique SQL/XSS, tokenisation, base de signatures.
 - WAF-EVADE-001/002/003/004 : fichiers YAML dans `docs/scenarios/`.
 - WAF-NORM-001/002 : fichiers YAML dans `docs/scenarios/` (référence W-05).
-- W-05 : transformations CRS, normalisation, Studio D5.
-- Règles CRS concernées : 942100 (libinjection SQLi), 930110/930120 (path traversal), 941110/941160 (XSS entités HTML PL3+).
+- W-05 : transformations CRS, normalisation, Investigation Studio.
+- Règles CRS concernées : 942100 (libinjection SQLi), 930110/930120 (path traversal), 941110 (XSS entités HTML — PL1 en CRS 4.x, PL3 en CRS 3.x), 941390 (JavaScript method), 941100 (libinjection XSS).
 - Endpoint `/lab/encoding/` : `targets/playground-target/src/target/modules/encoding_lab.py`.

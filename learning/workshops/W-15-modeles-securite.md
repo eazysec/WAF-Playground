@@ -1,13 +1,16 @@
 ---
 id: W-15
 version: "1.0"
-status: DRAFT
-required_capabilities: [detection, prevention, rule_lab]
+status: READY
+required_capabilities: [detection, prevention]
 requires_checkpoint: true
 nature: practical
 niveau: 3/5
 duree: 60-75 min (estimé)
 modalites: [guidée, semi-guidée]
+workspace: experimentation
+destination_path: /rule-lab
+destination_label: Rule Lab
 ---
 
 # W-15 — Modèles de sécurité WAF
@@ -340,8 +343,8 @@ Format : `docs/preuves/T-W-15-qualification-YYYYMMDD.md`.
 
 1. Rollback le custom_fragment actuel dans le Rule Lab. Vérifier `in_sync=true`.
 2. Vérifier comportementalement : GET `/lab/auth/login` → HTTP 200 (plus de blocage de méthode).
-3. Restaurer le checkpoint factory : `POST /api/learning/workshops/W-15/start` ou procédure formateur.
-4. Vérifier `GET /api/checkpoints/env` → `status=healthy`.
+3. Restaurer le checkpoint factory via la page Checkpoints (`/checkpoints`) ou en relançant l'atelier depuis le Learning Center.
+4. Vérifier `GET /api/waf/health` → `status: healthy`.
 
 ```bash
 # Vérifier l'état final
