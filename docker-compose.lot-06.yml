@@ -92,10 +92,13 @@ services:
 
   # ── target ──────────────────────────────────────────────────────────────────
   # app.py et transmission.py mis à jour LOT-06 (observations via collecteur).
+  # Modules ajoutés par bind-mount au fil des lots (image non reconstruite).
   target:
     volumes:
       - ./targets/playground-target/src/target/app.py:/app/src/target/app.py:ro
       - ./targets/playground-target/src/target/transmission.py:/app/src/target/transmission.py:ro
+      - ./targets/playground-target/src/target/modules/api_contract_lab.py:/app/src/target/modules/api_contract_lab.py:ro
+      - ./targets/playground-target/src/target/modules/nosql_lab.py:/app/src/target/modules/nosql_lab.py:ro
     labels:
       waf-playground.lot: "06"
       waf-playground.service: "target"

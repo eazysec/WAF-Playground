@@ -157,9 +157,9 @@ Questions :
 **Objectif :** appliquer un modèle positif manuel qui restreint le format du champ `owner` et
 observer ses capacités et ses limites par rapport à la spec OpenAPI.
 
-**Prédiction :** avec une SecRule qui valide le format email du champ `owner` dans le body JSON,
-la requête A (owner non-email) doit être bloquée. Les requêtes B, C, D ne seront pas protégées
-par cette règle (champs différents).
+**Prédiction :** avec une SecRule `!@rx` qui cherche un email valide dans le body JSON, la
+requête A (owner non-email) doit être bloquée. Qu'en est-il de D (owner absent) ? Les requêtes
+B et C (done et priority) ne seront pas protégées : la règle ne couvre que le champ `owner`.
 
 **Custom_fragment à appliquer dans le Rule Lab :**
 
@@ -173,7 +173,7 @@ SecRule REQUEST_URI "@beginsWith /lab/api-contract/items" \
   "id:7030,phase:2,deny,status:422,log,\
   msg:'owner field must be a valid email address',\
   chain"
-  SecRule REQUEST_BODY "!@rx \"owner\"\s*:\s*\"[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}\"" \
+  SecRule REQUEST_BODY "!@rx \x22owner\x22\s*:\s*\x22[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}\x22" \
     "t:none"
 ```
 
@@ -181,19 +181,21 @@ SecRule REQUEST_URI "@beginsWith /lab/api-contract/items" \
 2. Dans le Playground, renvoyer les 4 requêtes (A, B, C, D) de l'étape 1.
 
 Questions :
-- Quelle requête est bloquée ? (attendu : A uniquement)
-- Les requêtes B (`done: "peut-être"`), C (`priority: 99`) et D (owner absent) sont-elles
-  bloquées ? Pourquoi ?
-- La requête D (owner absent) : la regex cherche `"owner":`. Si le champ est absent du JSON,
-  la regex ne matche pas → la règle ne s'applique pas → requête acceptée. Est-ce le comportement
-  attendu pour un champ obligatoire ?
+- Quelles requêtes sont bloquées ? (attendu : A et D ; B et C passent)
+- Les requêtes B (`done: "peut-être"`) et C (`priority: 99`) sont-elles bloquées ? Pourquoi ?
+- La requête D (owner absent) : la SecRule utilise `!@rx` (bloque si le pattern N'EST PAS trouvé).
+  Si owner est absent du JSON, la regex `"owner":<email>` ne matche pas → `!@rx` est vrai →
+  la règle se déclenche → requête **bloquée**. Ce comportement est-il intentionnel ou fortuit ?
+  La règle protège-t-elle parce qu'elle sait qu'owner est obligatoire, ou parce qu'elle cherche
+  un pattern email et ne le trouve nulle part dans le body ?
 - Si l'API évolue et ajoute un champ `assignee` aussi de format email, combien de règles
   faut-il écrire ?
 
-> **Limite du modèle positif manuel :** la SecRule connaît le nom du champ mais pas sa
-> sémantique JSON. Elle inspecte le body comme une chaîne de caractères, sans parser le JSON.
-> Elle est fragile aux variations de formatage (`"owner" :` avec espace, clé absente, etc.)
-> et doit être maintenue à chaque évolution du contrat.
+> **Limite du modèle positif manuel :** la SecRule inspecte le body comme une chaîne de
+> caractères, sans parser le JSON. Elle couvre `owner` (présent et valide, ou absent) via le
+> mécanisme `!@rx`, mais pas `done` ni `priority` : chaque champ à valider nécessite une
+> règle dédiée. La règle est aussi fragile aux variations de formatage (`"owner" :` avec
+> espace selon certains clients) et doit être maintenue à chaque évolution du contrat.
 
 ---
 
@@ -238,10 +240,10 @@ Comparer les 4 approches sur les 4 violations de l'étape 1 :
 
 | Violation | CRS négatif | SecRule manuelle | Valid. applicative | Valid. OpenAPI |
 |-----------|-------------|------------------|--------------------|----------------|
-| owner non-email (A) | Non détecté | Détecté (règle 7030) | Détecté (SECURE) | Détecté |
+| owner non-email (A) | Non détecté | Détecté (règle 7030, !@rx) | Détecté (SECURE) | Détecté |
 | done string (B) | Non détecté | Non couvert | Détecté (SECURE) | Détecté |
 | priority hors plage (C) | Non détecté | Non couvert | Détecté (SECURE) | Détecté |
-| owner absent (D) | Non détecté | Non couvert (regex ne matche pas) | Détecté (SECURE) | Détecté |
+| owner absent (D) | Non détecté | Détecté (règle 7030, !@rx — owner absent = pattern introuvable) | Détecté (SECURE) | Détecté |
 
 Questions :
 - Pourquoi la SecRule manuelle de l'étape 2 ne couvre-t-elle pas les violations B, C, D ?
@@ -282,7 +284,7 @@ print('custom_fragment:', c.get('custom_fragment') or '(vide)')
 
 - Étape 1 : les 4 requêtes A, B, C, D retournent HTTP 200, `waf_decision_observed=allowed`.
   La réponse contient `spec_violations` listant les champs qui violent le contrat.
-- Étape 2 : avec la règle 7030, seule la requête A est bloquée (HTTP 422). B, C, D passent.
+- Étape 2 : avec la règle 7030, les requêtes A et D sont bloquées (HTTP 422). B et C passent. La SecRule `!@rx` bloque tout body où le pattern email de owner n'est pas trouvé, ce qui couvre owner non-email (A) et owner absent (D) par le même mécanisme.
 - Étape 3a : en mode SECURE, la cible retourne HTTP 400 avec `validation_error.field` pour
   chaque violation. Le WAF n'est pas impliqué dans ce blocage.
 - Étape 3b : tableau de comparaison des 4 approches complété par l'apprenant.
@@ -303,8 +305,10 @@ print('custom_fragment:', c.get('custom_fragment') or '(vide)')
 ## Indices progressifs
 
 - **Indice 1** : Pour l'étape 2, si la règle 7030 bloque aussi les requêtes bien formées,
-  vérifier l'échappement des guillemets dans le custom_fragment du Rule Lab. La regex
-  `\"owner\"` doit correspondre exactement au texte `"owner"` dans le body JSON.
+  vérifier la syntaxe des guillemets dans le custom_fragment. Le Rule Lab transmet la règle
+  telle quelle via l'API JSON. Les guillemets littéraux dans le pattern `@rx` doivent être
+  écrits en hexadécimal (`\x22`) et non en séquence d'échappement (`\"`), qui est interprétée
+  différemment selon la couche de transport.
 - **Indice 2** : Pour la question sur `done: "peut-être"` en étape 1 — chercher dans les
   règles CRS actives s'il existe une règle qui inspecte le type des valeurs JSON. CRS 4.x
   n'a pas de règle de validation de type JSON : il cherche des patterns d'attaque dans les
@@ -312,9 +316,11 @@ print('custom_fragment:', c.get('custom_fragment') or '(vide)')
 - **Indice 3** : Pour le tableau de l'étape 3b — la colonne "Valid. OpenAPI" est hypothétique.
   Elle représente ce qu'un composant comme libopenapi-validator ferait. Ne pas la confondre
   avec ce que le WAF Playground fait réellement.
-- **Indice 4** : La SecRule `!@rx` signifie "bloque si le pattern n'est PAS trouvé". Si le
-  champ `owner` est absent du JSON, la regex ne matche nulle part dans le body → la condition
-  `!@rx` est vraie → la règle devrait bloquer. Vérifier si c'est le cas sur la requête D.
+- **Indice 4** : La SecRule `!@rx` signifie "bloque si le pattern n'est PAS trouvé". Si
+  `owner` est absent du JSON, la regex `"owner":<email>` ne matche nulle part → `!@rx` est
+  vrai → la requête est bloquée. La requête D est bloquée par la même mécanique que A, mais
+  pour une raison différente : non pas parce que la règle "sait" que owner est obligatoire,
+  mais parce qu'elle cherche un pattern email valide et ne le trouve pas.
 
 ## Erreurs fréquentes
 
@@ -336,7 +342,7 @@ print('custom_fragment:', c.get('custom_fragment') or '(vide)')
 
 - [ ] Spec OpenAPI lue et résumée (étape 0) : 4 champs identifiés avec leurs contraintes.
 - [ ] Étape 1 : 4 requêtes envoyées, aucune bloquée par le WAF, `spec_violations` relevées.
-- [ ] Étape 2 : règle 7030 appliquée, requête A bloquée, B/C/D non bloquées — différence expliquée.
+- [ ] Étape 2 : règle 7030 appliquée, requêtes A et D bloquées, B et C passantes — différence expliquée (champs done/priority hors périmètre de la règle).
 - [ ] Étape 3a : validation applicative observée (mode SECURE), distinction WAF / application formulée.
 - [ ] Tableau de l'étape 3b complété et commenté.
 - [ ] 3 questions de réflexion au moins répondues avec argument.
