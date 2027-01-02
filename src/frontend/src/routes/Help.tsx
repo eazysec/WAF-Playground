@@ -148,7 +148,7 @@ export default function Help() {
         <div
           className={cn(
             'flex flex-col border-r border-[var(--color-border)] bg-[var(--color-bg-surface)]',
-            'w-full md:w-80 lg:w-96 shrink-0 overflow-y-auto',
+            'w-full md:w-[440px] lg:w-[500px] shrink-0 overflow-y-auto',
             selectedId ? 'hidden md:flex' : 'flex',
           )}
           data-testid="help-article-list-panel"
@@ -186,26 +186,29 @@ export default function Help() {
               ))}
             </div>
 
-            {/* Filtre thèmes (calculés dynamiquement depuis les articles) */}
+            {/* Filtre thèmes — select compact pour éviter l'explosion de badges */}
             {allThemes.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 items-center">
-                <span className="text-xs text-[var(--color-text-secondary)]">{t('help.filter_themes')}</span>
-                {allThemes.map((theme) => (
-                  <button
-                    key={theme}
-                    onClick={() => setThemeFilter(themeFilter === theme ? null : theme)}
-                    data-testid={`help-filter-theme-${theme}`}
-                    aria-pressed={themeFilter === theme}
-                    className={cn(
-                      'rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors',
-                      themeFilter === theme
-                        ? 'border-[var(--color-accent)] text-[var(--color-accent)] bg-[var(--color-bg-elevated)]'
-                        : 'border-[var(--color-border)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]',
-                    )}
-                  >
-                    {theme}
-                  </button>
-                ))}
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor="help-theme-select"
+                  className="text-xs text-[var(--color-text-secondary)] shrink-0"
+                >
+                  {t('help.filter_themes')}
+                </label>
+                <select
+                  id="help-theme-select"
+                  value={themeFilter ?? ''}
+                  onChange={(e) => setThemeFilter(e.target.value || null)}
+                  data-testid="help-filter-theme-select"
+                  className="flex-1 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-primary)] px-2 py-1 text-xs text-[var(--color-text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--color-accent)]"
+                >
+                  <option value="">— Tous les thèmes —</option>
+                  {allThemes.map((theme) => (
+                    <option key={theme} value={theme} data-testid={`help-filter-theme-${theme}`}>
+                      {theme}
+                    </option>
+                  ))}
+                </select>
               </div>
             )}
 
@@ -278,7 +281,7 @@ export default function Help() {
                         )}
                         {article.themes.length > 0 && (
                           <div className="flex flex-wrap gap-1 mt-1.5">
-                            {article.themes.map((theme) => (
+                            {article.themes.slice(0, 3).map((theme) => (
                               <span
                                 key={theme}
                                 className="rounded-full border border-[var(--color-border)] px-1.5 py-0 text-[0.6rem] text-[var(--color-text-secondary)]"
@@ -286,6 +289,11 @@ export default function Help() {
                                 {theme}
                               </span>
                             ))}
+                            {article.themes.length > 3 && (
+                              <span className="rounded-full border border-[var(--color-border)] px-1.5 py-0 text-[0.6rem] text-[var(--color-text-secondary)]">
+                                +{article.themes.length - 3}
+                              </span>
+                            )}
                           </div>
                         )}
                         {article.lang_actual !== lang && (
@@ -311,9 +319,14 @@ export default function Help() {
           data-testid="help-article-content-panel"
         >
           {!selectedId && (
-            <p className="text-sm text-[var(--color-text-secondary)]" data-testid="help-select-prompt">
-              {t('help.select_article')}
-            </p>
+            <div className="flex flex-col items-center justify-center gap-3 px-8 text-center" data-testid="help-select-prompt">
+              <p className="text-sm font-medium text-[var(--color-text-primary)]">
+                {t('help.select_article')}
+              </p>
+              <p className="text-xs text-[var(--color-text-secondary)] max-w-xs leading-relaxed">
+                {t('help.subtitle')}
+              </p>
+            </div>
           )}
 
           {selectedId && (
@@ -347,10 +360,7 @@ export default function Help() {
 
               {articleState.status === 'ok' && (
                 <article data-testid="help-article-view">
-                  <h1 className="text-xl font-semibold text-[var(--color-text-primary)] mb-1">
-                    {articleState.data.title}
-                  </h1>
-                  <div className="flex flex-wrap gap-2 mb-6">
+                  <div className="flex flex-wrap gap-2 mb-4">
                     {articleState.data.status === 'QUALIFIED' && (
                       <span className="rounded-full border border-green-700/60 px-2 py-0.5 text-xs text-green-400">
                         {t('help.status_qualified')}
