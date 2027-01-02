@@ -189,6 +189,89 @@ Rédiger un paragraphe de 5 lignes maximum :
 
 **Q4** : Certains facteurs sont neutralisables par protocole (état initial via checkpoint factory, même corpus). D'autres sont structurels et ne peuvent pas être neutralisés : différences d'implémentation CRS, moteur Go vs C, absence de SecAuditLog2 sur Coraza, scoring non comparable. Ces facteurs structurels doivent être documentés dans `comparabilityReasons` mais ne rendent pas la comparaison invalide — ils la contextualisent.
 
+## Architecture et différences structurelles : Coraza vs ModSecurity
+
+Cette section explique les différences observables entre les 2 moteurs et leurs causes racines.
+Elle complète `configDiff` et `comparabilityReasons` vus à l'étape 1.
+
+### Coraza : bibliothèque Go intégrable
+
+Coraza est une réécriture complète de ModSecurity en Go. Ce n'est pas un module chargé
+dynamiquement dans un serveur web : c'est une bibliothèque embarquée. Chaque requête HTTP
+crée une **transaction** (`waf.NewTransaction()`) gérée en mémoire Go, thread-safe, indépendante.
+
+```
+Requête HTTP → nginx → module coraza-nginx → NewTransaction() → ProcessURI() →
+ProcessRequestHeaders() → WriteRequestBody() → ProcessRequestBody() → verdict
+```
+
+ModSecurity 3.x (libmodsecurity3) est un module C dynamique chargé dans nginx. La transaction
+est un objet C++ alloué à chaque requête dans le processus nginx.
+
+| Aspect | Coraza (Go) | ModSecurity 3.x (C) |
+|--------|------------|---------------------|
+| **Type** | Bibliothèque Go intégrable | Module C dynamique (nginx) |
+| **Transactions** | Thread-safe, Go runtime | Object C++, processus nginx |
+| **Moteur regex** | RE2 (Go stdlib) | PCRE (Perl Compatible) |
+| **Logging audit** | JSON events (D-37) | SecAuditLog2 (format multi-section) |
+| **Score d'anomalie** | `coraza.score` (propriétaire) | `TX:anomaly_score` (propriétaire) |
+| **Compatibilité SecLang** | ~95 % des directives CRS | Référence d'implémentation |
+
+### Moteur regex : RE2 vs PCRE — différence observable
+
+**C'est la différence la plus structurelle.** ModSecurity utilise PCRE, qui supporte les
+lookaheads, lookbehinds et backreferences. Coraza (Go) utilise RE2, qui ne supporte pas
+ces constructions avancées.
+
+OWASP CRS 4.x essaie d'éviter PCRE-only pour maintenir la compatibilité Coraza, mais des
+règles à haute paranoïa (PL3/PL4) peuvent contenir des patterns PCRE-only. Si une règle
+utilise un lookahead (`(?=...)`), le comportement peut diverger.
+
+**Observation dans W-09 :** si une divergence de verdict apparaît sur un scénario précis,
+vérifier si la règle CRS déclenchante utilise des lookaheads. C'est une cause possible de
+différence réelle (pas une erreur de configuration).
+
+### Logging : formats non interchangeables
+
+| Format | ModSecurity | Coraza |
+|--------|------------|--------|
+| SecAuditLog2 | Présent (format Apache multi-section A-K) | **Absent** |
+| JSON events | Via collecteur WAF Playground (D-37) | Via collecteur WAF Playground (D-37) |
+| Champs disponibles | `TX:anomaly_score`, rule ID, message | `coraza.score`, rule ID, message |
+| SecAuditLogParts | Configurable (A B C D E F H I J K Z) | Non applicable |
+
+L'absence de SecAuditLog2 sur Coraza n'est pas un bug : Coraza implémente son propre format
+de logging JSON. Les 2 formats ne sont pas interchangeables — ne pas les comparer champ à champ.
+
+### SecLang : directives non supportées par Coraza
+
+Coraza implémente la quasi-totalité de SecLang, mais certaines directives ModSecurity sont
+absentes ou ont un comportement légèrement différent :
+
+| Directive | ModSecurity | Coraza |
+|-----------|------------|--------|
+| `SecAuditLog2` | Supporté | **Non supporté** |
+| `SecAuditLogParts` | Supporté | Non applicable |
+| `SecGeoLookupDb` | Supporté | Non supporté (pas de GeoIP natif) |
+| `SecCollectionTimeout` | Supporté | Non garanti selon l'implémentation |
+| `@rx` avec PCRE avancé | Supporté | Limité à RE2 |
+
+CRS 4.x est testé sur les 2 moteurs et vise la compatibilité. Les différences de comportement
+apparaissent surtout à PL3/PL4 ou sur des règles utilisant des variables peu communes.
+
+### Implications pour l'interprétation du benchmark
+
+1. **`coraza.score` ≠ `TX:anomaly_score`** : les 2 valeurs représentent le même concept
+   (score d'anomalie CRS) mais sont calculées par des implémentations différentes et ne
+   sont pas comparables numériquement.
+2. **SecAuditLog2 absent** : la section "audit log" de Coraza dans `configDiff` sera vide
+   ou référencera le collecteur JSON — ce n'est pas une erreur.
+3. **Divergences RE2/PCRE** : si un scénario donne un verdict différent entre les 2 moteurs,
+   la règle déclenchante mérite d'être inspectée pour des patterns PCRE avancés.
+4. **Latences** : Coraza (Go runtime) peut avoir un profil de latence différent de ModSecurity
+   (C module) sur la même VM. Sur un corpus de 15 scénarios, ces différences sont dans le
+   bruit statistique — `lowSample=true` peut apparaître plus souvent sur Coraza.
+
 ## Références techniques
 
 - Contrat D-46 : `GET /api/runs/{a}/compare/{b}`, `configDiff`, `comparabilityReasons`.
@@ -196,6 +279,8 @@ Rédiger un paragraphe de 5 lignes maximum :
 - Benchmark UI : section `/benchmark`, MetricRow (recall_det, FPR_det, latences).
 - Watcher D-47 Alt-C : rechargement Coraza et ModSecurity sans recréation de conteneur.
 - Corpus V1 (D-32) : 15 scénarios validés humainement.
+- Coraza GitHub : transactions thread-safe, `waf.NewTransaction()`, `ProcessRequestBody()`.
+- RE2 (Go) vs PCRE : différences de support des lookaheads et backreferences.
 
 ## Conservation des preuves
 

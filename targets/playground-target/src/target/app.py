@@ -14,6 +14,7 @@ from target.modules.commands_lab import router as commands_router
 from target.modules.benign_lab import router as benign_router
 from target.modules.encoding_lab import router as encoding_router
 from target.modules.auth_lab import router as auth_router
+from target.modules.api_contract_lab import router as api_contract_router
 from target.stubs import router as stubs_router
 
 logger = logging.getLogger(__name__)
@@ -84,6 +85,7 @@ def create_app(store=None, transmitter=None) -> FastAPI:
     app.include_router(benign_router)
     app.include_router(encoding_router)
     app.include_router(auth_router)
+    app.include_router(api_contract_router)
 
     # Stubs 501
     app.include_router(stubs_router)

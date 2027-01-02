@@ -356,6 +356,37 @@ print('custom_fragment:', c.get('custom_fragment') or '(vide)')
 # Attendu : rule_engine=blocking, custom_fragment=(vide)
 ```
 
+## Étape 6 — Modèle positif manuel vs. modèle positif auto-généré depuis OpenAPI (10 min, discussion)
+
+> Cette étape est théorique. Aucune manipulation requise. WAF Playground n'implémente pas
+> de validateur OpenAPI : cette étape sert à cadrer le débat de conception.
+
+L'étape 2 a montré un modèle positif **manuel** : une SecRule écrite à la main, qui connaît
+le nom de l'endpoint et la syntaxe autorisée, mais pas la sémantique JSON de l'API.
+
+Une approche alternative consiste à utiliser un WAF capable de **lire la spécification OpenAPI
+de l'application au démarrage** et de valider automatiquement chaque requête contre ce contrat.
+
+| Critère | Modèle positif manuel (SecRule) | Modèle positif auto (OpenAPI) |
+|---------|--------------------------------|-------------------------------|
+| **Source des règles** | Équipe sécurité, écrites à la main | Spec OpenAPI de l'application |
+| **Connaissance du schéma JSON** | Non — inspection body comme chaîne | Oui — parseur OpenAPI complet |
+| **Champs couverts** | Seulement ceux explicitement écrits | Tous les champs déclarés dans la spec |
+| **Maintenance** | Manuelle à chaque évolution de l'API | Auto si la spec est à jour |
+| **Prérequis** | Aucun outillage supplémentaire | Spec OpenAPI disponible + validateur intégré |
+| **Fragilité** | Regex fragile aux variations de formatage | Dépend de la qualité de la spec |
+
+Questions :
+- Le modèle positif de l'étape 2 protège-t-il contre un champ `done: "peut-être"`
+  (boolean attendu, string reçu) ? Pourquoi ?
+- Un modèle positif auto-généré depuis OpenAPI protègerait-il contre cette violation ?
+- Si l'API évolue et ajoute un nouveau champ obligatoire, quelle approche demande le moins
+  de maintenance côté WAF ?
+- Si la spec OpenAPI est fausse ou en retard sur l'implémentation, que se passe-t-il ?
+
+> **Approfondissement :** W-16 explore ces 3 couches (modèle négatif CRS, modèle positif
+> manuel, validation de contrat OpenAPI) de façon concrète sur un endpoint dédié.
+
 ## Références techniques
 
 - OWASP WAF Evaluation Criteria 2010 : modèles négatif, positif, hybride, scoring, transformation.
@@ -366,3 +397,4 @@ print('custom_fragment:', c.get('custom_fragment') or '(vide)')
 - Benchmark : `/benchmark`, RunSelector, onglet "Comparaison libre".
 - W-05 : transformations `t:urlDecodeUni`, `t:normalizePath` (référence pour étape 5b).
 - W-08 : cycle complet custom_fragment, snapshot, rollback.
+- W-16 : expérimentation concrète des 3 couches (CRS, SecRule, contrat OpenAPI).
