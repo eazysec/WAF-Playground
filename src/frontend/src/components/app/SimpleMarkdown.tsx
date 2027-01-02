@@ -82,6 +82,7 @@ interface Block {
   lang?: string
   headers?: string[]
   rows?: string[][]
+  innerBlocks?: Block[]
 }
 
 function parseBlocks(md: string): Block[] {
@@ -167,14 +168,32 @@ function parseBlocks(md: string): Block[] {
       continue
     }
 
-    // Blockquote
+    // Blockquote — accumule les lignes "> " et ">" ;
+    // les lignes ">   " (continuation d'item de liste) sont rattachées à la ligne précédente.
     if (line.startsWith('> ') || line === '>') {
-      const bqLines: string[] = []
-      while (i < lines.length && (lines[i].startsWith('> ') || lines[i] === '>')) {
-        bqLines.push(lines[i].startsWith('> ') ? lines[i].slice(2) : '')
+      const innerLines: string[] = []
+      while (i < lines.length && lines[i].startsWith('>')) {
+        const l = lines[i]
+        if (l.startsWith('>   ')) {
+          // Continuation indentée : rattacher à la dernière ligne inner
+          if (innerLines.length > 0) {
+            innerLines[innerLines.length - 1] += ' ' + l.slice(4)
+          } else {
+            innerLines.push(l.slice(4))
+          }
+        } else if (l.startsWith('> ')) {
+          innerLines.push(l.slice(2))
+        } else {
+          // Ligne ">" seule → séparateur de paragraphe interne
+          innerLines.push('')
+        }
         i++
       }
-      blocks.push({ type: 'blockquote', content: bqLines.join(' ').trim() })
+      blocks.push({
+        type: 'blockquote',
+        content: '',
+        innerBlocks: parseBlocks(innerLines.join('\n')),
+      })
       continue
     }
 
@@ -212,6 +231,100 @@ function parseBlocks(md: string): Block[] {
   return blocks
 }
 
+// ── Block renderer ────────────────────────────────────────────────────────────
+
+function renderBlock(block: Block, idx: number): ReactNode {
+  switch (block.type) {
+    case 'h1':
+      return (
+        <h1 key={idx} className="text-lg font-bold text-[var(--color-text-primary)] mt-4 mb-2 first:mt-0">
+          {renderInline(block.content)}
+        </h1>
+      )
+    case 'h2':
+      return (
+        <h2 key={idx} className="text-base font-semibold text-[var(--color-text-primary)] mt-4 mb-2">
+          {renderInline(block.content)}
+        </h2>
+      )
+    case 'h3':
+      return (
+        <h3 key={idx} className="text-sm font-semibold text-[var(--color-text-primary)] mt-3 mb-1">
+          {renderInline(block.content)}
+        </h3>
+      )
+    case 'h4':
+      return (
+        <h4 key={idx} className="text-xs font-semibold text-[var(--color-text-primary)] mt-2 mb-1">
+          {renderInline(block.content)}
+        </h4>
+      )
+    case 'codeblock':
+      return (
+        <pre key={idx} className="bg-[var(--color-bg-elevated)] rounded p-3 overflow-x-auto text-xs font-mono my-2 text-[var(--color-text-primary)]">
+          <code>{block.content}</code>
+        </pre>
+      )
+    case 'list':
+      return (
+        <ul key={idx} className="list-disc list-inside space-y-1 my-2 text-sm text-[var(--color-text-primary)]">
+          {(block.items ?? []).map((item, j) => (
+            <li key={j}>{renderInline(item)}</li>
+          ))}
+        </ul>
+      )
+    case 'table':
+      return (
+        <div key={idx} className="overflow-x-auto my-3">
+          <table className="w-full text-sm border-collapse">
+            <thead>
+              <tr>
+                {(block.headers ?? []).map((h, j) => (
+                  <th
+                    key={j}
+                    className="text-left px-3 py-1.5 font-semibold text-[var(--color-text-primary)] bg-[var(--color-bg-elevated)] border border-[var(--color-border)]"
+                  >
+                    {renderInline(h)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {(block.rows ?? []).map((row, r) => (
+                <tr key={r} className="even:bg-[var(--color-bg-elevated)]">
+                  {row.map((cell, j) => (
+                    <td
+                      key={j}
+                      className="px-3 py-1.5 text-[var(--color-text-secondary)] border border-[var(--color-border)]"
+                    >
+                      {renderInline(cell)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )
+    case 'hr':
+      return <hr key={idx} className="border-[var(--color-border)] my-3" />
+    case 'blockquote':
+      return (
+        <blockquote key={idx} className="border-l-2 border-[var(--color-border)] pl-4 my-2 text-sm text-[var(--color-text-secondary)] italic">
+          {(block.innerBlocks ?? []).map((b, j) => renderBlock(b, j))}
+        </blockquote>
+      )
+    case 'p':
+      return (
+        <p key={idx} className="text-sm text-[var(--color-text-primary)] my-2 leading-relaxed">
+          {renderInline(block.content)}
+        </p>
+      )
+    default:
+      return null
+  }
+}
+
 // ── Component ────────────────────────────────────────────────────────────────
 
 interface Props {
@@ -221,100 +334,9 @@ interface Props {
 
 export function SimpleMarkdown({ content, className }: Props) {
   const blocks = parseBlocks(content)
-
   return (
     <div className={className}>
-      {blocks.map((block, idx) => {
-        switch (block.type) {
-          case 'h1':
-            return (
-              <h1 key={idx} className="text-lg font-bold text-[var(--color-text-primary)] mt-4 mb-2 first:mt-0">
-                {renderInline(block.content)}
-              </h1>
-            )
-          case 'h2':
-            return (
-              <h2 key={idx} className="text-base font-semibold text-[var(--color-text-primary)] mt-4 mb-2">
-                {renderInline(block.content)}
-              </h2>
-            )
-          case 'h3':
-            return (
-              <h3 key={idx} className="text-sm font-semibold text-[var(--color-text-primary)] mt-3 mb-1">
-                {renderInline(block.content)}
-              </h3>
-            )
-          case 'h4':
-            return (
-              <h4 key={idx} className="text-xs font-semibold text-[var(--color-text-primary)] mt-2 mb-1">
-                {renderInline(block.content)}
-              </h4>
-            )
-          case 'codeblock':
-            return (
-              <pre key={idx} className="bg-[var(--color-bg-elevated)] rounded p-3 overflow-x-auto text-xs font-mono my-2 text-[var(--color-text-primary)]">
-                <code>{block.content}</code>
-              </pre>
-            )
-          case 'list':
-            return (
-              <ul key={idx} className="list-disc list-inside space-y-1 my-2 text-sm text-[var(--color-text-primary)]">
-                {(block.items ?? []).map((item, j) => (
-                  <li key={j}>{renderInline(item)}</li>
-                ))}
-              </ul>
-            )
-          case 'table':
-            return (
-              <div key={idx} className="overflow-x-auto my-3">
-                <table className="w-full text-sm border-collapse">
-                  <thead>
-                    <tr>
-                      {(block.headers ?? []).map((h, j) => (
-                        <th
-                          key={j}
-                          className="text-left px-3 py-1.5 font-semibold text-[var(--color-text-primary)] bg-[var(--color-bg-elevated)] border border-[var(--color-border)]"
-                        >
-                          {renderInline(h)}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(block.rows ?? []).map((row, r) => (
-                      <tr key={r} className="even:bg-[var(--color-bg-elevated)]">
-                        {row.map((cell, j) => (
-                          <td
-                            key={j}
-                            className="px-3 py-1.5 text-[var(--color-text-secondary)] border border-[var(--color-border)]"
-                          >
-                            {renderInline(cell)}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )
-          case 'hr':
-            return <hr key={idx} className="border-[var(--color-border)] my-3" />
-          case 'blockquote':
-            return (
-              <blockquote key={idx} className="border-l-2 border-[var(--color-border)] pl-4 my-2 text-sm text-[var(--color-text-secondary)] italic">
-                {renderInline(block.content)}
-              </blockquote>
-            )
-          case 'p':
-            return (
-              <p key={idx} className="text-sm text-[var(--color-text-primary)] my-2 leading-relaxed">
-                {renderInline(block.content)}
-              </p>
-            )
-          default:
-            return null
-        }
-      })}
+      {blocks.map((block, idx) => renderBlock(block, idx))}
     </div>
   )
 }
