@@ -76,7 +76,7 @@ function renderInline(text: string): ReactNode[] {
 // ── Block renderer ───────────────────────────────────────────────────────────
 
 interface Block {
-  type: 'h1' | 'h2' | 'h3' | 'codeblock' | 'list' | 'table' | 'hr' | 'p'
+  type: 'h1' | 'h2' | 'h3' | 'h4' | 'codeblock' | 'list' | 'table' | 'hr' | 'p'
   content: string
   items?: string[]
   lang?: string
@@ -92,7 +92,12 @@ function parseBlocks(md: string): Block[] {
   while (i < lines.length) {
     const line = lines[i]
 
-    // Heading
+    // Heading (H4+ before H3 to avoid prefix collision)
+    if (line.startsWith('#### ')) {
+      blocks.push({ type: 'h4', content: line.slice(5).trim() })
+      i++
+      continue
+    }
     if (line.startsWith('### ')) {
       blocks.push({ type: 'h3', content: line.slice(4).trim() })
       i++
@@ -185,6 +190,9 @@ function parseBlocks(md: string): Block[] {
     }
     if (paraLines.length > 0) {
       blocks.push({ type: 'p', content: paraLines.join(' ') })
+    } else {
+      // Fallback : ligne non reconnue (ex. H5+, blockquote) — avancer pour éviter la boucle infinie
+      i++
     }
   }
 
@@ -222,6 +230,12 @@ export function SimpleMarkdown({ content, className }: Props) {
               <h3 key={idx} className="text-sm font-semibold text-[var(--color-text-primary)] mt-3 mb-1">
                 {renderInline(block.content)}
               </h3>
+            )
+          case 'h4':
+            return (
+              <h4 key={idx} className="text-xs font-semibold text-[var(--color-text-primary)] mt-2 mb-1">
+                {renderInline(block.content)}
+              </h4>
             )
           case 'codeblock':
             return (
