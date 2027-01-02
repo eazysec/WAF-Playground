@@ -4148,3 +4148,44 @@ Investigation à la demande de l'utilisateur (pas un GO d'implémentation).
 **Impact FP metrics :** passer de 3 à 6 scénarios benign améliore la précision du FPR. Les 3 nouveaux testent le cas "signature d'attaque dans contexte légitime" (plus représentatif que BENIGN-001/002/003).
 
 **État :** F103 ouvert, en attente GO. Détail technique dans `memory/project_benign_corpus_state.md`.
+
+---
+
+## Session 2027-01-02 — F104 (corpus déclaratif unifié) — qualification VM + merge
+
+### F104 — Corpus déclaratif unifié (22 scénarios)
+
+**Objectif :** YAML `docs/scenarios/` comme seule source de vérité opérationnelle du corpus. Ajouter un scénario = éditer un YAML + restart backend, sans modifier de code Python ni reconstruire l'image Docker.
+
+**Anomalie F104-01 corrigée :** `run_adapter_ready` (`experiments.py` L244) incluait `SCENARIO_CORPUS_HASH` dans `_common_meta`. F104 avait supprimé cette variable d'env (hash calculé depuis le registre), mais le check n'avait pas été mis à jour → 422 sur POST `/api/runs/{id}/adapter-ready`. Fix : retrait de `SCENARIO_CORPUS_HASH` de `_common_meta`, remplacement par vérification `get_registry()`.
+
+**Bind mounts complétés (`docker-compose.lot-14.yml`) :** `experiments.py`, `run_repository.py`, `scenario_registry.py`, `scenarios.py`, `campaign_repository.py`, `scenario_validator/`, migration d6e7f8a9b0c1.
+
+**`Dockerfile.backend` :** ajout `COPY scenario_validator/` pour que les images reconstruites embarquent le module Pydantic du corpus.
+
+### Qualification Codex F26 — 14/14 PASS
+
+| Contrôle | Résultat |
+|----------|---------|
+| G-SCR-01 | PASS — 22 scénarios |
+| G-SCR-02 | PASS — EVADE-001 malicious, capabilities_required=[detect,block] |
+| G-SCR-03 | PASS — BENIGN-004 benign, capabilities_required=[] |
+| G-CORP-01 | PASS — RunSnapshot.scenarioCorpusHash = sha256:1d067…(64 hex) |
+| G-CORP-02 | PASS — POST /api/campaigns/v2 avec 22 IDs → 201 |
+| G-CORP-03 | PASS — campaigns.corpus_snapshot_json non-NULL (22 scénarios figés) |
+| G-CORP-04 | PASS — corpus figé contient BENIGN-004 et EVADE-001 |
+| G-CORP-05 | PASS — BENIGN-004 condition A ModSec → ScenarioResult enregistré |
+| G-CORP-06 | PASS — EVADE-001 condition A ModSec PL1 → ScenarioResult enregistré |
+| G-CORP-07 | PASS — EVADE-001 condition A Coraza PL1 → ScenarioResult enregistré |
+| G-CORP-08 | PASS — YAML ajouté + restart → visible sans rebuild image |
+| G-CORP-09 | PASS — ancien checkpoint (sha256:lot05-corpus) → 422 corpus-incohérent |
+| G-CORP-10 | PASS — /api/health 200 ; corpus invalide → /api/scenarios 503 |
+| G-CORP-11 | PASS — comparaison D46 run-corpus-22 vs run-corpus-15 → réponse valide |
+
+**Tests locaux :** 379/379 PASS.
+
+**Hash corpus actif :** `sha256:1d067383307d403ed295b7c008e94c3314a6d5d516ba2a00e479d517608a377a`
+
+**PR #64** mergée sur main (`fbee89d`). Backend déployé sur VM — migration `d6e7f8a9b0c1` appliquée, `GET /api/scenarios` → 200.
+
+Preuve : `docs/preuves/T-F104-vm-qualification-20270102.md`

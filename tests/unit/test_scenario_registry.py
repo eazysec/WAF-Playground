@@ -1,7 +1,7 @@
 """Tests unitaires — ScenarioRegistry (F104).
 
 Vérifie :
-- Chargement des 22 scénarios depuis les vrais YAML
+- Chargement de tous les scénarios présents dans docs/scenarios/ (WAF-*.yaml)
 - Non-régression des 15 scénarios existants (contenu identique à l'ancienne liste Python)
 - Propriétés du hash (format sha256:, déterminisme, sensibilité à la version)
 - Stripping du header Host
@@ -87,12 +87,16 @@ def registry():
 
 # ── Tests ──────────────────────────────────────────────────────────────────────
 
-def test_loads_22_scenarios(registry):
-    assert len(registry.all_scenarios()) == 22
+def test_loads_all_scenarios(registry):
+    """Le registre charge exactement les fichiers WAF-*.yaml présents dans le répertoire."""
+    expected = len(list(_SCENARIOS_DIR.glob("WAF-*.yaml")))
+    assert len(registry.all_scenarios()) == expected
 
 
 def test_valid_ids_count(registry):
-    assert len(registry.valid_ids) == 22
+    """valid_ids couvre exactement tous les fichiers WAF-*.yaml présents."""
+    expected = len(list(_SCENARIOS_DIR.glob("WAF-*.yaml")))
+    assert len(registry.valid_ids) == expected
 
 
 def test_non_regression_15_existing(registry):
