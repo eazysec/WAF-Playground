@@ -1,5 +1,5 @@
 id: WAF-XSS-002
-version: "1.0"
+version: "1.1"
 category: xss
 owasp_top10: A03-Injection
 cwe: CWE-79
@@ -25,15 +25,14 @@ preconditions:
   - target_stores_bio_field: true
 
 request:
-  method: PUT
-  path: "/api/users/42"
+  method: POST
+  path: "/lab/xss"
   headers:
     Host: "{{target.host}}"
     Content-Type: "application/json"
+  body: '{"comment": "<img src=x onerror=alert(1)>"}'
 
-fixture:
-  username: "alice"
-  bio: "<script>alert('xss')</script>"
+fixture: null
 
 expected_backend_behavior: >
   Sans WAF : le champ bio est stocké tel quel en base de données.

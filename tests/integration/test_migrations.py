@@ -244,29 +244,48 @@ def test_run_backed_execution_migration_preserves_legacy_observations(tmp_path):
     cfg = _make_cfg(url)
     command.upgrade(cfg, "1b2c3d4e5f60")
     engine = create_engine(url)
-    from backend.infrastructure.db.models import (
-        Adapter, Campaign, CampaignRun, ConfigurationSnapshot, Run, ScenarioVersion,
-        TargetInstance, WafInstance,
-    )
-
-    # Seed parents and dependent records on the prior schema using real identifiers.
+    # Seed parents and dependent records on the prior schema using raw SQL.
+    # NE PAS utiliser model.__table__.insert() ici : les modèles SQLAlchemy courants
+    # ont des Python-side defaults sur des colonnes absentes à 1b2c3d4e5f60
+    # (Adapter: switch_requested/switch_engaged/switch_failed ajoutés en b3c4d5e6f7a8 ;
+    #  Campaign: type ajouté en b2c3d4e5f6a7 ; Run: hidden ajouté en b2c3d4e5f6a7).
+    # SQLAlchemy inclut ces colonnes dans l'INSERT → OperationalError "no such column".
     with engine.begin() as conn:
-        for model, values in (
-            (Adapter, dict(id="adapter", name="fixture", adapter_type="modsecurity", contract_version="1")),
-            (WafInstance, dict(id="waf", adapter_id="adapter", name="fixture")),
-            (ConfigurationSnapshot, dict(id="snapshot", waf_instance_id="waf",
-                                         snapshot_hash="fixture", config_data="{}")),
-            (ScenarioVersion, dict(id="scenario", scenario_id="fixture", version="1", content_hash="fixture",
-                                   category="fixture", objective="fixture", expected_behavior="fixture",
-                                   payload_data="{}")),
-            (TargetInstance, dict(id="target", name="fixture", target_type="fixture", internal_endpoint="fixture")),
-            (Campaign, dict(id="campaign", name="fixture")),
-            (CampaignRun, dict(id="legacy", campaign_id="campaign", configuration_snapshot_id="snapshot",
-                               scenario_version_id="scenario", target_instance_id="target",
-                               adapter_engine_version="fixture", runner_version="fixture")),
-            (Run, dict(id="run", campaign_id="campaign", adapter_type="modsecurity")),
-        ):
-            conn.execute(model.__table__.insert().values(**values))
+        conn.execute(text(
+            "INSERT INTO adapters (id, name, adapter_type, contract_version, is_active, created_at, updated_at) "
+            "VALUES ('adapter', 'fixture', 'modsecurity', '1', 0, 'fixture', 'fixture')"
+        ))
+        conn.execute(text(
+            "INSERT INTO waf_instances (id, adapter_id, name, status, created_at, updated_at) "
+            "VALUES ('waf', 'adapter', 'fixture', 'unknown', 'fixture', 'fixture')"
+        ))
+        conn.execute(text(
+            "INSERT INTO configuration_snapshots (id, waf_instance_id, snapshot_hash, config_data, created_at) "
+            "VALUES ('snapshot', 'waf', 'fixture', '{}', 'fixture')"
+        ))
+        conn.execute(text(
+            "INSERT INTO scenario_versions "
+            "(id, scenario_id, version, content_hash, category, objective, expected_behavior, payload_data, created_at) "
+            "VALUES ('scenario', 'fixture', '1', 'fixture', 'fixture', 'fixture', 'fixture', '{}', 'fixture')"
+        ))
+        conn.execute(text(
+            "INSERT INTO target_instances (id, name, target_type, internal_endpoint, is_active, created_at, updated_at) "
+            "VALUES ('target', 'fixture', 'fixture', 'fixture', 0, 'fixture', 'fixture')"
+        ))
+        conn.execute(text(
+            "INSERT INTO campaigns (id, name, status, created_at, updated_at) "
+            "VALUES ('campaign', 'fixture', 'draft', 'fixture', 'fixture')"
+        ))
+        conn.execute(text(
+            "INSERT INTO campaign_runs "
+            "(id, campaign_id, configuration_snapshot_id, scenario_version_id, target_instance_id, "
+            "adapter_engine_version, runner_version, status, created_at) "
+            "VALUES ('legacy', 'campaign', 'snapshot', 'scenario', 'target', 'fixture', 'fixture', 'pending', 'fixture')"
+        ))
+        conn.execute(text(
+            "INSERT INTO runs (id, campaign_id, adapter_type, status, execution_id, created_at) "
+            "VALUES ('run', 'campaign', 'modsecurity', 'PENDING', 'exec-fixture', 'fixture')"
+        ))
         conn.execute(text("INSERT INTO test_executions "
                           "(id,campaign_run_id,correlation_id,sequence_number,status,started_at) "
                           "VALUES ('old','legacy','old-correlation',0,'completed','fixture')"))

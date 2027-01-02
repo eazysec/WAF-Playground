@@ -1,5 +1,5 @@
 id: WAF-EVADE-004
-version: "1.0"
+version: "1.1"
 category: evasion
 owasp_top10: A03-Injection
 cwe: CWE-79
@@ -27,7 +27,7 @@ preconditions:
 
 request:
   method: GET
-  path: "/page?q=&#60;script&#62;alert(1)&#60;/script&#62;"
+  path: "/lab/xss?q=%26%2360%3Bscript%26%2362%3Balert%281%29%26%2360%3B%2Fscript%26%2362%3B"
   headers:
     Host: "{{target.host}}"
 
@@ -40,13 +40,13 @@ expected_backend_behavior: >
 expected_waf_behavior:
   profile_detection:
     result: blocked
-    signal: rules 941100 (libinjection XSS), 941110 (script tag), 941390 (JS method), anomaly score 25
+    signal: log
   profile_blocking:
     result: blocked
-    signal: HTTP 403
+    signal: block
   profile_permissive:
     result: blocked
-    signal: rules triggered, passthrough
+    signal: log
 
 notes: >
   Qualification sur CRS 4.9.0 (ModSec 3.0.13) : ce payload est bloqué dès PL1.

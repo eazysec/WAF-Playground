@@ -132,6 +132,7 @@ class Campaign(Base):
     status = Column(Text, nullable=False, default="draft", server_default="draft")
     type = Column(Text, nullable=False, default="technical", server_default="technical")
     corpus_scenario_ids = Column(Text, nullable=True)  # JSON list of selected scenario IDs
+    corpus_snapshot_json = Column(Text, nullable=True)  # F104 : snapshot runner figé à la création
     created_at = Column(Text, nullable=False, default=utcnow)
     updated_at = Column(Text, nullable=False, default=utcnow, onupdate=utcnow)
     runs = relationship("CampaignRun", back_populates="campaign")

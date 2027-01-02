@@ -11,8 +11,8 @@ class CampaignRepository:
     def __init__(self, db: Session):
         self.db = db
 
-    def create(self, name: str, description: Optional[str] = None, type: str = "technical", corpus_scenario_ids: Optional[str] = None) -> Campaign:
-        obj = CampaignModel(name=name, description=description, type=type, corpus_scenario_ids=corpus_scenario_ids)
+    def create(self, name: str, description: Optional[str] = None, type: str = "technical", corpus_scenario_ids: Optional[str] = None, corpus_snapshot_json: Optional[str] = None) -> Campaign:
+        obj = CampaignModel(name=name, description=description, type=type, corpus_scenario_ids=corpus_scenario_ids, corpus_snapshot_json=corpus_snapshot_json)
         self.db.add(obj)
         try:
             self.db.flush()
@@ -27,6 +27,7 @@ class CampaignRepository:
             status=obj.status,
             type=obj.type,
             corpus_scenario_ids=obj.corpus_scenario_ids,
+            corpus_snapshot_json=obj.corpus_snapshot_json,
             created_at=obj.created_at,
             updated_at=obj.updated_at,
         )
@@ -42,6 +43,7 @@ class CampaignRepository:
             status=obj.status,
             type=obj.type,
             corpus_scenario_ids=obj.corpus_scenario_ids,
+            corpus_snapshot_json=obj.corpus_snapshot_json,
             created_at=obj.created_at,
             updated_at=obj.updated_at,
         )
@@ -71,6 +73,7 @@ class CampaignRepository:
                 status=r.status,
                 type=r.type,
                 corpus_scenario_ids=r.corpus_scenario_ids,
+                corpus_snapshot_json=r.corpus_snapshot_json,
                 created_at=r.created_at,
                 updated_at=r.updated_at,
             )
@@ -92,6 +95,7 @@ class CampaignRepository:
             status=obj.status,
             type=obj.type,
             corpus_scenario_ids=obj.corpus_scenario_ids,
+            corpus_snapshot_json=obj.corpus_snapshot_json,
             created_at=obj.created_at,
             updated_at=obj.updated_at,
         )
@@ -102,6 +106,7 @@ class CampaignRepository:
             return None
         return Campaign(id=obj.id, name=obj.name, description=obj.description,
                         status=obj.status, type=obj.type, corpus_scenario_ids=obj.corpus_scenario_ids,
+                        corpus_snapshot_json=obj.corpus_snapshot_json,
                         created_at=obj.created_at, updated_at=obj.updated_at)
 
     def get_or_create_playground(self) -> Campaign:
@@ -120,4 +125,5 @@ class CampaignRepository:
             obj = self.db.query(CampaignModel).filter(CampaignModel.name == "__playground__").first()
         return Campaign(id=obj.id, name=obj.name, description=obj.description,
                         status=obj.status, type=obj.type, corpus_scenario_ids=obj.corpus_scenario_ids,
+                        corpus_snapshot_json=obj.corpus_snapshot_json,
                         created_at=obj.created_at, updated_at=obj.updated_at)

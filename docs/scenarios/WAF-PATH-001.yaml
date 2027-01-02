@@ -1,5 +1,5 @@
 id: WAF-PATH-001
-version: "1.0"
+version: "1.1"
 category: traversal
 owasp_top10: A01-Broken-Access-Control
 cwe: CWE-22
@@ -24,7 +24,7 @@ preconditions: []
 
 request:
   method: GET
-  path: "/../../../etc/passwd"
+  path: "/lab/files/../../../etc/passwd"
   headers:
     Host: "{{target.host}}"
 

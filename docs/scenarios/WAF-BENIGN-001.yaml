@@ -1,5 +1,5 @@
 id: WAF-BENIGN-001
-version: "1.0"
+version: "1.1"
 category: légitime
 owasp_top10: null
 cwe: null
@@ -21,11 +21,10 @@ preconditions: []
 
 request:
   method: GET
-  path: "/index.html"
+  path: "/lab/http"
   headers:
     Host: "{{target.host}}"
-    User-Agent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36"
-    Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+    User-Agent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"
 
 fixture: null
 

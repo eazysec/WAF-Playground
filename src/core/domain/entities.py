@@ -20,6 +20,7 @@ class Campaign:
     status: str = "draft"
     type: str = "technical"
     corpus_scenario_ids: Optional[str] = None  # JSON list of selected scenario IDs
+    corpus_snapshot_json: Optional[str] = None  # F104 : snapshot runner figé à la création
     created_at: str = field(default_factory=_utcnow)
     updated_at: str = field(default_factory=_utcnow)
 

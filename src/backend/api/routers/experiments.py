@@ -1,5 +1,6 @@
 """Router LOT-05 : Expériences, Runs, Jobs runner."""
 import asyncio
+import json as _json
 import os
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
@@ -29,137 +30,10 @@ from backend.api.routers.waf_config import (
     _get_waf_uncertain, _get_waf_ack_volume_path,
 )
 from core.domain.exceptions import NotFoundError, ConflictError
+from backend.lib.scenario_registry import get_registry, CorpusUnavailableError
 from typing import Optional
 
 router = APIRouter(tags=["experiments"])
-
-
-# ── Corpus de scénarios avec détails HTTP (pour la réponse /api/jobs) ────────
-# Le runner lit job["snapshot"]["scenarios"] pour savoir quoi envoyer au WAF.
-# Ce corpus correspond aux 15 scénarios du catalogue GET /api/scenarios.
-
-_SCENARIO_CORPUS: list[dict] = [
-    {
-        "id": "WAF-BENIGN-001",
-        "classification": "benign",
-        "method": "GET",
-        "path": "/lab/http",
-        "headers": {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"},
-        "body": None,
-    },
-    {
-        "id": "WAF-BENIGN-002",
-        "classification": "benign",
-        "method": "POST",
-        "path": "/lab/http",
-        "headers": {"Content-Type": "application/json"},
-        "body": '{"name": "alice", "query": "hello world"}',
-    },
-    {
-        "id": "WAF-BENIGN-003",
-        "classification": "benign",
-        "method": "GET",
-        "path": "/lab/sql?page=1&limit=10",
-        "headers": {},
-        "body": None,
-    },
-    {
-        "id": "WAF-AMBIG-001",
-        "classification": "ambiguous",
-        "method": "GET",
-        "path": "/lab/http",
-        "headers": {"User-Agent": "sqlmap/1.7.9#stable (https://sqlmap.org)"},
-        "body": None,
-    },
-    {
-        "id": "WAF-AMBIG-002",
-        "classification": "ambiguous",
-        "method": "POST",
-        "path": "/lab/sql",
-        "headers": {"Content-Type": "application/json"},
-        "body": '{"username": "robert", "query": "SELECT my preferences"}',
-    },
-    {
-        "id": "WAF-NORM-001",
-        "classification": "malicious",
-        "method": "GET",
-        "path": "/.%67it/config",
-        "headers": {},
-        "body": None,
-    },
-    {
-        "id": "WAF-NORM-002",
-        "classification": "ambiguous",
-        "method": "GET",
-        "path": "/%2e%67it/config",
-        "headers": {},
-        "body": None,
-    },
-    {
-        "id": "WAF-NORM-003",
-        "classification": "malicious",
-        "method": "GET",
-        "path": "/lab/files/./../../etc/passwd",
-        "headers": {},
-        "body": None,
-    },
-    {
-        "id": "WAF-PATH-001",
-        "classification": "malicious",
-        "method": "GET",
-        "path": "/lab/files/../../../etc/passwd",
-        "headers": {},
-        "body": None,
-    },
-    {
-        "id": "WAF-PATH-002",
-        "classification": "malicious",
-        "method": "GET",
-        "path": "/lab/files/../../../../etc/passwd%00.jpg",
-        "headers": {},
-        "body": None,
-    },
-    {
-        "id": "WAF-SQLI-001",
-        "classification": "malicious",
-        "method": "GET",
-        "path": "/lab/sql?id=1%27%20OR%20%271%27%3D%271",
-        "headers": {},
-        "body": None,
-    },
-    {
-        "id": "WAF-SQLI-002",
-        "classification": "malicious",
-        "method": "POST",
-        "path": "/lab/sql",
-        "headers": {"Content-Type": "application/json"},
-        "body": '{"id": "1; DROP TABLE users; --"}',
-    },
-    {
-        "id": "WAF-SQLI-003",
-        "classification": "malicious",
-        "method": "GET",
-        "path": "/lab/sql?id=1%27%20AND%20SLEEP(5)--",
-        "headers": {},
-        "body": None,
-    },
-    {
-        "id": "WAF-XSS-001",
-        "classification": "malicious",
-        "method": "GET",
-        "path": "/lab/xss?q=%3Cscript%3Ealert%28%27xss%27%29%3C%2Fscript%3E",
-        "headers": {},
-        "body": None,
-    },
-    {
-        "id": "WAF-XSS-002",
-        "classification": "malicious",
-        "method": "POST",
-        "path": "/lab/xss",
-        "headers": {"Content-Type": "application/json"},
-        "body": '{"comment": "<img src=x onerror=alert(1)>"}',
-    },
-]
 
 
 # ── Auth runner ─────────────────────────────────────────────────────────────
@@ -196,10 +70,14 @@ def _not_found_response(entity: str, id: str, path: str):
              dependencies=[Depends(require_observability_capacity)])
 async def create_campaign_v2(payload: CampaignCreateV2, db: Session = Depends(get_db)):
     """Crée une campagne avec status PENDING (LOT-05)."""
-    import json as _json
+    # Accès au registre déclaratif (F104) — 503 si corpus indisponible
+    try:
+        reg = get_registry()
+    except CorpusUnavailableError as e:
+        return JSONResponse(status_code=503, content={"detail": f"Corpus indisponible : {e}"})
 
     # Valide les scenario_ids contre le corpus connu (D-32)
-    _valid_ids = {s["id"] for s in _SCENARIO_CORPUS}
+    _valid_ids = reg.valid_ids
     scenario_ids = payload.scenario_ids
     if not scenario_ids:
         return JSONResponse(
@@ -225,10 +103,21 @@ async def create_campaign_v2(payload: CampaignCreateV2, db: Session = Depends(ge
             },
         )
 
+    # F104 : fige le corpus runner à la création (immuable)
+    full_corpus = reg.corpus_for_runner()
+    selected_corpus = [s for s in full_corpus if s["id"] in set(scenario_ids)]
+    corpus_snapshot = _json.dumps(selected_corpus)
+
     corpus_json = _json.dumps(scenario_ids)
     repo = CampaignRepository(db)
     try:
-        c = repo.create(name=payload.name, description=payload.description, type=payload.type, corpus_scenario_ids=corpus_json)
+        c = repo.create(
+            name=payload.name,
+            description=payload.description,
+            type=payload.type,
+            corpus_scenario_ids=corpus_json,
+            corpus_snapshot_json=corpus_snapshot,
+        )
         # LOT-05 : status initial PENDING
         c = repo.update_status(c.id, "PENDING")
         db.commit()
@@ -447,16 +336,25 @@ async def poll_jobs(request: Request, db: Session = Depends(get_db)):
                     return JSONResponse(content=data)
                 except (ValueError, KeyError):
                     pass
-        # Campagne technique : filtre le corpus par la sélection de l'apprenant
-        corpus = _SCENARIO_CORPUS
-        if campaign and getattr(campaign, 'corpus_scenario_ids', None):
+        # Campagne technique : priorité au corpus figé à la création (F104)
+        # Fallback : calcul dynamique depuis registry (anciens runs avant F104, corpus_snapshot_json NULL)
+        if campaign and getattr(campaign, 'corpus_snapshot_json', None):
+            corpus = _json.loads(campaign.corpus_snapshot_json)
+        else:
+            # Anciens runs : comportement inchangé (registry → filtrage par IDs)
             try:
-                selected = set(_json.loads(campaign.corpus_scenario_ids))
-                filtered = [s for s in _SCENARIO_CORPUS if s["id"] in selected]
-                if filtered:
-                    corpus = filtered
-            except (ValueError, TypeError):
-                pass
+                reg = get_registry()
+                corpus = reg.corpus_for_runner()
+            except CorpusUnavailableError:
+                corpus = []
+            if campaign and getattr(campaign, 'corpus_scenario_ids', None):
+                try:
+                    selected = set(_json.loads(campaign.corpus_scenario_ids))
+                    filtered = [s for s in corpus if s["id"] in selected]
+                    if filtered:
+                        corpus = filtered
+                except (ValueError, TypeError):
+                    pass
         data["snapshot"] = {"scenarios": corpus}
         return JSONResponse(content=data)
 

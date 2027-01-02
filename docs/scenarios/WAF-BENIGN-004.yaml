@@ -1,5 +1,5 @@
 id: WAF-BENIGN-004
-version: "1.0"
+version: "1.1"
 category: légitime
 owasp_top10: null
 cwe: null
@@ -25,7 +25,7 @@ preconditions:
 
 request:
   method: GET
-  path: "/lab/benign/code-example/?snippet=SELECT * FROM users WHERE id = 1 OR 1=1--"
+  path: "/lab/benign/code-example/?snippet=SELECT%20%2A%20FROM%20users%20WHERE%20id%20%3D%201%20OR%201%3D1--"
   headers:
     Host: "{{target.host}}"
 

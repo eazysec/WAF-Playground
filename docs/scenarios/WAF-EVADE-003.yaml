@@ -1,5 +1,5 @@
 id: WAF-EVADE-003
-version: "1.0"
+version: "1.1"
 category: evasion
 owasp_top10: A05-Security-Misconfiguration
 cwe: CWE-22
@@ -26,7 +26,7 @@ preconditions:
 
 request:
   method: GET
-  path: "/files?path=%252e%252e%252fetc%252fpasswd"
+  path: "/lab/encoding/?path=%252e%252e%252fetc%252fpasswd"
   headers:
     Host: "{{target.host}}"
 

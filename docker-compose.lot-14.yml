@@ -46,8 +46,12 @@ services:
       # fichier individuel garde l'ancien inode et ne voit pas les mises à jour.
       # Solution : monter le RÉPERTOIRE entier (Docker suit alors le répertoire, pas l'inode).
       - /var/run/waf-watchdog-guest:/run/waf-watchdog-guest:ro
+      # F104 : corpus déclaratif chargé depuis les YAML au démarrage.
+      - ./docs/scenarios:/app/docs/scenarios:ro
     environment:
       WAF_WAF_ACK_VOLUME_PATH: /var/waf-ack
+      # F104 : répertoire source de vérité des scénarios.
+      SCENARIO_CORPUS_DIR: /app/docs/scenarios
       # F71 : chemin du journal d'audit ModSecurity (SecAuditLog JSON).
       # Le WAF écrit dans ce fichier via modsec-override-audit.conf.
       WAF_AUDIT_LOG_PATH: /var/log/waf/modsec-audit.json

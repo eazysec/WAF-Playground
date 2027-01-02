@@ -47,6 +47,12 @@ async def lifespan(_app: FastAPI):
         except OSError:
             pass
 
+    # Registre déclaratif du corpus de scénarios (F104) — chargé une fois au démarrage.
+    # En cas d'erreur, le serveur démarre quand même (erreur loggée) ;
+    # les routes corpus-dépendantes retournent 503.
+    from backend.lib.scenario_registry import _init_registry
+    _init_registry()
+
     # Catalogue des targets — chargé une seule fois au démarrage (immuable pendant l'exécution)
     _app.state.target_catalogue = TargetCatalogue()
     root = settings.observability_collector_root
