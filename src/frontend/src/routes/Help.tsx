@@ -323,9 +323,6 @@ export default function Help() {
               <p className="text-sm font-medium text-[var(--color-text-primary)]">
                 {t('help.select_article')}
               </p>
-              <p className="text-xs text-[var(--color-text-secondary)] max-w-xs leading-relaxed">
-                {t('help.subtitle')}
-              </p>
             </div>
           )}
 

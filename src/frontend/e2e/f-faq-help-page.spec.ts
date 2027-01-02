@@ -138,6 +138,18 @@ test('G-FAQ-04 — recherche : saisie filtre la liste des articles', async ({ pa
   expect(afterCount).toBe(0)
 })
 
+// ── G-FAQ-05 : panneau droit vide — pas de doublon du sous-titre ──────────────
+
+test('G-FAQ-05 — panneau vide : le sous-titre de la page ne figure pas dans le panneau droit', async ({ page }) => {
+  await goToHelp(page)
+  // Aucun article sélectionné : le prompt d'invite est visible
+  await expect(page.getByTestId('help-select-prompt')).toBeVisible({ timeout: 10_000 })
+  // Le sous-titre "Solutions aux problèmes courants du laboratoire." est déjà
+  // affiché dans le PageHeader : il ne doit PAS apparaître une 2e fois dans le panneau.
+  const prompt = page.getByTestId('help-select-prompt')
+  await expect(prompt).not.toContainText('Solutions aux problèmes courants du laboratoire')
+})
+
 test('G-FAQ-04b — recherche : vider le champ restaure la liste complète', async ({ page }) => {
   await goToHelp(page)
   const count = await getArticleCount(page)
