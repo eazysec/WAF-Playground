@@ -861,6 +861,64 @@
       endpoint illustrates the concept without WAF engine integration.
     aliases: [contract validation, OpenAPI validation, schema validation, OpenAPI validator]
 
+- id: virtual-patching
+  level: avancé
+  domain: waf
+  fr:
+    term: Virtual patching (correctif WAF temporaire)
+    definition: >
+      Technique consistant à appliquer une règle WAF pour bloquer l'exploitation
+      d'une vulnérabilité applicative en attendant sa correction dans le code source.
+      Le correctif agit au niveau du WAF (couche réseau / transport) sans modifier
+      l'application. Il est temporaire par nature : une fois la vulnérabilité corrigée
+      dans le code, la règle WAF doit être retirée pour ne pas accumuler de règles
+      orphelines. Le cycle de vie complet comprend : constat de la vulnérabilité,
+      évaluation de la couverture WAF existante, rédaction et qualification de la règle,
+      correction applicative, retrait du correctif, vérification que la protection reste
+      assurée par le code.
+    aliases: [correctif temporaire WAF, hotfix WAF, patch à la volée, patch WAF]
+  en:
+    term: Virtual patching (temporary WAF fix)
+    definition: >
+      Technique of applying a WAF rule to block exploitation of an application
+      vulnerability while waiting for it to be fixed in the source code. The fix acts
+      at the WAF layer (network / transport) without modifying the application.
+      It is temporary by nature: once the vulnerability is fixed in code, the WAF rule
+      must be removed to avoid accumulating orphaned rules. The full lifecycle includes:
+      identifying the vulnerability, evaluating existing WAF coverage, writing and
+      qualifying the rule, applying the application fix, removing the temporary rule,
+      and verifying that the code-level protection holds.
+    aliases: [temporary WAF fix, WAF hotfix, inline patching, virtual patch]
+
+- id: injection-nosql
+  level: intermédiaire
+  domain: sécurité
+  fr:
+    term: Injection NoSQL
+    definition: >
+      Classe d'injection qui exploite l'absence de validation des données fournies
+      par l'utilisateur pour modifier la sémantique d'une requête vers une base de
+      données non relationnelle (MongoDB, Elasticsearch, CouchDB…). Contrairement à
+      l'injection SQL classique, le vecteur n'est pas une chaîne SQL malformée mais
+      un opérateur de requête injecté dans les données (ex. $ne, $gt, $exists pour
+      MongoDB). Dans les applications PHP+MongoDB, PHP interprète automatiquement
+      passwd[$ne]=A comme un tableau {"$ne": "A"} qui change la condition de correspondance.
+      Dans d'autres langages, le mécanisme varie mais le principe est identique :
+      des données utilisateur se retrouvent interprétées comme des instructions de requête.
+    aliases: [injection NoSQL, NoSQL injection, MongoDB injection, opérateur MongoDB]
+  en:
+    term: NoSQL injection
+    definition: >
+      An injection class that exploits missing input validation to modify the semantics
+      of a query sent to a non-relational database (MongoDB, Elasticsearch, CouchDB…).
+      Unlike classical SQL injection, the vector is not a malformed SQL string but a
+      query operator injected into user data (e.g. $ne, $gt, $exists for MongoDB).
+      In PHP+MongoDB applications, PHP automatically interprets passwd[$ne]=A as an
+      array {"$ne": "A"}, which changes the matching condition. In other languages,
+      the mechanism varies but the principle is the same: user data ends up being
+      interpreted as query instructions.
+    aliases: [NoSQL injection, MongoDB injection, MongoDB operator injection]
+
 - id: validation-applicative
   level: fondamental
   domain: waf

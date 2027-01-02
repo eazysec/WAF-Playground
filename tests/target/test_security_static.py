@@ -58,13 +58,13 @@ def test_no_eval_or_exec_call():
 
 
 def test_modules_count():
-    """9 modules opérationnels + 1 fichier de stubs doivent exister."""
+    """10 modules opérationnels + 1 fichier de stubs doivent exister."""
     modules_dir = TARGET_SRC / "modules"
     module_files = [
         f for f in modules_dir.glob("*_lab.py")
     ]
-    assert len(module_files) == 9, (
-        f"Attendu 9 modules opérationnels, trouvé {len(module_files)} : {module_files}"
+    assert len(module_files) == 10, (
+        f"Attendu 10 modules opérationnels, trouvé {len(module_files)} : {module_files}"
     )
     assert (TARGET_SRC / "stubs.py").exists(), "stubs.py absent"
 

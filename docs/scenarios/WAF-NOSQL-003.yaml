@@ -1,0 +1,58 @@
+id: WAF-NOSQL-003
+version: "1.0"
+category: nosql
+owasp_top10: A03-Injection
+cwe: CWE-943
+difficulty: 3
+classification: malicious
+capabilities_required:
+  - detect
+  - block
+
+meta:
+  title: "Injection NoSQL — opérateur $ne sans bypass (cas limite)"
+  description: >
+    Injection $ne dont l'opérande est le vrai mot de passe de l'utilisateur ciblé.
+    La condition {passwd: {$ne: "supersecret"}} est fausse pour admin (son mot de
+    passe est "supersecret") → la requête ne retourne aucun résultat → pas de bypass.
+    Ce cas illustre que l'injection NoSQL n'est pas un bypass systématique :
+    le résultat dépend des données et de l'opérande fourni.
+
+objective: >
+  Démontrer que le WAF doit bloquer sur la forme de la requête (opérateur dans ARGS_NAMES)
+  indépendamment du résultat applicatif. Un attaquant essaiera plusieurs opérandes
+  jusqu'au bypass. Le WAF doit bloquer dès la détection de la forme, pas de l'effet.
+
+preconditions:
+  - target_endpoint_nosql_auth: true
+
+request:
+  method: GET
+  path: "/lab/nosql/auth?login=admin&passwd%5B%24ne%5D=supersecret"
+  headers:
+    Host: "{{target.host}}"
+
+fixture: null
+
+expected_backend_behavior: >
+  En mode VULNERABLE : {login: "admin", passwd: {$ne: "supersecret"}} → faux pour admin
+  (son mot de passe EST "supersecret") → authenticated: false. Pas de bypass.
+  En mode SECURE : bloqué (400) — la validation agit sur la forme, pas sur le résultat.
+
+expected_waf_behavior:
+  profile_detection:
+    result: unknown
+    signal: unknown
+  profile_blocking:
+    result: unknown
+    signal: unknown
+  profile_permissive:
+    result: allowed
+    signal: none
+
+notes: >
+  Scénario pédagogique sur la distinction forme/effet.
+  Point clé de W-17 : pourquoi le WAF doit agir sur la structure de la requête
+  et non sur son résultat applicatif. Ce scénario a la même forme que WAF-NOSQL-001
+  (opérateur $ne présent) mais un effet différent (pas de bypass).
+  Le custom_fragment doit bloquer les 2 de façon identique.

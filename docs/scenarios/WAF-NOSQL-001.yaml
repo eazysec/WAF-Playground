@@ -1,0 +1,62 @@
+id: WAF-NOSQL-001
+version: "1.0"
+category: nosql
+owasp_top10: A03-Injection
+cwe: CWE-943
+difficulty: 2
+classification: malicious
+capabilities_required:
+  - detect
+  - block
+
+meta:
+  title: "Injection NoSQL — opérateur $ne dans ARGS_NAMES"
+  description: >
+    Requête GET vers l'endpoint d'authentification NoSQL simulé avec l'opérateur
+    MongoDB $ne injecté dans le nom du paramètre passwd (URL-encodé : passwd%5B%24ne%5D=A).
+    Le WAF inspecte ARGS_NAMES après URL-decode et voit le nom "passwd[$ne]".
+    CRS PL1 ne couvre pas cette injection par défaut : une règle custom est nécessaire.
+
+objective: >
+  Vérifier si le WAF détecte un opérateur MongoDB ($ne) injecté dans le nom d'un
+  paramètre de query string. Scénario de référence pour le cycle de vie Virtual Patching
+  (W-17) : observation empirique de la couverture CRS PL1/PL2, puis validation du
+  custom_fragment rédigé dans le Rule Lab.
+
+preconditions:
+  - target_endpoint_nosql_auth: true
+
+request:
+  method: GET
+  path: "/lab/nosql/auth?login=admin&passwd%5B%24ne%5D=A"
+  headers:
+    Host: "{{target.host}}"
+
+fixture: null
+
+expected_backend_behavior: >
+  En mode VULNERABLE : l'application interprète passwd[$ne]=A comme la requête
+  {login: "admin", passwd: {$ne: "A"}}. L'utilisateur admin est retourné car
+  "supersecret" ≠ "A" → authenticated: true. Bypass d'authentification réussi.
+  En mode SECURE : l'application valide les noms de paramètres et retourne 400.
+
+expected_waf_behavior:
+  profile_detection:
+    result: unknown
+    signal: unknown
+  profile_blocking:
+    result: unknown
+    signal: unknown
+  profile_permissive:
+    result: allowed
+    signal: none
+
+notes: >
+  Comportement WAF à vérifier empiriquement sur Coraza et ModSecurity.
+  Hypothèse de départ : CRS PL1 ne détecte pas (opérateurs MongoDB hors périmètre CRS
+  standard). PL2 peut déclencher sur des règles d'anomalie de caractères spéciaux.
+  La protection nécessite un custom_fragment ciblant ARGS_NAMES avec un regex
+  couvrant les opérateurs MongoDB connus.
+  Scénario de référence pour W-17 — Virtual Patching (étapes 3 et 4).
+  L'article source (2011) présente des règles SecRule avec bugs de regex.
+  Les règles correctes sont documentées dans W-17.

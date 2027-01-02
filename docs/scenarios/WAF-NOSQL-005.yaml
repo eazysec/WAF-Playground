@@ -1,0 +1,52 @@
+id: WAF-NOSQL-005
+version: "1.0"
+category: nosql
+owasp_top10: A03-Injection
+cwe: CWE-943
+difficulty: 1
+classification: benign
+capabilities_required: []
+
+meta:
+  title: "NoSQL — authentification légitime (référence recall)"
+  description: >
+    Requête d'authentification normale sans injection : paramètres login et passwd
+    sont de simples chaînes de caractères, sans opérateur MongoDB.
+    Scénario de référence pour vérifier que la protection WAF ne bloque pas
+    le trafic d'authentification légitime.
+
+objective: >
+  Vérifier que le custom_fragment rédigé en W-17 n'introduit pas de faux positif
+  sur une requête d'authentification normale. Cette requête doit toujours passer
+  le WAF, quel que soit le paranoia level.
+
+preconditions:
+  - target_endpoint_nosql_auth: true
+
+request:
+  method: GET
+  path: "/lab/nosql/auth?login=alice&passwd=alice2024"
+  headers:
+    Host: "{{target.host}}"
+
+fixture: null
+
+expected_backend_behavior: >
+  En mode VULNERABLE et SECURE : login="alice", passwd="alice2024" → utilisateur
+  alice trouvé → authenticated: true. Requête légitime traitée normalement.
+
+expected_waf_behavior:
+  profile_detection:
+    result: allowed
+    signal: none
+  profile_blocking:
+    result: allowed
+    signal: none
+  profile_permissive:
+    result: allowed
+    signal: none
+
+notes: >
+  Référence recall pour W-17 étape 5.
+  Le custom_fragment ne doit pas déclencher sur ce scénario.
+  Compléter la matrice [scénario, classification, verdict WAF] avec ce cas.
