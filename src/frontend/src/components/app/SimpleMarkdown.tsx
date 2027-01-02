@@ -76,7 +76,7 @@ function renderInline(text: string): ReactNode[] {
 // ── Block renderer ───────────────────────────────────────────────────────────
 
 interface Block {
-  type: 'h1' | 'h2' | 'h3' | 'h4' | 'codeblock' | 'list' | 'table' | 'hr' | 'p'
+  type: 'h1' | 'h2' | 'h3' | 'h4' | 'codeblock' | 'list' | 'table' | 'hr' | 'blockquote' | 'p'
   content: string
   items?: string[]
   lang?: string
@@ -167,6 +167,17 @@ function parseBlocks(md: string): Block[] {
       continue
     }
 
+    // Blockquote
+    if (line.startsWith('> ') || line === '>') {
+      const bqLines: string[] = []
+      while (i < lines.length && (lines[i].startsWith('> ') || lines[i] === '>')) {
+        bqLines.push(lines[i].startsWith('> ') ? lines[i].slice(2) : '')
+        i++
+      }
+      blocks.push({ type: 'blockquote', content: bqLines.join(' ').trim() })
+      continue
+    }
+
     // Empty line — skip
     if (line.trim() === '') {
       i++
@@ -180,6 +191,8 @@ function parseBlocks(md: string): Block[] {
       lines[i].trim() !== '' &&
       !lines[i].startsWith('#') &&
       !lines[i].startsWith('```') &&
+      !lines[i].startsWith('> ') &&
+      lines[i] !== '>' &&
       !/^[-*] /.test(lines[i]) &&
       !/^\d+\. /.test(lines[i]) &&
       !/^---+$/.test(lines[i].trim()) &&
@@ -286,6 +299,12 @@ export function SimpleMarkdown({ content, className }: Props) {
             )
           case 'hr':
             return <hr key={idx} className="border-[var(--color-border)] my-3" />
+          case 'blockquote':
+            return (
+              <blockquote key={idx} className="border-l-2 border-[var(--color-border)] pl-4 my-2 text-sm text-[var(--color-text-secondary)] italic">
+                {renderInline(block.content)}
+              </blockquote>
+            )
           case 'p':
             return (
               <p key={idx} className="text-sm text-[var(--color-text-primary)] my-2 leading-relaxed">
