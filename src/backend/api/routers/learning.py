@@ -527,8 +527,16 @@ def _build_faq_article(md_path: Path) -> dict | None:
         audience = []
     audience = [a for a in audience if a in _FAQ_VALID_AUDIENCES]
 
-    themes_raw = fm.get("themes", [])
-    themes: list[str] = themes_raw if isinstance(themes_raw, list) else []
+    domain = str(fm.get("domain", "")).strip()
+    if not domain:
+        _log.warning("FAQ : domain manquant dans %s — article ignoré", md_path.name)
+        return None
+
+    topics_raw = fm.get("topics", [])
+    topics: list[str] = topics_raw if isinstance(topics_raw, list) else []
+    if not topics:
+        _log.warning("FAQ : topics vide dans %s — article ignoré", md_path.name)
+        return None
 
     raw_status = str(fm.get("status", "DRAFT")).strip().upper()
     status = raw_status if raw_status in _FAQ_VALID_STATUSES else "DRAFT"
@@ -541,7 +549,8 @@ def _build_faq_article(md_path: Path) -> dict | None:
         "title": title,
         "summary": summary,
         "audience": audience,
-        "themes": themes,
+        "domain": domain,
+        "topics": topics,
         "status": status,
         "qualified_ref": qualified_ref,
     }

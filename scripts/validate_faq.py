@@ -7,8 +7,8 @@ Usage :
 
 Contrôles effectués :
     - Convention de nommage : {id}.{lang}.md (lang = fr | en)
-    - Frontmatter présent et parseable
-    - Champs obligatoires : id, title, summary
+    - Frontmatter présent et parseable (yaml.safe_load)
+    - Champs obligatoires : id, title, summary, domain, topics (liste non vide)
     - id cohérent avec le nom de fichier
     - lang cohérent avec le suffixe du fichier
     - status dans DRAFT | QUALIFIED
@@ -27,29 +27,38 @@ import re
 import sys
 from pathlib import Path
 
+try:
+    import yaml
+    _YAML_AVAILABLE = True
+except ImportError:
+    _YAML_AVAILABLE = False
+
 _VALID_LANGS = frozenset({"fr", "en"})
 _VALID_STATUSES = frozenset({"DRAFT", "QUALIFIED"})
 
 
 def _parse_frontmatter(text: str) -> dict | None:
-    """Extrait le frontmatter entre les premiers --- markers.
+    """Extrait le frontmatter YAML entre les premiers --- markers.
 
+    Utilise yaml.safe_load si disponible, sinon un parseur minimal.
     Retourne le dict ou None si absent/invalide.
     """
     m = re.match(r"^---\r?\n(.*?)\r?\n---\r?\n", text, re.DOTALL)
     if not m:
         return None
+    raw = m.group(1)
+    if _YAML_AVAILABLE:
+        try:
+            return yaml.safe_load(raw) or {}
+        except yaml.YAMLError:
+            return None
+    # Parseur minimal de secours (scalaires uniquement)
     fm: dict[str, object] = {}
-    for line in m.group(1).splitlines():
+    for line in raw.splitlines():
         if ":" not in line or line.startswith(" "):
             continue
         key, _, val = line.partition(":")
-        val = val.strip()
-        if val.startswith("[") and val.endswith("]"):
-            inner = val[1:-1].strip()
-            fm[key.strip()] = [item.strip() for item in inner.split(",") if item.strip()] if inner else []
-        else:
-            fm[key.strip()] = val
+        fm[key.strip()] = val.strip()
     return fm
 
 
@@ -107,6 +116,9 @@ def validate(faq_dir: Path) -> tuple[list[str], list[str]]:
         fm_lang = str(fm.get("lang", "")).strip()
         fm_status = str(fm.get("status", "DRAFT")).strip().upper()
         fm_qref = str(fm.get("qualified_ref", "")).strip()
+        fm_domain = str(fm.get("domain", "")).strip()
+        fm_topics_raw = fm.get("topics", [])
+        fm_topics: list[str] = fm_topics_raw if isinstance(fm_topics_raw, list) else []
 
         if not fm_id:
             errors.append(f"{name} : champ 'id' manquant")
@@ -118,6 +130,12 @@ def validate(faq_dir: Path) -> tuple[list[str], list[str]]:
 
         if not fm_summary:
             errors.append(f"{name} : champ 'summary' manquant (requis pour la recherche)")
+
+        if not fm_domain:
+            errors.append(f"{name} : champ 'domain' manquant (domaine de navigation obligatoire)")
+
+        if not fm_topics:
+            errors.append(f"{name} : champ 'topics' manquant ou vide (au moins 1 sujet requis)")
 
         if fm_lang and fm_lang != lang:
             errors.append(f"{name} : lang frontmatter '{fm_lang}' ≠ suffixe fichier '{lang}'")

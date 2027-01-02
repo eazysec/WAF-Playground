@@ -3,12 +3,11 @@ id: FAQ-WATCHDOG-001
 title: "Watchdog : état DEGRADED, permissions SQLite et isolation UNKNOWN"
 lang: fr
 audience: admin
-themes:
+domain: Observabilité
+topics:
   - watchdog
-  - DEGRADED
-  - SQLite
-  - isolation
-  - GV-10
+  - état de santé
+  - isolation réseau
 status: QUALIFIED
 qualified_ref: T-FAQ-qualification-20270102
 summary: >

@@ -3,12 +3,11 @@ id: FAQ-CHECKPOINTS-001
 title: "Checkpoints: stale state and non-functional waf CLI on the VM"
 lang: en
 audience: admin
-themes:
+domain: WAF
+topics:
   - checkpoints
-  - CLI
-  - venv
-  - waf-config
-  - Python
+  - waf CLI
+  - config sync
 status: QUALIFIED
 qualified_ref: T-FAQ-qualification-20270102
 summary: >

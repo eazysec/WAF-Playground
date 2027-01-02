@@ -23,7 +23,8 @@ interface FaqArticleMeta {
   title: string
   summary: string
   audience: string[]
-  themes: string[]
+  domain: string
+  topics: string[]
   status: 'DRAFT' | 'QUALIFIED'
   qualified_ref: string | null
 }
@@ -61,7 +62,7 @@ export default function Help() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [search, setSearch] = useState(searchParams.get('q') ?? '')
   const [audienceFilter, setAudienceFilter] = useState<string | null>(null)
-  const [themeFilter, setThemeFilter] = useState<string | null>(null)
+  const [domainFilter, setDomainFilter] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(searchParams.get('id') ?? null)
   const [articleState, setArticleState] = useState<ArticleLoadState>({ status: 'idle' })
 
@@ -72,9 +73,9 @@ export default function Help() {
 
   const allItems: FaqArticleMeta[] = faqState.status === 'ok' ? faqState.data.items : []
 
-  // ── Calcul des thèmes disponibles ──────────────────────────────────────────
-  const allThemes = Array.from(
-    new Set(allItems.flatMap((a) => a.themes))
+  // ── Calcul des domaines disponibles (uniquement ceux utilisés) ─────────────
+  const allDomains = Array.from(
+    new Set(allItems.map((a) => a.domain))
   ).sort()
 
   // ── Filtrage ───────────────────────────────────────────────────────────────
@@ -86,17 +87,17 @@ export default function Help() {
       if (audienceFilter === 'admin' && !aud.includes('admin') && !aud.includes('both')) return false
       if (audienceFilter === 'both' && !aud.includes('both')) return false
     }
-    if (themeFilter && !item.themes.includes(themeFilter)) return false
+    if (domainFilter && item.domain !== domainFilter) return false
     if (q) {
       const inTitle = normalize(item.title).includes(q)
       const inSummary = normalize(item.summary).includes(q)
-      const inThemes = item.themes.some((th) => normalize(th).includes(q))
-      if (!inTitle && !inSummary && !inThemes) return false
+      const inTopics = item.topics.some((t) => normalize(t).includes(q))
+      if (!inTitle && !inSummary && !inTopics) return false
     }
     return true
   })
 
-  const hasFilter = search !== '' || audienceFilter !== null || themeFilter !== null
+  const hasFilter = search !== '' || audienceFilter !== null || domainFilter !== null
 
   // ── Chargement article sélectionné ────────────────────────────────────────
   const loadArticle = useCallback((id: string) => {
@@ -133,7 +134,7 @@ export default function Help() {
   function resetFilters() {
     setSearch('')
     setAudienceFilter(null)
-    setThemeFilter(null)
+    setDomainFilter(null)
   }
 
   return (
@@ -186,26 +187,26 @@ export default function Help() {
               ))}
             </div>
 
-            {/* Filtre thèmes — select compact pour éviter l'explosion de badges */}
-            {allThemes.length > 0 && (
+            {/* Filtre domaine — select compact, seuls les domaines utilisés */}
+            {allDomains.length > 0 && (
               <div className="flex items-center gap-2">
                 <label
-                  htmlFor="help-theme-select"
+                  htmlFor="help-domain-select"
                   className="text-xs text-[var(--color-text-secondary)] shrink-0"
                 >
-                  {t('help.filter_themes')}
+                  {t('help.filter_domain')}
                 </label>
                 <select
-                  id="help-theme-select"
-                  value={themeFilter ?? ''}
-                  onChange={(e) => setThemeFilter(e.target.value || null)}
-                  data-testid="help-filter-theme-select"
+                  id="help-domain-select"
+                  value={domainFilter ?? ''}
+                  onChange={(e) => setDomainFilter(e.target.value || null)}
+                  data-testid="help-filter-domain-select"
                   className="flex-1 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-primary)] px-2 py-1 text-xs text-[var(--color-text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--color-accent)]"
                 >
-                  <option value="">— Tous les thèmes —</option>
-                  {allThemes.map((theme) => (
-                    <option key={theme} value={theme} data-testid={`help-filter-theme-${theme}`}>
-                      {theme}
+                  <option value="">{t('help.filter_domain_all')}</option>
+                  {allDomains.map((domain) => (
+                    <option key={domain} value={domain} data-testid={`help-filter-domain-${domain}`}>
+                      {domain}
                     </option>
                   ))}
                 </select>
@@ -279,19 +280,19 @@ export default function Help() {
                             {article.summary}
                           </p>
                         )}
-                        {article.themes.length > 0 && (
+                        {article.topics.length > 0 && (
                           <div className="flex flex-wrap gap-1 mt-1.5">
-                            {article.themes.slice(0, 3).map((theme) => (
+                            {article.topics.slice(0, 3).map((topic) => (
                               <span
-                                key={theme}
+                                key={topic}
                                 className="rounded-full border border-[var(--color-border)] px-1.5 py-0 text-[0.6rem] text-[var(--color-text-secondary)]"
                               >
-                                {theme}
+                                {topic}
                               </span>
                             ))}
-                            {article.themes.length > 3 && (
+                            {article.topics.length > 3 && (
                               <span className="rounded-full border border-[var(--color-border)] px-1.5 py-0 text-[0.6rem] text-[var(--color-text-secondary)]">
-                                +{article.themes.length - 3}
+                                +{article.topics.length - 3}
                               </span>
                             )}
                           </div>

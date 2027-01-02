@@ -3,12 +3,10 @@ id: FAQ-TARGETS-001
 title: "Targets : bind mounts, DNS, et targets actives"
 lang: fr
 audience: both
-themes:
-  - targets
-  - bind-mount
-  - DNS
-  - PLAYGROUND_ACTIVE_TARGETS
-  - start-v1.sh
+domain: Applications cibles
+topics:
+  - configuration
+  - réseau Docker
 status: QUALIFIED
 qualified_ref: T-FAQ-qualification-20270102
 summary: >

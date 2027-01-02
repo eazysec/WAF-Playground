@@ -3,12 +3,11 @@ id: FAQ-CHECKPOINTS-001
 title: "Checkpoints : état désynchronisé et CLI waf inopérable sur VM"
 lang: fr
 audience: admin
-themes:
+domain: WAF
+topics:
   - checkpoints
-  - CLI
-  - venv
-  - waf-config
-  - Python
+  - CLI waf
+  - synchronisation de config
 status: QUALIFIED
 qualified_ref: T-FAQ-qualification-20270102
 summary: >

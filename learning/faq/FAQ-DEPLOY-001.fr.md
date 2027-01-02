@@ -3,12 +3,10 @@ id: FAQ-DEPLOY-001
 title: "Démarrage du lab : start-v1.sh et variables d'environnement"
 lang: fr
 audience: both
-themes:
-  - deploy
-  - start-v1.sh
-  - config.env
-  - VM_IP
-  - PLAYGROUND_ACTIVE_TARGETS
+domain: Infrastructure et déploiement
+topics:
+  - démarrage du lab
+  - configuration
 status: QUALIFIED
 qualified_ref: T-FAQ-qualification-20270102
 summary: >

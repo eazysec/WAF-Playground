@@ -3,13 +3,11 @@ id: FAQ-WAF-ENGINE-001
 title: "WAF engine: switching ModSecurity/Coraza, watcher and crash loop"
 lang: en
 audience: both
-themes:
-  - waf-engine
+domain: WAF
+topics:
+  - WAF engine
   - ModSecurity
   - Coraza
-  - watcher
-  - crash-loop
-  - br_netfilter
 status: QUALIFIED
 qualified_ref: T-FAQ-qualification-20270102
 summary: >

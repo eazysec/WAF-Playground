@@ -62,7 +62,8 @@ def _write_article(faq_dir: Path, article_id: str, lang: str, **fm_overrides) ->
         "title": f"Titre {article_id}",
         "lang": lang,
         "audience": "[admin]",
-        "themes": "[deploiement, docker]",
+        "domain": "Infrastructure et déploiement",
+        "topics": "[démarrage du lab, configuration]",
         "status": "DRAFT",
         "summary": f"Résumé court pour {article_id}.",
     }
@@ -112,8 +113,10 @@ def test_faq_list_one_fr_article(faq_client):
     assert art["status"] == "QUALIFIED"
     assert art["qualified_ref"] == "docs/preuves/T-test.md"
     assert "summary" in art
-    assert "themes" in art
+    assert "domain" in art
+    assert "topics" in art
     assert "audience" in art
+    assert "themes" not in art
 
 
 def test_faq_list_fr_and_en_article(faq_client):
@@ -166,6 +169,39 @@ def test_faq_list_invalid_article_skipped(faq_client):
     assert "FAQ-VALID-01" in ids
     assert "FAQ-INVALID-01" not in ids
     assert "FAQ-NOTITLE-01" not in ids
+
+
+def test_faq_list_missing_domain_skipped(faq_client):
+    """Article sans champ domain → ignoré ; article valide retourné."""
+    client, faq_dir = faq_client
+    _write_article(faq_dir, "FAQ-VALID-01", "fr", title="Article valide")
+    # Article sans domain
+    (faq_dir / "FAQ-NODOMAIN-01.fr.md").write_text(
+        "---\nid: FAQ-NODOMAIN-01\ntitle: Sans domaine\nlang: fr\n"
+        "topics:\n  - sujet\nsummary: Résumé.\nstatus: DRAFT\n---\n\nContenu.",
+        encoding="utf-8",
+    )
+
+    r = client.get("/api/learning/faq?lang=fr")
+    assert r.status_code == 200
+    ids = [it["id"] for it in r.json()["items"]]
+    assert "FAQ-VALID-01" in ids
+    assert "FAQ-NODOMAIN-01" not in ids
+
+
+def test_faq_article_has_domain_and_topics(faq_client):
+    """GET /api/learning/faq/{id} retourne domain et topics, pas themes."""
+    client, faq_dir = faq_client
+    _write_article(faq_dir, "FAQ-DEPLOY-01", "fr",
+                   domain="Infrastructure et déploiement",
+                   topics="[démarrage du lab, configuration]")
+
+    r = client.get("/api/learning/faq/FAQ-DEPLOY-01?lang=fr")
+    assert r.status_code == 200
+    data = r.json()
+    assert data["domain"] == "Infrastructure et déploiement"
+    assert "démarrage du lab" in data["topics"]
+    assert "themes" not in data
 
 
 def test_faq_list_etag_304(faq_client):

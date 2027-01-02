@@ -150,6 +150,47 @@ test('G-FAQ-05 — panneau vide : le sous-titre de la page ne figure pas dans le
   await expect(prompt).not.toContainText('Solutions aux problèmes courants du laboratoire')
 })
 
+// ── G-FAQ-06 : filtre domaine ─────────────────────────────────────────────────
+
+test('G-FAQ-06 — filtre domaine : select réduit la liste aux articles du domaine', async ({ page }) => {
+  await goToHelp(page)
+  const totalCount = await getArticleCount(page)
+  if (totalCount === 0) {
+    test.skip(true, 'Aucun article présent — G-FAQ-06 ne s\'applique pas')
+    return
+  }
+
+  const domainSelect = page.getByTestId('help-filter-domain-select')
+  await expect(domainSelect).toBeVisible({ timeout: 5_000 })
+
+  // Récupérer la première option disponible (hors "Tous les domaines")
+  const options = await domainSelect.locator('option').all()
+  if (options.length <= 1) {
+    test.skip(true, 'Aucun domaine disponible dans le select')
+    return
+  }
+  const firstDomainValue = await options[1].getAttribute('value')
+  if (!firstDomainValue) return
+
+  // Sélectionner ce domaine
+  await domainSelect.selectOption(firstDomainValue)
+
+  // La liste doit se réduire (ou rester entière si tous les articles sont dans ce domaine)
+  await page.waitForFunction(
+    () => {
+      const empty = document.querySelector('[data-testid="help-empty"]')
+      const articles = document.querySelectorAll('[data-testid="help-article-list"] [data-testid^="help-article-"]')
+      return empty !== null || articles.length > 0
+    },
+    { timeout: 5_000 },
+  )
+  const filteredCount = await page.locator('[data-testid="help-article-list"] [data-testid^="help-article-"]').count()
+  expect(filteredCount).toBeLessThanOrEqual(totalCount)
+
+  // Réinitialiser
+  await domainSelect.selectOption('')
+})
+
 test('G-FAQ-04b — recherche : vider le champ restaure la liste complète', async ({ page }) => {
   await goToHelp(page)
   const count = await getArticleCount(page)

@@ -3,13 +3,11 @@ id: FAQ-WAF-ENGINE-001
 title: "Moteur WAF : bascule ModSecurity/Coraza, watcher et crash loop"
 lang: fr
 audience: both
-themes:
-  - waf-engine
+domain: WAF
+topics:
+  - moteur WAF
   - ModSecurity
   - Coraza
-  - watcher
-  - crash-loop
-  - br_netfilter
 status: QUALIFIED
 qualified_ref: T-FAQ-qualification-20270102
 summary: >
