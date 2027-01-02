@@ -1,4 +1,4 @@
-"""Router LOT-07/LOT-09/Glossaire : Learning workshops catalogue (A-07-2) + glossaire bilingue.
+"""Router LOT-07/LOT-09/Glossaire/FAQ : Learning workshops catalogue (A-07-2) + glossaire bilingue + FAQ.
 
 GET /api/learning/workshops
   — Sert les métadonnées des ateliers depuis learning/workshops/*.md (lecture seule).
@@ -20,6 +20,20 @@ POST /api/learning/workshops/{id}/start
          checkpoint factory/instructor disponible, restauration via LabResetService.
   — D-36 : préconditions vérifiées à l'exécution (SCENARIO_CORPUS_HASH, WAF_IMAGE_DIGEST).
   — D-38 : divergence hash corpus → blocage avec message explicite.
+
+GET /api/learning/faq
+  — Sert les métadonnées des articles FAQ depuis learning/faq/*.{lang}.md.
+  — Convention fichiers : {id}.fr.md et {id}.en.md.
+  — Fallback FR si lang=en et fichier .en.md absent pour un article.
+  — Cache HTTP : ETag + Last-Modified identiques aux workshops.
+  — Liste vide si répertoire absent ou vide : pas d'erreur fatale.
+  — Article avec parsing erreur → ignoré, log, autres retournés normalement.
+  — Aucun import de ce module depuis le reste du code (invariant de découplage).
+
+GET /api/learning/faq/{id}
+  — Retourne métadonnées + content_md (corps markdown après frontmatter).
+  — Fallback FR si lang=en et .en.md absent.
+  — 404 si aucun fichier pour cet id (ni EN ni FR).
 """
 from __future__ import annotations
 
@@ -414,6 +428,221 @@ async def get_glossary(
         return Response(status_code=304)  # type: ignore[return-value]
 
     return body
+
+
+# ── FAQ : constantes ────────────────────────────────────────────────────────────
+
+_FAQ_VALID_STATUSES: frozenset[str] = frozenset({"DRAFT", "QUALIFIED"})
+_FAQ_VALID_LANGS: frozenset[str] = frozenset({"fr", "en"})
+_FAQ_VALID_AUDIENCES: frozenset[str] = frozenset({"learner", "admin", "both"})
+
+
+# ── FAQ : helpers ───────────────────────────────────────────────────────────────
+
+def _faq_root() -> Path:
+    """Résout le répertoire learning/faq/ depuis la config ou depuis __file__.
+
+    En production (conteneur), WAF_LEARNING_ROOT doit être positionné.
+    Le fallback __file__ sert uniquement au développement local.
+    """
+    if settings.learning_root is not None:
+        return settings.learning_root / "faq"
+    return Path(__file__).parent.parent.parent.parent.parent / "learning" / "faq"
+
+
+def _faq_lang_from_stem(stem: str) -> str | None:
+    """Extrait la langue depuis le stem d'un fichier FAQ.
+
+    'FAQ-DEPLOY-01.fr' → 'fr', 'FAQ-DEPLOY-01.en' → 'en', autre → None.
+    """
+    parts = stem.rsplit(".", 1)
+    if len(parts) == 2 and parts[1] in _FAQ_VALID_LANGS:
+        return parts[1]
+    return None
+
+
+def _faq_id_from_stem(stem: str) -> str | None:
+    """Extrait l'ID depuis le stem d'un fichier FAQ.
+
+    'FAQ-DEPLOY-01.fr' → 'FAQ-DEPLOY-01', autre → None.
+    """
+    parts = stem.rsplit(".", 1)
+    if len(parts) == 2 and parts[1] in _FAQ_VALID_LANGS:
+        return parts[0]
+    return None
+
+
+def _build_faq_article(md_path: Path) -> dict | None:
+    """Construit le dict FAQ depuis un fichier {id}.{lang}.md.
+
+    Retourne None si :
+    - fichier illisible
+    - suffixe de langue absent ou invalide
+    - frontmatter absent
+    - title manquant
+
+    Les champs optionnels absents reçoivent une valeur par défaut (summary="", etc.).
+    Les erreurs sont loguées sans lever d'exception.
+    """
+    try:
+        text = md_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        _log.warning("FAQ : impossible de lire %s : %s", md_path.name, exc)
+        return None
+
+    stem = md_path.stem  # ex. "FAQ-DEPLOY-01.fr"
+    lang = _faq_lang_from_stem(stem)
+    article_id = _faq_id_from_stem(stem)
+    if lang is None or article_id is None:
+        return None
+
+    fm, _ = _parse_frontmatter(text)
+    if not fm:
+        _log.warning("FAQ : frontmatter absent dans %s — article ignoré", md_path.name)
+        return None
+
+    faq_id = str(fm.get("id", article_id)).strip() or article_id
+    title = str(fm.get("title", "")).strip()
+    if not title:
+        _log.warning("FAQ : title manquant dans %s — article ignoré", md_path.name)
+        return None
+
+    summary = str(fm.get("summary", "")).strip()
+    if not summary:
+        _log.warning("FAQ : summary manquant dans %s (requis pour la recherche)", md_path.name)
+
+    audience_raw = fm.get("audience", [])
+    audience: list[str] = audience_raw if isinstance(audience_raw, list) else []
+    audience = [a for a in audience if a in _FAQ_VALID_AUDIENCES]
+
+    themes_raw = fm.get("themes", [])
+    themes: list[str] = themes_raw if isinstance(themes_raw, list) else []
+
+    raw_status = str(fm.get("status", "DRAFT")).strip().upper()
+    status = raw_status if raw_status in _FAQ_VALID_STATUSES else "DRAFT"
+
+    qualified_ref = str(fm.get("qualified_ref", "")).strip() or None
+
+    return {
+        "id": faq_id,
+        "lang": lang,
+        "title": title,
+        "summary": summary,
+        "audience": audience,
+        "themes": themes,
+        "status": status,
+        "qualified_ref": qualified_ref,
+    }
+
+
+def _find_faq_article(article_id: str, lang: str) -> tuple[dict, Path, str] | None:
+    """Recherche un article FAQ par id et langue, avec fallback FR.
+
+    Retourne (article_dict, path, lang_actual) ou None si introuvable.
+    lang_actual indique la langue effectivement servie (peut différer si fallback).
+    Protection path traversal : recherche par glob, jamais par construction de chemin.
+    """
+    root = _faq_root()
+    if not root.is_dir():
+        return None
+
+    langs_to_try = [lang, "fr"] if lang != "fr" else ["fr"]
+    for try_lang in langs_to_try:
+        for md_file in sorted(root.glob(f"*.{try_lang}.md")):
+            stem = md_file.stem
+            file_id = _faq_id_from_stem(stem)
+            if file_id == article_id:
+                article = _build_faq_article(md_file)
+                if article is not None:
+                    return article, md_file, try_lang
+    return None
+
+
+# ── FAQ : endpoints ─────────────────────────────────────────────────────────────
+
+@router.get("/learning/faq")
+async def list_faq_articles(
+    request: Request,
+    response: Response,
+    lang: str = Query("fr"),
+) -> dict:
+    """Liste les articles FAQ depuis learning/faq/*.{lang}.md.
+
+    - lang non reconnu → repli sur fr
+    - Répertoire absent ou vide → 200 + liste vide (pas d'erreur fatale)
+    - Fichier non parseable → article ignoré (log), autres retournés normalement
+    - lang=en + .en.md absent → article FR retourné avec lang_actual="fr"
+    - ETag + Last-Modified : identiques à /api/learning/workshops
+    """
+    if lang not in _FAQ_VALID_LANGS:
+        lang = "fr"
+
+    root = _faq_root()
+    items: list[dict] = []
+    latest_mtime: float = 0.0
+
+    if root.is_dir():
+        # Recenser tous les IDs disponibles (FR et EN)
+        all_ids: set[str] = set()
+        for lang_suffix in ("fr", "en"):
+            for md_file in root.glob(f"*.{lang_suffix}.md"):
+                aid = _faq_id_from_stem(md_file.stem)
+                if aid is not None:
+                    all_ids.add(aid)
+
+        for article_id in sorted(all_ids):
+            result = _find_faq_article(article_id, lang)
+            if result is None:
+                continue
+            article, md_file, lang_actual = result
+            items.append({**article, "lang_actual": lang_actual})
+            try:
+                mtime = md_file.stat().st_mtime
+                if mtime > latest_mtime:
+                    latest_mtime = mtime
+            except OSError:
+                pass
+
+    body = {"items": items}
+    body_bytes = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode()
+    etag = f'"{hashlib.md5(body_bytes).hexdigest()}"'
+
+    if latest_mtime:
+        last_modified = datetime.fromtimestamp(latest_mtime, tz=timezone.utc).strftime(
+            "%a, %d %b %Y %H:%M:%S GMT"
+        )
+        response.headers["Last-Modified"] = last_modified
+
+    response.headers["ETag"] = etag
+
+    if_none_match = request.headers.get("if-none-match", "")
+    if if_none_match == etag:
+        return Response(status_code=304)  # type: ignore[return-value]
+
+    return body
+
+
+@router.get("/learning/faq/{article_id}")
+async def get_faq_article(
+    article_id: str,
+    lang: str = Query("fr"),
+) -> dict:
+    """Retourne les métadonnées et le corps Markdown d'un article FAQ.
+
+    - Fallback FR si lang=en et fichier .en.md absent.
+    - 404 si aucun fichier pour cet id (ni EN ni FR).
+    - lang_actual dans la réponse indique la langue effectivement servie.
+    """
+    if lang not in _FAQ_VALID_LANGS:
+        lang = "fr"
+
+    result = _find_faq_article(article_id, lang)
+    if result is None:
+        raise HTTPException(status_code=404, detail=f"Article FAQ '{article_id}' introuvable")
+
+    article, md_path, lang_actual = result
+    content_md = _extract_body(md_path)
+    return {**article, "lang_actual": lang_actual, "content_md": content_md}
 
 
 # ── Helpers POST start ─────────────────────────────────────────────────────────

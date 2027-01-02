@@ -8,6 +8,7 @@
     "events": "Events",
     "investigation": "Investigation",
     "benchmark": "Benchmark",
+    "help": "Help & Troubleshooting",
     "rule_lab": "Rule Lab",
     "learning": "Learning Center",
     "reports": "Reports",
@@ -527,5 +528,26 @@
     "rule_edit": "Edit",
     "rule_delete": "Delete",
     "empty_path_error": "Resulting path is empty after transformation. Check your rules."
+  },
+  "help": {
+    "title": "Help & Troubleshooting",
+    "subtitle": "Solutions to common laboratory issues.",
+    "search_placeholder": "Search for an issue, command, or component…",
+    "reset_filters": "Reset filters",
+    "filter_audience": "Audience:",
+    "audience_learner": "Learner",
+    "audience_admin": "Administrator",
+    "audience_both": "Both",
+    "filter_themes": "Theme:",
+    "status_draft": "Draft",
+    "status_qualified": "Qualified",
+    "empty_all": "No articles available.",
+    "empty_search": "No articles match this search.",
+    "fallback_lang_notice": "French version (EN translation not available)",
+    "select_article": "Select an article to read its content.",
+    "loading": "Loading articles…",
+    "error_load": "Unable to load articles. Check that the backend is running.",
+    "error_article": "Unable to load this article.",
+    "back_to_list": "← Back to list"
   }
 }

@@ -8,6 +8,7 @@
     "events": "Événements",
     "investigation": "Investigation",
     "benchmark": "Benchmark",
+    "help": "Aide et dépannage",
     "rule_lab": "Atelier de règles",
     "learning": "Centre d'apprentissage",
     "reports": "Rapports",
@@ -527,5 +528,26 @@
     "rule_edit": "Modifier",
     "rule_delete": "Supprimer",
     "empty_path_error": "Le chemin résultant est vide après transformation. Vérifiez vos règles."
+  },
+  "help": {
+    "title": "Aide et dépannage",
+    "subtitle": "Solutions aux problèmes courants du laboratoire.",
+    "search_placeholder": "Rechercher un problème, une commande, un composant…",
+    "reset_filters": "Réinitialiser les filtres",
+    "filter_audience": "Public :",
+    "audience_learner": "Apprenant",
+    "audience_admin": "Administrateur",
+    "audience_both": "Les deux",
+    "filter_themes": "Thème :",
+    "status_draft": "Brouillon",
+    "status_qualified": "Qualifié",
+    "empty_all": "Aucun article disponible.",
+    "empty_search": "Aucun article ne correspond à cette recherche.",
+    "fallback_lang_notice": "Version française (traduction EN non disponible)",
+    "select_article": "Sélectionnez un article pour en lire le contenu.",
+    "loading": "Chargement des articles…",
+    "error_load": "Impossible de charger les articles. Vérifiez que le backend est en cours d'exécution.",
+    "error_article": "Impossible de charger cet article.",
+    "back_to_list": "← Retour à la liste"
   }
 }

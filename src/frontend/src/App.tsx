@@ -13,6 +13,7 @@ import Investigation from '@/routes/Investigation'
 import Benchmark     from '@/routes/Benchmark'
 import RuleLab       from '@/routes/RuleLab'
 import Learning      from '@/routes/Learning'
+import Help          from '@/routes/Help'
 import Reports       from '@/routes/Reports'
 import Adapters      from '@/routes/Adapters'
 import Settings      from '@/routes/Settings'
@@ -33,6 +34,7 @@ const ROUTE_TITLES: Array<{ pattern: RegExp | string; labelKey: string }> = [
   { pattern: '/benchmark',     labelKey: 'nav.benchmark' },
   { pattern: '/rule-lab',      labelKey: 'nav.rule_lab' },
   { pattern: '/learning',      labelKey: 'nav.learning' },
+  { pattern: '/help',          labelKey: 'nav.help' },
   { pattern: '/reports',       labelKey: 'nav.reports' },
   { pattern: '/adapters',      labelKey: 'nav.adapters' },
   { pattern: '/checkpoints',   labelKey: 'nav.checkpoints' },
@@ -109,6 +111,7 @@ export default function App() {
           <Route path="/benchmark"    element={<Benchmark />} />
           <Route path="/rule-lab"     element={<RuleLab />} />
           <Route path="/learning"     element={<Learning />} />
+          <Route path="/help"         element={<Help />} />
           <Route path="/reports"      element={<Reports />} />
           <Route path="/adapters"     element={<Adapters />} />
           <Route path="/settings"     element={<Settings />} />

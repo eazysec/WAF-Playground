@@ -18,6 +18,7 @@ import {
   CheckSquare,
   ChevronsLeft,
   ChevronsRight,
+  HelpCircle,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -110,6 +111,31 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
           )
         })}
       </ul>
+
+      {/* Section basse : Aide et dépannage (transversale, toujours visible) */}
+      <div className="border-t border-[var(--color-border)] py-2" data-testid="sidebar-help-section">
+        {(() => {
+          const label = t('nav.help', { defaultValue: 'Aide et dépannage' })
+          return (
+            <NavLink
+              to="/help"
+              aria-label={collapsed ? label : undefined}
+              title={collapsed ? label : undefined}
+              data-testid="sidebar-help-link"
+              className={({ isActive }) =>
+                cn(
+                  'flex items-center gap-3 px-3 py-2 text-sm rounded mx-1 my-0.5',
+                  'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-elevated)]',
+                  isActive && 'text-[var(--color-accent)] bg-[var(--color-bg-elevated)] font-medium',
+                )
+              }
+            >
+              <HelpCircle size={16} aria-hidden={true} className="shrink-0" />
+              {!collapsed && <span className="truncate">{label}</span>}
+            </NavLink>
+          )
+        })()}
+      </div>
 
     </nav>
   )
